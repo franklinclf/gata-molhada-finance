@@ -182,7 +182,9 @@ export function buildFixtures(now = new Date(), variant: FixtureVariant = 'defau
   saveIncome(store, null, { name: 'Salário', amount: 650000, dayOfMonth: 5 }, now);
   if (dense) saveIncome(store, null, { name: 'Aluguel recebido do apartamento da praia', amount: 180000, dayOfMonth: 10 }, now);
   const detailId = list.find((t) => t.installment && t.accountId === 'cardA')!.id;
-  return screenResponses(store, now, { detailId, cardId: 'cardA' });
+  const fixtures = screenResponses(store, now, { detailId, cardId: 'cardA' });
+  Object.assign(fixtures.responses, auvpTagResponses(now));
+  return fixtures;
 }
 
 /**
@@ -273,6 +275,29 @@ function screenResponses(store: Store, now: Date, pick: { detailId: string | nul
     candidates: { items: [] },
   };
   return { now: at, responses, pastCycle, chatId };
+}
+
+/** The tags card in Ajustes > Dados: the saved state, and the plan a click on "Ver o que seria aplicado" shows. Invented. */
+function auvpTagResponses(now: Date): Record<string, unknown> {
+  const at = now.toISOString();
+  const today = localDay(at);
+  const state = { auto: true, remembered: 143, lastRun: { at, trigger: 'auto', created: [], tagged: 6, retagged: 1, failed: [], failedCount: 0, left: 0, leftReason: null, error: null } };
+  const sample = [
+    { description: 'Mercado Exemplo', day: addDays(today, -1), amount: -18750, from: null, to: 'Mercado' },
+    { description: 'Padaria Exemplo', day: addDays(today, -2), amount: -2390, from: null, to: 'Padaria' },
+    { description: 'Cinema Exemplo', day: addDays(today, -4), amount: -5600, from: 'Lazer', to: 'Cinema' },
+    { description: 'Farmácia Exemplo', day: addDays(today, -6), amount: -8420, from: null, to: 'Saúde' },
+  ];
+  const plan = {
+    window: { from: addDays(today, -90), to: addDays(today, 400) },
+    perTag: [{ name: 'Mercado', count: 31 }, { name: 'Restaurantes', count: 12 }, { name: 'Saúde', count: 5 }, { name: 'Padaria', count: 3 }, { name: 'Cinema', count: 1 }],
+    toCreate: ['Padaria'],
+    tag: 51,
+    retag: 1,
+    skipped: { not_in_app: 0, excluded: 2, role: 14, no_category: 4, owner_tag: 9, already: 143 },
+    sample,
+  };
+  return { '/api/auvp/tags?plan=0': { ...state, plan: null }, '/api/auvp/tags': { ...state, plan } };
 }
 
 /** The whole month before the one `from` opens: the cash flow widget asks for it to show the comparison block. */

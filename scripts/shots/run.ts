@@ -74,6 +74,7 @@ const ROUTES: Array<[string, string, number]> = [
   ['ajustes-regras', 'settings?tab=rules', 1100],
   ['ajustes-ia', 'settings?tab=ai', 1500],
   ['ajustes-dados', 'settings?tab=data', 2200],
+  ['ajustes-dados-tags', `settings?tab=data&__clickText=${encodeURIComponent('Ver o que seria aplicado')}`, 3200],
   ['ajustes-aparencia', 'settings?tab=appearance', 1300],
   ['ajustes-seguranca', 'settings?tab=security', 1100],
   ['detalhe', 'transactions?tx=detail', 1300],
