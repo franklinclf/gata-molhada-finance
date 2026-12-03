@@ -26,6 +26,7 @@ import type { RuleSuggestion } from '../../src/api/rule-suggestions.ts';
 import type { RuleRow, RulePreview, ImportReport } from '../../src/api/rules.ts';
 import type { Rule, RuleConditions } from '../../src/api/rules-engine.ts';
 import type { BalancesView, BillsView, CardsView, CashFlowView, FreshnessView, SpendingView } from '../../src/api/views.ts';
+import type { QuotaState, RefreshReply } from '../../src/scheduler/refresh-sources.ts';
 import type { AccountPreview, AccountPreviewLine } from '../../src/api/account-import.ts';
 import type { ApplyResult, BillImportView, BillPreview, ImageOnly, PreviewLine } from '../../src/api/bill-import.ts';
 
@@ -282,6 +283,9 @@ export const api = {
   freshness: () => request<FreshnessView>('/api/freshness'),
   /** The owner opened Meu Pluggy to refresh: the server checks it every few seconds for a while. */
   watchSources: () => request<{ until: string }>('/api/sources/watch', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' }),
+  /** Asks the sources that take a refresh through their API (AUVP) to read their banks now. 202 when one accepted, 200 when every one is blocked by its quota. */
+  refreshSources: () => request<RefreshReply>('/api/sources/refresh', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' }),
+  refreshQuota: () => request<{ sources: QuotaState[] }>('/api/sources/refresh'),
   resetState: () => request<{ available: boolean; running?: boolean; mode?: 'soft' | 'hard' | null; step?: string | null; startedAt?: string | null; finishedAt?: string | null; result?: 'completed' | 'failed' | null; summary?: string | null; error?: string | null }>('/api/reset'),
   startReset: (mode: 'soft' | 'hard') => request<{ started: true }>('/api/reset', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ mode }) }),
   findings: () => request<{ items: FindingItem[] }>('/api/findings'),

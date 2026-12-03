@@ -9,6 +9,9 @@ flowchart TD
   subgraph SRC["1. Extração"]
     BANK["Bancos (Open Finance)"] --> MP["Meu Pluggy"]
     MP -->|"GET /items, /accounts, /v2/transactions, /bills"| AD["PluggyAdapter<br/>src/adapters/pluggy"]
+    BANK --> AU["AUVP Financeiro<br/>(agrega os itens do Pluggy)"]
+    AU -->|"GET /items, /accounts, /transactions (2 passadas), /bills"| AA["AuvpAdapter<br/>src/adapters/auvp"]
+    AA --> OBS
     MP -. "webhook item/* e transactions/*" .-> HOOK["POST /api/hooks/pluggy/token<br/>src/http/pluggy-hook.ts"]
     HOOK --> OBS["Observer<br/>src/scheduler/observer.ts"]
     POLL["Conferência a cada 30 min<br/>(2 min sem webhook)"] --> OBS
@@ -18,6 +21,7 @@ flowchart TD
   end
 
   subgraph STORE["2. Armazenamento (SQLite)"]
+    AA -->|"respostas brutas e registros normalizados"| RAW
     AD -->|"respostas brutas"| RAW[("raw_snapshots")]
     AD -->|"normaliza: sinal, moeda, partes, parcela"| ST[("source_transactions<br/>source_accounts<br/>source_bills<br/>freshness")]
   end
@@ -143,6 +147,8 @@ Renda esperada (`incomeEvents` em `src/api/projection.ts`, a mesma para o Mês e
 ## 7. Janela de leitura
 
 Cada vez que a fonte avisa que há dado novo, o app relê os últimos 45 dias (`SYNC_LOOKBACK_DAYS`, `src/scheduler/defaults.ts`; eram 14). Uma compra de cartão fica pendente até a fatura fechar e pode mudar ao ser lançada, então a janela precisa passar de uma fatura. A leitura é de dados que o Meu Pluggy já tem, e não gasta a cota mensal de leituras dos bancos.
+
+Fonte AUVP (`docs/auvp.md`): a leitura passa por `AuvpAdapter` e tem a mesma janela, mas o AUVP guarda cerca de 90 dias. A leitura declara `coveredFrom` (`TransactionRead`), e a limpeza da seção 8 nunca remove registros anteriores a essa data. A precedência entre fontes é `pierre`, `pluggy`, `auvp`, `pdf`: o AUVP preenche lacunas e costuma ser mais novo, e o Pluggy vence os empates. Uma conta do AUVP e uma do Pluggy viram uma só pelo rótulo do banco (sem maiúsculas e acentos) e por transações em comum ou, num cartão, pelos 4 últimos dígitos.
 
 ## 8. Limpeza do que o Meu Pluggy deixa de listar
 

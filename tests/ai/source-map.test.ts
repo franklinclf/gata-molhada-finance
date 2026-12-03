@@ -62,3 +62,19 @@ test('every label of the Meu Pluggy tree maps to one of our categories, except t
 test('the broad labels are not mapped', () => {
   for (const label of GENERIC_SOURCE_LABELS) assert.equal(mapSourceCategory(label), null);
 });
+
+test('the Portuguese names AUVP gives reach the same categories as the English ones', () => {
+  const pairs: Array<[string, string]> = [
+    ['Supermercado', 'Supermercado'],
+    ['Restaurantes, bares e lanchonetes', 'Restaurantes e bares'],
+    ['Transferência mesma titularidade - PIX', 'Transferência entre minhas contas'],
+    ['Pagamento de cartão de crédito', 'Pagamento de fatura'],
+    ['Postos de combustível', 'Combustível e carro'],
+    ['Seguro de vida', 'Seguros'],
+    ['Aluguel de carros', 'Viagens'],
+    ['Tarifas bancárias', 'Impostos e taxas'],
+  ];
+  for (const [label, category] of pairs) assert.equal(mapSourceCategory(label), category, label);
+  assert.equal(mapSourceCategory('Gas stations'), mapSourceCategory('Postos de combustível'));
+  for (const generic of ['Compras', 'Serviços', 'Alimentos e bebidas']) assert.equal(mapSourceCategory(generic), null, generic);
+});

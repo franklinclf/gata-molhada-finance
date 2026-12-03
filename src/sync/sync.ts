@@ -114,7 +114,9 @@ async function runSync(adapter: SourceAdapter, deps: SyncDeps, since: Date, opti
     // source (deleted, or re-created under a new id when it posted). The first day stays out as a margin for the time zone.
     // Only accounts read to the end are checked, and an account that came back empty or lost most of its records is kept.
     if (!result.errors.some((e) => e.startsWith('accounts:')) && read.readAccountIds.length > 0) {
-      const pruned = store.pruneUnseenSourceTransactions(adapter.id, read.readAccountIds, new Date(since.getTime() + 86_400_000).toISOString(), seenAt, seenAt, options.fullWindow === true);
+      // A source with a short history (AUVP keeps about 90 days) cannot prove that older records are gone.
+      const pruneFrom = new Date(Math.max(since.getTime() + 86_400_000, read.coveredFrom ? Date.parse(read.coveredFrom) : 0)).toISOString();
+      const pruned = store.pruneUnseenSourceTransactions(adapter.id, read.readAccountIds, pruneFrom, seenAt, seenAt, options.fullWindow === true);
       if (pruned.skipped.length > 0) {
         const names = new Map(store.listSourceAccounts(adapter.id).map((a) => [a.externalId, `${a.institution} / ${a.name}`]));
         for (const skip of pruned.skipped) {

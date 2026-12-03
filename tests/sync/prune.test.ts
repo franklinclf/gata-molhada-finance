@@ -90,3 +90,16 @@ test('two syncs of one source run one after the other', async () => {
   await Promise.all([syncSource(slow, { store, now }, SINCE), syncSource(slow, { store, now }, SINCE)]);
   assert.deepEqual(order, ['start', 'end', 'start', 'end']);
 });
+
+test('a read that says it covers only recent days does not remove older records it did not return', async () => {
+  const { store, adapter, data } = setup({ accounts: [account('a1')], transactions: [tx('keep', '2026-10-15'), tx('gone', '2026-10-16'), tx('also', '2026-10-17'), tx('old', '2026-10-05')] });
+  await syncSource(adapter, { store, now }, SINCE);
+  assert.equal(ids(store).length, 4);
+  // The provider forgets 'old' because its history is short, and really deleted 'gone'.
+  data.transactions = [tx('keep', '2026-10-15'), tx('also', '2026-10-17')];
+  const short = Object.assign(adapter, {
+    fetchTransactionRead: async (since: Date) => ({ transactions: await adapter.fetchTransactions(since), readAccountIds: ['a1'], failed: [], coveredFrom: '2026-10-10T00:00:00.000Z' }),
+  });
+  await syncSource(short, { store, now }, SINCE);
+  assert.deepEqual(ids(store), ['also', 'keep', 'old'], 'gone (inside the covered days) is removed, old (before them) is kept');
+});

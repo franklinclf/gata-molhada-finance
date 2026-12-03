@@ -9,6 +9,7 @@ import type { AnalystReply } from '../ai/analyst.ts';
 import type { AiRunReply, AiRunScope } from '../ai/job.ts';
 import { decide, validSignature, type DeployHook } from './deploy-hook.ts';
 import { parsePluggyEvent, tokenMatches, type PluggyHook } from './pluggy-hook.ts';
+import type { SourceRefresher } from '../scheduler/refresh-sources.ts';
 import type { Resetter } from '../sync/reset.ts';
 import { route, type RouteResult, type RouterDeps } from './router.ts';
 
@@ -37,6 +38,8 @@ export interface AppDeps extends RouterDeps {
   pluggyHook?: PluggyHook;
   /** Checks the source often for a while, because the owner asked for a refresh at Meu Pluggy. Null or absent when nothing watches the source. */
   watchSources?: () => { until: string } | null;
+  /** Asks the sources that take a refresh through their API (AUVP) to read their banks now. Absent when no source does. */
+  refreshSources?: SourceRefresher;
   /** Answers a question to the analyst. Absent when the AI is off. */
   /** Asks the categorizer now, for everything pending, everything again, or one transaction. Absent when the AI is off. */
   categorize?: (scope: AiRunScope) => Promise<AiRunReply>;
@@ -263,6 +266,25 @@ export function handle(request: AppRequest, deps: AppDeps): RouteResult {
       const watching = deps.watchSources?.() ?? null;
       return done(watching ? json(202, watching) : json(503, { error: 'unavailable' }));
     }
+    if (pathname === '/api/sources/refresh') {
+      if (method !== 'GET' && method !== 'POST') return done(notAllowed('GET, POST'));
+      const refresher = deps.refreshSources;
+      if (!refresher) return done(json(503, { error: 'unavailable' }));
+      return {
+        ...done(json(200, {})),
+        deferred: async () => {
+          try {
+            if (method === 'GET') return json(200, await refresher.state());
+            const reply = await refresher.request();
+            // Nothing asked and nothing blocked means every source failed, which is not an answer the owner can act on from the quota.
+            if (reply.requested.length === 0 && reply.blocked.length === 0) return json(502, { error: 'refresh_failed', message: 'A fonte não aceitou o pedido de atualização agora.', ...reply });
+            return json(reply.requested.length > 0 ? 202 : 200, reply);
+          } catch {
+            return json(500, { error: 'internal_error' });
+          }
+        },
+      };
+    }
     if (pathname === '/api/ai/run') {
       if (method !== 'POST') return done(notAllowed('POST'));
       if (!deps.categorize) return done(json(503, { error: 'unavailable' }));
@@ -357,19 +379,21 @@ export function handle(request: AppRequest, deps: AppDeps): RouteResult {
     }
 
     const now = deps.now();
+    // Which sources can be refreshed is known to the process, not the database, so it is added to the freshness view here.
+    const withRefreshable = (body: unknown): unknown => (pathname === '/api/freshness' && typeof body === 'object' && body !== null ? { ...body, refreshOnDemand: deps.refreshSources?.sources ?? [] } : body);
     // A view is computed from the whole database, so it is kept until the data changes or a minute passes (dates and "ago" texts move with the clock).
     const VIEW_CACHE = VIEW_CACHES.get(deps.store) ?? new Map<string, { changes: number; at: number; body: unknown }>();
     VIEW_CACHES.set(deps.store, VIEW_CACHE);
     const cacheKey = method === 'GET' ? `${pathname}?${request.search ?? ''}` : null;
     const changes = deps.store.changeCount();
     const cached = cacheKey === null ? undefined : VIEW_CACHE.get(cacheKey);
-    if (cached && cached.changes === changes && now.getTime() - cached.at < 60_000) return done(json(200, cached.body));
+    if (cached && cached.changes === changes && now.getTime() - cached.at < 60_000) return done(json(200, withRefreshable(cached.body)));
     const result = apiRoute(method, pathname, new URLSearchParams(request.search ?? ''), deps.store, now, request.body);
     if (cacheKey !== null && result?.status === 200 && deps.store.changeCount() === changes) {
       if (VIEW_CACHE.size >= 300) VIEW_CACHE.delete(VIEW_CACHE.keys().next().value as string);
       VIEW_CACHE.set(cacheKey, { changes, at: now.getTime(), body: result.body });
     }
-    return done(result ? json(result.status, result.body) : json(404, { error: 'not_found' }));
+    return done(result ? json(result.status, result.status === 200 ? withRefreshable(result.body) : result.body) : json(404, { error: 'not_found' }));
   }
   return json(404, { error: 'not_found' });
 }

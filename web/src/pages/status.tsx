@@ -7,7 +7,7 @@ import { useLoad } from '../hooks.ts';
 import { invalidateData } from '../invalidate.ts';
 import { patchParams } from '../router.ts';
 import { Loading } from '../ui.tsx';
-import { whenAhead } from './page-logic.ts';
+import { availableAgain, whenAhead } from './page-logic.ts';
 
 type Source = FreshnessView['sources'][number];
 
@@ -16,6 +16,19 @@ const WATCH_MS = 10 * 60_000;
 
 /** A refresh the owner started at Meu Pluggy: which banks, and when each was last read before it. */
 type Watch = { institutions: string[]; before: Record<string, string>; until: number; popups: Array<{ institutions: string[]; window: Window }> };
+
+/** A refresh asked through a source's API (AUVP): which rows to follow, and when each was last read before it. */
+type ApiWatch = { sources: string[]; before: Record<string, string>; until: number };
+
+const rowKey = (src: Source): string => `${src.sourceId}|${src.institution}`;
+
+/**
+ * The rows the Meu Pluggy flow follows. When Pluggy itself is read, its rows (an AUVP row of the same bank would otherwise
+ * have to move too); when only another source is, all of them, since the Meu Pluggy connections are what feeds them.
+ */
+function meuPluggyRows(sources: Source[]): Source[] {
+  return sources.some((s) => s.sourceId === 'pluggy') ? sources.filter((s) => s.sourceId === 'pluggy') : sources;
+}
 
 /** One connection to open: its link and the banks it covers. */
 type Target = { link: string; institutions: string[] };
@@ -54,10 +67,24 @@ function alertText(event: string, code: string | null, message: string | null): 
 export function StatusPage({ now, hidden, embedded = false }: { now: Date; hidden: boolean; embedded?: boolean }) {
   const [watch, setWatch] = useState<Watch | null>(null);
   const [refreshNote, setRefreshNote] = useState<string | null>(null);
+  const [apiWatch, setApiWatch] = useState<ApiWatch | null>(null);
+  const [apiBusy, setApiBusy] = useState(false);
+  // When the owner can ask again, from the last answer or the quota read at load.
+  const [blockedUntil, setBlockedUntil] = useState<string | null>(null);
   // Windows the browser would not open together with the first one: each needs a click of its own.
   const [blockedTargets, setBlockedTargets] = useState<Target[]>([]);
   // While a refresh is followed, the read is checked every few seconds instead of every minute.
-  const fresh = useLoad(() => api.freshness(), [], watch ? 4_000 : 60_000);
+  const fresh = useLoad(() => api.freshness(), [], watch || apiWatch ? 4_000 : 60_000);
+  const onDemand = fresh.data?.refreshOnDemand ?? [];
+  const mpRows = meuPluggyRows(fresh.data?.sources ?? []);
+  // A limit that already renewed no longer blocks the button.
+  const blocked = blockedUntil !== null && Date.parse(blockedUntil) > now.getTime() ? blockedUntil : null;
+  const onDemandKey = onDemand.join(',');
+  // The quota is read once when the page learns that a source takes refresh requests, so the button already says when it is blocked.
+  useEffect(() => {
+    if (onDemandKey === '') return;
+    api.refreshQuota().then((q) => setBlockedUntil(q.sources.find((x) => !x.available && x.nextAvailableAt)?.nextAvailableAt ?? null)).catch(() => {});
+  }, [onDemandKey]);
   const findings = useLoad(() => api.findings(), []);
   const ai = useLoad(() => api.ai(), []);
   const [busy, setBusy] = useState<string | null>(null);
@@ -76,6 +103,42 @@ export function StatusPage({ now, hidden, embedded = false }: { now: Date; hidde
     }
   };
   const refreshed = (src: Source): boolean => watch !== null && Date.parse(src.lastUpdatedAt) > Date.parse(watch.before[src.institution] ?? '') && !src.syncing;
+  const apiRefreshed = (src: Source): boolean => apiWatch !== null && Date.parse(src.lastUpdatedAt) > Date.parse(apiWatch.before[rowKey(src)] ?? '') && !src.syncing;
+  /** Asks the source to read its banks now, then follows the rows with the same polling the Meu Pluggy flow uses. */
+  const refreshNow = async () => {
+    setApiBusy(true);
+    setRefreshNote(null);
+    try {
+      const reply = await api.refreshSources();
+      const blocked = reply.blocked.find((b) => b.nextAvailableAt)?.nextAvailableAt ?? null;
+      setBlockedUntil(blocked);
+      if (reply.requested.length > 0) {
+        const rows = (fresh.data?.sources ?? []).filter((src) => reply.requested.includes(src.sourceId));
+        setApiWatch({ sources: reply.requested, before: Object.fromEntries(rows.map((src) => [rowKey(src), src.lastUpdatedAt])), until: Date.now() + WATCH_MS });
+        setRefreshNote('Pedido enviado. O app confere os bancos a cada poucos segundos e atualiza os números quando o AUVP terminar.');
+      } else if (blocked) {
+        setRefreshNote('O AUVP já atendeu o limite de uma atualização por dia.');
+      }
+    } catch (e) {
+      setRefreshNote(e instanceof Error ? e.message : 'Não foi possível pedir a atualização.');
+    } finally {
+      setApiBusy(false);
+    }
+  };
+  useEffect(() => {
+    if (!apiWatch || !fresh.data) return;
+    const watched = fresh.data.sources.filter((src) => apiWatch.sources.includes(src.sourceId));
+    const done = watched.filter(apiRefreshed);
+    const finished = watched.length > 0 && done.length === watched.length;
+    if (!finished && Date.now() < apiWatch.until) return;
+    setApiWatch(null);
+    if (done.length > 0) invalidateData();
+    setRefreshNote(
+      finished
+        ? `Pronto: ${done.map((src) => src.institution).join(', ')} ${done.length === 1 ? 'foi lido' : 'foram lidos'} agora, e os números já estão atualizados.`
+        : `${done.length > 0 ? `Lido agora: ${done.map((src) => src.institution).join(', ')}. ` : ''}O AUVP não terminou ${done.length > 0 ? 'os outros ' : ''}em 10 minutos. O app continua conferindo a cada 5 minutos e traz os dados quando chegarem.`,
+    );
+  }, [fresh.data, apiWatch]);
   /** Opens the connections at Meu Pluggy, where the owner taps Atualizar, and follows them until the new data is in. */
   const startRefresh = (event: MouseEvent, targets: Target[]) => {
     const popups = targets.flatMap((t, i) => {
@@ -85,7 +148,7 @@ export function StatusPage({ now, hidden, embedded = false }: { now: Date; hidde
     // Without a window of its own, the link opens as a normal tab and the page still follows.
     if (popups.length > 0) event.preventDefault();
     const institutions = targets.flatMap((t) => t.institutions);
-    setWatch({ institutions, before: Object.fromEntries((fresh.data?.sources ?? []).map((src) => [src.institution, src.lastUpdatedAt])), until: Date.now() + WATCH_MS, popups });
+    setWatch({ institutions, before: Object.fromEntries(meuPluggyRows(fresh.data?.sources ?? []).map((src) => [src.institution, src.lastUpdatedAt])), until: Date.now() + WATCH_MS, popups });
     // A browser lets one click open one window; the others wait for their own click, in the buttons below the list.
     const opened = new Set(popups.map((p) => p.institutions.join('|')));
     const waiting = popups.length > 0 ? targets.filter((t) => !opened.has(t.institutions.join('|'))) : [];
@@ -102,7 +165,7 @@ export function StatusPage({ now, hidden, embedded = false }: { now: Date; hidde
   };
   useEffect(() => {
     if (!watch || !fresh.data) return;
-    const watched = fresh.data.sources.filter((src) => watch.institutions.includes(src.institution));
+    const watched = meuPluggyRows(fresh.data.sources).filter((src) => watch.institutions.includes(src.institution));
     const done = watched.filter(refreshed).map((src) => src.institution);
     const finished = watched.length > 0 && done.length === watched.length;
     // Each window closes as soon as the banks it covers are read; the rest close when all are, or when the time is up.
@@ -120,7 +183,11 @@ export function StatusPage({ now, hidden, embedded = false }: { now: Date; hidde
         : `${done.length > 0 ? `Lido agora: ${done.join(', ')}. ` : ''}O Meu Pluggy não terminou ${done.length > 0 ? 'os outros ' : ''}em 10 minutos. Quando terminar, o aviso dele traz os dados, e o app confere de novo a cada 30 minutos.`,
     );
   }, [fresh.data, watch]);
-  const rowState = (src: Source): string | null => (!watch?.institutions.includes(src.institution) ? null : src.syncing ? 'lendo os dados' : refreshed(src) ? 'lido agora' : 'esperando o Meu Pluggy');
+  const rowState = (src: Source): string | null => {
+    if (apiWatch?.sources.includes(src.sourceId)) return src.syncing ? 'lendo os dados' : apiRefreshed(src) ? 'lido agora' : 'esperando o AUVP';
+    if (!mpRows.includes(src) || !watch?.institutions.includes(src.institution)) return null;
+    return src.syncing ? 'lendo os dados' : refreshed(src) ? 'lido agora' : 'esperando o Meu Pluggy';
+  };
   return (
     <div class="page-body">
       {embedded ? <h2>Fontes e conferência</h2> : <h1 class="page-title">Fontes e conferência</h1>}
@@ -154,9 +221,16 @@ export function StatusPage({ now, hidden, embedded = false }: { now: Date; hidde
       <section class="panel">
         <div class="panel-head">
           <h2>Última leitura de cada banco</h2>
-          <ButtonLink variant="primary" size="sm" href="https://meu.pluggy.ai/connections" target="_blank" rel="noreferrer noopener" onClick={(e) => startRefresh(e, targetsOf(fresh.data?.sources ?? []))}>
-            Atualizar todos
-          </ButtonLink>
+          <div class="actions">
+            {onDemand.length > 0 && (
+              <Button variant="primary" size="sm" disabled={apiBusy || apiWatch !== null || blocked !== null} title="Pede ao AUVP que leia todos os bancos agora. O AUVP aceita um pedido por dia." onClick={() => void refreshNow()}>
+                Atualizar agora
+              </Button>
+            )}
+            <ButtonLink variant={onDemand.length > 0 ? 'secondary' : 'primary'} size="sm" href="https://meu.pluggy.ai/connections" target="_blank" rel="noreferrer noopener" onClick={(e) => startRefresh(e, targetsOf(meuPluggyRows(fresh.data?.sources ?? [])))}>
+              Atualizar todos
+            </ButtonLink>
+          </div>
         </div>
         {!fresh.data ? (
           <Loading error={fresh.error} />
@@ -171,13 +245,16 @@ export function StatusPage({ now, hidden, embedded = false }: { now: Date; hidde
                 {s.quotaExhausted && <span class="badge bad">limite do banco atingido</span>}
                 {rowState(s) && <span class={rowState(s) === 'lido agora' ? 'badge good' : 'badge'}>{rowState(s)}</span>}
                 <span class={s.late ? 'bad-text' : 'muted'}>{ago(s.lastUpdatedAt, now)}</span>
+                {mpRows.includes(s) && (
                 <ButtonLink size="sm" href={s.link} target="_blank" rel="noreferrer noopener" title="Abre a conexão no Meu Pluggy numa janela pequena; toque em Atualizar lá e o app acompanha" onClick={(e) => startRefresh(e, [{ link: s.link, institutions: [s.institution] }])}>
                   Atualizar
                 </ButtonLink>
+                )}
               </li>
             ))}
           </ul>
         )}
+        {blocked && <div class="note" role="status">{availableAgain(blocked, now)}</div>}
         {refreshNote && <div class="note" role="status">{refreshNote}</div>}
         {watch && blockedTargets.length > 0 && (
           <div class="actions">
@@ -188,6 +265,7 @@ export function StatusPage({ now, hidden, embedded = false }: { now: Date; hidde
             ))}
           </div>
         )}
+        {onDemand.length > 0 && <div class="note">"Atualizar agora" pede ao AUVP que leia todos os bancos de uma vez, no máximo uma vez por dia. Para um banco que o AUVP não cobre, use "Atualizar" no Meu Pluggy.</div>}
         <div class="note">As horas são de quando o Meu Pluggy leu cada banco, o que ele faz sozinho uma vez por dia. O Pluggy não deixa outro app pedir essa leitura, só o próprio Meu Pluggy. Por isso "Atualizar" abre a conexão no Meu Pluggy numa janela pequena: toque em Atualizar lá, e o app acompanha, lê os dados assim que o banco responder e fecha a janela. Fora disso, o aviso do Meu Pluggy (webhook) traz os dados novos em segundos, e o app confere por garantia a cada 30 minutos.</div>
       </section>
       <section class="panel">

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { billPaymentNote, cellMoney, choiceOf, countNote, currentLabel, cycleCaption, cycleOption, endpoints, estimatedNote, otherCycles, resolveCycle, internalNote, localStamp, recurringWhen, splitZero, tileSums, times, trendChange, whenAhead } from '../../web/src/pages/page-logic.ts';
+import { availableAgain, billPaymentNote, cellMoney, choiceOf, countNote, currentLabel, cycleCaption, cycleOption, endpoints, estimatedNote, otherCycles, resolveCycle, internalNote, localStamp, recurringWhen, splitZero, tileSums, times, trendChange, whenAhead } from '../../web/src/pages/page-logic.ts';
 
 const NOW = new Date('2026-11-08T15:00:00Z');
 
@@ -156,4 +156,10 @@ test('the list says how many estimated installments are in its totals', () => {
   assert.match(estimatedNote({ count: 1, expense: 5500 }, false)!, /^1 parcela estimada \(R\$\s?55,00\) nas somas\.$/);
   assert.match(estimatedNote({ count: 3, expense: 5500 }, false)!, /3 parcelas estimadas/);
   assert.doesNotMatch(estimatedNote({ count: 3, expense: 5500 }, true)!, /\d,\d\d/);
+});
+
+test('a blocked refresh says when it can be asked again', () => {
+  assert.equal(availableAgain('2026-11-08T21:00:00Z', NOW), 'Disponível de novo em 18:00');
+  assert.equal(availableAgain('2026-11-09T03:40:00Z', NOW), 'Disponível de novo em amanhã 00:40');
+  assert.equal(availableAgain('2026-11-20T15:00:00Z', NOW), 'Disponível de novo em 20/11 12:00');
 });

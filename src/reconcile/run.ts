@@ -1,4 +1,4 @@
-import { PDF_SOURCE } from '../core/sources.ts';
+import { AUVP_SOURCE, PDF_SOURCE } from '../core/sources.ts';
 import { DATA_START, startOfLocalDay } from '../core/time.ts';
 import type { SourceAccount, SourceBill, SourceTransaction } from '../core/types.ts';
 import type { Store } from '../store/store.ts';
@@ -8,11 +8,13 @@ import { reconcileTransactions, type TransactionReconciliation } from './transac
 import type { AccountReconciliation, SourceView } from './types.ts';
 
 /**
- * Order of precedence between sources, earlier entries win. Meu Pluggy is the only aggregator today; 'pierre' stays in the
- * list so records saved from it (a backup restored, an old copy) still rank first if they ever come back. Statements the
- * owner uploads as PDF come last: on a charge both have, Pluggy's day, amount and text win, and the PDF adds what Pluggy lacks.
+ * Order of precedence between sources, earlier entries win. 'pierre' stays in the list so records saved from it (a backup
+ * restored, an old copy) still rank first if they ever come back. Pluggy comes next: it keeps the richer fields (raw text,
+ * parties, bills with a closing date) and wins ties. AUVP follows: it reads the same items through its own aggregation, so it
+ * fills gaps and is often fresher, but it yields on a charge both have. Statements the owner uploads as PDF come last: on a
+ * charge they share, the aggregator's day, amount and text win, and the PDF adds what the aggregators lack.
  */
-export const DEFAULT_SOURCE_PRIORITY: readonly string[] = ['pierre', 'pluggy', PDF_SOURCE];
+export const DEFAULT_SOURCE_PRIORITY: readonly string[] = ['pierre', 'pluggy', AUVP_SOURCE, PDF_SOURCE];
 
 /** The listed sources that exist, in order, then any other registered source (a new adapter is never silently ignored). */
 export function sourcePriority(store: Store, base: readonly string[] = DEFAULT_SOURCE_PRIORITY): string[] {

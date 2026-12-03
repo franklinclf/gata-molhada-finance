@@ -23,6 +23,7 @@ import { fetchHttpClient, retryingClient } from './core/http.ts';
 import { observedSources } from './scheduler/defaults.ts';
 import { formatObserverEvent } from './scheduler/events.ts';
 import { Observer } from './scheduler/observer.ts';
+import { createSourceRefresher } from './scheduler/refresh-sources.ts';
 import { createResetter } from './sync/reset.ts';
 import { reconcileAfterSync } from './scheduler/reconcile-after-sync.ts';
 import { openSqliteStore } from './store/sqlite-store.ts';
@@ -162,7 +163,12 @@ const watchSources = (): { until: string } | null => {
   observer.boost('pluggy', until);
   return { until: new Date(until).toISOString() };
 };
-const server = createHttpServer({ store, version: config.version, auth, secureCookies: config.secureCookies, resetter, backup, deployHook, pluggyHook, watchSources, analyst, categorize, deployNow: config.version === 'dev' ? undefined : deployNow, startedAt: new Date().toISOString() }, config.webDir);
+// Sources that take a refresh through their API (AUVP): once one accepts, it is checked every 15 seconds until the new data shows.
+const refreshSources = createSourceRefresher(adapters, (ids) => {
+  const until = Date.now() + WATCH_MS;
+  for (const id of ids) observer?.boost(id, until);
+});
+const server = createHttpServer({ store, version: config.version, auth, secureCookies: config.secureCookies, resetter, backup, deployHook, pluggyHook, watchSources, refreshSources, analyst, categorize, deployNow: config.version === 'dev' ? undefined : deployNow, startedAt: new Date().toISOString() }, config.webDir);
 
 const observerStop = new AbortController();
 if (config.observer) {

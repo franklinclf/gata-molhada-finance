@@ -10,6 +10,7 @@ import { addMonthsToDay, cyclesFor, type Cycle } from './cycles.ts';
 import { estimatedTransactions, installments } from './installments.ts';
 import { quotaReport } from '../scheduler/quota.ts';
 import { pendingSyncKey } from '../scheduler/defaults.ts';
+import { connectionIssuesKey } from '../core/sources.ts';
 import type { Store } from '../store/store.ts';
 import { readAlerts } from '../http/pluggy-hook.ts';
 import { stamp, type Stamped } from './stamp.ts';
@@ -518,9 +519,25 @@ export function dataHealth(store: Store, now: Date): HealthIssue[] {
     if (!f.consentExpiresAt) continue;
     const days = Math.floor((Date.parse(f.consentExpiresAt) - now.getTime()) / 86_400_000);
     if (days > CONSENT_WARNING_DAYS) continue;
-    issues.push({ id: `consent-${f.institution}`, message: days < 0 ? `O consentimento de ${f.institution} venceu. Os dados dele deixaram de ser lidos até você renovar no Meu Pluggy.` : `O consentimento de ${f.institution} vence em ${days === 0 ? 'menos de 1 dia' : `${days} dia${days === 1 ? '' : 's'}`}. Renove no Meu Pluggy antes disso, senão os dados dele deixam de chegar.` });
+    issues.push({ id: `consent-${f.sourceId === 'pluggy' ? '' : `${f.sourceId}-`}${f.institution}`, message: days < 0 ? `O consentimento de ${f.institution} venceu. Os dados dele deixaram de ser lidos até você renovar no Meu Pluggy.` : `O consentimento de ${f.institution} vence em ${days === 0 ? 'menos de 1 dia' : `${days} dia${days === 1 ? '' : 's'}`}. Renove no Meu Pluggy antes disso, senão os dados dele deixam de chegar.` });
   }
+  issues.push(...sourceConnectionIssues(store));
   return issues;
+}
+
+/** Notes a source left about connections that need the owner (AUVP: reconnect, partial import). Replaced at every read of the source. */
+function sourceConnectionIssues(store: Store): HealthIssue[] {
+  const out: HealthIssue[] = [];
+  for (const sourceId of store.listSourceIds()) {
+    let list: unknown = [];
+    try {
+      list = JSON.parse(store.getSetting(connectionIssuesKey(sourceId)) ?? '[]');
+    } catch {
+      continue;
+    }
+    if (Array.isArray(list)) list.forEach((message, i) => typeof message === 'string' && out.push({ id: `connection-${sourceId}-${i}`, message }));
+  }
+  return out;
 }
 
 /** Money can be off by a few cents or a rounding on the issuer's side; below this the two figures count as equal. */
@@ -638,6 +655,8 @@ export interface FreshnessView {
   generatedAt: string;
   health: HealthIssue[];
   sources: Array<{ sourceId: string; institution: string; lastUpdatedAt: string; observedAt: string; quotaExhausted: boolean; consentExpiresAt: string | null; nextSyncAt: string | null; /** Hours between reads the source is expected to keep. */ expectedEveryHours: number; /** The last read is older than the expected rhythm allows: the sync is stuck, not just a day old. */ late: boolean; /** A change was seen and the app is still reading it. */ syncing: boolean; /** The page of this connection at Meu Pluggy, where the owner can update it. */ link: string }>;
+  /** Sources whose refresh the owner can ask for through the API (POST /api/sources/refresh). Empty when there is none. */
+  refreshOnDemand: string[];
   /** Connections the provider said need the owner (login expired, consent to renew). */
   connectionAlerts: Array<{ institution: string; event: string; code: string | null; message: string | null; at: string }>;
   quota: ReturnType<typeof quotaReport>;
@@ -657,9 +676,10 @@ export function meuPluggyLinks(store: Store): Record<string, string> {
   }
 }
 
-export function freshness(store: Store, now: Date): FreshnessView {
+export function freshness(store: Store, now: Date, refreshOnDemand: string[] = []): FreshnessView {
   return {
     generatedAt: now.toISOString(),
+    refreshOnDemand,
     health: dataHealth(store, now),
     sources: store.listFreshness().map((f) => ({ sourceId: f.sourceId, institution: f.institution, lastUpdatedAt: f.lastUpdatedAt, observedAt: f.observedAt, quotaExhausted: f.quotaExhausted === true, consentExpiresAt: f.consentExpiresAt ?? null, nextSyncAt: f.nextSyncAt ?? null, expectedEveryHours: EXPECTED_READ_HOURS, late: isLate(f.lastUpdatedAt, now), syncing: store.getSetting(pendingSyncKey(f.sourceId)) === '1', link: meuPluggyLinks(store)[f.institution] ?? MEU_PLUGGY_CONNECTIONS })),
     connectionAlerts: Object.values(readAlerts(store)).sort((a, b) => a.institution.localeCompare(b.institution)),
