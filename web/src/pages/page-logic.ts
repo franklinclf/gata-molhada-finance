@@ -82,6 +82,12 @@ export function whenAhead(iso: string, now: Date): string {
   return localStamp(iso);
 }
 
+/** "Disponível de novo em 19:10" (today), "em amanhã 00:40" or "em 09/11 00:40": when a refresh limit renews. */
+export function availableAgain(iso: string, now: Date): string {
+  const when = whenAhead(iso, now);
+  return `Disponível de novo em ${when.startsWith('hoje ') ? when.slice(5) : when}`;
+}
+
 /** First and last point of a series, for the labels a chart without axes needs. */
 export function endpoints(days: string[], values: number[], hidden: boolean): { from: string; to: string } | null {
   if (days.length < 2 || values.length !== days.length) return null;

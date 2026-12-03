@@ -1,7 +1,8 @@
+import { AuvpAdapter } from '../adapters/auvp/adapter.ts';
 import { PluggyAdapter } from '../adapters/pluggy/adapter.ts';
 import type { SourceAdapter } from '../core/adapter.ts';
 import type { HttpClient } from '../core/http.ts';
-import { MANUAL_IMPORT_SOURCES } from '../core/sources.ts';
+import { AUVP_SOURCE, connectionIssuesKey, MANUAL_IMPORT_SOURCES } from '../core/sources.ts';
 import type { Store } from '../store/store.ts';
 import type { AdapterEnv } from './config.ts';
 import { createSnapshotSink, registerAdapter } from './sync.ts';
@@ -19,6 +20,21 @@ export function buildAdapters(env: AdapterEnv, deps: BuildDeps): SourceAdapter[]
 
   if (env.pluggy) {
     adapters.push(new PluggyAdapter(env.pluggy, { http: deps.http, sink: createSnapshotSink(deps.store, 'pluggy', now), now }));
+  }
+  if (env.auvp) {
+    adapters.push(
+      new AuvpAdapter(env.auvp, {
+        http: deps.http,
+        sink: createSnapshotSink(deps.store, AUVP_SOURCE, now),
+        now,
+        // Shown on the status page. A write that changes nothing is skipped, so a quiet connection does not touch the change count.
+        report: (issues) => {
+          const key = connectionIssuesKey(AUVP_SOURCE);
+          const value = JSON.stringify(issues);
+          if (deps.store.getSetting(key) !== value) deps.store.setSetting(key, value, now().toISOString());
+        },
+      }),
+    );
   }
   for (const adapter of adapters) registerAdapter(adapter, deps.store, now());
   return adapters;

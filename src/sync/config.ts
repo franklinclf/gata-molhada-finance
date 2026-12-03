@@ -1,7 +1,24 @@
+import { AUVP_BASE_URL, type AuvpConfig } from '../adapters/auvp/adapter.ts';
+import { parseAuvpLabels } from '../adapters/auvp/labels.ts';
 import type { PluggyConfig, PluggyItemConfig } from '../adapters/pluggy/adapter.ts';
 
 export interface AdapterEnv {
   pluggy?: PluggyConfig;
+  auvp?: AuvpConfig;
+}
+
+/** The key travels in a header, so the address must be https (plain http only for a local test server). */
+function auvpBaseUrl(value: string | undefined): string {
+  const raw = value?.trim() || AUVP_BASE_URL;
+  let url: URL;
+  try {
+    url = new URL(raw);
+  } catch {
+    throw new Error('AUVP_BASE_URL: not a valid address');
+  }
+  const local = url.hostname === 'localhost' || url.hostname === '127.0.0.1';
+  if (url.protocol !== 'https:' && !(local && url.protocol === 'http:')) throw new Error('AUVP_BASE_URL: must be an https address');
+  return raw.replace(/\/+$/, '');
 }
 
 /**
@@ -40,6 +57,11 @@ export function loadAdapterEnv(env: Record<string, string | undefined>): Adapter
     out.pluggy = { clientId: clientId as string, clientSecret: clientSecret as string, items: parsePluggyItems(items as string) };
   } else if (given > 0) {
     throw new Error('Pluggy needs PLUGGY_CLIENT_ID, PLUGGY_CLIENT_SECRET and PLUGGY_ITEMS together');
+  }
+  const auvpKey = env.AUVP_API_KEY?.trim();
+  if (auvpKey) {
+    const labels = env.AUVP_LABELS?.trim();
+    out.auvp = { apiKey: auvpKey, baseUrl: auvpBaseUrl(env.AUVP_BASE_URL), labels: labels ? parseAuvpLabels(labels) : {} };
   }
   return out;
 }

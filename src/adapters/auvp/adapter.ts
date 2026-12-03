@@ -1,0 +1,360 @@
+import {
+  RefreshQuotaExceededError,
+  type AdapterCapabilities,
+  type RefreshHandle,
+  type RefreshQuota,
+  type SourceAdapter,
+  type TransactionRead,
+} from '../../core/adapter.ts';
+import { SourceFormatError, SourceHttpError, type HttpClient, type SnapshotSink } from '../../core/http.ts';
+import { institutionKey } from '../../core/names.ts';
+import { AUVP_SOURCE } from '../../core/sources.ts';
+import type { AccountKind, Freshness, SourceAccount, SourceBill, SourceTransaction } from '../../core/types.ts';
+import { asArray, asRecord, optString, UnsupportedAccountError } from '../shape.ts';
+import { labelFor, type ItemHint, type LabelOrigin } from './labels.ts';
+import { isReadable, normalizeAccount, normalizeBill, normalizeTransactions } from './normalize.ts';
+
+export const AUVP_BASE_URL = 'https://financas-api.auvp.com.br';
+
+export interface AuvpConfig {
+  apiKey: string;
+  baseUrl: string;
+  /** Item id to institution label, from AUVP_LABELS. */
+  labels: Record<string, string>;
+}
+
+export interface AuvpDeps {
+  http: HttpClient;
+  sink: SnapshotSink;
+  now?: () => Date;
+  /** Receives the connection problems AUVP reports (reconnect needed, partial import), replacing the last list. Empty clears. */
+  report?: (issues: string[]) => void;
+}
+
+const MAX_PAGES = 200;
+const PAGE_SIZE = 100;
+/** AUVP keeps about this many days of history, so a read cannot vouch for records older than that. */
+export const HISTORY_DAYS = 90;
+const DAY_MS = 86_400_000;
+/** Future installments are listed too. The window ends this far ahead so none is cut off. */
+const AHEAD_DAYS = 400;
+
+interface Item {
+  itemId: string | null;
+  connectorName: string | null;
+  lastUpdatedAt: string | null;
+  nextSyncAt: string | null;
+  consentExpiresAt: string | null;
+}
+
+interface Known {
+  auvpId: string;
+  kind: AccountKind;
+  itemId: string | null;
+  /** Institution and account name, for notes that must say which account had a problem. */
+  label: string;
+}
+
+const day = (date: Date): string => date.toISOString().slice(0, 10);
+
+/** An ISO instant from a response, or null when it is missing or not a date. */
+function instantOrNull(value: unknown): string | null {
+  if (typeof value !== 'string' || Number.isNaN(Date.parse(value))) return null;
+  return new Date(value).toISOString();
+}
+
+/** A list under the response itself or under one of the usual keys. */
+function listOf(body: unknown, keys: string[], path: string): unknown[] {
+  if (Array.isArray(body)) return body;
+  const record = asRecord(body, path);
+  for (const key of keys) if (Array.isArray(record[key])) return record[key] as unknown[];
+  throw new SourceFormatError(`${path}: expected a list`);
+}
+
+export class AuvpAdapter implements SourceAdapter {
+  readonly id = AUVP_SOURCE;
+  readonly capabilities: AdapterCapabilities = {
+    refreshOnDemand: true,
+    pendingTransactions: true,
+    creditLimits: true,
+    rawDescription: false,
+    installments: true,
+  };
+
+  private readonly config: AuvpConfig;
+  private readonly http: HttpClient;
+  private readonly sink: SnapshotSink;
+  private readonly now: () => Date;
+  private readonly report: (issues: string[]) => void;
+  private readonly baseUrl: string;
+  /** Readable accounts by the Pluggy account id, which is the id the app stores. Rebuilt on every account read. */
+  private readonly accounts = new Map<string, Known>();
+  /** Label of each item that has a readable account. */
+  private readonly itemLabels = new Map<string, string>();
+  /** Every item that had any account, hidden or not, so an item that shows up later is told apart from one the owner turned off. */
+  private readonly itemsSeen = new Set<string>();
+  private categories: ReadonlyMap<string, string> = new Map();
+  private warnings: string[] = [];
+
+  constructor(config: AuvpConfig, deps: AuvpDeps) {
+    this.config = config;
+    this.http = deps.http;
+    this.sink = deps.sink;
+    this.now = deps.now ?? (() => new Date());
+    this.report = deps.report ?? (() => {});
+    this.baseUrl = config.baseUrl.replace(/\/+$/, '');
+  }
+
+  drainWarnings(): string[] {
+    const out = this.warnings;
+    this.warnings = [];
+    return out;
+  }
+
+  async fetchAccounts(): Promise<{ accounts: SourceAccount[]; freshness: Freshness[] }> {
+    const items = await this.readItems(true);
+    const accounts = await this.loadAccounts(true, items);
+    await this.checkHealth();
+    return { accounts, freshness: this.freshnessOf(items, this.now().toISOString()) };
+  }
+
+  /** Reads only the item list, which is cheap and does not touch the banks. */
+  async fetchFreshness(): Promise<Freshness[]> {
+    const items = await this.readItems(false);
+    // Without accounts, or with an item that was not there at the last account read (a new connection), the accounts are read to label it.
+    if (this.accounts.size === 0 || items.some((i) => i.itemId !== null && !this.itemsSeen.has(i.itemId))) await this.loadAccounts(false, items);
+    return this.freshnessOf(items, this.now().toISOString());
+  }
+
+  private async loadAccounts(record: boolean, items?: Item[]): Promise<SourceAccount[]> {
+    const body = asRecord(await this.get('/accounts', record), 'auvp.accounts');
+    const raws = asArray(body.accounts, 'auvp.accounts.accounts').map((raw) => asRecord(raw, 'auvp.account'));
+    const known = items ?? (await this.readItems(false));
+    const connectors = new Map(known.flatMap((i) => (i.itemId !== null && i.connectorName !== null ? [[i.itemId, i.connectorName] as const] : [])));
+    const readable = raws.filter(isReadable);
+
+    // Rebuilt on every read, so an account AUVP dropped is not asked for again.
+    this.accounts.clear();
+    this.itemLabels.clear();
+    this.itemsSeen.clear();
+    for (const raw of raws) {
+      const itemId = optString(raw, 'item_id');
+      if (itemId !== null) this.itemsSeen.add(itemId);
+    }
+
+    // An item with no account at all (everything hidden or nothing yet) is known too, so it does not cost a read at every check.
+    for (const item of known) if (item.itemId !== null) this.itemsSeen.add(item.itemId);
+
+    const byItem = new Map<string, Array<Record<string, unknown>>>();
+    for (const raw of readable) {
+      const itemId = optString(raw, 'item_id') ?? '';
+      byItem.set(itemId, [...(byItem.get(itemId) ?? []), raw]);
+    }
+    for (const [itemId, list] of byItem) {
+      const hint: ItemHint = {
+        itemId,
+        connectorId: list.map((a) => (a.connector_id === null || a.connector_id === undefined ? null : String(a.connector_id))).find((v) => v !== null) ?? null,
+        connectorName: connectors.get(itemId) ?? null,
+        bankCodes: list.map((a) => (a.bank_code === null || a.bank_code === undefined ? '' : String(a.bank_code))).filter((c) => /^\d+$/.test(c)),
+        names: list.flatMap((a) => [optString(a, 'name'), optString(a, 'external_name')]).filter((n): n is string => n !== null),
+      };
+      const { label, origin } = labelFor(hint, this.config.labels);
+      this.itemLabels.set(itemId, label);
+      this.noteUnmapped(hint, label, origin);
+    }
+
+    const out: SourceAccount[] = [];
+    for (const raw of readable) {
+      const itemId = optString(raw, 'item_id') ?? '';
+      const label = this.itemLabels.get(itemId) ?? 'AUVP';
+      try {
+        const account = normalizeAccount(raw, label);
+        if (this.accounts.has(account.externalId)) continue;
+        this.accounts.set(account.externalId, { auvpId: String(raw.id), kind: account.kind, itemId: itemId === '' ? null : itemId, label: `${account.institution} / ${account.name}` });
+        out.push(account);
+      } catch (error) {
+        if (!(error instanceof UnsupportedAccountError)) throw error;
+        this.warnings.push(`${label}: skipped an account (${error.message})`);
+      }
+    }
+    return out;
+  }
+
+  private noteUnmapped(hint: ItemHint, label: string, origin: LabelOrigin): void {
+    if (origin === 'configured') return;
+    const how = origin === 'unknown' ? 'nenhum dado do AUVP identifica o banco' : `o rótulo "${label}" veio de um palpite (${origin === 'bank_code' ? 'código do banco' : origin === 'name' ? 'nome da conta' : 'nome do conector'})`;
+    this.warnings.push(`AUVP: a conexão ${hint.itemId} não está em AUVP_LABELS, e ${how}. Para o cartão e a conta casarem com o Pluggy, use AUVP_LABELS=${hint.itemId}:<mesmo nome do PLUGGY_ITEMS>`);
+  }
+
+  private async readItems(record: boolean): Promise<Item[]> {
+    const body = await this.get('/items', record);
+    return listOf(body, ['items'], 'auvp.items').map((raw) => {
+      const r = asRecord(raw, 'auvp.item');
+      return {
+        itemId: optString(r, 'item_id'),
+        connectorName: optString(r, 'connector_name'),
+        lastUpdatedAt: instantOrNull(r.last_updated_at),
+        nextSyncAt: instantOrNull(r.next_auto_sync_at),
+        consentExpiresAt: instantOrNull(r.consent_expires_at),
+      };
+    });
+  }
+
+  /**
+   * One entry per institution label. Several items can share a label (a card listed under two connections), so the newest
+   * read counts as the last update (any item moving shows a change) and the earliest consent and next read are kept.
+   */
+  private freshnessOf(items: Item[], observedAt: string): Freshness[] {
+    const byLabel = new Map<string, Freshness>();
+    for (const item of items) {
+      const label = item.itemId === null ? undefined : this.itemLabels.get(item.itemId);
+      if (label === undefined || item.lastUpdatedAt === null) continue;
+      const key = institutionKey(label);
+      const current = byLabel.get(key);
+      if (!current) {
+        byLabel.set(key, { sourceId: this.id, institution: label, lastUpdatedAt: item.lastUpdatedAt, observedAt, consentExpiresAt: item.consentExpiresAt, nextSyncAt: item.nextSyncAt });
+        continue;
+      }
+      const earliest = (a: string | null | undefined, b: string | null): string | null => (a && b ? (a < b ? a : b) : (a ?? b));
+      current.lastUpdatedAt = current.lastUpdatedAt > item.lastUpdatedAt ? current.lastUpdatedAt : item.lastUpdatedAt;
+      current.consentExpiresAt = earliest(current.consentExpiresAt, item.consentExpiresAt);
+      current.nextSyncAt = earliest(current.nextSyncAt, item.nextSyncAt);
+    }
+    return [...byLabel.values()];
+  }
+
+  /**
+   * Reads how AUVP sees each connection and turns the ones that need the owner into notes: a reconnect, or an import that
+   * stopped halfway (the transactions of that item are then incomplete). Never fails the read, because the data is still usable.
+   */
+  private async checkHealth(): Promise<void> {
+    const issues: string[] = [];
+    try {
+      const body = await this.get('/accounts/connection-health', true);
+      for (const raw of listOf(body, ['items', 'connections', 'data'], 'auvp.health')) {
+        const r = asRecord(raw, 'auvp.health.item');
+        const itemId = optString(r, 'item_id') ?? optString(r, 'itemId');
+        const label = (itemId !== null ? this.itemLabels.get(itemId) : undefined) ?? 'AUVP';
+        const sync = typeof r.sync === 'object' && r.sync !== null ? (r.sync as Record<string, unknown>) : {};
+        const list = Array.isArray(sync.issues) ? sync.issues : [];
+        const codes = list.map((i) => (typeof i === 'object' && i !== null ? String((i as Record<string, unknown>).code ?? '') : ''));
+        if (r.needsReconnect === true) issues.push(`${label}: o AUVP pede para reconectar este banco, e até lá os dados dele param de chegar`);
+        if (sync.stage === 'PARTIAL' || codes.includes('TRANSACTIONS_IMPORT_FAILED')) {
+          issues.push(`${label}: o AUVP importou só uma parte (${codes.length > 0 ? codes.join(', ') : 'leitura parcial'}), então podem faltar transações`);
+        }
+      }
+    } catch (error) {
+      this.warnings.push(`AUVP: não foi possível ler a saúde das conexões (${error instanceof SourceHttpError ? `HTTP ${error.status}` : error instanceof Error ? error.message : String(error)})`);
+      return;
+    }
+    this.warnings.push(...issues);
+    this.report(issues);
+  }
+
+  /** Strict read: any failing account fails the whole call. The sync uses fetchTransactionRead instead. */
+  async fetchTransactions(since: Date): Promise<SourceTransaction[]> {
+    const read = await this.fetchTransactionRead(since);
+    if (read.failed.length > 0) throw read.failed[0]!.error;
+    return read.transactions;
+  }
+
+  async fetchTransactionRead(since: Date): Promise<TransactionRead> {
+    if (this.accounts.size === 0) await this.loadAccounts(true);
+    await this.loadCategories();
+    const now = this.now();
+    const transactions: SourceTransaction[] = [];
+    const readAccountIds: string[] = [];
+    const failed: TransactionRead['failed'] = [];
+
+    for (const [externalId, account] of this.accounts) {
+      try {
+        // Whatever this account returned before a failure is dropped, so a half-read account is never taken for a full one.
+        transactions.push(...(await this.readAccount(externalId, account, since, now)));
+        readAccountIds.push(externalId);
+      } catch (error) {
+        failed.push({ accountId: externalId, label: account.label, error });
+      }
+    }
+    const coveredFrom = new Date(Math.max(since.getTime(), now.getTime() - HISTORY_DAYS * DAY_MS)).toISOString();
+    return { transactions, readAccountIds, failed, coveredFrom };
+  }
+
+  private async readAccount(externalId: string, account: Known, since: Date, now: Date): Promise<SourceTransaction[]> {
+    const from = day(since);
+    const to = day(new Date(now.getTime() + AHEAD_DAYS * DAY_MS));
+    const raws: unknown[] = [];
+    // Without a flag the list leaves out transfers between the owner's own accounts, and with includeInternalTransfers=true it
+    // returns only those, so a full read is the two passes together.
+    for (const extra of ['', '&includeInternalTransfers=true']) {
+      for (let page = 1; ; page++) {
+        if (page > MAX_PAGES) throw new SourceFormatError(`auvp.transactions: more than ${MAX_PAGES} pages for one account`);
+        const path = `/transactions?from=${from}&to=${to}&page=${page}&limit=${PAGE_SIZE}&sortBy=date&sortOrder=asc&accountIds=${encodeURIComponent(account.auvpId)}${extra}`;
+        const body = asRecord(await this.get(path), 'auvp.transactions');
+        const list = asArray(body.transactions, 'auvp.transactions.transactions');
+        raws.push(...list);
+        const paging = typeof body.pagination === 'object' && body.pagination !== null ? (body.pagination as Record<string, unknown>) : {};
+        const totalPages = Number(paging.totalPages);
+        // Without paging data a short page is the last one.
+        if (Number.isFinite(totalPages) ? page >= totalPages : list.length < PAGE_SIZE) break;
+      }
+    }
+    return normalizeTransactions(raws, externalId, this.categories, day(new Date(this.now().getTime() - 3 * 3_600_000)));
+  }
+
+  /** Category names by AUVP id. A failure leaves the transactions without a label (the AI categorizer then decides). */
+  private async loadCategories(): Promise<void> {
+    try {
+      const body = asRecord(await this.get('/categories', false), 'auvp.categories');
+      const map = new Map<string, string>();
+      for (const raw of asArray(body.categories, 'auvp.categories.categories')) {
+        const r = asRecord(raw, 'auvp.category');
+        const id = r.category_id ?? r.id;
+        const name = optString(r, 'description');
+        if ((typeof id === 'string' || typeof id === 'number') && name !== null) map.set(String(id), name);
+      }
+      this.categories = map;
+    } catch (error) {
+      this.warnings.push(`AUVP: não foi possível ler as categorias (${error instanceof SourceHttpError ? `HTTP ${error.status}` : error instanceof Error ? error.message : String(error)}), então as transações ficam sem a categoria da fonte`);
+    }
+  }
+
+  async fetchBills(): Promise<SourceBill[]> {
+    if (this.accounts.size === 0) await this.loadAccounts(true);
+    const out: SourceBill[] = [];
+    for (const [externalId, account] of this.accounts) {
+      if (account.kind !== 'credit_card') continue;
+      const body = await this.get(`/bills/account/${encodeURIComponent(account.auvpId)}`);
+      for (const raw of listOf(body, ['bills', 'items'], 'auvp.bills')) {
+        const bill = normalizeBill(raw, externalId);
+        if (bill) out.push(bill);
+      }
+    }
+    return out;
+  }
+
+  /** Asks AUVP to resync every connection. Sent once, never retried: AUVP allows one request per 24 hours. */
+  async requestRefresh(): Promise<RefreshHandle> {
+    const response = await this.call('POST', '/items/resync', {});
+    if (response.status === 429) throw new RefreshQuotaExceededError(this.id, instantOrNull((response.body as Record<string, unknown> | null)?.nextAvailableAt));
+    if (response.status < 200 || response.status >= 300) throw new SourceHttpError(response.status, `${this.baseUrl}/items/resync`);
+    return { requestedAt: this.now().toISOString() };
+  }
+
+  async refreshQuota(): Promise<RefreshQuota> {
+    const body = asRecord(await this.get('/items/resync', false), 'auvp.resync');
+    return { available: body.available === true, lastRequestedAt: instantOrNull(body.lastRequestedAt), nextAvailableAt: instantOrNull(body.nextAvailableAt) };
+  }
+
+  private async get(path: string, record = true): Promise<unknown> {
+    const response = await this.call('GET', path, undefined, record);
+    if (response.status < 200 || response.status >= 300) throw new SourceHttpError(response.status, `${this.baseUrl}${path}`);
+    return response.body;
+  }
+
+  /** One call with the key in a header. The key is never part of a URL, an error message or a snapshot. */
+  private async call(method: string, path: string, body?: unknown, record = true): Promise<{ status: number; body: unknown }> {
+    const response = await this.http.request(method, `${this.baseUrl}${path}`, { headers: { 'x-api-key': this.config.apiKey }, ...(body !== undefined ? { body } : {}) });
+    if (record) this.sink({ endpoint: path, httpStatus: response.status, body: response.body });
+    return response;
+  }
+}

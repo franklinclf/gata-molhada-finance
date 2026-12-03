@@ -137,6 +137,17 @@ function bestPlacement(clusters: Cluster[], group: SourceAccount[], sourceId: So
       }
     }
   }
+
+  // Sources name one card differently (AUVP calls it "gold", Pluggy "Cartão Exemplo"), but the last four digits are the
+  // card's own. Same institution, same kind and the one card of that bank with those digits is the same card. Two cards
+  // of a bank that share the digits are left apart, since the match would be a guess.
+  for (const member of group) {
+    if (member.kind !== 'credit_card' || !member.last4) continue;
+    const same = clusters.filter(
+      (c) => c.kind === member.kind && c.institutionKey === institutionKey(member.institution) && !c.members.some((m) => m.sourceId === sourceId) && c.members.some((m) => m.account.last4 === member.last4),
+    );
+    if (same.length === 1) return { cluster: same[0] as Cluster, member };
+  }
   return null;
 }
 

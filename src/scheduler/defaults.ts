@@ -4,6 +4,8 @@ import type { ObservedSource } from './observer.ts';
 /** How often each source is checked. The Pluggy items are a cheap read. */
 export const POLL_INTERVAL_MS: Record<string, number> = {
   pluggy: 2 * 60_000,
+  // The item list is one call, but AUVP has no webhook and a resync takes minutes, so a boost (15 s) covers the wait for a refresh.
+  auvp: 5 * 60_000,
 };
 
 /** With a webhook the provider says when something changed, so the check only guards against a lost delivery. */

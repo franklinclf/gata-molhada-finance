@@ -61,3 +61,21 @@ test('parseSyncArgs rejects bad input', () => {
   assert.throws(() => parseSyncArgs(['--source'], now), /--source expects/);
   assert.throws(() => parseSyncArgs(['--bogus'], now), /Unknown argument/);
 });
+
+test('AUVP is enabled by its key alone, with the default address and no labels', () => {
+  assert.deepEqual(loadAdapterEnv({ AUVP_API_KEY: ' key-1 ' }).auvp, { apiKey: 'key-1', baseUrl: 'https://financas-api.auvp.com.br', labels: {} });
+  assert.equal(loadAdapterEnv({ AUVP_LABELS: `${UUID_A}:Banco A` }).auvp, undefined, 'labels without a key do nothing');
+});
+
+test('AUVP reads the labels and a custom address, and refuses an address that would send the key in the clear', () => {
+  const env = loadAdapterEnv({ AUVP_API_KEY: 'k', AUVP_LABELS: `${UUID_A}:Banco A`, AUVP_BASE_URL: 'https://auvp.example.test/' });
+  assert.deepEqual(env.auvp, { apiKey: 'k', baseUrl: 'https://auvp.example.test', labels: { [UUID_A]: 'Banco A' } });
+  assert.equal(loadAdapterEnv({ AUVP_API_KEY: 'k', AUVP_BASE_URL: 'http://localhost:8080' }).auvp?.baseUrl, 'http://localhost:8080');
+  assert.throws(() => loadAdapterEnv({ AUVP_API_KEY: 'k', AUVP_BASE_URL: 'http://auvp.example.test' }), /https/);
+  assert.throws(() => loadAdapterEnv({ AUVP_API_KEY: 'k', AUVP_BASE_URL: 'not a url' }), /AUVP_BASE_URL/);
+  assert.throws(() => loadAdapterEnv({ AUVP_API_KEY: 'k', AUVP_LABELS: 'broken' }), /AUVP_LABELS/);
+});
+
+test('with no AUVP key nothing changes', () => {
+  assert.deepEqual(loadAdapterEnv({ PLUGGY_CLIENT_ID: 'c', PLUGGY_CLIENT_SECRET: 's', PLUGGY_ITEMS: `A:${UUID_A}` }).auvp, undefined);
+});

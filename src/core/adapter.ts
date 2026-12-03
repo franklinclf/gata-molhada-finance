@@ -12,6 +12,25 @@ export interface RefreshHandle {
   requestedAt: string;
 }
 
+/** Whether a source accepts an on-demand refresh now, for sources that cap how often one can be asked for. */
+export interface RefreshQuota {
+  available: boolean;
+  lastRequestedAt: string | null;
+  /** When the next request is accepted (ISO 8601 UTC), or null when the source does not say. */
+  nextAvailableAt: string | null;
+}
+
+/** The source refused an on-demand refresh because its quota is used. Nothing was asked of the banks. */
+export class RefreshQuotaExceededError extends Error {
+  readonly nextAvailableAt: string | null;
+
+  constructor(sourceId: string, nextAvailableAt: string | null) {
+    super(`${sourceId} refresh quota used${nextAvailableAt ? `, available again at ${nextAvailableAt}` : ''}`);
+    this.name = 'RefreshQuotaExceededError';
+    this.nextAvailableAt = nextAvailableAt;
+  }
+}
+
 /** What a transaction read got, account by account, so one failing account does not hide the others. */
 export interface TransactionRead {
   transactions: SourceTransaction[];
@@ -19,6 +38,11 @@ export interface TransactionRead {
   readAccountIds: string[];
   /** Accounts whose read failed. Their records are left as they were. */
   failed: Array<{ accountId: string; label: string; error: unknown }>;
+  /**
+   * Earliest instant the read can speak for, when the source keeps less history than the window asked for (ISO 8601 UTC).
+   * Records before it are never pruned: not coming back there proves nothing. Absent means the whole window counts.
+   */
+  coveredFrom?: string;
 }
 
 export interface SourceAdapter {
@@ -33,6 +57,11 @@ export interface SourceAdapter {
   fetchBills(): Promise<SourceBill[]>;
   /** Present only when capabilities.refreshOnDemand is true. */
   requestRefresh?(): Promise<RefreshHandle>;
+  /**
+   * Present only on sources that let the app ask for a refresh through their API (not Meu Pluggy, where only its own app can).
+   * The `POST /api/sources/refresh` route uses the sources that have it.
+   */
+  refreshQuota?(): Promise<RefreshQuota>;
   /** Returns and clears notes about records the adapter skipped, for the sync report. */
   drainWarnings?(): string[];
 }

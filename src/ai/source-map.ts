@@ -63,13 +63,40 @@ const ENTRIES: Array<[string[], string]> = [
 ];
 
 /**
+ * The same tree in Portuguese, as AUVP names the Pluggy categories. A name that is already in the table above is not repeated.
+ * The wording follows Pluggy's Portuguese tree as far as it is known; a name that is not here goes to the model like any unknown label.
+ */
+const PORTUGUESE_ENTRIES: Array<[string[], string]> = [
+  [['Renda', 'Aposentadoria', 'Atividades empreendedoras', 'Auxílio do governo', 'Renda não recorrente'], 'Renda'],
+  [['Empréstimos e financiamentos', 'Empréstimos', 'Juros cobrados', 'Financiamento', 'Financiamento imobiliário', 'Financiamento de veículos', 'Financiamento estudantil'], 'Empréstimos e financiamentos'],
+  [['Investimento automático', 'Fundos de investimento', 'Renda variável', 'Margem', 'Previdência'], 'Investimentos'],
+  [['Transferência mesma titularidade - Dinheiro', 'Transferência mesma titularidade - PIX', 'Transferência mesma titularidade - TED'], 'Transferência entre minhas contas'],
+  [['Transferência - Dinheiro', 'Transferência - Cheque', 'Transferência - DOC', 'Transferência - Câmbio', 'Transferência - Interna', 'Transferências para terceiros', 'Transferências para terceiros - Boleto', 'Transferências para terceiros - Cartão de débito', 'Transferências para terceiros - DOC', 'Transferências para terceiros - PIX', 'Transferências para terceiros - TED'], 'Transferências'],
+  [['Obrigações legais', 'Saldos bloqueados', 'Pensão alimentícia'], 'Pensão e obrigações legais'],
+  [['Telecomunicações', 'Internet', 'TV'], 'Telecomunicação'],
+  [['Educação', 'Cursos online', 'Universidade', 'Escola', 'Creche'], 'Educação'],
+  [['Bem-estar', 'Prática de esportes', 'Estádios e arenas', 'Pontos turísticos e museus', 'Artigos esportivos', 'Jogos', 'Ingressos'], 'Lazer e esportes'],
+  [['Eletrônicos'], 'Eletrônicos'],
+  [['Crianças e brinquedos'], 'Crianças e brinquedos'],
+  [['Material de escritório', 'Papelaria'], 'Casa e utilidades'],
+  [['Viagem', 'Viagens', 'Aeroportos e companhias aéreas', 'Programas de milhagem', 'Passagens de ônibus', 'Aluguel de carros'], 'Viagens'],
+  [['Jogos de azar', 'Loteria', 'Apostas online'], 'Jogos e apostas'],
+  [['Impostos', 'Imposto de renda', 'Impostos sobre investimentos', 'Tarifas bancárias', 'Tarifas de conta', 'Tarifas de transferência e saque'], 'Impostos e taxas'],
+  [['IPTU', 'Contas de consumo', 'Água', 'Eletricidade', 'Gás'], 'Moradia'],
+  [['Optometria', 'Hospitais, clínicas e laboratórios'], 'Saúde'],
+  [['Transporte público', 'Bicicleta'], 'Transporte público'],
+  [['Automotivo', 'Postos de combustível', 'Estacionamento', 'Pedágio e pagamento no veículo', 'Impostos e taxas do veículo', 'Manutenção do veículo', 'Multas de trânsito'], 'Combustível e carro'],
+  [['Seguro de vida', 'Seguro residencial', 'Seguro de veículo'], 'Seguros'],
+];
+
+/**
  * Labels of the Meu Pluggy tree that name only a broad area. They stay out of the table on purpose and go to the model,
  * which sees what was bought. `npm test` checks that every other label of the tree has a home.
  */
 export const GENERIC_SOURCE_LABELS = ['Shopping', 'Services', 'Food and drinks'];
 
 const TABLE = new Map<string, string>();
-for (const [labels, category] of ENTRIES) for (const label of labels) TABLE.set(normalizeName(label), category);
+for (const [labels, category] of [...ENTRIES, ...PORTUGUESE_ENTRIES]) for (const label of labels) if (!TABLE.has(normalizeName(label))) TABLE.set(normalizeName(label), category);
 
 /** Our category for a source label, or null when the label is too generic or unknown. */
 export function mapSourceCategory(label: string | null): string | null {
