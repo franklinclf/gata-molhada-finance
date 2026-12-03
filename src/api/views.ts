@@ -10,7 +10,7 @@ import { addMonthsToDay, cyclesFor, type Cycle } from './cycles.ts';
 import { estimatedTransactions, installments } from './installments.ts';
 import { quotaReport } from '../scheduler/quota.ts';
 import { pendingSyncKey } from '../scheduler/defaults.ts';
-import { connectionIssuesKey } from '../core/sources.ts';
+import { AUVP_SOURCE, connectionIssuesKey } from '../core/sources.ts';
 import type { Store } from '../store/store.ts';
 import { readAlerts } from '../http/pluggy-hook.ts';
 import { stamp, type Stamped } from './stamp.ts';
@@ -512,7 +512,7 @@ export function dataHealth(store: Store, now: Date): HealthIssue[] {
     if (f.consentExpiresAt && Date.parse(f.consentExpiresAt) < now.getTime()) continue;
     if (!isLate(f.lastUpdatedAt, now)) continue;
     const days = Math.floor((now.getTime() - Date.parse(f.lastUpdatedAt)) / 86_400_000);
-    issues.push({ id: `stale-${f.sourceId}`, message: `Os dados de ${f.institution} não são atualizados há ${days < 1 ? 'mais de 3 dias' : `${days} dia${days === 1 ? '' : 's'}`}, mais do que o esperado para uma leitura por dia. Abra o Meu Pluggy e confira se a conexão está ativa.` });
+    issues.push({ id: `stale-${f.sourceId}`, message: `Os dados de ${f.institution} não são atualizados há ${days < 1 ? 'mais de 3 dias' : `${days} dia${days === 1 ? '' : 's'}`}, mais do que o esperado para uma leitura por dia. ${f.sourceId === AUVP_SOURCE ? 'Confira a conexão no AUVP e peça Atualizar agora na página de fontes.' : 'Abra o Meu Pluggy e confira se a conexão está ativa.'}` });
   }
   // A consent that ends makes the provider return empty reads without an error, so the owner is told ahead of time.
   for (const f of store.listFreshness()) {
