@@ -1,13 +1,14 @@
 import { useEffect, useState } from 'preact/hooks';
 import { api, ApiError } from '../api.ts';
-import { ago } from '../format.ts';
+import { ago, dayMonth } from '../format.ts';
 import { createPasskey, guessDeviceName, passkeysSupported } from '../passkey.ts';
 import { brl } from '../format.ts';
 import { useLoad } from '../hooks.ts';
 import { useNavOrder } from '../nav.ts';
 import { patchParams, type Route } from '../router.ts';
-import { CheckList, Go, Loading } from '../ui.tsx';
-import type { CategoryRow } from '../api.ts';
+import { CheckList, Go, Loading, Switch } from '../ui.tsx';
+import { planLine, resultLine, skippedLine } from '../auvp-tags.ts';
+import type { CategoryRow, TagPlanSummary } from '../api.ts';
 import { CategorySelect } from '../CategorySelect.tsx';
 import { Select } from '../Select.tsx';
 import { Button, ButtonLink } from '../ds.tsx';
@@ -648,7 +649,111 @@ function ResetPanel() {
   );
 }
 
-function DataTab({ hidden }: { hidden: boolean }) {
+/** Writes the app's categories to AUVP as tags, never over a tag the owner put. Shown only when AUVP is configured. */
+function AuvpTagsPanel({ hidden, now }: { hidden: boolean; now: Date }) {
+  const state = useLoad(() => api.auvpTagsState(), []);
+  const [plan, setPlan] = useState<TagPlanSummary | null>(null);
+  const [busy, setBusy] = useState<'plan' | 'apply' | 'auto' | null>(null);
+  const [message, setMessage] = useState<string | null>(null);
+  const run = async (kind: 'plan' | 'apply' | 'auto', work: () => Promise<void>) => {
+    setBusy(kind);
+    setMessage(null);
+    try {
+      await work();
+    } catch (e) {
+      setMessage(e instanceof Error ? e.message : 'Não foi possível concluir.');
+    } finally {
+      setBusy(null);
+    }
+  };
+  if (!state.data) return null;
+  const total = plan ? plan.tag + plan.retag : 0;
+  const preview = () =>
+    run('plan', async () => {
+      setPlan((await api.auvpTagsPlan()).plan);
+    });
+  const apply = () => {
+    if (!plan || total === 0) return;
+    const ok = window.confirm(`Aplicar ${total} ${total === 1 ? 'tag' : 'tags'} no AUVP (${plan.tag} em transações sem tag, ${plan.retag} ${plan.retag === 1 ? 'troca' : 'trocas'})? As tags que você mesmo pôs não são mexidas. O app não desfaz isso no AUVP.`);
+    if (!ok) return;
+    void run('apply', async () => {
+      await api.applyAuvpTags();
+      // The plan was made before the writes, so it no longer says what is left.
+      setPlan(null);
+      state.reload();
+    });
+  };
+  const last = state.data.lastRun;
+  return (
+    <section class="panel">
+      <h2>Tags no AUVP</h2>
+      <p class="muted">O app escreve a categoria de cada transação como tag no AUVP, sem mexer em nenhuma tag que você mesmo pôs.</p>
+      <div class="links">
+        <button class="icon small" disabled={busy !== null} onClick={() => void preview()}>
+          {busy === 'plan' ? 'Lendo o AUVP…' : 'Ver o que seria aplicado'}
+        </button>
+        <button class="primary small" disabled={busy !== null || !plan || total === 0} onClick={apply}>
+          {busy === 'apply' ? 'Aplicando…' : 'Aplicar agora'}
+        </button>
+      </div>
+      {plan && (
+        <>
+          <div class="note" role="status">{planLine(plan)}</div>
+          {plan.perTag.length > 0 && (
+            <table class="table">
+              <thead>
+                <tr>
+                  <th>Tag</th>
+                  <th class="num">Transações</th>
+                </tr>
+              </thead>
+              <tbody>
+                {plan.perTag.map((p) => (
+                  <tr key={p.name}>
+                    <td>{p.name}{plan.toCreate.includes(p.name) ? ' (nova)' : ''}</td>
+                    <td class="num">{p.count}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+          {plan.sample.length > 0 && (
+            <>
+              <h3>Exemplos</h3>
+              <ul class="rows">
+                {plan.sample.map((c, i) => (
+                  <li key={i}>
+                    <div class="grow">
+                      <div>{c.description}</div>
+                      <div class="muted">
+                        {dayMonth(c.day)} · {brl(c.amount, hidden)} · {c.from ? `${c.from} → ` : 'sem tag → '}{c.to}
+                      </div>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
+          {skippedLine(plan.skipped) && <div class="note">{skippedLine(plan.skipped)}</div>}
+        </>
+      )}
+      <Switch
+        label="Aplicar sozinho depois de cada leitura"
+        checked={state.data.auto}
+        onChange={(next) =>
+          void run('auto', async () => {
+            await api.setAuvpTagsAuto(next);
+            state.reload();
+          })
+        }
+      />
+      {last && <div class={last.error || last.failedCount > 0 ? 'error' : 'note'}>{resultLine(last, now)}</div>}
+      {message && <div class="error" role="alert">{message}</div>}
+    </section>
+  );
+}
+
+function DataTab({ hidden, now }: { hidden: boolean; now: Date }) {
   const [passphrase, setPassphrase] = useState('');
   const [again, setAgain] = useState('');
   const [busy, setBusy] = useState(false);
@@ -727,6 +832,7 @@ function DataTab({ hidden }: { hidden: boolean }) {
         )}
       </section>
       <ResetPanel />
+      <AuvpTagsPanel hidden={hidden} now={now} />
       <BillImportPanel hidden={hidden} />
       <section class="panel">
         <h2>Backup</h2>
@@ -916,7 +1022,7 @@ export function SettingsPage({ route, hidden, now }: { route: Route; hidden: boo
           Segurança
         </button>
       </div>
-      {tab === 'categories' ? <CategoriesTab hidden={hidden} /> : tab === 'rules' ? <RulesTab hidden={hidden} /> : tab === 'data' ? <><StatusPage now={now} hidden={hidden} embedded /><DataTab hidden={hidden} /></> : tab === 'ai' ? <AiTab hidden={hidden} /> : tab === 'security' ? <SecurityTab now={now} /> : tab === 'appearance' ? <AppearanceTab /> : <AccountsTab hidden={hidden} />}
+      {tab === 'categories' ? <CategoriesTab hidden={hidden} /> : tab === 'rules' ? <RulesTab hidden={hidden} /> : tab === 'data' ? <><StatusPage now={now} hidden={hidden} embedded /><DataTab hidden={hidden} now={now} /></> : tab === 'ai' ? <AiTab hidden={hidden} /> : tab === 'security' ? <SecurityTab now={now} /> : tab === 'appearance' ? <AppearanceTab /> : <AccountsTab hidden={hidden} />}
     </div>
   );
 }

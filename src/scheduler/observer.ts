@@ -20,6 +20,8 @@ export interface ObserverDeps {
   sources: ObservedSource[];
   /** Runs after a source was synced, to rebuild the canonical data. */
   reconcile: () => void;
+  /** Runs after a sync and its reconcile, for work that follows the new data (it is not awaited, and a failure in it never reaches the loop). */
+  afterSync?: (sourceId: SourceId, result: SyncResult) => void | Promise<void>;
   now?: () => Date;
   /** Resolves after `ms`, or earlier when the signal aborts. */
   sleep?: (ms: number, signal: AbortSignal) => Promise<void>;
@@ -85,6 +87,14 @@ export class Observer {
     this.deps.onEvent?.(event);
   }
 
+  private runAfterSync(sourceId: SourceId, result: SyncResult): void {
+    try {
+      void Promise.resolve(this.deps.afterSync?.(sourceId, result)).catch(() => {});
+    } catch {
+      // The hook is a side job: it must not turn a good sync into a failed one.
+    }
+  }
+
   /** One check of one source. Failures are reported as events and delay the next check. */
   async tick(source: ObservedSource): Promise<void> {
     const { adapter, intervalMs } = source;
@@ -107,6 +117,7 @@ export class Observer {
         const result = await syncSource(adapter, { store: this.deps.store, now: this.now }, since);
         this.deps.reconcile();
         this.emit({ type: 'synced', sourceId: adapter.id, result });
+        this.runAfterSync(adapter.id, result);
         // An account that failed to read keeps its old numbers, so the next check reads again instead of waiting for the provider to report a change.
         state.needsSync = result.errors.length > 0 || result.failedAccounts.length > 0;
         // A wider read is kept until it succeeds, unless a wake during the read asked for an even older start.

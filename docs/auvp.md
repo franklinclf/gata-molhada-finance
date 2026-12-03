@@ -39,7 +39,7 @@ Item que não está em `AUVP_LABELS` não é um erro. O app tenta um palpite, ne
 - `GET /accounts`: contas. Conta oculta (`hidden`) ou que não está `ACTIVE` é ignorada, com as transações dela. Tipos que o app não modela (investimento) viram aviso. O id guardado é `external_id` (o id da conta no Pluggy). Em cartão, `balance` é o limite usado (positivo), a mesma leitura do Pluggy. Limite, disponível, pagamento mínimo e vencimento vêm de `credit_account_data`. Os 4 últimos dígitos vêm de `number`, só em cartão.
 - `GET /items`: a hora de leitura de cada item (`last_updated_at`), a próxima leitura automática e o fim do consentimento. Entra em Fontes e conferência como uma linha por rótulo. É a leitura barata que o observador repete a cada 5 minutos.
 - `GET /accounts/connection-health`: por item, `needsReconnect` e o estágio da leitura. "Precisa reconectar", estágio `PARTIAL` e o código `TRANSACTIONS_IMPORT_FAILED` viram avisos no relatório da leitura e em "Algo nos dados não fecha" (chave `connection_issues:auvp` em `settings`, trocada a cada leitura das contas). Falha ao ler a saúde só gera um aviso.
-- `GET /transactions`, por conta, duas passadas: a padrão, que deixa de fora as transferências entre contas do dono, e a com `includeInternalTransfers=true`, que devolve só essas. O resultado das duas é juntado. A janela vai de `since` até 400 dias à frente, porque o AUVP devolve parcelas futuras, que ficam `pending`. O valor já vem com sinal (saída negativa). `ignore`, tags e orçamentos do AUVP não são lidos: quem decide é o app.
+- `GET /transactions`, por conta, duas passadas: a padrão, que deixa de fora as transferências entre contas do dono, e a com `includeInternalTransfers=true`, que devolve só essas. O resultado das duas é juntado. A janela vai de `since` até 400 dias à frente, porque o AUVP devolve parcelas futuras, que ficam `pending`. O valor já vem com sinal (saída negativa). `ignore` e orçamentos do AUVP não são lidos: quem decide é o app. As tags são lidas só para saber quais o dono pôs (veja Tags no AUVP).
 - `GET /categories`: nomes das categorias do Pluggy em português. A tabela de `src/ai/source-map.ts` traduz esses nomes para as categorias do app (os nomes em inglês do Meu Pluggy e os em português do AUVP caem nas mesmas categorias). Um nome que a tabela não conhece vai ao modelo, como qualquer rótulo desconhecido. A grafia em português da árvore do Pluggy foi escrita de memória e não foi conferida com a API real.
 - `GET /bills/account/<id>`: faturas do cartão. Fatura `OPEN` é ignorada, porque o total ainda cresce.
 
@@ -60,3 +60,41 @@ O AUVP não expõe o id da transação no Pluggy, e o `id` dele muda quando ele 
 ## Reler tudo
 
 "Reler tudo" (Ajustes > Dados) usa a primeira fonte que aceita atualização: o Pluggy, quando ele está configurado, senão o AUVP. Com as duas fontes, ele relê só o Pluggy.
+
+## Tags no AUVP (escrita)
+
+No AUVP o dono categoriza cada transação à mão, com tags. O app já categoriza sozinho, então pode escrever a categoria dele de volta como tag. É a única escrita do app no AUVP, e vem desligada.
+
+### O que é escrito
+
+- O nome da tag é a categoria que o app mostra, sem espaços nas pontas. A tag que falta no AUVP é criada antes, com uma cor de uma paleta fixa escolhida pelo nome (a mesma cor sempre). Uma tag que já existe com o mesmo nome (sem diferença de maiúsculas e acentos) é reaproveitada.
+- Ficam de fora: transação ignorada no app, transação com papel (pagamento de fatura, transferência entre contas, investimento, pagamento de empréstimo, que não são gasto) e transação sem categoria.
+- A janela vai de 90 dias atrás até 400 dias à frente (parcelas futuras) e nunca começa antes de `DATA_START`.
+
+### Regras de segurança
+
+- Transação que já tem qualquer tag no AUVP que o app não pôs nunca é alterada. Tag que o app não consegue ler como número de tag também conta como do dono.
+- O app guarda o que escreveu em `settings` (`auvp_tags:applied`: impressão digital da transação para o nome da tag, no máximo 5000 entradas, as mais antigas saem primeiro). Se as únicas tags da transação são as que o app pôs (mesmo nome) e a categoria mudou, o app tira a tag antiga e põe a nova. A antiga sai primeiro: se a nova falhar, a transação fica sem tag e a próxima rodada marca de novo.
+- O id numérico do AUVP muda quando ele reimporta, então nunca é guardado. Em cada rodada o app lista as transações, calcula a mesma impressão digital que usa na leitura (conta, dia, centavos, texto normalizado e contador) e liga o id de agora ao registro do app, e daí à transação canônica.
+- Pedidos um de cada vez, com pausa de 150 ms entre as escritas, no máximo 200 escritas por rodada (uma troca gasta 2). No primeiro 429 a rodada para e o resto fica para a próxima. Cinco falhas seguidas também param a rodada. Rodar de novo não repete nada: o que já está certo é pulado.
+- A chave nunca aparece em resposta, aviso ou registro.
+
+### Como ligar e usar
+
+Só existe com `AUVP_API_KEY`. Em Ajustes > Dados, o cartão "Tags no AUVP" tem "Ver o que seria aplicado" (tags por quantidade, tags a criar, o que fica de fora e por quê, e até 20 exemplos), "Aplicar agora" (liga depois da prévia e pede confirmação com os números) e o interruptor "Aplicar sozinho depois de cada leitura" (desligado por padrão). No modo automático, depois de uma leitura do `auvp` que terminou sem erro, o app lista, planeja e aplica em segundo plano, com o mesmo teto. Leitura que falhou não dispara nada, e uma falha na aplicação nunca derruba a leitura. O resultado (hora, números, erro) fica em `auvp_tags:last_run`. A prévia sempre lê o AUVP de novo, e "Aplicar agora" também refaz o plano na hora, porque os ids do AUVP só servem logo depois da lista.
+
+### Rotas
+
+- `GET /api/auvp/tags`: `{ auto, remembered, lastRun, plan }`. Com `?plan=0` devolve só o estado salvo, sem falar com o AUVP. 502 `plan_failed` se o AUVP não responde.
+- `POST /api/auvp/tags/apply` com `{ "confirm": true }`: refaz o plano e aplica. Sem `confirm` é 400, e 409 se já há uma rodada em andamento. Devolve `{ auto, remembered, lastRun, plan, result }`.
+- `PUT /api/auvp/tags/auto` com `{ "enabled": true|false }`.
+- As três respondem 404 sem `AUVP_API_KEY` e exigem sessão como as demais.
+
+### Não verificado
+
+Nenhum teste usou uma chave real. Os formatos abaixo vêm das descrições do MCP do AUVP e de amostras, e podem estar errados:
+
+- `GET /tags` (`{ tags: [{ id, name, color, status }] }` ou uma lista) e o campo `tagIds` das transações. `transaction_tags` é lido com algumas grafias (`tagId`, `tag_id`, `tag.id`); uma entrada ilegível conta como tag do dono.
+- `POST /tags` com `{ name, color }` (cor em hexadecimal) e resposta com o `id` da tag nova (a tag sozinha ou dentro de `tag`/`data`). Se a resposta não trouxer o id, a rodada para com uma mensagem clara e não escreve nada.
+- `POST /transactions/{id}/tags` e `DELETE /transactions/{id}/tags`, os dois com `{ tagIds: [...] }` no corpo. Se o AUVP ignorar o corpo do `DELETE`, a troca de tag falha e aparece como erro da transação.
+- O limite de pedidos do AUVP e o tamanho máximo do nome da tag.

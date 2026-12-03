@@ -28,8 +28,10 @@ import type { Rule, RuleConditions } from '../../src/api/rules-engine.ts';
 import type { BalancesView, BillsView, CardsView, CashFlowView, FreshnessView, SpendingView } from '../../src/api/views.ts';
 import type { QuotaState, RefreshReply } from '../../src/scheduler/refresh-sources.ts';
 import type { AccountPreview, AccountPreviewLine } from '../../src/api/account-import.ts';
+import type { AuvpTagsState, ApplyResult as AuvpApplyResult, TagPlanSummary } from '../../src/api/auvp-tags.ts';
 import type { ApplyResult, BillImportView, BillPreview, ImageOnly, PreviewLine } from '../../src/api/bill-import.ts';
 
+export type { AuvpApplyResult, AuvpTagsState, TagPlanSummary };
 export type { AccountPreview, AccountPreviewLine, ApplyResult, BillImportView, BillPreview, ImageOnly, PreviewLine };
 
 export type { LoansView, LoanView, LoanInstallment, InstallmentStatus } from '../../src/api/loans.ts';
@@ -99,7 +101,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   }
   // A change made by the owner (not a login, a chat question or a preview) can alter any list on screen. Reading a
   // statement file and previewing it write nothing; applying it and undoing it do.
-  const changes = (init?.method ?? 'GET') !== 'GET' && !path.startsWith('/api/auth/') && !path.startsWith('/api/chat') && !/^\/api\/layout(\?.*)?$/.test(path) && path !== '/api/rules/preview' && !/^\/api\/bill-files(\?.*)?$|^\/api\/bill-files\/(preview|vision)$/.test(path);
+  const changes = (init?.method ?? 'GET') !== 'GET' && !path.startsWith('/api/auth/') && !path.startsWith('/api/chat') && !/^\/api\/layout(\?.*)?$/.test(path) && path !== '/api/rules/preview' && !path.startsWith('/api/auvp/tags') && !/^\/api\/bill-files(\?.*)?$|^\/api\/bill-files\/(preview|vision)$/.test(path);
   if (!response.ok) {
     const message = (body as { message?: string; error?: string } | null)?.message ?? (body as { error?: string } | null)?.error ?? (response.status === 413 ? 'O arquivo é grande demais para enviar.' : response.statusText);
     throw new ApiError(response.status, message);
@@ -288,6 +290,12 @@ export const api = {
   refreshQuota: () => request<{ sources: QuotaState[] }>('/api/sources/refresh'),
   resetState: () => request<{ available: boolean; running?: boolean; mode?: 'soft' | 'hard' | null; step?: string | null; startedAt?: string | null; finishedAt?: string | null; result?: 'completed' | 'failed' | null; summary?: string | null; error?: string | null }>('/api/reset'),
   startReset: (mode: 'soft' | 'hard') => request<{ started: true }>('/api/reset', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ mode }) }),
+  /** The saved state of the tags written to AUVP, or null when AUVP is not configured (the route does not exist). Asks AUVP nothing. */
+  auvpTagsState: () => request<AuvpTagsState & { plan: null }>('/api/auvp/tags?plan=0').catch((e: unknown) => (e instanceof ApiError && e.status === 404 ? null : Promise.reject(e))),
+  /** What would be written. Reads AUVP, so it takes a few seconds. */
+  auvpTagsPlan: () => request<AuvpTagsState & { plan: TagPlanSummary }>('/api/auvp/tags'),
+  applyAuvpTags: () => request<AuvpTagsState & { plan: TagPlanSummary | null; result: AuvpApplyResult }>('/api/auvp/tags/apply', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ confirm: true }) }),
+  setAuvpTagsAuto: (enabled: boolean) => request<AuvpTagsState>('/api/auvp/tags/auto', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ enabled }) }),
   findings: () => request<{ items: FindingItem[] }>('/api/findings'),
   /**
    * Sends one statement PDF as the raw body, the file name in the query (shown back to no one: the server ignores it).

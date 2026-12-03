@@ -27,7 +27,8 @@ import { createSourceRefresher } from './scheduler/refresh-sources.ts';
 import { createResetter } from './sync/reset.ts';
 import { reconcileAfterSync } from './scheduler/reconcile-after-sync.ts';
 import { openSqliteStore } from './store/sqlite-store.ts';
-import { activeSourceIds, buildAdapters } from './sync/adapters.ts';
+import { activeSourceIds, auvpAdapterOf, buildAdapters } from './sync/adapters.ts';
+import { autoApplyAfterSync } from './api/auvp-tags.ts';
 import { loadAdapterEnv } from './sync/config.ts';
 
 const migrationsDir = fileURLToPath(new URL('../migrations', import.meta.url));
@@ -168,7 +169,8 @@ const refreshSources = createSourceRefresher(adapters, (ids) => {
   const until = Date.now() + WATCH_MS;
   for (const id of ids) observer?.boost(id, until);
 });
-const server = createHttpServer({ store, version: config.version, auth, secureCookies: config.secureCookies, resetter, backup, deployHook, pluggyHook, watchSources, refreshSources, analyst, categorize, deployNow: config.version === 'dev' ? undefined : deployNow, startedAt: new Date().toISOString() }, config.webDir);
+const auvpTags = auvpAdapterOf(adapters);
+const server = createHttpServer({ store, version: config.version, auth, secureCookies: config.secureCookies, resetter, backup, deployHook, pluggyHook, watchSources, refreshSources, auvpTags, analyst, categorize, deployNow: config.version === 'dev' ? undefined : deployNow, startedAt: new Date().toISOString() }, config.webDir);
 
 const observerStop = new AbortController();
 if (config.observer) {
@@ -180,6 +182,8 @@ if (config.observer) {
       store,
       sources,
       reconcile: () => reconcileAfterSync(store),
+      // Writes the categories to AUVP as tags when the owner turned that on. It runs on its own and never fails the sync.
+      afterSync: auvpTags ? (sourceId, result) => autoApplyAfterSync(store, auvpTags, sourceId, result, new Date()) : undefined,
       onEvent: (event) => {
         const line = formatObserverEvent(event);
         if (line) console.log(line);

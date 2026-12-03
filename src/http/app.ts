@@ -4,11 +4,14 @@ import { transactionsCsv, type CsvStyle } from '../api/export.ts';
 import { explore } from '../api/explorer.ts';
 import { apiRoute, parseExplorer } from '../api/routes.ts';
 import { readBillFile } from '../api/bill-import.ts';
+import { SourceHttpError } from '../core/http.ts';
 import { localDay } from '../core/time.ts';
 import type { AnalystReply } from '../ai/analyst.ts';
 import type { AiRunReply, AiRunScope } from '../ai/job.ts';
 import { decide, validSignature, type DeployHook } from './deploy-hook.ts';
 import { parsePluggyEvent, tokenMatches, type PluggyHook } from './pluggy-hook.ts';
+import type { AuvpTagging } from '../adapters/auvp/adapter.ts';
+import { auvpTagsState, runAuvpTags, setAuvpTagsAuto, planAuvpTags, summaryOf } from '../api/auvp-tags.ts';
 import type { SourceRefresher } from '../scheduler/refresh-sources.ts';
 import type { Resetter } from '../sync/reset.ts';
 import { route, type RouteResult, type RouterDeps } from './router.ts';
@@ -40,6 +43,8 @@ export interface AppDeps extends RouterDeps {
   watchSources?: () => { until: string } | null;
   /** Asks the sources that take a refresh through their API (AUVP) to read their banks now. Absent when no source does. */
   refreshSources?: SourceRefresher;
+  /** Writes the app's categories to AUVP as tags. Absent (and the routes answer 404) when AUVP is not configured. */
+  auvpTags?: AuvpTagging;
   /** Answers a question to the analyst. Absent when the AI is off. */
   /** Asks the categorizer now, for everything pending, everything again, or one transaction. Absent when the AI is off. */
   categorize?: (scope: AiRunScope) => Promise<AiRunReply>;
@@ -285,6 +290,11 @@ export function handle(request: AppRequest, deps: AppDeps): RouteResult {
         },
       };
     }
+    if (pathname === '/api/auvp/tags' || pathname === '/api/auvp/tags/apply' || pathname === '/api/auvp/tags/auto') {
+      const tagging = deps.auvpTags;
+      if (!tagging) return done(json(404, { error: 'not_found' }));
+      return done(auvpTagsRoute(request, deps, tagging));
+    }
     if (pathname === '/api/ai/run') {
       if (method !== 'POST') return done(notAllowed('POST'));
       if (!deps.categorize) return done(json(503, { error: 'unavailable' }));
@@ -396,6 +406,45 @@ export function handle(request: AppRequest, deps: AppDeps): RouteResult {
     return done(result ? json(result.status, result.status === 200 ? withRefreshable(result.body) : result.body) : json(404, { error: 'not_found' }));
   }
   return json(404, { error: 'not_found' });
+}
+
+/** The tags written to AUVP: what would be written, writing it now, and the switch for doing it after every read. */
+function auvpTagsRoute(request: AppRequest, deps: AppDeps, tagging: AuvpTagging): RouteResult {
+  const { method, pathname } = request;
+  const state = () => auvpTagsState(deps.store);
+  if (pathname === '/api/auvp/tags/auto') {
+    if (method !== 'PUT') return json(405, { error: 'method_not_allowed' }, { Allow: 'PUT' });
+    const input = parseJson(request);
+    if (typeof input?.enabled !== 'boolean') return json(400, { error: 'bad_request', message: 'enabled must be true or false' });
+    setAuvpTagsAuto(deps.store, input.enabled, deps.now());
+    return json(200, state());
+  }
+  if (pathname === '/api/auvp/tags/apply') {
+    if (method !== 'POST') return json(405, { error: 'method_not_allowed' }, { Allow: 'POST' });
+    // Writing to the owner's AUVP account is not undone by this app, so it takes an explicit yes.
+    if (parseJson(request)?.confirm !== true) return json(400, { error: 'confirm_required', message: 'send { "confirm": true } to write the tags' });
+    return {
+      ...json(200, {}),
+      deferred: async () => {
+        const run = await runAuvpTags(deps.store, tagging, deps.now());
+        if (run.busy) return json(409, { error: 'busy', message: 'as tags já estão sendo aplicadas' });
+        return json(200, { ...state(), plan: run.plan, result: run.result });
+      },
+    };
+  }
+  if (method !== 'GET') return json(405, { error: 'method_not_allowed' }, { Allow: 'GET' });
+  // ?plan=0 gives only the saved state, without asking AUVP anything.
+  if (new URLSearchParams(request.search ?? '').get('plan') === '0') return json(200, { ...state(), plan: null });
+  return {
+    ...json(200, {}),
+    deferred: async () => {
+      try {
+        return json(200, { ...state(), plan: summaryOf(await planAuvpTags(deps.store, tagging, deps.now())) });
+      } catch (error) {
+        return json(502, { error: 'plan_failed', message: `não foi possível ler o AUVP (${error instanceof SourceHttpError ? `HTTP ${error.status}` : error instanceof Error ? error.message : 'erro'})`, ...state(), plan: null });
+      }
+    },
+  };
 }
 
 /** Passkey and device management. Changes need a session that started with a password or passkey. */

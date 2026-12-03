@@ -239,3 +239,28 @@ test('while the owner waits for a refresh, checks come every 15 seconds, then go
   await observer.tick(sources[0]!);
   assert.equal(states.get('pluggy')?.nextDueAt, clock.t + 1_800_000);
 });
+
+test('afterSync runs once after the rebuild with the sync result, and a hook that throws or rejects never reaches the loop', async () => {
+  for (const failure of ['throws', 'rejects', 'works'] as const) {
+    const adapter = new ScriptedAdapter('auvp', { reads: [[at('auvp', 30)]] });
+    const store = openSqliteStore(':memory:', MIGRATIONS);
+    store.registerSource({ id: 'auvp', kind: 'aggregator', capabilities: {} }, new Date(T0).toISOString());
+    const order: string[] = [];
+    const events: ObserverEvent[] = [];
+    const observer = new Observer({
+      store,
+      sources: [{ adapter, intervalMs: 300_000 }],
+      reconcile: () => void order.push('reconcile'),
+      afterSync: (sourceId, result) => {
+        order.push(`after:${sourceId}:${result.errors.length}`);
+        if (failure === 'throws') throw new Error('hook failed');
+        if (failure === 'rejects') return Promise.reject(new Error('hook failed'));
+      },
+      now: () => new Date(T0),
+      onEvent: (e) => events.push(e),
+    });
+    await observer.tick({ adapter, intervalMs: 300_000 });
+    assert.deepEqual(order, ['reconcile', 'after:auvp:0'], failure);
+    assert.deepEqual(events.map((e) => e.type), ['changed', 'synced'], failure);
+  }
+});

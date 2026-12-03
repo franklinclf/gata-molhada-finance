@@ -40,6 +40,11 @@ export function buildAdapters(env: AdapterEnv, deps: BuildDeps): SourceAdapter[]
   return adapters;
 }
 
+/** The AUVP adapter, when AUVP is configured. It is the one that can write tags back. */
+export function auvpAdapterOf(adapters: SourceAdapter[]): AuvpAdapter | undefined {
+  return adapters.find((a): a is AuvpAdapter => a instanceof AuvpAdapter);
+}
+
 /** Sources that stay active: the ones with an adapter and the ones the owner feeds by hand (PDF statements). Every other registered source is retired. */
 export function activeSourceIds(adapters: SourceAdapter[]): string[] {
   return [...adapters.map((a) => a.id), ...MANUAL_IMPORT_SOURCES];

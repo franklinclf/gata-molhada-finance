@@ -12,7 +12,7 @@ import { AUVP_SOURCE } from '../../core/sources.ts';
 import type { AccountKind, Freshness, SourceAccount, SourceBill, SourceTransaction } from '../../core/types.ts';
 import { asArray, asRecord, optString, UnsupportedAccountError } from '../shape.ts';
 import { labelFor, type ItemHint, type LabelOrigin } from './labels.ts';
-import { isReadable, normalizeAccount, normalizeBill, normalizeTransactions } from './normalize.ts';
+import { isReadable, normalizeAccount, normalizeBill, normalizeTransactions, taggableRecords, type TaggableRecord } from './normalize.ts';
 
 export const AUVP_BASE_URL = 'https://financas-api.auvp.com.br';
 
@@ -22,6 +22,30 @@ export interface AuvpConfig {
   /** Item id to institution label, from AUVP_LABELS. */
   labels: Record<string, string>;
 }
+
+export interface AuvpTag {
+  id: number;
+  name: string;
+  color: string | null;
+}
+
+/**
+ * What the app needs to write its categories back as tags. Every call is one request, so the caller sets the pace. A 429
+ * comes out as a SourceHttpError with status 429.
+ */
+export interface AuvpTagging {
+  /** The active tags. */
+  listTags(): Promise<AuvpTag[]>;
+  createTag(input: { name: string; color: string }): Promise<AuvpTag>;
+  /** Every transaction in the window, internal transfers included, with the stable id the sync gives it. The AUVP ids are only good for the writes that follow this list. */
+  listTaggable(from: string, to: string): Promise<TaggableRecord[]>;
+  /** Adds tags, keeping the ones already there. Repeating it is safe. */
+  assignTags(auvpId: number, tagIds: number[]): Promise<void>;
+  /** Removes only the tags named. */
+  removeTags(auvpId: number, tagIds: number[]): Promise<void>;
+}
+
+export type { TaggableRecord };
 
 export interface AuvpDeps {
   http: HttpClient;
@@ -71,7 +95,17 @@ function listOf(body: unknown, keys: string[], path: string): unknown[] {
   throw new SourceFormatError(`${path}: expected a list`);
 }
 
-export class AuvpAdapter implements SourceAdapter {
+/** A tag with a numeric id and a name, or null for anything else. */
+function tagOf(raw: unknown): AuvpTag | null {
+  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return null;
+  const r = raw as Record<string, unknown>;
+  const id = typeof r.id === 'string' && /^\d+$/.test(r.id) ? Number(r.id) : r.id;
+  const name = typeof r.name === 'string' ? r.name.trim() : '';
+  if (typeof id !== 'number' || !Number.isInteger(id) || name === '') return null;
+  return { id, name, color: typeof r.color === 'string' ? r.color : null };
+}
+
+export class AuvpAdapter implements SourceAdapter, AuvpTagging {
   readonly id = AUVP_SOURCE;
   readonly capabilities: AdapterCapabilities = {
     refreshOnDemand: true,
@@ -280,8 +314,11 @@ export class AuvpAdapter implements SourceAdapter {
   }
 
   private async readAccount(externalId: string, account: Known, since: Date, now: Date): Promise<SourceTransaction[]> {
-    const from = day(since);
-    const to = day(new Date(now.getTime() + AHEAD_DAYS * DAY_MS));
+    const raws = await this.listRaw(account, day(since), day(new Date(now.getTime() + AHEAD_DAYS * DAY_MS)), true);
+    return normalizeTransactions(raws, externalId, this.categories, day(new Date(this.now().getTime() - 3 * 3_600_000)));
+  }
+
+  private async listRaw(account: Known, from: string, to: string, record: boolean): Promise<unknown[]> {
     const raws: unknown[] = [];
     // Without a flag the list leaves out transfers between the owner's own accounts, and with includeInternalTransfers=true it
     // returns only those, so a full read is the two passes together.
@@ -289,7 +326,7 @@ export class AuvpAdapter implements SourceAdapter {
       for (let page = 1; ; page++) {
         if (page > MAX_PAGES) throw new SourceFormatError(`auvp.transactions: more than ${MAX_PAGES} pages for one account`);
         const path = `/transactions?from=${from}&to=${to}&page=${page}&limit=${PAGE_SIZE}&sortBy=date&sortOrder=asc&accountIds=${encodeURIComponent(account.auvpId)}${extra}`;
-        const body = asRecord(await this.get(path), 'auvp.transactions');
+        const body = asRecord(await this.get(path, record), 'auvp.transactions');
         const list = asArray(body.transactions, 'auvp.transactions.transactions');
         raws.push(...list);
         const paging = typeof body.pagination === 'object' && body.pagination !== null ? (body.pagination as Record<string, unknown>) : {};
@@ -298,7 +335,51 @@ export class AuvpAdapter implements SourceAdapter {
         if (Number.isFinite(totalPages) ? page >= totalPages : list.length < PAGE_SIZE) break;
       }
     }
-    return normalizeTransactions(raws, externalId, this.categories, day(new Date(this.now().getTime() - 3 * 3_600_000)));
+    return raws;
+  }
+
+  async listTags(): Promise<AuvpTag[]> {
+    const body = await this.get('/tags', false);
+    const tags: AuvpTag[] = [];
+    for (const raw of listOf(body, ['tags', 'data'], 'auvp.tags')) {
+      const tag = tagOf(raw);
+      // An archived tag cannot be put on a transaction.
+      if (tag !== null && (typeof (raw as Record<string, unknown>).status !== 'string' || (raw as Record<string, unknown>).status === 'ACTIVE')) tags.push(tag);
+    }
+    return tags;
+  }
+
+  /** The request shape (`{ name, color }`) and the answer are not confirmed against the real API, so anything else fails with a clear message. */
+  async createTag(input: { name: string; color: string }): Promise<AuvpTag> {
+    const response = await this.call('POST', '/tags', { name: input.name, color: input.color }, false);
+    if (response.status < 200 || response.status >= 300) throw new SourceHttpError(response.status, `${this.baseUrl}/tags`);
+    const body = response.body;
+    const inner = typeof body === 'object' && body !== null && !Array.isArray(body) ? ((body as Record<string, unknown>).tag ?? (body as Record<string, unknown>).data ?? body) : null;
+    const tag = tagOf(inner);
+    if (tag === null) throw new SourceFormatError('auvp.tags: a resposta de criação da tag não trouxe o id, então não dá para usar a tag nova (o formato dessa resposta não foi confirmado)');
+    return tag;
+  }
+
+  async listTaggable(from: string, to: string): Promise<TaggableRecord[]> {
+    if (this.accounts.size === 0) await this.loadAccounts(false);
+    const out: TaggableRecord[] = [];
+    // One account after the other, so the list does not burst against the rate limit.
+    for (const [externalId, account] of this.accounts) out.push(...taggableRecords(await this.listRaw(account, from, to, false), externalId));
+    return out;
+  }
+
+  async assignTags(auvpId: number, tagIds: number[]): Promise<void> {
+    await this.writeTags('POST', auvpId, tagIds);
+  }
+
+  async removeTags(auvpId: number, tagIds: number[]): Promise<void> {
+    await this.writeTags('DELETE', auvpId, tagIds);
+  }
+
+  private async writeTags(method: 'POST' | 'DELETE', auvpId: number, tagIds: number[]): Promise<void> {
+    if (!Number.isInteger(auvpId) || tagIds.length === 0) throw new RangeError('auvp: a transaction id and at least one tag id are needed');
+    const response = await this.call(method, `/transactions/${auvpId}/tags`, { tagIds }, false);
+    if (response.status < 200 || response.status >= 300) throw new SourceHttpError(response.status, `${this.baseUrl}/transactions/${auvpId}/tags`);
   }
 
   /** Category names by AUVP id. A failure leaves the transactions without a label (the AI categorizer then decides). */

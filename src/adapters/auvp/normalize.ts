@@ -63,6 +63,29 @@ interface Parsed {
   description: string;
   installment: SourceTransaction['installment'];
   category: string | null;
+  /** Ids of the tags on the transaction in AUVP. */
+  tagIds: number[];
+}
+
+/** Stands for a tag on a transaction that could not be read as an id. It never matches a tag of ours, so it counts as the owner's. */
+export const UNKNOWN_TAG_ID = -1;
+
+/** The tag ids of a raw transaction, from `tagIds` and from `transaction_tags` (whose entry shape is not confirmed, so a few spellings are accepted). */
+function tagIdsOf(r: Record<string, unknown>): number[] {
+  const ids = new Set<number>();
+  const take = (value: unknown): void => {
+    const n = typeof value === 'string' && /^\d+$/.test(value) ? Number(value) : value;
+    ids.add(typeof n === 'number' && Number.isInteger(n) && n >= 0 ? n : UNKNOWN_TAG_ID);
+  };
+  if (Array.isArray(r.tagIds)) for (const id of r.tagIds) take(id);
+  if (Array.isArray(r.transaction_tags)) {
+    for (const entry of r.transaction_tags) {
+      const e = typeof entry === 'object' && entry !== null ? (entry as Record<string, unknown>) : null;
+      const nested = e && typeof e.tag === 'object' && e.tag !== null ? (e.tag as Record<string, unknown>).id : undefined;
+      take(e ? (e.tagId ?? e.tag_id ?? nested) : entry);
+    }
+  }
+  return [...ids];
 }
 
 function installmentOf(raw: unknown): SourceTransaction['installment'] {
@@ -88,6 +111,7 @@ function parse(raw: unknown, categories: ReadonlyMap<string, string>): Parsed {
     description: (optString(r, 'description') ?? 'Sem descrição').trim(),
     installment: installmentOf(r.transaction_credit_data),
     category: categoryId === null || categoryId === undefined ? null : (categories.get(String(categoryId)) ?? null),
+    tagIds: tagIdsOf(r),
   };
 }
 
@@ -101,11 +125,15 @@ export function stableId(accountExternalId: string, day: string, amount: number,
   return `auvp_${createHash('sha256').update(text).digest('hex').slice(0, 24)}`;
 }
 
+interface Fingerprinted extends Parsed {
+  externalId: string;
+}
+
 /**
- * Turns every raw transaction of one account into records. A transaction listed twice (the same AUVP id in both passes)
- * counts once. A day after `today` is a future installment, kept as pending until it is charged.
+ * Parses and de-duplicates the raw transactions of one account and gives each its stable id. A transaction listed twice (the
+ * same AUVP id in both passes) counts once.
  */
-export function normalizeTransactions(raws: unknown[], accountExternalId: string, categories: ReadonlyMap<string, string>, today: string): SourceTransaction[] {
+function fingerprinted(raws: unknown[], accountExternalId: string, categories: ReadonlyMap<string, string>): Fingerprinted[] {
   const seen = new Set<string>();
   const parsed: Parsed[] = [];
   for (const raw of raws) {
@@ -124,17 +152,40 @@ export function normalizeTransactions(raws: unknown[], accountExternalId: string
     const group = `${p.day}|${p.amount}|${normalizeName(p.description)}`;
     const occurrence = counters.get(group) ?? 0;
     counters.set(group, occurrence + 1);
-    return {
-      externalId: stableId(accountExternalId, p.day, p.amount, p.description, occurrence),
-      accountExternalId,
-      occurredAt: p.occurredAt,
-      amount: p.amount,
-      description: p.description,
-      descriptionRaw: null,
-      status: p.day > today ? 'pending' : 'posted',
-      installment: p.installment,
-      category: p.category,
-    };
+    return { ...p, externalId: stableId(accountExternalId, p.day, p.amount, p.description, occurrence) };
+  });
+}
+
+/**
+ * Turns every raw transaction of one account into records. A day after `today` is a future installment, kept as pending
+ * until it is charged.
+ */
+export function normalizeTransactions(raws: unknown[], accountExternalId: string, categories: ReadonlyMap<string, string>, today: string): SourceTransaction[] {
+  return fingerprinted(raws, accountExternalId, categories).map((p) => ({
+    externalId: p.externalId,
+    accountExternalId,
+    occurredAt: p.occurredAt,
+    amount: p.amount,
+    description: p.description,
+    descriptionRaw: null,
+    status: p.day > today ? 'pending' : 'posted',
+    installment: p.installment,
+    category: p.category,
+  }));
+}
+
+/** The AUVP id, the stable id the sync gave the same record, and the tags on it. The AUVP id is only good right after the list it came from. */
+export interface TaggableRecord {
+  auvpId: number;
+  externalId: string;
+  tagIds: number[];
+}
+
+/** Same ids as `normalizeTransactions`, from the same code, so a record can be found again in a fresh list. A record without a numeric AUVP id cannot be tagged and is left out. */
+export function taggableRecords(raws: unknown[], accountExternalId: string): TaggableRecord[] {
+  return fingerprinted(raws, accountExternalId, new Map()).flatMap((p) => {
+    const auvpId = /^\d+$/.test(p.auvpId) ? Number(p.auvpId) : null;
+    return auvpId === null ? [] : [{ auvpId, externalId: p.externalId, tagIds: p.tagIds }];
   });
 }
 
