@@ -52,6 +52,8 @@ Troque `rg-gmf` e `vm-gmf` se usou outros nomes.
 
 Cada nome em `deploy/secrets.list` precisa existir no Key Vault. Hífens viram sublinhados no ambiente (`PLUGGY-CLIENT-ID` vira `PLUGGY_CLIENT_ID`). Para gravar ou trocar um valor, no seu terminal: `GMF_KEYVAULT=<cofre> bash infra/azure/set-secret.sh NOME`. A troca é aplicada na próxima leitura dos segredos (até 30 minutos, ou na hora com `deploy.sh --refresh-secrets`), recriando o contêiner. Um nome terminado em `?` na lista é opcional: se o cofre não o tiver, é ignorado. Só valores de uma linha são aceitos.
 
+Para ligar a segunda fonte (AUVP Financeiro), no seu terminal rode `GMF_KEYVAULT=<cofre> infra/azure/push-env.sh` (grava `AUVP_API_KEY` e `AUVP_LABELS` do seu `.env`, sem mostrá-los) e espere a próxima leitura dos segredos. Os dois são opcionais: sem a chave o app lê só o Pluggy.
+
 ## Limitação conhecida
 
 A reversão restaura a imagem anterior, mas o contêiner volta a subir com os segredos atuais do cofre, não com os anteriores. Uma falha causada por um valor de segredo ruim exige corrigir o segredo.
