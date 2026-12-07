@@ -73,6 +73,7 @@ interface SourceAccountRow {
   available_limit: number | null;
   minimum_payment: number | null;
   due_date: string | null;
+  invested_balance: number | null;
   first_seen_at: string;
   last_seen_at: string;
 }
@@ -139,6 +140,7 @@ interface CanonicalAccountRow {
   available_limit: number | null;
   minimum_payment: number | null;
   due_date: string | null;
+  invested_balance: number | null;
   limit_group_id: string | null;
 }
 
@@ -350,20 +352,21 @@ export function openSqliteStore(path: string, migrationsDir: string): Store {
     upsertSourceAccounts(sourceId: SourceId, accounts: SourceAccount[], seenAt: string): void {
       const statement = db.prepare(
         `INSERT INTO source_accounts (source_id, external_id, external_item_id, institution, kind, name, last4, balance,
-           credit_limit, available_limit, minimum_payment, due_date, first_seen_at, last_seen_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+           credit_limit, available_limit, minimum_payment, due_date, invested_balance, first_seen_at, last_seen_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT (source_id, external_id) DO UPDATE SET
            external_item_id = excluded.external_item_id, institution = excluded.institution, kind = excluded.kind,
            name = excluded.name, last4 = COALESCE(excluded.last4, last4), balance = excluded.balance,
            credit_limit = COALESCE(excluded.credit_limit, credit_limit),
            available_limit = COALESCE(excluded.available_limit, available_limit),
            minimum_payment = COALESCE(excluded.minimum_payment, minimum_payment),
-           due_date = COALESCE(excluded.due_date, due_date), last_seen_at = excluded.last_seen_at`,
+           due_date = COALESCE(excluded.due_date, due_date), invested_balance = excluded.invested_balance,
+           last_seen_at = excluded.last_seen_at`,
       );
       inTransaction(() => {
         for (const a of accounts) {
           statement.run(sourceId, a.externalId, a.externalItemId, a.institution, a.kind, a.name, a.last4, a.balance,
-            a.creditLimit, a.availableLimit, a.minimumPayment, a.dueDate, seenAt, seenAt);
+            a.creditLimit, a.availableLimit, a.minimumPayment, a.dueDate, a.investedBalance ?? null, seenAt, seenAt);
         }
       });
     },
@@ -432,6 +435,7 @@ export function openSqliteStore(path: string, migrationsDir: string): Store {
         availableLimit: r.available_limit,
         minimumPayment: r.minimum_payment,
         dueDate: r.due_date,
+        investedBalance: r.invested_balance,
         firstSeenAt: r.first_seen_at,
         lastSeenAt: r.last_seen_at,
       }));
@@ -506,13 +510,13 @@ export function openSqliteStore(path: string, migrationsDir: string): Store {
         for (const g of groups) insertGroup.run(g.id, g.institution, g.creditLimit);
         const insertAccount = db.prepare(
           `INSERT INTO accounts (id, institution, kind, name, last4, balance, balance_source_id, balance_as_of,
-             credit_limit, available_limit, minimum_payment, due_date, limit_group_id, built_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+             credit_limit, available_limit, minimum_payment, due_date, invested_balance, limit_group_id, built_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         );
         const insertRef = db.prepare('INSERT INTO account_source_refs (source_id, external_id, account_id, role) VALUES (?, ?, ?, ?)');
         for (const a of accounts) {
           insertAccount.run(a.id, a.institution, a.kind, a.name, a.last4, a.balance, a.balanceSourceId, a.balanceAsOf,
-            a.creditLimit, a.availableLimit, a.minimumPayment, a.dueDate, a.limitGroupId, builtAt);
+            a.creditLimit, a.availableLimit, a.minimumPayment, a.dueDate, a.investedBalance ?? null, a.limitGroupId, builtAt);
           for (const r of a.refs) insertRef.run(r.sourceId, r.externalId, a.id, r.role);
         }
         const newIds = new Set(accounts.map((a) => a.id));
@@ -557,6 +561,7 @@ export function openSqliteStore(path: string, migrationsDir: string): Store {
         availableLimit: r.available_limit,
         minimumPayment: r.minimum_payment,
         dueDate: r.due_date,
+        investedBalance: r.invested_balance,
         limitGroupId: r.limit_group_id,
         refs: refsByAccount.get(r.id) ?? [],
       }));

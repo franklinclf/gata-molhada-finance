@@ -250,6 +250,8 @@ export function reconcileAccounts(views: SourceView[], pins: readonly AccountPin
       availableLimit: pick((a) => a.availableLimit),
       minimumPayment: pick((a) => a.minimumPayment),
       dueDate: pick((a) => a.dueDate),
+      // From the source that gave the balance: another source's figure may mean a different thing (one counts the held money in the balance, the other does not).
+      investedBalance: chosen.member.account.investedBalance ?? null,
       limitGroupId: null,
       refs,
     });

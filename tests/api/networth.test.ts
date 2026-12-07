@@ -100,3 +100,20 @@ test('bank rows are named by institution and account kind, not by the source nam
   const names = netWorth(store, NOW).items.map((i) => i.name).sort();
   assert.deepEqual(names, ['Bank · Conta corrente ACME PAGAMENTOS S.A.', 'Bank · Conta corrente Third', 'Bank · Conta corrente •••• 1234', 'Bank · Poupança'].sort());
 });
+
+test('money the bank holds outside the balance counts as an asset of its own, and moving money into it does not change the months before', () => {
+  const store = seeded();
+  // 1.000 available today and 600 held. In October 200 went into the held part, in September 100 did.
+  const held = { ...account('chk', 'checking', 100000), investedBalance: 60000 };
+  store.replaceCanonicalAccounts([held], [], T);
+  const list = [
+    { ...tx('put-oct', 'chk', '2026-10-10', -20000), description: 'Aplicação RDB' },
+    { ...tx('put-sep', 'chk', '2026-09-10', -10000), description: 'Aplicação RDB' },
+  ];
+  store.replaceCanonicalTransactions(list, list.map((t) => ({ sourceId: 'pluggy', externalId: `e-${t.id}`, transactionId: t.id, matchPass: 0 })), T);
+  const view = netWorth(store, NOW);
+  assert.deepEqual(view.items.filter((i) => i.kind === 'invested').map((i) => [i.name, i.value]), [['Bank · Conta corrente (guardado)', 60000]]);
+  assert.deepEqual([view.assets, view.liabilities, view.net], [160000, 0, 160000]);
+  // End of September: 1.200 available and 400 held, the same 1.600 as today.
+  assert.equal(view.history.find((p) => p.day === '2026-09-30')?.assets, 160000);
+});

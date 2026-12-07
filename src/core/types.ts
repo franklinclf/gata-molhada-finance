@@ -33,6 +33,8 @@ export interface SourceAccount {
   availableLimit: Cents | null;
   minimumPayment: Cents | null;
   dueDate: string | null;
+  /** Money the bank holds for the owner outside the available balance (automatic investments, boxes). Null when the source does not say. */
+  investedBalance?: Cents | null;
 }
 
 export interface SourceTransaction {

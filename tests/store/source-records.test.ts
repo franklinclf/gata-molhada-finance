@@ -26,6 +26,7 @@ const account: SourceAccount = {
   availableLimit: 467950,
   minimumPayment: 4808,
   dueDate: '2026-11-10',
+  investedBalance: 120000,
 };
 
 const tx: SourceTransaction = {

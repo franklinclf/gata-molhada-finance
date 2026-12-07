@@ -28,6 +28,7 @@ const account = (overrides: Partial<CanonicalAccount> = {}): CanonicalAccount =>
   availableLimit: 470000,
   minimumPayment: 4800,
   dueDate: '2026-11-10',
+  investedBalance: 250000,
   limitGroupId: 'lg_1',
   refs: [
     { sourceId: 'pierre', externalId: 'p1', role: 'member' },

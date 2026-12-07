@@ -24,6 +24,7 @@ test('normalizes a bank account', () => {
     availableLimit: null,
     minimumPayment: null,
     dueDate: null,
+    investedBalance: null,
   });
 });
 
@@ -86,4 +87,13 @@ test('normalizes a bill', () => {
     total: 32050,
     minimumPayment: 4808,
   });
+});
+
+test('a bank account that holds money outside the balance reports it as the closing balance minus the balance', () => {
+  const held = { ...pluggyBankAccount, balance: 100.5, bankData: { closingBalance: 6100.5, automaticallyInvestedBalance: 6100.5 } };
+  assert.equal(normalizeAccount(held, 'Bank A').investedBalance, 600000);
+  // The closing balance equals the balance, is below it, or is missing: nothing is held outside.
+  assert.equal(normalizeAccount({ ...held, bankData: { closingBalance: 100.5 } }, 'Bank A').investedBalance, null);
+  assert.equal(normalizeAccount({ ...held, bankData: { closingBalance: 50 } }, 'Bank A').investedBalance, null);
+  assert.equal(normalizeAccount({ ...held, bankData: null }, 'Bank A').investedBalance, null);
 });

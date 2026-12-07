@@ -1,4 +1,5 @@
 import { SourceFormatError } from '../core/http.ts';
+import { toCents } from '../core/money.ts';
 
 export type Json = Record<string, unknown>;
 
@@ -34,6 +35,18 @@ export function reqNumber(record: Json, key: string, path: string): number {
   const n = typeof value === 'string' && value.trim() !== '' ? Number(value) : value;
   if (typeof n !== 'number' || !Number.isFinite(n)) throw new SourceFormatError(`${path}.${key}: expected a number`);
   return n;
+}
+
+/**
+ * What a bank holds for the owner beyond the available balance: the closing balance minus the balance. Banks that keep
+ * everything in the balance, or that do not report a closing balance, give null.
+ */
+export function heldOutside(bankData: unknown, balance: number, closingKey: string): number | null {
+  if (typeof bankData !== 'object' || bankData === null || Array.isArray(bankData)) return null;
+  const closing = optNumber(bankData as Json, closingKey);
+  if (closing === null) return null;
+  const held = toCents(closing) - balance;
+  return held > 0 ? held : null;
 }
 
 export function optNumber(record: Json, key: string): number | null {

@@ -3,7 +3,7 @@ import { SourceFormatError } from '../../core/http.ts';
 import { toCents } from '../../core/money.ts';
 import { partiesFrom, partyFrom, type ForeignAmount, type Party } from '../../core/parties.ts';
 import { toCashFlow, toStatus } from '../cash-flow.ts';
-import { asRecord, optDay, optNumber, optString, reqIsoInstant, reqNumber, reqString, UnsupportedAccountError } from '../shape.ts';
+import { asRecord, heldOutside, optDay, optNumber, optString, reqIsoInstant, reqNumber, reqString, UnsupportedAccountError } from '../shape.ts';
 
 function kindOf(type: string, subtype: string, path: string): AccountKind {
   if (type === 'BANK' && subtype === 'CHECKING_ACCOUNT') return 'checking';
@@ -34,6 +34,7 @@ export function normalizeAccount(raw: unknown, institution: string): SourceAccou
     availableLimit: available === null ? null : toCents(available),
     minimumPayment: minimum === null ? null : toCents(minimum),
     dueDate: credit ? optDay(credit, 'balanceDueDate') : null,
+    investedBalance: kind === 'credit_card' ? null : heldOutside(r.bankData, toCents(reqNumber(r, 'balance', path)), 'closingBalance'),
   };
 }
 
