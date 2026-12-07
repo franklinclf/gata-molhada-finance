@@ -407,6 +407,9 @@ export interface Store {
   setAccountInvestment(accountId: string, investment: boolean, now: string): void;
   /** Marks the account as an investment account only when the owner never made a choice about it (no saved row). */
   markInvestmentAccountIfUnset(accountId: string, now: string): void;
+  /** Investment position keys (`${sourceId}:${externalId}`) the owner chose to hide. */
+  listHiddenInvestmentKeys(): Set<string>;
+  setInvestmentHidden(sourceId: SourceId, externalId: string, hidden: boolean, now: string): void;
   /** Every link between a source record and a canonical transaction. */
   listAllTransactionLinks(): Array<{ sourceId: SourceId; externalId: string; transactionId: string }>;
   listTransactionLinks(transactionId: string): Array<{ sourceId: SourceId; externalId: string; matchPass: number }>;

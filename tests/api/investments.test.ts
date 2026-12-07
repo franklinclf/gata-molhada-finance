@@ -89,3 +89,31 @@ test('the investments route answers with the view and does not accept writes', (
   assert.equal((get?.body as { total: number }).total, 175000);
   assert.equal(apiRoute('POST', '/api/investments', new URLSearchParams(), store, NOW, '{}')?.status, 405);
 });
+
+test('a position can be hidden across syncs and shown again through the route', () => {
+  const store = seeded();
+  const put = (id: string, body: unknown) => apiRoute('PUT', `/api/investments/${encodeURIComponent(id)}`, new URLSearchParams(), store, NOW, JSON.stringify(body));
+
+  assert.equal(put('pluggy:old', { hidden: true })?.status, 200);
+  const afterHide = investmentsView(store, NOW);
+  assert.deepEqual(afterHide.positions.map((p) => p.name), ['Tesouro Selic 2029', 'FII X', 'Tesouro 2060']);
+  assert.deepEqual(afterHide.hiddenPositions.map((p) => p.name), ['Tesouro velho']);
+  assert.equal(afterHide.total, 155000);
+  assert.equal(afterHide.stale, false);
+
+  // A new sync still reporting the stale position does not bring it back.
+  store.replaceSourceInvestments('pluggy', ['item'], [
+    position('tesouro', { name: 'Tesouro Selic 2029', balance: 105000, amountOriginal: 100000, dueDate: '2029-03-01' }),
+    position('old', { name: 'Tesouro velho', institution: 'Outro', balance: 20000, amountOriginal: 25000, referenceDate: '2025-12-26', dueDate: '2031-01-01' }),
+  ], '2026-12-08T15:00:00Z');
+  assert.deepEqual(investmentsView(store, NOW).positions.map((p) => p.name), ['Tesouro Selic 2029']);
+  assert.deepEqual(investmentsView(store, NOW).hiddenPositions.map((p) => p.name), ['Tesouro velho']);
+
+  assert.equal(put('pluggy:old', { hidden: false })?.status, 200);
+  assert.equal(investmentsView(store, NOW).hiddenPositions.length, 0);
+  assert.equal(investmentsView(store, NOW).total, 125000);
+
+  assert.equal(put('pluggy:missing', { hidden: true })?.status, 404);
+  assert.equal(put('pluggy:old', { hidden: 'yes' })?.status, 400);
+  assert.equal(apiRoute('GET', '/api/investments/pluggy%3Aold', new URLSearchParams(), store, NOW, '')?.status, 405);
+});

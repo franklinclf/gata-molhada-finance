@@ -24,7 +24,7 @@ import { createRule, deleteRule, exportRules, importRules, listRules, previewRul
 import { isDevice, loadLayout, parseLayout, saveLayout } from './layout.ts';
 import { billCheck, setBillCheckDismissed } from './bill-check.ts';
 import { applyBillFile, listBillImports, previewBillFile, undoBillImport, type ImportResult } from './bill-import.ts';
-import { bulkEdit, addCategory, dismissSuggestion, editBill, duplicateCandidates, joinCandidates, joinTransactions, listCategories, removeCategory, removeGroup, renameCategory, saveGroup, undoRename, separateTransaction, setCategoryParent, setCycleSettled, setTransactionInstallment, setAccountHidden, setAccountInvestment, setIgnored, setTransactionCategory, setTransactionName, setReversal, setTransactionCycle, setTransactionStatus, type MutationResult } from './mutations.ts';
+import { bulkEdit, addCategory, dismissSuggestion, editBill, duplicateCandidates, joinCandidates, joinTransactions, listCategories, removeCategory, removeGroup, renameCategory, saveGroup, undoRename, separateTransaction, setCategoryParent, setCycleSettled, setTransactionInstallment, setAccountHidden, setAccountInvestment, setIgnored, setInvestmentHidden, setTransactionCategory, setTransactionName, setReversal, setTransactionCycle, setTransactionStatus, type MutationResult } from './mutations.ts';
 import { effectiveTransactions, type ViewOptions } from './scope.ts';
 import * as views from './views.ts';
 
@@ -279,8 +279,14 @@ export function apiRoute(method: string, pathname: string, params: URLSearchPara
       return method === 'DELETE' ? asResult(deleteLoan(store, loanId, now)) : methodNotAllowed();
     }
     case 'investments': {
-      if (parts.length !== 2) return null;
-      return method === 'GET' ? { status: 200, body: investmentsView(store, now, opts) } : methodNotAllowed();
+      if (parts.length === 2) return method === 'GET' ? { status: 200, body: investmentsView(store, now, opts) } : methodNotAllowed();
+      if (parts.length === 3 && id !== undefined) {
+        if (method !== 'PUT') return methodNotAllowed();
+        const input = parseBody(body);
+        if (!input || input.hidden === undefined) return badRequest('body must be { hidden }');
+        return fromMutation(setInvestmentHidden(store, decodeURIComponent(id), input.hidden, now));
+      }
+      return null;
     }
     case 'networth': {
       if (parts.length !== 2) return null;

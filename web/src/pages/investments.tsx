@@ -1,4 +1,5 @@
 import type { ComponentChildren } from 'preact';
+import { useState } from 'preact/hooks';
 import { api } from '../api.ts';
 import type { InvestmentsView, PositionRow } from '../api.ts';
 import { Bars, PALETTE, StackBar } from '../charts.tsx';
@@ -12,7 +13,7 @@ const fullDay = (day: string): string => `${day.slice(8, 10)}/${day.slice(5, 7)}
 const signed = (cents: number, hidden: boolean): string => `${cents > 0 ? '+' : cents < 0 ? '−' : ''}${brl(Math.abs(cents), hidden)}`;
 const tone = (cents: number): string => (cents > 0 ? 'good-text' : cents < 0 ? 'bad-text' : '');
 
-function Position({ p, hidden }: { p: PositionRow; hidden: boolean }) {
+function Position({ p, hidden, busy, onHide }: { p: PositionRow; hidden: boolean; busy: boolean; onHide: (id: string) => void }) {
   return (
     <li>
       <div class="grow">
@@ -35,6 +36,9 @@ function Position({ p, hidden }: { p: PositionRow; hidden: boolean }) {
             {signed(p.result, hidden)} ({p.result >= 0 ? '+' : '−'}{Math.abs(p.result / p.cost * 100).toFixed(1).replace('.', ',')}%)
           </div>
         )}
+        <button class="link" disabled={busy} onClick={() => onHide(p.id)}>
+          Ocultar
+        </button>
       </div>
     </li>
   );
@@ -61,7 +65,9 @@ function Months({ view, hidden }: { view: InvestmentsView; hidden: boolean }) {
 
 /** What the owner holds in investments, where it is, what is due soon, and the money that went in and out each month. */
 export function InvestmentsPage({ hidden, embedded = false }: { hidden: boolean; embedded?: boolean }) {
-  const { data, error, loading } = useLoad(() => api.investments(), []);
+  const { data, error, loading, reload } = useLoad(() => api.investments(), []);
+  const [busy, setBusy] = useState(false);
+  const [actionError, setActionError] = useState<string | null>(null);
   const frame = (body: ComponentChildren) =>
     embedded ? <>{body}</> : (
       <div class="page-body">
@@ -69,10 +75,22 @@ export function InvestmentsPage({ hidden, embedded = false }: { hidden: boolean;
         {body}
       </div>
     );
+  const toggleHidden = async (ids: string[], hide: boolean) => {
+    setBusy(true);
+    setActionError(null);
+    try {
+      await Promise.all(ids.map((id) => api.setInvestmentHidden(id, hide)));
+      reload();
+    } catch (e) {
+      setActionError(e instanceof Error ? e.message : 'Não foi possível salvar.');
+    } finally {
+      setBusy(false);
+    }
+  };
   if (error || (loading && !data)) return frame(<Loading error={error} />);
   if (!data) return null;
   const view = data;
-  if (view.positions.length === 0 && view.cash === 0 && view.months.every((m) => m.applied === 0 && m.redeemed === 0 && m.yield === 0)) {
+  if (view.positions.length === 0 && view.hiddenPositions.length === 0 && view.cash === 0 && view.months.every((m) => m.applied === 0 && m.redeemed === 0 && m.yield === 0)) {
     return frame(
       <section class="panel">
         {embedded && <h2>Investimentos</h2>}
@@ -85,6 +103,7 @@ export function InvestmentsPage({ hidden, embedded = false }: { hidden: boolean;
   const { cost, value, result, positions: counted } = view.withCost;
   return frame(
     <>
+      {actionError && <div class="error" role="alert">{actionError}</div>}
       <div class="panel">
         <div class="big">{brl(view.total, hidden)}</div>
         <div class="muted">
@@ -137,12 +156,49 @@ export function InvestmentsPage({ hidden, embedded = false }: { hidden: boolean;
         </section>
       )}
 
-      {[...byInstitution].map(([institution, list]) => (
-        <section class="panel" key={institution}>
-          <h2>{institution}</h2>
-          <ul class="rows">{list.map((p) => <Position key={p.id} p={p} hidden={hidden} />)}</ul>
-        </section>
-      ))}
+      {[...byInstitution].map(([institution, list]) => {
+        const staleIds = list.filter((p) => p.stale).map((p) => p.id);
+        return (
+          <section class="panel" key={institution}>
+            <div class="row-head">
+              <h2>{institution}</h2>
+              {staleIds.length > 0 && (
+                <button class="link" disabled={busy} onClick={() => void toggleHidden(staleIds, true)}>
+                  Ocultar desatualizadas
+                </button>
+              )}
+            </div>
+            <ul class="rows">{list.map((p) => <Position key={p.id} p={p} hidden={hidden} busy={busy} onHide={(id) => void toggleHidden([id], true)} />)}</ul>
+          </section>
+        );
+      })}
+
+      {view.hiddenPositions.length > 0 && (
+        <details class="panel">
+          <summary style={{ cursor: 'pointer', fontWeight: 600 }}>Posições ocultas ({view.hiddenPositions.length})</summary>
+          <p class="muted">Posições ocultas ficam fora dos totais, gráficos e patrimônio mesmo após novos syncs.</p>
+          <ul class="rows">
+            {view.hiddenPositions.map((p) => (
+              <li key={p.id}>
+                <div class="grow">
+                  <div class="muted">
+                    {p.institution} · {p.name}
+                  </div>
+                  <div class="muted position-meta">
+                    {[p.kind, p.referenceDay ? `dados de ${fullDay(p.referenceDay)}` : null].filter(Boolean).join(' · ')}
+                  </div>
+                </div>
+                <div class="right">
+                  <strong class="muted">{brl(p.value, hidden)}</strong>
+                  <button class="link" disabled={busy} onClick={() => void toggleHidden([p.id], false)}>
+                    Mostrar
+                  </button>
+                </div>
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
     </>,
   );
 }

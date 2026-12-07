@@ -816,6 +816,15 @@ export function openSqliteStore(path: string, migrationsDir: string): Store {
       db.prepare('INSERT INTO account_prefs (account_id, hidden, updated_at) VALUES (?, ?, ?) ON CONFLICT(account_id) DO UPDATE SET hidden = excluded.hidden, updated_at = excluded.updated_at').run(accountId, hidden ? 1 : 0, now);
     },
 
+    listHiddenInvestmentKeys(): Set<string> {
+      const rows = db.prepare('SELECT source_id, external_id FROM investment_prefs WHERE hidden = 1').all() as Array<{ source_id: string; external_id: string }>;
+      return new Set(rows.map((r) => `${r.source_id}:${r.external_id}`));
+    },
+
+    setInvestmentHidden(sourceId: SourceId, externalId: string, hidden: boolean, now: string): void {
+      db.prepare('INSERT INTO investment_prefs (source_id, external_id, hidden, updated_at) VALUES (?, ?, ?, ?) ON CONFLICT(source_id, external_id) DO UPDATE SET hidden = excluded.hidden, updated_at = excluded.updated_at').run(sourceId, externalId, hidden ? 1 : 0, now);
+    },
+
     listAllTransactionLinks(): Array<{ sourceId: SourceId; externalId: string; transactionId: string }> {
       return (db.prepare('SELECT source_id, external_id, transaction_id FROM transaction_links').all() as Array<{ source_id: string; external_id: string; transaction_id: string }>).map((r) => ({ sourceId: r.source_id, externalId: r.external_id, transactionId: r.transaction_id }));
     },
@@ -1490,6 +1499,7 @@ export function openSqliteStore(path: string, migrationsDir: string): Store {
         { table: 'source_accounts', where: 'source_id = ?', args: [sourceId] },
         { table: 'source_bills', where: 'source_id = ?', args: [sourceId] },
         { table: 'source_investments', where: 'source_id = ?', args: [sourceId] },
+        { table: 'investment_prefs', where: 'source_id = ?', args: [sourceId] },
         { table: 'raw_snapshots', where: 'source_id = ?', args: [sourceId] },
         { table: 'freshness', where: 'source_id = ?', args: [sourceId] },
         { table: 'quota_events', where: 'source_id = ?', args: [sourceId] },

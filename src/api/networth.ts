@@ -2,6 +2,7 @@ import { addMonths, dayNumber, lastDayOf } from '../core/dates.ts';
 import { DATA_START_MONTH, localDay } from '../core/time.ts';
 import type { Store } from '../store/store.ts';
 import { loansView } from './loans.ts';
+import { activeInvestments, STALE_POSITION_DAYS } from './investments.ts';
 import { cleanCategoryName } from './mutations.ts';
 import { effectiveTransactions, visibleAccounts, type ViewOptions } from './scope.ts';
 import { cards } from './views.ts';
@@ -23,8 +24,7 @@ export interface NetWorthItem {
   assetId?: number;
 }
 
-/** A position's figures older than this are shown with their date: Meu Pluggy can lag by months, and the number may no longer be true. */
-export const STALE_POSITION_DAYS = 45;
+export { STALE_POSITION_DAYS };
 
 const BR_DAY = (day: string) => `${day.slice(8)}/${day.slice(5, 7)}/${day.slice(0, 4)}`;
 
@@ -76,8 +76,8 @@ export function netWorth(store: Store, now: Date, opts: ViewOptions = {}, months
   const shown = new Set(accounts.map((a) => a.id));
   const loans = loansView(store, now).items.filter((l) => shown.has(l.accountId));
 
-  // Positions the sources report, one row per institution. A sold position stays listed with no balance and counts for nothing.
-  const positions = store.listSourceInvestments().filter((p) => p.balance > 0 && (p.status === null || p.status === 'ACTIVE'));
+  // Positions the sources report, one row per institution. Sold or owner-hidden positions count for nothing.
+  const positions = activeInvestments(store).visible;
   const positionItems = [...new Set(positions.map((p) => p.institution))].sort().map((institution): NetWorthItem => {
     const own = positions.filter((p) => p.institution === institution);
     const oldest = own.map((p) => p.referenceDate).filter((d): d is string => d !== null).sort()[0] ?? null;

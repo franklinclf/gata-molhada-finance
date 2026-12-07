@@ -231,6 +231,8 @@ export const api = {
   spendingTrend: (months: number) => request<TrendView>(`/api/spending/trend${query({ months })}`),
   netWorth: () => request<NetWorthView>('/api/networth'),
   investments: () => request<InvestmentsView>('/api/investments'),
+  setInvestmentHidden: (id: string, hidden: boolean) =>
+    request<{ ok: true }>(`/api/investments/${encodeURIComponent(id)}`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ hidden }) }),
   addAsset: (name: string, kind: 'asset' | 'liability', value: number | null) =>
     request<{ id: number }>('/api/assets', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name, kind, value }) }),
   setAssetValue: (id: number, day: string, value: number | null) =>
