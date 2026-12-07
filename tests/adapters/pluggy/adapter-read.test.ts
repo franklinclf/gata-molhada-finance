@@ -14,6 +14,7 @@ function build(cardStatus: number) {
     { method: 'POST', match: '/auth', respond: () => ok({ apiKey: 'key-1' }) },
     { method: 'GET', match: '/items/item-1', respond: () => ok(pluggyItem) },
     { method: 'GET', match: /\/accounts\?itemId=item-1$/, respond: () => ok({ results: [pluggyBankAccount, pluggyCardAccount] }) },
+    { method: 'GET', match: /\/investments\?itemId=item-1/, respond: () => ok({ results: [] }) },
     { method: 'GET', match: /\/v2\/transactions\?accountId=acc-bank-1/, respond: () => ok({ results: [pluggyBankCredit], next: null }) },
     { method: 'GET', match: /\/v2\/transactions\?accountId=acc-card-1/, respond: () => ({ status: cardStatus, body: cardStatus === 200 ? { results: [], next: null } : { message: 'boom' } }) },
   ];
