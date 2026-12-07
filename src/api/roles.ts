@@ -32,8 +32,23 @@ const DESCRIPTION: Array<[RegExp, Role]> = [
   // from the account and counted there, so the installments repay a loan between the owner's own products: they stay in
   // the bill, but are not spending a second time.
   [/^saldo adicionado na (sua )?conta/, 'own_transfer'],
-  [/^(aplicacao|resgate)\b/, 'investment'],
+  // A cashback, points or miles "resgate" is a reward, not money taken out of an investment.
+  [/^(aplicacao|resgate(?! de (cashback|pontos|milhas)))\b/, 'investment'],
+  // Buying or selling a security, a bond or crypto, however the bank labels it (a bank may call a purchase "Shopping").
+  [/tesouro direto|provisao de compra|(compra|venda) de renda (variavel|fixa)|(compra|venda) de cripto|valor recebido de investimentos|\bcor (itaucor )?(liquidacao|operacoes b3)\b/, 'investment'],
 ];
+
+/** What an investment pays out: a dividend, a share of profit, interest. It is income, unlike moving money in or out of the investment. */
+const YIELD_TEXT = /^(rendimentos?|lucro)\b|\bcor (rendimento|dividendos?|jscp|jcp|btc)\b|\bdividendos?\b/;
+/** Open Finance names the kind of operation. An application or a redemption is a move of principal. */
+const PRINCIPAL_OPERATION = /^(aplicacao|resgate)_aplic_financeira$/;
+const YIELD_OPERATION = /^rendimento_aplic_financeira$/;
+
+/** True when the transaction is something an investment paid, by the source's operation or by its text. */
+export function isYield(description: string, operation: string | null = null): boolean {
+  if (operation && YIELD_OPERATION.test(operation.toLowerCase())) return true;
+  return YIELD_TEXT.test(normalizeName(description));
+}
 
 /** The categories a person can pick that mean a role (ours, or a source label that means the same). Choosing any other category says the transaction is something else. */
 const CHOSEN_CATEGORY: Record<string, Role> = {
@@ -49,13 +64,18 @@ function firstMatch(rules: Array<[RegExp, Role]>, text: string): Role | null {
 }
 
 /** The role the source's own words point to. */
-export function evidenceRole(labels: string | null | Array<string | null>, description: string): Role | null {
+export function evidenceRole(labels: string | null | Array<string | null>, description: string, operation: string | null = null): Role | null {
+  // A yield is income even when the source labels it as an investment or as a move between the owner's own accounts.
+  if (isYield(description, operation)) return null;
   // Two sources can label one transaction differently (one said card fees, the other card payment), so every label counts.
   for (const label of Array.isArray(labels) ? labels : [labels]) {
     const found = label ? firstMatch(SOURCE_CATEGORY, normalizeName(label)) : null;
     if (found) return found;
   }
-  return firstMatch(DESCRIPTION, normalizeName(description));
+  const text = firstMatch(DESCRIPTION, normalizeName(description));
+  if (text) return text;
+  // The operation catches what the text does not (a stock purchase the bank called "Shopping" still says it moved principal).
+  return operation && PRINCIPAL_OPERATION.test(operation.toLowerCase()) ? 'investment' : null;
 }
 
 /** The other party of a transfer, from texts like "Transferência enviada|Maria Souza". Null when the text has none. */
@@ -89,12 +109,14 @@ export function isOwner(description: string, owners: Set<string>): boolean {
  * The role to use. The user's own choice (a category set on the transaction or a rule) wins in both directions: picking
  * "Pagamento de fatura" makes it a card payment, picking anything else says it is not. An AI category never changes it.
  */
-export function roleOf(input: { sourceCategory: string | null; labels?: string[]; description: string; category: string | null; categoryOrigin: 'source' | 'override' | 'rule' | 'ai'; owners?: Set<string>; ownerDocument?: boolean; card?: boolean }): Role | null {
+export function roleOf(input: { sourceCategory: string | null; labels?: string[]; description: string; operation?: string | null; category: string | null; categoryOrigin: 'source' | 'override' | 'rule' | 'ai'; owners?: Set<string>; ownerDocument?: boolean; card?: boolean }): Role | null {
   if (input.categoryOrigin === 'override' || input.categoryOrigin === 'rule') {
     // The user may pick our name for it or the sources' ("Credit card payment", "Same person transfer"): both mean the role.
     return (input.category ? (CHOSEN_CATEGORY[normalizeName(input.category)] ?? evidenceRole(input.category, '')) : null) ?? null;
   }
-  const found = evidenceRole(input.labels ?? input.sourceCategory, input.description);
+  // A yield is income: no source label or owner match turns it into a move of money.
+  if (isYield(input.description, input.operation ?? null)) return null;
+  const found = evidenceRole(input.labels ?? input.sourceCategory, input.description, input.operation ?? null);
   // A card charge buys something: money cannot go into an investment through the card, whatever the label says.
   if (found && !(found === 'investment' && input.card)) return found;
   // The other side's document is the owner's own.

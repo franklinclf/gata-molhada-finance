@@ -10,7 +10,7 @@ import { categoryFromRules, sortRules, type RuleSubject } from './rules-engine.t
 import { namedTitle, titleOf } from '../core/title.ts';
 import { namesWithSeries } from './series.ts';
 import { merchantOf } from '../core/merchant.ts';
-import { counterpartyOf, evidenceRole, ownerNames, roleOf, slipBillPayments, type Role } from './roles.ts';
+import { counterpartyOf, evidenceRole, isYield, ownerNames, roleOf, slipBillPayments, type Role } from './roles.ts';
 import { publishedSourceBills } from './cycles.ts';
 import { matchAllLoans, matchProceeds } from './loans.ts';
 import type { Store, StoredSourceBill } from '../store/store.ts';
@@ -194,7 +194,7 @@ export function effectiveTransactions(
       const suggested = ai.get(ruleKey(t.description));
       if (override !== undefined) [category, origin] = [override, 'override'];
       else if (rule !== undefined) [category, origin] = [rule, 'rule'];
-      else if (engineRules.length > 0 && (engineHit = categoryFromRules(ruleSubjectOf({ ...t, counterparty, sourceLabels: labels, operation: parties?.operation ?? null, mcc: parties?.mcc ?? null, role: evidenceRole(labels, t.description) }, institutionOf.get(t.accountId) ?? ''), engineRules, regexes))) [category, origin] = [engineHit.category, 'rule'];
+      else if (engineRules.length > 0 && (engineHit = categoryFromRules(ruleSubjectOf({ ...t, counterparty, sourceLabels: labels, operation: parties?.operation ?? null, mcc: parties?.mcc ?? null, role: evidenceRole(labels, t.description, parties?.operation ?? null) }, institutionOf.get(t.accountId) ?? ''), engineRules, regexes))) [category, origin] = [engineHit.category, 'rule'];
       // A tax slip is a tax whatever the source called it (one source labels federal tax slips as fixed income).
       else if (TAX_SLIP.test(normalizeName(t.description))) category = 'Impostos e taxas';
       else if (labels.some((l) => mapSourceCategory(l) !== null)) category = labels.map((l) => mapSourceCategory(l)).find((c) => c !== null) ?? category;
@@ -209,11 +209,11 @@ export function effectiveTransactions(
       // The other side's document is the owner's on a Pix, a TED or anything the source calls a transfer (some come as "OUTROS"). A yield is income even when the source names the owner as payer.
       const operation = parties?.operation ?? '';
       const ownerDocument = counterparty?.isOwner === true && (/^(pix|ted|transferencia)/i.test(operation) || (!/^rendimento/i.test(operation) && /transfer/i.test(`${labels.join(' ')} ${t.description}`)));
-      const role = roleOf({ sourceCategory: t.category, labels, description: t.description, category, categoryOrigin: roleOrigin, owners, ownerDocument, card: cardIds.has(t.accountId) }) ?? (slipPayments.has(t.id) && (origin === 'source' || origin === 'ai') ? 'card_payment' : null);
+      const role = roleOf({ sourceCategory: t.category, labels, description: t.description, operation: parties?.operation ?? null, category, categoryOrigin: roleOrigin, owners, ownerDocument, card: cardIds.has(t.accountId) }) ?? (slipPayments.has(t.id) && (origin === 'source' || origin === 'ai') ? 'card_payment' : null);
       // What the source or the AI called it must agree with what it is for the arithmetic.
       if (role && (origin === 'source' || origin === 'ai' || engineHit)) category = ROLE_CATEGORY[role];
       // A source label that names a role ("Fixed income" on a tax slip, "Investments" on a card purchase) without being one says nothing true: the owner picks.
-      else if (!role && origin === 'source' && category !== null && ROLE_CATEGORY_NAMES.has(category)) category = null;
+      else if (!role && origin === 'source' && category !== null && ROLE_CATEGORY_NAMES.has(category)) category = isYield(t.description, parties?.operation ?? null) ? 'Renda' : null;
       // The owner renamed or merged this category: the new name shows everywhere. A card payment, a move between your accounts and an investment keep their fixed names.
       if (category !== null && !ROLE_CATEGORY_NAMES.has(category)) category = resolveAlias(aliases, category);
       // The owner's word about the status wins over the source's. Calling a set-aside pending entry posted brings it back into the totals.
@@ -287,7 +287,7 @@ export function ownMirrors(rows: EffectiveTransaction[], cardIds: Set<string>): 
   const dayOf = (t: EffectiveTransaction) => dayNumber(localDay(t.occurredAt));
   const bank = rows.filter((t) => !t.excluded && t.amount !== 0 && !cardIds.has(t.accountId));
   const marked = bank.filter((t) => t.role === 'own_transfer');
-  const candidates = bank.filter((t) => t.role === null && (t.categoryOrigin === 'source' || t.categoryOrigin === 'ai') && (/^(pix|ted)$/i.test(t.operation ?? '') || /transfer/i.test(`${t.sourceLabels.join(' ')} ${t.description}`)));
+  const candidates = bank.filter((t) => t.role === null && !isYield(t.description, t.operation) && (t.categoryOrigin === 'source' || t.categoryOrigin === 'ai') && (/^(pix|ted)$/i.test(t.operation ?? '') || /transfer/i.test(`${t.sourceLabels.join(' ')} ${t.description}`)));
   const markedBy = new Map<number, EffectiveTransaction[]>();
   for (const t of marked) markedBy.set(Math.abs(t.amount), [...(markedBy.get(Math.abs(t.amount)) ?? []), t]);
   const used = new Set<string>();
