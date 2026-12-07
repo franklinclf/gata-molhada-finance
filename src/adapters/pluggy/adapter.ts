@@ -5,9 +5,9 @@ import {
   type HttpClient,
   type SnapshotSink,
 } from '../../core/http.ts';
-import type { AccountKind, Freshness, SourceAccount, SourceBill, SourceTransaction } from '../../core/types.ts';
+import type { AccountKind, Freshness, SourceAccount, SourceBill, SourceInvestment, SourceTransaction } from '../../core/types.ts';
 import { asArray, asRecord, optString, reqIsoInstant, reqNumber, UnsupportedAccountError } from '../shape.ts';
-import { normalizeAccount, normalizeBill, normalizeTransaction } from './normalize.ts';
+import { normalizeAccount, normalizeBill, normalizeInvestment, normalizeTransaction } from './normalize.ts';
 
 export interface PluggyItemConfig {
   /** Name the user gives the connection, for example the bank. MeuPluggy items hide the real name. */
@@ -105,8 +105,6 @@ export class PluggyAdapter implements SourceAdapter {
     for (const item of this.config.items) {
       freshness.push(this.freshnessOf(item, asRecord(await this.get(`/items/${item.itemId}`), 'pluggy.item'), observedAt));
 
-      await this.noteInvestments(item);
-
       const list = asRecord(await this.get(`/accounts?itemId=${item.itemId}`), 'pluggy.accounts');
       for (const raw of asArray(list.results, 'pluggy.accounts.results')) {
         try {
@@ -124,18 +122,34 @@ export class PluggyAdapter implements SourceAdapter {
   }
 
   /**
-   * Reads the investment positions of an item and keeps the answer as a raw snapshot, so what Pluggy returns can be studied before
-   * it is modeled. An item that does not offer investments, or an error, never stops the read: the report says what happened.
+   * The investment positions of every item. An item that does not offer them, or that answers with an error, is left out of
+   * `readItemIds`, so what was saved for it stays as it was, and the report says what happened.
    */
-  private async noteInvestments(item: { label: string; itemId: string }): Promise<void> {
-    try {
-      const body = asRecord(await this.get(`/investments?itemId=${item.itemId}&pageSize=500`), 'pluggy.investments');
-      const count = Array.isArray(body.results) ? body.results.length : 0;
-      this.warnings.push(`${item.label}: ${count} investment positions read (kept as raw data, not used yet)`);
-    } catch (error) {
-      if (!(error instanceof SourceHttpError) && !(error instanceof SourceFormatError)) throw error;
-      this.warnings.push(`${item.label}: investment positions not available (${error instanceof SourceHttpError ? `HTTP ${error.status}` : 'unexpected format'})`);
+  async fetchInvestments(): Promise<{ investments: SourceInvestment[]; readItemIds: string[] }> {
+    const investments: SourceInvestment[] = [];
+    const readItemIds: string[] = [];
+    for (const item of this.config.items) {
+      try {
+        const found: SourceInvestment[] = [];
+        for (let page = 1; ; page++) {
+          const body = asRecord(await this.get(`/investments?itemId=${item.itemId}&pageSize=500&page=${page}`), 'pluggy.investments');
+          for (const raw of asArray(body.results, 'pluggy.investments.results')) {
+            const position = normalizeInvestment(raw, item.label);
+            if (position) found.push(position);
+          }
+          const totalPages = typeof body.totalPages === 'number' ? body.totalPages : 1;
+          if (page >= totalPages) break;
+        }
+        investments.push(...found);
+        readItemIds.push(item.itemId);
+        const active = found.filter((p) => p.balance > 0).length;
+        if (found.length > 0) this.warnings.push(`${item.label}: ${found.length} posições de investimento, ${active} com saldo`);
+      } catch (error) {
+        if (!(error instanceof SourceHttpError) && !(error instanceof SourceFormatError)) throw error;
+        this.warnings.push(`${item.label}: posições de investimento indisponíveis (${error instanceof SourceHttpError ? `HTTP ${error.status}` : 'formato inesperado'})`);
+      }
     }
+    return { investments, readItemIds };
   }
 
   /** Reads only the items, which is cheap and does not touch the banks. */

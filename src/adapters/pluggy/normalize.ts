@@ -1,4 +1,4 @@
-import type { AccountKind, SourceAccount, SourceBill, SourceTransaction } from '../../core/types.ts';
+import type { AccountKind, SourceAccount, SourceBill, SourceInvestment, SourceTransaction } from '../../core/types.ts';
 import { SourceFormatError } from '../../core/http.ts';
 import { toCents } from '../../core/money.ts';
 import { partiesFrom, partyFrom, type ForeignAmount, type Party } from '../../core/parties.ts';
@@ -35,6 +35,33 @@ export function normalizeAccount(raw: unknown, institution: string): SourceAccou
     minimumPayment: minimum === null ? null : toCents(minimum),
     dueDate: credit ? optDay(credit, 'balanceDueDate') : null,
     investedBalance: kind === 'credit_card' ? null : heldOutside(r.bankData, toCents(reqNumber(r, 'balance', path)), 'closingBalance'),
+  };
+}
+
+/** One investment position. Positions in another currency are not read: this app adds up reais only. */
+export function normalizeInvestment(raw: unknown, institution: string): SourceInvestment | null {
+  const path = 'pluggy.investment';
+  const r = asRecord(raw, path);
+  const currency = optString(r, 'currencyCode');
+  if (currency !== null && currency !== 'BRL') return null;
+  const original = optNumber(r, 'amountOriginal');
+  return {
+    externalId: reqString(r, 'id', path),
+    externalItemId: optString(r, 'itemId'),
+    institution,
+    type: reqString(r, 'type', path),
+    subtype: optString(r, 'subtype'),
+    name: optString(r, 'name') ?? optString(r, 'code') ?? 'Investimento',
+    code: optString(r, 'code'),
+    balance: toCents(optNumber(r, 'balance') ?? 0),
+    amountOriginal: original === null ? null : toCents(original),
+    quantity: optNumber(r, 'quantity'),
+    purchaseDate: optDay(r, 'purchaseDate'),
+    dueDate: optDay(r, 'dueDate'),
+    referenceDate: optDay(r, 'date'),
+    status: optString(r, 'status'),
+    rateType: optString(r, 'rateType'),
+    rate: optNumber(r, 'rate'),
   };
 }
 

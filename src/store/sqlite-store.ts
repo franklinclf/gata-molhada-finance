@@ -3,7 +3,7 @@ import { mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import type { AccountRef, CanonicalAccount, CanonicalTransaction, Finding, LimitGroup, ManualMapping, RecordRef, TransactionLink, TransactionState } from '../core/canonical.ts';
-import type { AccountKind, Freshness, SourceAccount, SourceBill, SourceId, SourceTransaction, TransactionStatus } from '../core/types.ts';
+import type { AccountKind, Freshness, SourceAccount, SourceBill, SourceId, SourceInvestment, SourceTransaction, TransactionStatus } from '../core/types.ts';
 import type { Rule } from '../api/rules-engine.ts';
 import type { NonBusinessRule } from '../core/business-days.ts';
 import type { BillEdit, BillImport, BillImportAccount, IncomeItem, RecurringOverride, BudgetRow, BudgetScope, ChangeStatus, ChatChange, ChatConversation, ChatMessage, Goal, Loan, ManualAsset, ManualTransaction, AccountPruneResult, PruneResult, PurgeReport, TransactionOverride, TransactionName, RecordChoice, ReversalRow } from './store.ts';
@@ -25,6 +25,7 @@ import type {
   Store,
   StoredSourceAccount,
   StoredSourceBill,
+  StoredSourceInvestment,
   RefreshLogEntry,
   RefreshStatus,
   StoredFinding,
@@ -418,6 +419,53 @@ export function openSqliteStore(path: string, migrationsDir: string): Store {
             b.minimumPayment, seenAt, seenAt);
         }
       });
+    },
+
+    replaceSourceInvestments(sourceId: SourceId, readItemIds: string[], investments: SourceInvestment[], seenAt: string): void {
+      const insert = db.prepare(
+        `INSERT INTO source_investments (source_id, external_id, external_item_id, institution, type, subtype, name, code, balance,
+           amount_original, quantity, purchase_date, due_date, reference_date, status, rate_type, rate, first_seen_at, last_seen_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT (source_id, external_id) DO UPDATE SET
+           external_item_id = excluded.external_item_id, institution = excluded.institution, type = excluded.type, subtype = excluded.subtype,
+           name = excluded.name, code = excluded.code, balance = excluded.balance, amount_original = excluded.amount_original,
+           quantity = excluded.quantity, purchase_date = excluded.purchase_date, due_date = excluded.due_date,
+           reference_date = excluded.reference_date, status = excluded.status, rate_type = excluded.rate_type, rate = excluded.rate,
+           last_seen_at = excluded.last_seen_at`,
+      );
+      inTransaction(() => {
+        for (const i of investments) {
+          insert.run(sourceId, i.externalId, i.externalItemId, i.institution, i.type, i.subtype, i.name, i.code, i.balance,
+            i.amountOriginal, i.quantity, i.purchaseDate, i.dueDate, i.referenceDate, i.status, i.rateType, i.rate, seenAt, seenAt);
+        }
+        // A position the institution no longer lists is gone, but only for institutions that were read this time.
+        for (const itemId of readItemIds) db.prepare('DELETE FROM source_investments WHERE source_id = ? AND external_item_id = ? AND last_seen_at < ?').run(sourceId, itemId, seenAt);
+      });
+    },
+
+    listSourceInvestments(): StoredSourceInvestment[] {
+      const rows = db.prepare('SELECT * FROM source_investments ORDER BY institution, name, external_id').all() as unknown as Array<Record<string, string | number | null>>;
+      return rows.map((r) => ({
+        sourceId: r.source_id as SourceId,
+        externalId: r.external_id as string,
+        externalItemId: r.external_item_id as string | null,
+        institution: r.institution as string,
+        type: r.type as string,
+        subtype: r.subtype as string | null,
+        name: r.name as string,
+        code: r.code as string | null,
+        balance: r.balance as number,
+        amountOriginal: r.amount_original as number | null,
+        quantity: r.quantity as number | null,
+        purchaseDate: r.purchase_date as string | null,
+        dueDate: r.due_date as string | null,
+        referenceDate: r.reference_date as string | null,
+        status: r.status as string | null,
+        rateType: r.rate_type as string | null,
+        rate: r.rate as number | null,
+        firstSeenAt: r.first_seen_at as string,
+        lastSeenAt: r.last_seen_at as string,
+      }));
     },
 
     listSourceAccounts(sourceId: SourceId): StoredSourceAccount[] {
@@ -1428,6 +1476,7 @@ export function openSqliteStore(path: string, migrationsDir: string): Store {
         { table: 'source_transactions', where: 'source_id = ?', args: [sourceId] },
         { table: 'source_accounts', where: 'source_id = ?', args: [sourceId] },
         { table: 'source_bills', where: 'source_id = ?', args: [sourceId] },
+        { table: 'source_investments', where: 'source_id = ?', args: [sourceId] },
         { table: 'raw_snapshots', where: 'source_id = ?', args: [sourceId] },
         { table: 'freshness', where: 'source_id = ?', args: [sourceId] },
         { table: 'quota_events', where: 'source_id = ?', args: [sourceId] },
