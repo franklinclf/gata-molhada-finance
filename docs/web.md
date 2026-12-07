@@ -193,6 +193,18 @@ A tela Patrimônio (`src/api/networth.ts`, tabelas `assets` e `asset_values`, mi
 - **Gráfico:** a escala vai do menor ao maior valor da série, não de zero (o patrimônio muda pouco perto do tamanho dele, e de zero a linha ficaria quase reta). O maior e o menor valor aparecem à esquerda ("R$ 5,4 mil", `brlCompact`) com uma linha pontilhada em cada, e abaixo ficam a primeira e a última data com o valor. No celular as duas datas quebram de linha, em vez de se sobrepor. O widget Patrimônio do painel continua sem eixo.
 - Há um widget Patrimônio no painel.
 
+## Investimentos
+
+A visão Investimentos (Contas > Investimentos, `src/api/investments.ts`, `GET /api/investments`, tabela `source_investments`, migração 040) mostra o que você tem investido.
+
+- **De onde vêm as posições:** do Meu Pluggy, item por item, a cada sync (`/investments`, com paginação). O AUVP não expõe posições. Uma instituição que falha mantém o que tinha, e a posição que ela deixa de listar some. Posição vendida (`TOTAL_WITHDRAWAL`) ou sem saldo não conta.
+- **Total e resultado:** o total soma as posições com saldo. O resultado (valor menos custo) só vale para as posições em que a fonte informa o valor aplicado; ações e fundos de algumas corretoras vêm sem custo e ficam fora, com um aviso.
+- **Desatualizada:** uma posição cujos dados têm mais de 45 dias leva a marca "desatualizada" com a data, porque o Meu Pluggy às vezes atrasa a leitura da corretora. Ela continua no total, e no Patrimônio o nome do item traz a data.
+- **Divisão e instituições:** por tipo (Tesouro Direto, CDB, ações, fundos imobiliários ...) e por instituição, com a porcentagem de cada tipo.
+- **Aplicações por mês (12 meses):** o que entrou em investimentos, o que saiu e os rendimentos recebidos (dividendos, JCP, juros). Só contam os lançamentos de contas que não são marcadas como de investimento: uma transferência para a corretora aparece como aplicação na conta de origem, e a compra feita lá dentro não conta de novo.
+- **Próximos vencimentos:** as posições que terminam em até três anos, da mais próxima para a mais distante.
+- **Conta de investimento:** o saldo em dinheiro de uma conta marcada como Investimento (Ajustes > Contas) aparece à parte, como dinheiro esperando aplicação.
+
 ## Orçamento
 
 A tela Orçamento (`src/api/budgets.ts`, tabela `budgets`, migração 019) dá um limite mensal a uma categoria ou a um grupo de categorias.

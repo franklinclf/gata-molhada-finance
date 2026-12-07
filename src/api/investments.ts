@@ -1,0 +1,158 @@
+import { addMonths, dayNumber } from '../core/dates.ts';
+import { localDay } from '../core/time.ts';
+import type { Store } from '../store/store.ts';
+import { STALE_POSITION_DAYS } from './networth.ts';
+import { isYield } from './roles.ts';
+import { effectiveTransactions, visibleAccounts, type ViewOptions } from './scope.ts';
+
+export interface PositionRow {
+  id: string;
+  institution: string;
+  name: string;
+  /** What kind of investment it is, in the owner's words (Tesouro Direto, Ações, Fundos imobiliários ...). */
+  kind: string;
+  code: string | null;
+  /** What it is worth now, in cents. */
+  value: number;
+  /** What was put in, when the source says. */
+  cost: number | null;
+  /** Value minus cost, when the cost is known. */
+  result: number | null;
+  quantity: number | null;
+  purchaseDay: string | null;
+  dueDay: string | null;
+  /** The day the source's figures are from. */
+  referenceDay: string | null;
+  /** The figures are older than STALE_POSITION_DAYS, so they may no longer be true. */
+  stale: boolean;
+}
+
+export interface InvestmentMonth {
+  month: string;
+  /** Money put into investments, in cents (positive). */
+  applied: number;
+  /** Money taken out of investments (positive). */
+  redeemed: number;
+  /** Dividends, interest and other yield received. */
+  yield: number;
+}
+
+export interface InvestmentsView {
+  generatedAt: string;
+  /** Sum of the positions with a balance. */
+  total: number;
+  /** Cash in the accounts marked as investment accounts: money waiting to be invested. */
+  cash: number;
+  /** Of the positions whose cost is known: the cost, the value and the difference. */
+  withCost: { cost: number; value: number; result: number; positions: number };
+  /** Positions whose cost the source does not give (stocks and funds from some brokers). */
+  withoutCost: number;
+  stale: boolean;
+  byKind: Array<{ kind: string; value: number }>;
+  byInstitution: Array<{ institution: string; value: number }>;
+  positions: PositionRow[];
+  /** Positions that end within three years, soonest first. */
+  maturities: Array<{ id: string; name: string; institution: string; dueDay: string; value: number }>;
+  /** The last twelve months, oldest first. */
+  months: InvestmentMonth[];
+}
+
+const KIND_BY_SUBTYPE: Record<string, string> = {
+  TREASURY: 'Tesouro Direto',
+  CDB: 'CDB',
+  LCI: 'LCI',
+  LCA: 'LCA',
+  CRI: 'CRI',
+  CRA: 'CRA',
+  DEBENTURE: 'Debêntures',
+  STOCK: 'Ações',
+  REAL_ESTATE_FUND: 'Fundos imobiliários',
+  ETF: 'ETFs',
+  BDR: 'BDRs',
+  INVESTMENT_FUND: 'Fundos',
+  MULTIMARKET_FUND: 'Fundos',
+  FIXED_INCOME_FUND: 'Fundos',
+  EQUITY_FUND: 'Fundos',
+  PENSION: 'Previdência',
+  COE: 'COE',
+};
+const KIND_BY_TYPE: Record<string, string> = { FIXED_INCOME: 'Renda fixa', EQUITY: 'Renda variável', ETF: 'ETFs', MUTUAL_FUND: 'Fundos', COE: 'COE', SECURITY: 'Outros', OTHER: 'Outros' };
+
+export function kindOf(type: string, subtype: string | null): string {
+  return (subtype ? KIND_BY_SUBTYPE[subtype] : undefined) ?? KIND_BY_TYPE[type] ?? 'Outros';
+}
+
+const MATURITY_YEARS = 3;
+const MONTHS_SHOWN = 12;
+
+/** What the owner holds in investments (as the sources report it) and the money that moved in and out of them. */
+export function investmentsView(store: Store, now: Date, options: ViewOptions = {}): InvestmentsView {
+  const today = localDay(now.toISOString());
+  const accounts = visibleAccounts(store, options);
+  const investmentIds = store.listInvestmentAccountIds();
+  const cash = accounts.filter((a) => investmentIds.has(a.id) && a.kind !== 'credit_card').reduce((s, a) => s + Math.max(a.balance, 0), 0);
+
+  const positions: PositionRow[] = store
+    .listSourceInvestments()
+    .filter((p) => p.balance > 0 && (p.status === null || p.status === 'ACTIVE'))
+    .map((p) => ({
+      id: `${p.sourceId}:${p.externalId}`,
+      institution: p.institution,
+      name: p.name,
+      kind: kindOf(p.type, p.subtype),
+      code: p.code,
+      value: p.balance,
+      cost: p.amountOriginal !== null && p.amountOriginal > 0 ? p.amountOriginal : null,
+      result: p.amountOriginal !== null && p.amountOriginal > 0 ? p.balance - p.amountOriginal : null,
+      quantity: p.quantity,
+      purchaseDay: p.purchaseDate,
+      dueDay: p.dueDate,
+      referenceDay: p.referenceDate,
+      stale: p.referenceDate !== null && dayNumber(today) - dayNumber(p.referenceDate) > STALE_POSITION_DAYS,
+    }))
+    .sort((a, b) => b.value - a.value || a.name.localeCompare(b.name, 'pt-BR'));
+
+  const sumBy = <K extends string>(key: (p: PositionRow) => string, label: K): Array<Record<K, string> & { value: number }> => {
+    const totals = new Map<string, number>();
+    for (const p of positions) totals.set(key(p), (totals.get(key(p)) ?? 0) + p.value);
+    return [...totals].map(([k, value]) => ({ [label]: k, value }) as Record<K, string> & { value: number }).sort((a, b) => b.value - a.value);
+  };
+
+  const known = positions.filter((p) => p.cost !== null);
+  const limit = dayNumber(today) + MATURITY_YEARS * 366;
+
+  // Money that moved: only on accounts that are not investment accounts. A move to an investment account shows up as the application
+  // on the other account, so the purchases made inside it (a bond bought with the cash waiting there) are not counted a second time.
+  const currentMonth = today.slice(0, 7);
+  const first = addMonths(currentMonth, -(MONTHS_SHOWN - 1));
+  const months = new Map<string, InvestmentMonth>();
+  for (let m = first; m <= currentMonth; m = addMonths(m, 1)) months.set(m, { month: m, applied: 0, redeemed: 0, yield: 0 });
+  for (const t of effectiveTransactions(store, options)) {
+    if (t.excluded || t.status !== 'posted') continue;
+    const row = months.get(localDay(t.occurredAt).slice(0, 7));
+    if (!row) continue;
+    if (isYield(t.description, t.operation)) {
+      if (t.amount > 0) row.yield += t.amount;
+    } else if (t.role === 'investment' && !investmentIds.has(t.accountId)) {
+      if (t.amount < 0) row.applied += -t.amount;
+      else row.redeemed += t.amount;
+    }
+  }
+
+  return {
+    generatedAt: now.toISOString(),
+    total: positions.reduce((s, p) => s + p.value, 0),
+    cash,
+    withCost: { cost: known.reduce((s, p) => s + p.cost!, 0), value: known.reduce((s, p) => s + p.value, 0), result: known.reduce((s, p) => s + p.result!, 0), positions: known.length },
+    withoutCost: positions.length - known.length,
+    stale: positions.some((p) => p.stale),
+    byKind: sumBy((p) => p.kind, 'kind'),
+    byInstitution: sumBy((p) => p.institution, 'institution'),
+    positions,
+    maturities: positions
+      .filter((p) => p.dueDay !== null && dayNumber(p.dueDay) >= dayNumber(today) && dayNumber(p.dueDay) <= limit)
+      .sort((a, b) => a.dueDay!.localeCompare(b.dueDay!))
+      .map((p) => ({ id: p.id, name: p.name, institution: p.institution, dueDay: p.dueDay!, value: p.value })),
+    months: [...months.values()],
+  };
+}

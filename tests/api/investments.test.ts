@@ -1,0 +1,91 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { fileURLToPath } from 'node:url';
+import type { CanonicalAccount, CanonicalTransaction } from '../../src/core/canonical.ts';
+import { investmentsView, kindOf } from '../../src/api/investments.ts';
+import { apiRoute } from '../../src/api/routes.ts';
+import { openSqliteStore } from '../../src/store/sqlite-store.ts';
+
+const MIGRATIONS = fileURLToPath(new URL('../../migrations', import.meta.url));
+const NOW = new Date('2026-12-07T15:00:00Z');
+const T = NOW.toISOString();
+
+const account = (id: string, institution: string, balance: number): CanonicalAccount => ({
+  id, institution, kind: 'checking', name: id, last4: null, balance, balanceSourceId: 'pluggy', balanceAsOf: T, creditLimit: null,
+  availableLimit: null, minimumPayment: null, dueDate: null, limitGroupId: null, refs: [],
+});
+const tx = (id: string, accountId: string, day: string, amount: number, description: string, category: string | null = null): CanonicalTransaction => ({
+  id, accountId, occurredAt: `${day}T15:00:00Z`, amount, description, descriptionRaw: null, status: 'posted', installment: null, category, state: 'confirmed', sourceIds: ['pluggy'], excluded: false,
+});
+const position = (externalId: string, over: Partial<Parameters<ReturnType<typeof openSqliteStore>['replaceSourceInvestments']>[2][number]> = {}) => ({
+  externalId, externalItemId: 'item', institution: 'Corretora', type: 'FIXED_INCOME', subtype: 'TREASURY', name: externalId, code: null, balance: 100000, amountOriginal: 90000, quantity: 1,
+  purchaseDate: '2026-06-01', dueDate: '2030-01-01', referenceDate: '2026-12-07', status: 'ACTIVE', rateType: null, rate: null, ...over,
+});
+
+function seeded() {
+  const store = openSqliteStore(':memory:', MIGRATIONS);
+  store.registerSource({ id: 'pluggy', kind: 'test', capabilities: {} }, T);
+  store.replaceCanonicalAccounts([account('bank', 'Banco', 500000), account('broker', 'Corretora', 30000)], [], T);
+  store.setAccountInvestment('broker', true, T);
+  const list = [
+    tx('in-nov', 'bank', '2026-11-10', -200000, 'Aplicação RDB'),
+    tx('in-dec', 'bank', '2026-12-02', -50000, 'Compra de Tesouro Direto: IPCA'),
+    tx('out-dec', 'bank', '2026-12-03', 120000, 'Resgate RDB'),
+    tx('div', 'bank', '2026-12-04', 1500, 'Entrada COR DIVIDENDOS ABCD3'),
+    tx('buy-inside', 'broker', '2026-12-05', -30000, 'Compra de Tesouro Direto: SELIC'),
+    tx('coffee', 'bank', '2026-12-06', -1000, 'Padaria'),
+  ];
+  store.replaceCanonicalTransactions(list, list.map((t) => ({ sourceId: 'pluggy', externalId: `e-${t.id}`, transactionId: t.id, matchPass: 0 })), T);
+  store.replaceSourceInvestments('pluggy', ['item'], [
+    position('tesouro', { name: 'Tesouro Selic 2029', balance: 105000, amountOriginal: 100000, dueDate: '2029-03-01' }),
+    position('fii', { name: 'FII X', type: 'EQUITY', subtype: 'REAL_ESTATE_FUND', balance: 40000, amountOriginal: null, dueDate: null, purchaseDate: null }),
+    position('old', { name: 'Tesouro velho', institution: 'Outro', balance: 20000, amountOriginal: 25000, referenceDate: '2025-12-26', dueDate: '2031-01-01' }),
+    position('sold', { name: 'Vendido', balance: 0, status: 'TOTAL_WITHDRAWAL' }),
+    position('far', { name: 'Tesouro 2060', balance: 10000, amountOriginal: 10000, dueDate: '2060-08-15' }),
+  ], T);
+  return store;
+}
+
+test('positions with a balance are totalled, sold ones are left out, and the result counts only where the cost is known', () => {
+  const view = investmentsView(seeded(), NOW);
+  assert.deepEqual(view.positions.map((p) => p.name), ['Tesouro Selic 2029', 'FII X', 'Tesouro velho', 'Tesouro 2060']);
+  assert.equal(view.total, 105000 + 40000 + 20000 + 10000);
+  assert.deepEqual(view.withCost, { cost: 100000 + 25000 + 10000, value: 105000 + 20000 + 10000, result: 5000 - 5000 + 0, positions: 3 });
+  assert.equal(view.withoutCost, 1);
+  assert.equal(view.positions.find((p) => p.name === 'FII X')!.result, null);
+  assert.deepEqual(view.positions.map((p) => p.stale), [false, false, true, false]);
+  assert.equal(view.stale, true);
+  assert.deepEqual(view.byKind.map((k) => [k.kind, k.value]), [['Tesouro Direto', 135000], ['Fundos imobiliários', 40000]]);
+  assert.deepEqual(view.byInstitution.map((i) => [i.institution, i.value]), [['Corretora', 155000], ['Outro', 20000]]);
+});
+
+test('the cash of an investment account is listed apart, and maturities within three years come soonest first', () => {
+  const view = investmentsView(seeded(), NOW);
+  assert.equal(view.cash, 30000);
+  assert.deepEqual(view.maturities.map((m) => [m.name, m.dueDay]), [['Tesouro Selic 2029', '2029-03-01']], 'the ones that end after three years are left out');
+});
+
+test('months count money put in, taken out and yield, and leave out what happens inside an investment account and ordinary spending', () => {
+  const months = investmentsView(seeded(), NOW).months;
+  assert.equal(months.length, 12);
+  assert.equal(months.at(-1)!.month, '2026-12');
+  const nov = months.find((m) => m.month === '2026-11')!;
+  const dec = months.find((m) => m.month === '2026-12')!;
+  assert.deepEqual([nov.applied, nov.redeemed, nov.yield], [200000, 0, 0]);
+  assert.deepEqual([dec.applied, dec.redeemed, dec.yield], [50000, 120000, 1500]);
+});
+
+test('kinds have names in Portuguese, with a fallback by type', () => {
+  assert.equal(kindOf('FIXED_INCOME', 'TREASURY'), 'Tesouro Direto');
+  assert.equal(kindOf('EQUITY', 'STOCK'), 'Ações');
+  assert.equal(kindOf('FIXED_INCOME', 'SOMETHING_NEW'), 'Renda fixa');
+  assert.equal(kindOf('WHATEVER', null), 'Outros');
+});
+
+test('the investments route answers with the view and does not accept writes', () => {
+  const store = seeded();
+  const get = apiRoute('GET', '/api/investments', new URLSearchParams(), store, NOW, '');
+  assert.equal(get?.status, 200);
+  assert.equal((get?.body as { total: number }).total, 175000);
+  assert.equal(apiRoute('POST', '/api/investments', new URLSearchParams(), store, NOW, '{}')?.status, 405);
+});

@@ -21,6 +21,7 @@ import type { RecurringItem } from '../../src/api/recurring.ts';
 import type { CompareView } from '../../src/api/compare.ts';
 import type { TrendView } from '../../src/api/trends.ts';
 import type { NetWorthView } from '../../src/api/networth.ts';
+import type { InvestmentsView } from '../../src/api/investments.ts';
 import type { BudgetsView, BudgetLine, SuggestionLine } from '../../src/api/budgets.ts';
 import type { RuleSuggestion } from '../../src/api/rule-suggestions.ts';
 import type { RuleRow, RulePreview, ImportReport } from '../../src/api/rules.ts';
@@ -34,6 +35,7 @@ import type { ApplyResult, BillImportView, BillPreview, ImageOnly, PreviewLine }
 export type { AuvpApplyResult, AuvpTagsState, TagPlanSummary };
 export type { AccountPreview, AccountPreviewLine, ApplyResult, BillImportView, BillPreview, ImageOnly, PreviewLine };
 
+export type { InvestmentsView, PositionRow, InvestmentMonth } from '../../src/api/investments.ts';
 export type { LoansView, LoanView, LoanInstallment, InstallmentStatus } from '../../src/api/loans.ts';
 export type { BillCheckView, RuleSuggestion, AnalystReply, ChatConversation, ChatMessage, ChangeView, ChatMessageView, GoalView, CalendarView, CalendarDay, OutlookView, RecurringItem, TrendView, CompareView, NetWorthView, BudgetLine, BudgetsView, SuggestionLine, ImportReport, Rule, RuleConditions, RulePreview, RuleRow, AiView, Decision, DecisionStatus, ForecastView, Suggestion, InstallmentPurchase, InstallmentSlot, Candidate, BalancesView, BillsView, CardsView, CashFlowView, CategoryRow, Cycle, ExplorerResult, FreshnessView, InstallmentsView, Device, Layout, LayoutItem, SpendingView, TransactionDetail, WidgetId };
 
@@ -228,6 +230,7 @@ export const api = {
   spendingCompare: (month?: string) => request<CompareView>(`/api/spending/compare${query({ month })}`),
   spendingTrend: (months: number) => request<TrendView>(`/api/spending/trend${query({ months })}`),
   netWorth: () => request<NetWorthView>('/api/networth'),
+  investments: () => request<InvestmentsView>('/api/investments'),
   addAsset: (name: string, kind: 'asset' | 'liability', value: number | null) =>
     request<{ id: number }>('/api/assets', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name, kind, value }) }),
   setAssetValue: (id: number, day: string, value: number | null) =>

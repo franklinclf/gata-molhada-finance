@@ -24,7 +24,7 @@ export interface NetWorthItem {
 }
 
 /** A position's figures older than this are shown with their date: Meu Pluggy can lag by months, and the number may no longer be true. */
-const STALE_POSITION_DAYS = 45;
+export const STALE_POSITION_DAYS = 45;
 
 const BR_DAY = (day: string) => `${day.slice(8)}/${day.slice(5, 7)}/${day.slice(0, 4)}`;
 

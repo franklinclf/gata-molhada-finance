@@ -409,6 +409,7 @@ span.clip, a.clip, div.clip { min-width: 0; }
 .suggestion .links { margin-left: auto; align-items: center; }
 .suggestion > .grow { flex: 1 1 240px; }
 .suggestion .grow .muted { white-space: normal; flex: initial; }
+.rows li .position-meta { white-space: normal; flex: initial; }
 .suggestion .select { max-width: 100%; }
 .widget .note { font-size: 12px; }
 .filter-sheet .filter-panel { padding-top: 6px; }
