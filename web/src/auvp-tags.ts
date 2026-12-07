@@ -5,7 +5,6 @@ const SKIP_TEXT: Record<keyof TagPlanSummary['skipped'], [string, string]> = {
   owner_tag: ['já tem tag sua', 'já têm tag sua'],
   already: ['já está com a tag certa', 'já estão com a tag certa'],
   no_category: ['sem categoria', 'sem categoria'],
-  role: ['não é gasto (fatura, transferência, investimento ou empréstimo)', 'não são gasto (fatura, transferência, investimento ou empréstimo)'],
   excluded: ['ignorada no app', 'ignoradas no app'],
   not_in_app: ['não está no app', 'não estão no app'],
 };

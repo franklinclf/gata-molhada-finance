@@ -6,7 +6,8 @@ import { AUVP_SOURCE } from '../core/sources.ts';
 import { DATA_START, localDay } from '../core/time.ts';
 import type { SyncResult } from '../sync/sync.ts';
 import type { Store } from '../store/store.ts';
-import { effectiveTransactions } from './scope.ts';
+import type { Role } from './roles.ts';
+import { effectiveTransactions, ROLE_CATEGORY } from './scope.ts';
 
 /** Setting: '1' when the tags are written after every read of AUVP. Off until the owner turns it on. */
 export const AUTO_KEY = 'auvp_tags:auto';
@@ -36,7 +37,7 @@ export function colorFor(name: string): string {
   return PALETTE[hash % PALETTE.length]!;
 }
 
-export type SkipReason = 'not_in_app' | 'excluded' | 'role' | 'no_category' | 'owner_tag' | 'already';
+export type SkipReason = 'not_in_app' | 'excluded' | 'no_category' | 'owner_tag' | 'already';
 
 export interface TagChange {
   description: string;
@@ -121,10 +122,11 @@ function saveMemory(store: Store, memory: Map<string, string>, now: Date): void 
 }
 
 /** The tag name the app would use for a transaction, or why it uses none. */
-function wanted(t: { excluded: boolean; role: string | null; category: string | null }): { name: string } | { skip: SkipReason } {
+function wanted(t: { excluded: boolean; role: Role | null; category: string | null }): { name: string } | { skip: SkipReason } {
   if (t.excluded) return { skip: 'excluded' };
-  // A card payment, a move between own accounts, an investment or a loan payment is not spending.
-  if (t.role !== null) return { skip: 'role' };
+  // A card payment, a move between own accounts, an investment or a loan payment is not spending, but it is still a record the owner
+  // looks at in AUVP: it gets the name of its role, so no record is left without a tag.
+  if (t.role !== null) return { name: ROLE_CATEGORY[t.role] };
   const name = t.category?.trim() ?? '';
   return name === '' ? { skip: 'no_category' } : { name };
 }
@@ -145,7 +147,7 @@ export async function planAuvpTags(store: Store, adapter: AuvpTagging, now: Date
   const tagByName = new Map(tags.map((t) => [tagKey(t.name), t]));
   const memory = readMemory(store);
 
-  const skipped: Record<SkipReason, number> = { not_in_app: 0, excluded: 0, role: 0, no_category: 0, owner_tag: 0, already: 0 };
+  const skipped: Record<SkipReason, number> = { not_in_app: 0, excluded: 0, no_category: 0, owner_tag: 0, already: 0 };
   const items: PlannedItem[] = [];
   for (const record of records) {
     const t = byId.get(canonicalOf.get(record.externalId) ?? '');

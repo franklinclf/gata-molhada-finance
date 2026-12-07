@@ -80,7 +80,7 @@ export function resolveAlias(aliases: Map<string, string>, name: string): string
 }
 
 /** Key that a category rule matches on. */
-const ROLE_CATEGORY: Record<Role, string> = { card_payment: 'Pagamento de fatura', own_transfer: 'Transferência entre minhas contas', investment: 'Investimentos', loan_payment: 'Pagamento de empréstimo' };
+export const ROLE_CATEGORY: Record<Role, string> = { card_payment: 'Pagamento de fatura', own_transfer: 'Transferência entre minhas contas', investment: 'Investimentos', loan_payment: 'Pagamento de empréstimo' };
 
 const ROLE_CATEGORY_NAMES = new Set(Object.values(ROLE_CATEGORY));
 
