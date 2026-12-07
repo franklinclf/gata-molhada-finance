@@ -6,6 +6,7 @@ import { useStoredFlag } from './hooks.ts';
 import { Login } from './Login.tsx';
 import { AccountsPage } from './pages/accounts.tsx';
 import { CardsPage } from './pages/cards.tsx';
+import { InvestmentsPage } from './pages/investments.tsx';
 import { Palette } from './Palette.tsx';
 import { ChatPage } from './pages/chat.tsx';
 import { GoalsPage } from './pages/goals.tsx';
@@ -60,6 +61,7 @@ const MORE: Array<[string, string]> = [
   ['calendar', 'Calendário'],
   ['chat', 'Analista'],
   ['accounts', 'Contas'],
+  ['investments', 'Investimentos'],
   ['settings', 'Ajustes'],
 ];
 
@@ -222,6 +224,9 @@ export function App() {
       break;
     case 'accounts':
       page = <AccountsPage route={route} now={now} hidden={hidden} />;
+      break;
+    case 'investments':
+      page = <InvestmentsPage hidden={hidden} />;
       break;
     case 'cashflow':
       page = <AccountsPage route={route} now={now} hidden={hidden} view="cashflow" />;

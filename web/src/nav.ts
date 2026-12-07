@@ -8,6 +8,7 @@ export const NAV: Array<[string, string]> = [
   ['cards', 'Cartões'],
   ['budgets', 'Orçamento'],
   ['accounts', 'Contas'],
+  ['investments', 'Investimentos'],
   ['chat', 'Analista'],
   ['goals', 'Metas'],
   ['calendar', 'Calendário'],

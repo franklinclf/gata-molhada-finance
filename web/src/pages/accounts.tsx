@@ -27,7 +27,7 @@ export function AccountsPage({ route, now, hidden, view }: { route: Route; now: 
           </button>
         ))}
       </div>
-      {chosen === 'cashflow' ? <CashflowPage route={route} now={now} hidden={hidden} embedded /> : chosen === 'networth' ? <NetWorthPage now={now} hidden={hidden} embedded /> : chosen === 'investments' ? <InvestmentsPage hidden={hidden} /> : <Balances now={now} hidden={hidden} focusIncome={route.params.get('renda') === '1'} prefill={incomePrefill(route.params)} />}
+      {chosen === 'cashflow' ? <CashflowPage route={route} now={now} hidden={hidden} embedded /> : chosen === 'networth' ? <NetWorthPage now={now} hidden={hidden} embedded /> : chosen === 'investments' ? <InvestmentsPage hidden={hidden} embedded /> : <Balances now={now} hidden={hidden} focusIncome={route.params.get('renda') === '1'} prefill={incomePrefill(route.params)} />}
     </div>
   );
 }
