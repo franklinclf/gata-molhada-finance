@@ -9,6 +9,8 @@ export interface TitleInput {
   /** PIX, TED, DOC or BOLETO when the source says. */
   operation: string | null;
   counterparty: { name: string | null } | null;
+  /** The row is a move between the owner's account and an investment account, seen from that side. */
+  investmentMove?: 'in' | 'out';
 }
 
 /** Charges banks write in their own words, shown the same way everywhere. */
@@ -51,6 +53,8 @@ export function titleOf(t: TitleInput): string {
   if (t.role === 'loan_payment') return t.amount > 0 ? 'Empréstimo recebido' : 'Pagamento de empréstimo';
   if (t.role === 'own_transfer') return out ? 'Transferência para suas contas' : 'Transferência de suas contas';
   if (t.role === 'investment') {
+    // Money arriving in the investment account from the owner's other account is an aporte; money leaving it for one is a resgate.
+    if (t.investmentMove) return t.investmentMove === 'in' ? 'Aporte' : 'Resgate';
     if (/rendimento|lucro|dividendo|juros/.test(normalizeName(t.description))) return 'Rendimento';
     return out ? 'Aplicação' : 'Resgate';
   }

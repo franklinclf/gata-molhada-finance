@@ -37,6 +37,17 @@ function AccountsTab({ hidden }: { hidden: boolean }) {
       setToggleError(e instanceof Error ? e.message : 'Não foi possível salvar.');
     }
   };
+  const markInvestment = async (id: string, value: boolean, label: string) => {
+    setToggleError(null);
+    setToggled(null);
+    try {
+      await api.setInvestment(id, value);
+      setToggled(`${label}: ${value ? 'conta de investimento, as transferências de e para ela contam como aporte e resgate' : 'conta comum de novo'}.`);
+      reload();
+    } catch (e) {
+      setToggleError(e instanceof Error ? e.message : 'Não foi possível salvar.');
+    }
+  };
   return (
     <>
       <p class="muted">Contas e cartões ocultos saem de todos os totais, gráficos e listas. Os dados continuam sendo lidos e você pode voltar a mostrá-los aqui.</p>
@@ -54,9 +65,15 @@ function AccountsTab({ hidden }: { hidden: boolean }) {
                     {a.last4 ? ` •••• ${a.last4}` : ''}
                   </div>
                   <div class="muted">
-                    {KIND[a.kind] ?? a.kind} · {a.kind === 'credit_card' ? `limite ${brl(a.creditLimit ?? 0, hidden)}` : `saldo ${brl(a.balance, hidden)}`}
+                    {a.investment ? 'Conta de investimento' : (KIND[a.kind] ?? a.kind)} · {a.kind === 'credit_card' ? `limite ${brl(a.creditLimit ?? 0, hidden)}` : `saldo ${brl(a.balance, hidden)}`}
                   </div>
                 </div>
+                {a.kind !== 'credit_card' && (
+                  <label class="switch">
+                    <input type="checkbox" aria-label={`Conta de investimento ${institution} ${a.name}`} checked={a.investment} onChange={(e) => void markInvestment(a.id, (e.currentTarget as HTMLInputElement).checked, `${a.name}`)} />
+                    <span>Investimento</span>
+                  </label>
+                )}
                 <label class="switch">
                   <input type="checkbox" aria-label={`Mostrar ${institution} ${a.name}${a.last4 ? ` final ${a.last4}` : ''}`} checked={!a.hidden} onChange={(e) => void toggle(a.id, !(e.currentTarget as HTMLInputElement).checked, `${a.name}${a.last4 ? ` •••• ${a.last4}` : ''}`)} />
                   <span>{a.hidden ? 'Oculta' : 'Visível'}</span>

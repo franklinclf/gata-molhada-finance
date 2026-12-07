@@ -10,6 +10,7 @@ import { categoryFromRules, sortRules, type RuleSubject } from './rules-engine.t
 import { namedTitle, titleOf } from '../core/title.ts';
 import { namesWithSeries } from './series.ts';
 import { merchantOf } from '../core/merchant.ts';
+import { investmentMoves } from './investment-accounts.ts';
 import { counterpartyOf, evidenceRole, isYield, ownerNames, roleOf, slipBillPayments, type Role } from './roles.ts';
 import { publishedSourceBills } from './cycles.ts';
 import { matchAllLoans, matchProceeds } from './loans.ts';
@@ -230,6 +231,9 @@ export function effectiveTransactions(
       return { ...t, status, state: revived ? 'single_source' : t.state, excluded: revived ? false : t.excluded, installment, category, categoryOrigin: origin, sourceCategory: t.category, sourceLabels: labels, role, counterparty, mcc: parties?.mcc ?? null, operation: parties?.operation ?? null, foreign: parties?.foreign ?? null, reversal: null, billCycle, billByBank: word?.cycleKey == null && bankBill !== null, statusByUser: word?.status != null, statusByBill: byBill, title: titleOf({ description: t.description, amount: t.amount, role, operation: parties?.operation ?? null, counterparty }), customName: null };
     });
   const mirrored = ownMirrors(built, cardIds);
+  // A move to or from an investment account is money put into or taken out of investments (the account's own side reads "Aporte" or "Resgate" from the account's point of view).
+  const investmentIds = store.listInvestmentAccountIds();
+  const invested = investmentMoves(built.map((t) => (mirrored.has(t.id) ? { ...t, role: 'own_transfer' as const } : t)), investmentIds);
   // The debits that pay an installment of a registered loan. Matched over rows that have no loan role yet (the mirror role counts), so it cannot loop.
   const loans = options.withoutLoans ? [] : store.listLoans();
   const loanPaid = new Set<string>();
@@ -249,6 +253,7 @@ export function effectiveTransactions(
   const rows = built
     .filter((t) => ids.has(t.accountId) && (options.accountId === undefined || t.accountId === options.accountId))
     .map((t) => (mirrored.has(t.id) ? { ...t, role: 'own_transfer' as const, category: ROLE_CATEGORY.own_transfer, title: titleOf({ description: t.description, amount: t.amount, role: 'own_transfer', operation: t.operation, counterparty: t.counterparty }) } : t))
+    .map((t) => (invested.has(t.id) && !loanPaid.has(t.id) ? { ...t, role: 'investment' as const, category: ROLE_CATEGORY.investment, title: titleOf({ description: t.description, amount: t.amount, role: 'investment', operation: t.operation, counterparty: t.counterparty, investmentMove: investmentIds.has(t.accountId) ? (t.amount > 0 ? 'in' : 'out') : undefined }) } : t))
     .map((t) => (loanPaid.has(t.id) ? { ...t, role: 'loan_payment' as const, category: ROLE_CATEGORY.loan_payment, title: titleOf({ description: t.description, amount: t.amount, role: 'loan_payment', operation: t.operation, counterparty: t.counterparty }) } : t))
     .map((t) => {
       const name = nameOf?.get(t.id);

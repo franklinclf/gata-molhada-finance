@@ -55,6 +55,8 @@ export interface AccountItem {
   limitGroupId: string | null;
   asOf: string | null;
   hidden: boolean;
+  /** The owner marked it as an investment account (a broker's cash account). */
+  investment: boolean;
 }
 
 export interface CategoriesResponse {
@@ -180,6 +182,8 @@ export const api = {
   resetDecisions: (statuses: string[] | 'all') => request<{ reset: number }>('/api/ai/reset', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ statuses }) }),
   forecast: () => request<ForecastView>('/api/cards/forecast'),
   accounts: () => request<{ items: AccountItem[] }>('/api/accounts'),
+  setInvestment: (id: string, investment: boolean) =>
+    request<{ ok: true }>(`/api/accounts/${encodeURIComponent(id)}`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ investment }) }),
   setHidden: (id: string, hidden: boolean) =>
     request<{ ok: true }>(`/api/accounts/${encodeURIComponent(id)}`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ hidden }) }),
   /** Returns the encrypted file as a Blob. */

@@ -402,6 +402,9 @@ export interface Store {
   /** Canonical account ids the user chose to hide. */
   listHiddenAccountIds(): Set<string>;
   setAccountHidden(accountId: string, hidden: boolean, now: string): void;
+  /** Accounts the owner marked as investment accounts. */
+  listInvestmentAccountIds(): Set<string>;
+  setAccountInvestment(accountId: string, investment: boolean, now: string): void;
   /** Every link between a source record and a canonical transaction. */
   listAllTransactionLinks(): Array<{ sourceId: SourceId; externalId: string; transactionId: string }>;
   listTransactionLinks(transactionId: string): Array<{ sourceId: SourceId; externalId: string; matchPass: number }>;
