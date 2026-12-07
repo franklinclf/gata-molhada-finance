@@ -136,3 +136,27 @@ test('the mirror is found when the view is limited to one account', () => {
   const scoped = effectiveTransactions(store, { accountId: 'b' });
   assert.deepEqual(scoped.map((t) => [t.id, t.role]), [['in', 'own_transfer']]);
 });
+
+test('moves to and from an account marked as an investment account are an aporte and a resgate, on both sides, and other own moves stay as they are', () => {
+  const store = seeded([
+    tx('out', 'a', '2026-09-16', -50000, 'Transferência enviada|Ana Paula Ribeiro Costa', 'Same person transfer'),
+    tx('in', 'b', '2026-09-17', 50000, 'Transferência recebida|Ana Paula Ribeiro Costa', 'Same person transfer'),
+    tx('back-out', 'b', '2026-10-02', -20000, 'Transferência enviada|Ana Paula Ribeiro Costa', 'Same person transfer'),
+    tx('back-in', 'a', '2026-10-02', 20000, 'Transferência recebida|Ana Paula Ribeiro Costa', 'Same person transfer'),
+    tx('other-out', 'a', '2026-10-05', -7000, 'Transferência enviada|Ana Paula Ribeiro Costa', 'Same person transfer'),
+    tx('other-in', 'c', '2026-10-05', 7000, 'Transferência recebida|Ana Paula Ribeiro Costa', 'Same person transfer'),
+  ]);
+  store.setAccountInvestment('b', true, T);
+  const t = byId(store);
+  assert.deepEqual(['out', 'in', 'back-out', 'back-in'].map((id) => [t.get(id)!.role, t.get(id)!.category, t.get(id)!.title]), [
+    ['investment', 'Investimentos', 'Aplicação'],
+    ['investment', 'Investimentos', 'Aporte'],
+    ['investment', 'Investimentos', 'Resgate'],
+    ['investment', 'Investimentos', 'Resgate'],
+  ]);
+  assert.deepEqual(['other-out', 'other-in'].map((id) => t.get(id)!.role), ['own_transfer', 'own_transfer']);
+  assert.equal(cashFlow(store, { from: '2026-09-01', to: '2026-10-31' }, NOW).inflow, 0, 'none of it is income');
+  // Unmarking puts them back.
+  store.setAccountInvestment('b', false, T);
+  assert.deepEqual(['out', 'in'].map((id) => byId(store).get(id)!.role), ['own_transfer', 'own_transfer']);
+});

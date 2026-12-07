@@ -234,6 +234,15 @@ export function removeCategory(store: Store, name: string): MutationResult {
   return { ok: true };
 }
 
+export function setAccountInvestment(store: Store, accountId: string, investment: unknown, now: Date): MutationResult {
+  if (typeof investment !== 'boolean') return { ok: false, status: 400, error: 'investment must be true or false' };
+  const account = store.listCanonicalAccounts().find((a) => a.id === accountId);
+  if (!account) return { ok: false, status: 404, error: 'not_found' };
+  if (account.kind === 'credit_card') return { ok: false, status: 400, error: 'a card cannot be an investment account' };
+  store.setAccountInvestment(accountId, investment, now.toISOString());
+  return { ok: true };
+}
+
 export function setAccountHidden(store: Store, accountId: string, hidden: unknown, now: Date): MutationResult {
   if (typeof hidden !== 'boolean') return { ok: false, status: 400, error: 'hidden must be true or false' };
   if (!store.listCanonicalAccounts().some((a) => a.id === accountId)) return { ok: false, status: 404, error: 'not_found' };

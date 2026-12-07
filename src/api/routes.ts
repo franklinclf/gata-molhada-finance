@@ -23,7 +23,7 @@ import { createRule, deleteRule, exportRules, importRules, listRules, previewRul
 import { isDevice, loadLayout, parseLayout, saveLayout } from './layout.ts';
 import { billCheck, setBillCheckDismissed } from './bill-check.ts';
 import { applyBillFile, listBillImports, previewBillFile, undoBillImport, type ImportResult } from './bill-import.ts';
-import { bulkEdit, addCategory, dismissSuggestion, editBill, duplicateCandidates, joinCandidates, joinTransactions, listCategories, removeCategory, removeGroup, renameCategory, saveGroup, undoRename, separateTransaction, setCategoryParent, setCycleSettled, setTransactionInstallment, setAccountHidden, setIgnored, setTransactionCategory, setTransactionName, setReversal, setTransactionCycle, setTransactionStatus, type MutationResult } from './mutations.ts';
+import { bulkEdit, addCategory, dismissSuggestion, editBill, duplicateCandidates, joinCandidates, joinTransactions, listCategories, removeCategory, removeGroup, renameCategory, saveGroup, undoRename, separateTransaction, setCategoryParent, setCycleSettled, setTransactionInstallment, setAccountHidden, setAccountInvestment, setIgnored, setTransactionCategory, setTransactionName, setReversal, setTransactionCycle, setTransactionStatus, type MutationResult } from './mutations.ts';
 import { effectiveTransactions, type ViewOptions } from './scope.ts';
 import * as views from './views.ts';
 
@@ -545,12 +545,13 @@ export function apiRoute(method: string, pathname: string, params: URLSearchPara
       if (parts.length === 2) {
         if (method !== 'GET') return methodNotAllowed();
         const hidden = store.listHiddenAccountIds();
+        const investment = store.listInvestmentAccountIds();
         return {
           status: 200,
           body: {
             items: store.listCanonicalAccounts().map((a) => ({
               id: a.id, institution: a.institution, kind: a.kind, name: a.name, last4: a.last4, balance: a.balance, creditLimit: a.creditLimit,
-              limitGroupId: a.limitGroupId, asOf: a.balanceAsOf, hidden: hidden.has(a.id),
+              limitGroupId: a.limitGroupId, asOf: a.balanceAsOf, hidden: hidden.has(a.id), investment: investment.has(a.id),
             })),
           },
         };
@@ -558,7 +559,8 @@ export function apiRoute(method: string, pathname: string, params: URLSearchPara
       if (parts.length === 3 && id !== undefined) {
         if (method !== 'PUT') return methodNotAllowed();
         const input = parseBody(body);
-        if (!input) return badRequest('body must be { hidden }');
+        if (!input || (input.hidden === undefined && input.investment === undefined)) return badRequest('body must be { hidden } or { investment }');
+        if (input.investment !== undefined) return fromMutation(setAccountInvestment(store, id, input.investment, now));
         return fromMutation(setAccountHidden(store, id, input.hidden, now));
       }
       return null;

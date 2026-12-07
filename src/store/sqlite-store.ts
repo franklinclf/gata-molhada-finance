@@ -799,6 +799,15 @@ export function openSqliteStore(path: string, migrationsDir: string): Store {
       return new Set(rows.map((r) => r.account_id));
     },
 
+    listInvestmentAccountIds(): Set<string> {
+      const rows = db.prepare('SELECT account_id FROM account_prefs WHERE investment = 1').all() as Array<{ account_id: string }>;
+      return new Set(rows.map((r) => r.account_id));
+    },
+
+    setAccountInvestment(accountId: string, investment: boolean, now: string): void {
+      db.prepare('INSERT INTO account_prefs (account_id, hidden, investment, updated_at) VALUES (?, 0, ?, ?) ON CONFLICT(account_id) DO UPDATE SET investment = excluded.investment, updated_at = excluded.updated_at').run(accountId, investment ? 1 : 0, now);
+    },
+
     setAccountHidden(accountId: string, hidden: boolean, now: string): void {
       db.prepare('INSERT INTO account_prefs (account_id, hidden, updated_at) VALUES (?, ?, ?) ON CONFLICT(account_id) DO UPDATE SET hidden = excluded.hidden, updated_at = excluded.updated_at').run(accountId, hidden ? 1 : 0, now);
     },

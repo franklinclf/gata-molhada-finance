@@ -85,8 +85,10 @@ export function netWorth(store: Store, now: Date, opts: ViewOptions = {}, months
     return { name: `${institution} · Investimentos${stale ? ` (posição de ${BR_DAY(oldest)}, desatualizada)` : ''}`, kind: 'invested', value: own.reduce((s, p) => s + p.balance, 0), liability: false };
   });
   const held = bank.filter((a) => (a.investedBalance ?? 0) > 0);
+  // The cash in an account the owner marked as an investment account waits to be invested, so it sits with the investments.
+  const investmentIds = store.listInvestmentAccountIds();
   const items: NetWorthItem[] = [
-    ...bank.map((a): NetWorthItem => ({ name: accountLabel(a, bank), kind: 'bank', value: Math.max(a.balance, 0), liability: false })),
+    ...bank.map((a): NetWorthItem => (investmentIds.has(a.id) ? { name: `${a.institution} · Conta de investimento`, kind: 'invested', value: Math.max(a.balance, 0), liability: false } : { name: accountLabel(a, bank), kind: 'bank', value: Math.max(a.balance, 0), liability: false })),
     ...held.map((a): NetWorthItem => ({ name: `${accountLabel(a, bank)} (guardado)`, kind: 'invested', value: a.investedBalance!, liability: false })),
     ...positionItems,
     ...bank.filter((a) => a.balance < 0).map((a): NetWorthItem => ({ name: `${accountLabel(a, bank)} (saldo negativo)`, kind: 'bank', value: -a.balance, liability: true })),

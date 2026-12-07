@@ -140,3 +140,23 @@ test('investment positions that have a balance count as an asset per institution
   // End of September: only the position bought on 2026-09-20 counts, besides the old one and the bank (800).
   assert.equal(view.history.find((p) => p.day === '2026-09-30')?.assets, 80000 + 30000 + 40000);
 });
+
+test('the cash of an account marked as an investment account is listed with the investments', () => {
+  const store = seeded();
+  store.setAccountInvestment('chk', true, T);
+  const view = netWorth(store, NOW);
+  assert.deepEqual(view.items.filter((i) => i.kind === 'invested').map((i) => [i.name, i.value]), [['Bank · Conta de investimento', 100000]]);
+  assert.equal(view.items.some((i) => i.kind === 'bank'), false);
+  assert.deepEqual([view.assets, view.net], [100000, 60000]);
+});
+
+test('an account is marked as an investment account through the accounts route, and a card cannot be', () => {
+  const store = seeded();
+  const call = (method: string, path: string, payload?: unknown) => apiRoute(method, path, new URLSearchParams(), store, NOW, payload === undefined ? '' : JSON.stringify(payload));
+  assert.equal(call('PUT', '/api/accounts/chk', { investment: true })?.status, 200);
+  const items = (call('GET', '/api/accounts')?.body as { items: Array<{ id: string; investment: boolean }> }).items;
+  assert.deepEqual(items.map((i) => [i.id, i.investment]).sort(), [['card', false], ['chk', true]]);
+  assert.equal(call('PUT', '/api/accounts/card', { investment: true })?.status, 400);
+  assert.equal(call('PUT', '/api/accounts/chk', { investment: 'yes' })?.status, 400);
+  assert.equal(call('PUT', '/api/accounts/chk', {})?.status, 400);
+});
