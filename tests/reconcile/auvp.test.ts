@@ -79,3 +79,12 @@ test('a checking account matches by shared transactions when the label differs o
   const auvp = view('auvp', 2, { accounts: [{ ...normalizeAccount(auvpBank, 'ITAÚ'), externalId: 'a1' }], transactions: list('a', 'a1') });
   assert.equal(reconcileAccounts([pluggy, auvp]).accounts.length, 1);
 });
+
+test('an AUVP bank account that holds money outside the balance reports it, and the account keeps it only from the source that gave the balance', () => {
+  const held = { ...auvpBank, balance: '31.09', banking_account_data: { closing_balance: '5031.09', automatically_invested_balance: '5031.12' } };
+  assert.equal(normalizeAccount(held, 'Bank').investedBalance, 500000);
+  // Everything in the balance, or no bank data: nothing outside it.
+  assert.equal(normalizeAccount(auvpBank, 'Bank').investedBalance, null);
+  assert.equal(normalizeAccount({ ...held, banking_account_data: null }, 'Bank').investedBalance, null);
+  assert.equal(normalizeAccount(auvpCard, 'Bank').investedBalance, null);
+});

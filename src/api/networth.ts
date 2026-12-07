@@ -14,7 +14,8 @@ const MAX_ASSETS = 100;
 
 export interface NetWorthItem {
   name: string;
-  kind: 'bank' | 'card' | 'manual';
+  /** `invested` is money the bank holds for the owner outside the available balance (automatic investments, boxes). */
+  kind: 'bank' | 'card' | 'manual' | 'invested';
   /** Positive amount in cents. */
   value: number;
   liability: boolean;
@@ -70,8 +71,10 @@ export function netWorth(store: Store, now: Date, opts: ViewOptions = {}, months
   const shown = new Set(accounts.map((a) => a.id));
   const loans = loansView(store, now).items.filter((l) => shown.has(l.accountId));
 
+  const held = bank.filter((a) => (a.investedBalance ?? 0) > 0);
   const items: NetWorthItem[] = [
     ...bank.map((a): NetWorthItem => ({ name: accountLabel(a, bank), kind: 'bank', value: Math.max(a.balance, 0), liability: false })),
+    ...held.map((a): NetWorthItem => ({ name: `${accountLabel(a, bank)} (guardado)`, kind: 'invested', value: a.investedBalance!, liability: false })),
     ...bank.filter((a) => a.balance < 0).map((a): NetWorthItem => ({ name: `${accountLabel(a, bank)} (saldo negativo)`, kind: 'bank', value: -a.balance, liability: true })),
     ...(debtNow > 0 ? [{ name: 'Dívida no cartão (saldo informado pelo banco)', kind: 'card' as const, value: debtNow, liability: true }] : []),
     // No data about the loan comes from the bank: the debt is what is left of the registered installments.
@@ -87,7 +90,9 @@ export function netWorth(store: Store, now: Date, opts: ViewOptions = {}, months
   // Going back in time from today's balances: undo every posted transaction after the day.
   // A card's issuer balance already holds the purchases of the open statement, which Meu Pluggy keeps pending, so for cards they are undone too.
   // Only what is dated up to today is in today's balances: a charge dated ahead (a planned installment) was never added, so it is not undone.
-  const posted = effectiveTransactions(store, opts).filter((t) => !t.excluded && (t.status === 'posted' || cardIds.has(t.accountId)) && localDay(t.occurredAt) <= today).map((t) => ({ day: localDay(t.occurredAt), amount: t.amount, accountId: t.accountId }));
+  const posted = effectiveTransactions(store, opts).filter((t) => !t.excluded && (t.status === 'posted' || cardIds.has(t.accountId)) && localDay(t.occurredAt) <= today).map((t) => ({ day: localDay(t.occurredAt), amount: t.amount, accountId: t.accountId, role: t.role }));
+  const heldIds = new Set(held.map((a) => a.id));
+  const heldNow = held.reduce((s, a) => s + a.investedBalance!, 0);
   const bankNow = bank.reduce((s, a) => s + a.balance, 0);
   const firstDay = posted.reduce((min, t) => (t.day < min ? t.day : min), today);
   const firstMonth = [firstDay.slice(0, 7), DATA_START_MONTH].sort().at(-1)!;
@@ -99,7 +104,9 @@ export function netWorth(store: Store, now: Date, opts: ViewOptions = {}, months
     const after = posted.filter((t) => t.day > day);
     const bankAt = bankNow - after.filter((t) => bankIds.has(t.accountId)).reduce((s, t) => s + t.amount, 0);
     const debtAt = Math.max(0, debtNow + after.filter((t) => cardIds.has(t.accountId)).reduce((s, t) => s + t.amount, 0));
-    let a = Math.max(bankAt, 0);
+    // Money put into the held part left the balance (a negative amount), so going back it is subtracted from the balance and added back there: the held part before was today's minus what went in since.
+    const heldAt = held.length === 0 ? 0 : Math.max(0, heldNow + after.filter((t) => t.role === 'investment' && heldIds.has(t.accountId)).reduce((s, t) => s + t.amount, 0));
+    let a = Math.max(bankAt, 0) + heldAt;
     let l = debtAt + Math.max(-bankAt, 0);
     // The loan's cash is in the balance from the day it came in, so its debt is counted from then: the installments not yet due on that day.
     for (const loan of loans) if (loan.takenOn <= day) l += loan.schedule.filter((i) => i.day > day).reduce((sum, i) => sum + i.amount, 0);

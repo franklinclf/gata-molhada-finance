@@ -37,6 +37,8 @@ export interface CanonicalAccount {
   availableLimit: Cents | null;
   minimumPayment: Cents | null;
   dueDate: string | null;
+  /** Held by the bank outside the balance, from the same source as the balance. Null when that source does not say. */
+  investedBalance?: Cents | null;
   limitGroupId: string | null;
   refs: AccountRef[];
 }

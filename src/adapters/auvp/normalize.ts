@@ -4,7 +4,7 @@ import { toCents } from '../../core/money.ts';
 import { normalizeName } from '../../core/names.ts';
 import { localDay } from '../../core/time.ts';
 import type { AccountKind, SourceAccount, SourceBill, SourceTransaction } from '../../core/types.ts';
-import { asRecord, optDay, optNumber, optString, reqIsoInstant, reqNumber, reqString, UnsupportedAccountError } from '../shape.ts';
+import { asRecord, heldOutside, optDay, optNumber, optString, reqIsoInstant, reqNumber, reqString, UnsupportedAccountError } from '../shape.ts';
 
 function kindOf(type: string, subtype: string, path: string): AccountKind {
   if (type === 'BANK' && subtype === 'CHECKING_ACCOUNT') return 'checking';
@@ -51,6 +51,7 @@ export function normalizeAccount(raw: unknown, institution: string): SourceAccou
     availableLimit: credit ? centsOrNull(credit, 'available_limit') : null,
     minimumPayment: credit ? centsOrNull(credit, 'balance_minimum_payment') : null,
     dueDate: credit ? optDay(credit, 'balance_due_date') : null,
+    investedBalance: kind === 'credit_card' ? null : heldOutside(r.banking_account_data, toCents(reqNumber(r, 'balance', path)), 'closing_balance'),
   };
 }
 
