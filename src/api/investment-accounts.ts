@@ -19,11 +19,13 @@ export function investmentMoves(rows: Array<{ id: string; accountId: string; amo
   for (const t of here) {
     moves.add(t.id);
     const day = dayNumber(localDay(t.occurredAt));
-    let best: { id: string; days: number } | null = null;
+    let best: { id: string; ms: number } | null = null;
     for (const other of free) {
       if (used.has(other.id) || other.amount !== -t.amount) continue;
-      const days = Math.abs(dayNumber(localDay(other.occurredAt)) - day);
-      if (days <= WINDOW_DAYS && (best === null || days < best.days)) best = { id: other.id, days };
+      if (Math.abs(dayNumber(localDay(other.occurredAt)) - day) > WINDOW_DAYS) continue;
+      // The closest in time wins, so two moves of the same amount on one day (a Pix from another bank and a transfer between the owner's own accounts) pair with the right one.
+      const ms = Math.abs(Date.parse(other.occurredAt) - Date.parse(t.occurredAt));
+      if (best === null || ms < best.ms) best = { id: other.id, ms };
     }
     if (best) {
       used.add(best.id);

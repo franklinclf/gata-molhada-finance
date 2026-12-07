@@ -5,6 +5,7 @@ import type { CanonicalAccount, CanonicalTransaction } from '../../src/core/cano
 import { effectiveTransactions } from '../../src/api/scope.ts';
 import { cashFlow, spending } from '../../src/api/views.ts';
 import { cyclesFor } from '../../src/api/cycles.ts';
+import { markNamedInvestmentAccounts } from '../../src/reconcile/investment-accounts.ts';
 import { openSqliteStore } from '../../src/store/sqlite-store.ts';
 
 const MIGRATIONS = fileURLToPath(new URL('../../migrations', import.meta.url));
@@ -159,4 +160,27 @@ test('moves to and from an account marked as an investment account are an aporte
   // Unmarking puts them back.
   store.setAccountInvestment('b', false, T);
   assert.deepEqual(['out', 'in'].map((id) => byId(store).get(id)!.role), ['own_transfer', 'own_transfer']);
+});
+
+test('an account whose name says it is an investment account is marked by the reconciliation once, and unmarking it sticks', () => {
+  const store = openSqliteStore(':memory:', MIGRATIONS);
+  store.registerSource({ id: 'pluggy', kind: 'test', capabilities: {} }, T);
+  const accounts = [{ ...account('inv', 'Corretora X'), name: 'Corretora X Investimentos' }, account('bank', 'Corretora X'), { ...account('card', 'Corretora X', 'credit_card'), name: 'Cartão Investimentos' }];
+  store.replaceCanonicalAccounts(accounts, [], T);
+  markNamedInvestmentAccounts(store, accounts, T);
+  assert.deepEqual([...store.listInvestmentAccountIds()], ['inv']);
+  store.setAccountInvestment('inv', false, T);
+  markNamedInvestmentAccounts(store, accounts, T);
+  assert.deepEqual([...store.listInvestmentAccountIds()], [], 'the owner unmarked it');
+});
+
+test('two moves of the same amount on one day pair with the one closest in time', () => {
+  const store = seeded([
+    tx('in', 'b', '2026-10-02', 500000, 'Transferência recebida|Ana Paula Ribeiro Costa', 'Same person transfer', { occurredAt: '2026-10-02T13:10:44Z' }),
+    tx('near', 'a', '2026-10-02', -500000, 'Transferência enviada|Ana Paula Ribeiro Costa', 'Same person transfer', { occurredAt: '2026-10-02T13:10:43Z' }),
+    tx('far', 'c', '2026-10-02', -500000, 'Transferência enviada|Ana Paula Ribeiro Costa', 'Same person transfer', { occurredAt: '2026-10-03T00:07:16Z' }),
+  ]);
+  store.setAccountInvestment('b', true, T);
+  const t = byId(store);
+  assert.deepEqual(['in', 'near', 'far'].map((id) => t.get(id)!.role), ['investment', 'investment', 'own_transfer']);
 });
