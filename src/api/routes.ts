@@ -16,6 +16,7 @@ import { createLoan, deleteLoan, loansView, type LoanResult } from './loans.ts';
 import { createManual, deleteManual, updateManual, type ManualResult } from './manual.ts';
 import { compareMonths, isMonth } from './compare.ts';
 import { categoryTrend } from './trends.ts';
+import { investmentsView } from './investments.ts';
 import { addAsset, deleteAsset, netWorth, setAssetValue, updateAsset, type AssetResult } from './networth.ts';
 import { budgetsFor, copyBudgets, createBudgets, setBudget, suggestBudgets, type BudgetResult } from './budgets.ts';
 import { acceptRuleSuggestion, dismissRuleSuggestion, suggestRules } from './rule-suggestions.ts';
@@ -276,6 +277,10 @@ export function apiRoute(method: string, pathname: string, params: URLSearchPara
       const loanId = numericId(id);
       if (parts.length !== 3 || !Number.isInteger(loanId)) return null;
       return method === 'DELETE' ? asResult(deleteLoan(store, loanId, now)) : methodNotAllowed();
+    }
+    case 'investments': {
+      if (parts.length !== 2) return null;
+      return method === 'GET' ? { status: 200, body: investmentsView(store, now, opts) } : methodNotAllowed();
     }
     case 'networth': {
       if (parts.length !== 2) return null;

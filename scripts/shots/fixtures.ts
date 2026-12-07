@@ -162,6 +162,18 @@ export function buildFixtures(now = new Date(), variant: FixtureVariant = 'defau
   setBudget(store, { scope: 'category', name: 'Supermercado', month: thisMonth, amount: 120000, recurring: true }, now);
   setBudget(store, { scope: 'category', name: 'Compras online', month: thisMonth, amount: 30000, recurring: true }, now);
   setBudget(store, { scope: 'group', name: 'Lazer', month: thisMonth, amount: 40000, recurring: true }, now);
+  const position = (externalId: string, name: string, type: string, subtype: string, balance: number, amountOriginal: number | null, over: Record<string, string | null> = {}) => ({
+    externalId, externalItemId: 'item-demo', institution: 'Corretora Exemplo', type, subtype, name, code: null, balance, amountOriginal, quantity: 1,
+    purchaseDate: addDays(today, -120), dueDate: null, referenceDate: today, status: 'ACTIVE', rateType: null, rate: null, ...over,
+  });
+  store.replaceSourceInvestments('pluggy', ['item-demo'], [
+    position('p1', 'Tesouro Selic 2029', 'FIXED_INCOME', 'TREASURY', 1052000, 1000000, { dueDate: addDays(today, 800) }),
+    position('p2', 'Tesouro IPCA+ 2035', 'FIXED_INCOME', 'TREASURY', 908000, 960000, { dueDate: addDays(today, 3000) }),
+    position('p3', 'CDB Banco Exemplo 2027', 'FIXED_INCOME', 'CDB', 500000, 480000, { dueDate: addDays(today, 330) }),
+    position('p4', 'FII Exemplo XPTO11', 'EQUITY', 'REAL_ESTATE_FUND', 387000, null),
+    position('p5', 'Ação Exemplo ABCD3', 'EQUITY', 'STOCK', 214000, null),
+    position('p6', 'Tesouro Prefixado 2027', 'FIXED_INCOME', 'TREASURY', 130000, 125000, { institution: 'Banco Exemplo', referenceDate: addDays(today, -90), dueDate: addDays(today, 250) }),
+  ], at);
   addAsset(store, { name: 'Tesouro Direto', kind: 'asset', value: 1850000, day: addDays(today, -40) }, now);
   addAsset(store, { name: 'Financiamento do carro', kind: 'liability', value: 2400000, day: addDays(today, -40) }, now);
   createGoal(store, { name: 'Reserva de emergência', target: 3000000, track: 'manual', saved: 1200000, targetDay: addDays(today, 240) }, now);
@@ -257,6 +269,7 @@ function screenResponses(store: Store, now: Date, pick: { detailId: string | nul
     '/api/rules': call('/api/rules'),
     '/api/budgets': call('/api/budgets'),
     '/api/networth': call('/api/networth'),
+    '/api/investments': call('/api/investments'),
     '/api/goals': call('/api/goals'),
     '/api/chat/status': { available: true },
     '/api/chat/conversations': conversations,
@@ -315,7 +328,7 @@ function emptyFixtures(now: Date): Fixtures {
   const range = monthRange(now);
   const before = previousMonth(range.from);
   const call = (path: string, query = '') => apiRoute('GET', path, new URLSearchParams(query), store, now, '')?.body;
-  const paths = ['/api/layout', '/api/balances', '/api/cards', '/api/cards/bills', '/api/cards/forecast', '/api/installments', '/api/freshness', '/api/bill-check', '/api/rules', '/api/budgets', '/api/networth', '/api/goals', '/api/chat/conversations', '/api/calendar', '/api/findings', '/api/categories', '/api/accounts', '/api/ai', '/api/income', '/api/rules/suggestions', '/api/budgets/suggestions'];
+  const paths = ['/api/layout', '/api/balances', '/api/cards', '/api/cards/bills', '/api/cards/forecast', '/api/installments', '/api/freshness', '/api/bill-check', '/api/rules', '/api/budgets', '/api/networth', '/api/investments', '/api/goals', '/api/chat/conversations', '/api/calendar', '/api/findings', '/api/categories', '/api/accounts', '/api/ai', '/api/income', '/api/rules/suggestions', '/api/budgets/suggestions'];
   const responses: Record<string, unknown> = Object.fromEntries(paths.map((p) => [p, call(p)]));
   Object.assign(responses, {
     '/api/layout?device=desktop': call('/api/layout', 'device=desktop'),
