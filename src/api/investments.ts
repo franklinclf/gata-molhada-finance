@@ -1,9 +1,11 @@
 import { addMonths, dayNumber } from '../core/dates.ts';
 import { localDay } from '../core/time.ts';
-import type { Store } from '../store/store.ts';
-import { STALE_POSITION_DAYS } from './networth.ts';
+import type { Store, StoredSourceInvestment } from '../store/store.ts';
 import { isYield } from './roles.ts';
 import { effectiveTransactions, visibleAccounts, type ViewOptions } from './scope.ts';
+
+/** A position's figures older than this are shown with their date: Meu Pluggy can lag by months, and the number may no longer be true. */
+export const STALE_POSITION_DAYS = 45;
 
 export interface PositionRow {
   id: string;
@@ -51,6 +53,8 @@ export interface InvestmentsView {
   byKind: Array<{ kind: string; value: number }>;
   byInstitution: Array<{ institution: string; value: number }>;
   positions: PositionRow[];
+  /** Positions with a balance that the owner chose to hide. */
+  hiddenPositions: PositionRow[];
   /** Positions that end within three years, soonest first. */
   maturities: Array<{ id: string; name: string; institution: string; dueDay: string; value: number }>;
   /** The last twelve months, oldest first. */
@@ -85,6 +89,38 @@ export function kindOf(type: string, subtype: string | null): string {
 const MATURITY_YEARS = 3;
 const MONTHS_SHOWN = 12;
 
+/** Active positions with a balance, split into visible and owner-hidden. Sold positions are excluded. */
+export function activeInvestments(store: Store): { visible: StoredSourceInvestment[]; hidden: StoredSourceInvestment[] } {
+  const hiddenKeys = store.listHiddenInvestmentKeys();
+  const visible: StoredSourceInvestment[] = [];
+  const hidden: StoredSourceInvestment[] = [];
+  for (const p of store.listSourceInvestments()) {
+    if (p.balance <= 0 || (p.status !== null && p.status !== 'ACTIVE')) continue;
+    (hiddenKeys.has(`${p.sourceId}:${p.externalId}`) ? hidden : visible).push(p);
+  }
+  return { visible, hidden };
+}
+
+function toRow(p: StoredSourceInvestment, today: string): PositionRow {
+  return {
+    id: `${p.sourceId}:${p.externalId}`,
+    institution: p.institution,
+    name: p.name,
+    kind: kindOf(p.type, p.subtype),
+    code: p.code,
+    value: p.balance,
+    cost: p.amountOriginal !== null && p.amountOriginal > 0 ? p.amountOriginal : null,
+    result: p.amountOriginal !== null && p.amountOriginal > 0 ? p.balance - p.amountOriginal : null,
+    quantity: p.quantity,
+    purchaseDay: p.purchaseDate,
+    dueDay: p.dueDate,
+    referenceDay: p.referenceDate,
+    stale: p.referenceDate !== null && dayNumber(today) - dayNumber(p.referenceDate) > STALE_POSITION_DAYS,
+  };
+}
+
+const byValue = (a: PositionRow, b: PositionRow) => b.value - a.value || a.name.localeCompare(b.name, 'pt-BR');
+
 /** What the owner holds in investments (as the sources report it) and the money that moved in and out of them. */
 export function investmentsView(store: Store, now: Date, options: ViewOptions = {}): InvestmentsView {
   const today = localDay(now.toISOString());
@@ -92,25 +128,9 @@ export function investmentsView(store: Store, now: Date, options: ViewOptions = 
   const investmentIds = store.listInvestmentAccountIds();
   const cash = accounts.filter((a) => investmentIds.has(a.id) && a.kind !== 'credit_card').reduce((s, a) => s + Math.max(a.balance, 0), 0);
 
-  const positions: PositionRow[] = store
-    .listSourceInvestments()
-    .filter((p) => p.balance > 0 && (p.status === null || p.status === 'ACTIVE'))
-    .map((p) => ({
-      id: `${p.sourceId}:${p.externalId}`,
-      institution: p.institution,
-      name: p.name,
-      kind: kindOf(p.type, p.subtype),
-      code: p.code,
-      value: p.balance,
-      cost: p.amountOriginal !== null && p.amountOriginal > 0 ? p.amountOriginal : null,
-      result: p.amountOriginal !== null && p.amountOriginal > 0 ? p.balance - p.amountOriginal : null,
-      quantity: p.quantity,
-      purchaseDay: p.purchaseDate,
-      dueDay: p.dueDate,
-      referenceDay: p.referenceDate,
-      stale: p.referenceDate !== null && dayNumber(today) - dayNumber(p.referenceDate) > STALE_POSITION_DAYS,
-    }))
-    .sort((a, b) => b.value - a.value || a.name.localeCompare(b.name, 'pt-BR'));
+  const active = activeInvestments(store);
+  const positions = active.visible.map((p) => toRow(p, today)).sort(byValue);
+  const hiddenPositions = active.hidden.map((p) => toRow(p, today)).sort(byValue);
 
   const sumBy = <K extends string>(key: (p: PositionRow) => string, label: K): Array<Record<K, string> & { value: number }> => {
     const totals = new Map<string, number>();
@@ -149,6 +169,7 @@ export function investmentsView(store: Store, now: Date, options: ViewOptions = 
     byKind: sumBy((p) => p.kind, 'kind'),
     byInstitution: sumBy((p) => p.institution, 'institution'),
     positions,
+    hiddenPositions,
     maturities: positions
       .filter((p) => p.dueDay !== null && dayNumber(p.dueDay) >= dayNumber(today) && dayNumber(p.dueDay) <= limit)
       .sort((a, b) => a.dueDay!.localeCompare(b.dueDay!))

@@ -250,6 +250,18 @@ export function setAccountHidden(store: Store, accountId: string, hidden: unknow
   return { ok: true };
 }
 
+/** Leaves a source investment position out of totals and charts (or restores it). Kept across syncs. */
+export function setInvestmentHidden(store: Store, id: string, hidden: unknown, now: Date): MutationResult {
+  if (typeof hidden !== 'boolean') return { ok: false, status: 400, error: 'hidden must be true or false' };
+  const sep = id.indexOf(':');
+  if (sep <= 0) return { ok: false, status: 404, error: 'not_found' };
+  const sourceId = id.slice(0, sep);
+  const externalId = id.slice(sep + 1);
+  if (!store.listSourceInvestments().some((p) => p.sourceId === sourceId && p.externalId === externalId)) return { ok: false, status: 404, error: 'not_found' };
+  store.setInvestmentHidden(sourceId, externalId, hidden, now.toISOString());
+  return { ok: true };
+}
+
 // ---------- mapping between sources ----------
 
 const rebuild = (store: Store, now: Date) => void runReconciliation(store, { now: () => now });

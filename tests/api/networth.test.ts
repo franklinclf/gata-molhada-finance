@@ -139,6 +139,13 @@ test('investment positions that have a balance count as an asset per institution
   assert.deepEqual([view.assets, view.net], [190000, 150000]);
   // End of September: only the position bought on 2026-09-20 counts, besides the old one and the bank (800).
   assert.equal(view.history.find((p) => p.day === '2026-09-30')?.assets, 80000 + 30000 + 40000);
+
+  // Hiding the stale position drops it from today's net worth and from the reconstructed history.
+  store.setInvestmentHidden('pluggy', 'old', true, T);
+  const afterHide = netWorth(store, NOW);
+  assert.deepEqual(afterHide.items.filter((i) => i.kind === 'invested').map((i) => [i.name, i.value]), [['Broker · Investimentos', 50000]]);
+  assert.deepEqual([afterHide.assets, afterHide.net], [150000, 110000]);
+  assert.equal(afterHide.history.find((p) => p.day === '2026-09-30')?.assets, 80000 + 30000);
 });
 
 test('the cash of an account marked as an investment account is listed with the investments', () => {
