@@ -21,6 +21,7 @@ function baseRoutes(overrides: FakeRoute[] = []): FakeRoute[] {
     { method: 'POST', match: '/auth', respond: () => ok({ apiKey: 'key-1' }) },
     { method: 'GET', match: '/items/item-1', respond: () => ok(pluggyItem) },
     { method: 'GET', match: /\/accounts\?itemId=item-1$/, respond: () => ok({ results: [pluggyBankAccount, pluggyCardAccount] }) },
+    { method: 'GET', match: /\/investments\?itemId=item-1/, respond: () => ok({ results: [] }) },
     {
       method: 'GET',
       match: /\/v2\/transactions\?accountId=acc-bank-1/,
@@ -146,10 +147,25 @@ test('skips unsupported account types and reports them once', async () => {
   const { adapter } = build(routes);
   const { accounts } = await adapter.fetchAccounts();
   assert.deepEqual(accounts.map((a) => a.externalId), ['acc-bank-1']);
-  const warnings = adapter.drainWarnings();
+  const warnings = adapter.drainWarnings().filter((w) => !/investment positions/.test(w));
   assert.equal(warnings.length, 1);
   assert.match(warnings[0] ?? '', /Bank A: skipped an account/);
   assert.deepEqual(adapter.drainWarnings(), []);
+});
+
+test('investment positions are read per item and kept as raw data, and an item without them or an error never stops the read', async () => {
+  const routes = baseRoutes([
+    { method: 'GET', match: /\/investments\?itemId=item-1/, respond: () => ok({ results: [{ id: 'inv-1' }, { id: 'inv-2' }] }) },
+  ]);
+  const { adapter, snapshots } = build(routes);
+  await adapter.fetchAccounts();
+  assert.deepEqual(adapter.drainWarnings(), ['Bank A: 2 investment positions read (kept as raw data, not used yet)']);
+  assert.ok(snapshots.some((s) => s.endpoint.startsWith('/investments?itemId=item-1')));
+
+  const refused = build(baseRoutes([{ method: 'GET', match: /\/investments\?itemId=item-1/, respond: () => ({ status: 403, body: { message: 'no' } }) }]));
+  const { accounts } = await refused.adapter.fetchAccounts();
+  assert.equal(accounts.length, 2);
+  assert.deepEqual(refused.adapter.drainWarnings(), ['Bank A: investment positions not available (HTTP 403)']);
 });
 
 test('fetchBills reads only credit card accounts and all pages', async () => {

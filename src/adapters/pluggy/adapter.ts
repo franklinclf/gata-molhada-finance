@@ -105,6 +105,8 @@ export class PluggyAdapter implements SourceAdapter {
     for (const item of this.config.items) {
       freshness.push(this.freshnessOf(item, asRecord(await this.get(`/items/${item.itemId}`), 'pluggy.item'), observedAt));
 
+      await this.noteInvestments(item);
+
       const list = asRecord(await this.get(`/accounts?itemId=${item.itemId}`), 'pluggy.accounts');
       for (const raw of asArray(list.results, 'pluggy.accounts.results')) {
         try {
@@ -119,6 +121,21 @@ export class PluggyAdapter implements SourceAdapter {
       }
     }
     return { accounts, freshness };
+  }
+
+  /**
+   * Reads the investment positions of an item and keeps the answer as a raw snapshot, so what Pluggy returns can be studied before
+   * it is modeled. An item that does not offer investments, or an error, never stops the read: the report says what happened.
+   */
+  private async noteInvestments(item: { label: string; itemId: string }): Promise<void> {
+    try {
+      const body = asRecord(await this.get(`/investments?itemId=${item.itemId}&pageSize=500`), 'pluggy.investments');
+      const count = Array.isArray(body.results) ? body.results.length : 0;
+      this.warnings.push(`${item.label}: ${count} investment positions read (kept as raw data, not used yet)`);
+    } catch (error) {
+      if (!(error instanceof SourceHttpError) && !(error instanceof SourceFormatError)) throw error;
+      this.warnings.push(`${item.label}: investment positions not available (${error instanceof SourceHttpError ? `HTTP ${error.status}` : 'unexpected format'})`);
+    }
   }
 
   /** Reads only the items, which is cheap and does not touch the banks. */

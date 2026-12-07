@@ -23,6 +23,7 @@ function network() {
     { method: 'POST', match: '/auth', respond: () => ok({ apiKey: 'key-1' }) },
     { method: 'GET', match: '/items/item-1', respond: () => ok(pluggyItem) },
     { method: 'GET', match: /\/accounts\?itemId=item-1$/, respond: () => ok({ results: [pluggyBankAccount, pluggyCardAccount] }) },
+    { method: 'GET', match: /\/investments\?itemId=item-1/, respond: () => ok({ results: [] }) },
     { method: 'GET', match: /\/v2\/transactions\?accountId=acc-bank-1/, respond: () => ok({ results: [pluggyBankCredit], next: null }) },
     { method: 'GET', match: /\/v2\/transactions\?accountId=acc-card-1/, respond: () => ok({ results: [pluggyCardPurchase], next: null }) },
     { method: 'GET', match: /\/bills\?accountId=acc-card-1&page=1$/, respond: () => ok({ page: 1, totalPages: 1, results: [pluggyBill] }) },
