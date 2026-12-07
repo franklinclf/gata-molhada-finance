@@ -87,7 +87,7 @@ test('a tag the app put earlier is replaced when the category changes, and nothi
   assert.deepEqual(last[1]!.body, { tagIds: [100] });
 });
 
-test('excluded records, records with a role and records with no category are skipped', async () => {
+test('excluded records and records with no category are skipped, and a record with a role gets the name of its role', async () => {
   const { server, adapter, store, idOf } = await rig(
     [tx(1, 'Padaria Exemplo'), tx(2, 'Compra ignorada'), tx(3, 'Pagamento de fatura', { categoryId: 10 }), tx(4, 'Sem categoria alguma')],
     [],
@@ -97,12 +97,11 @@ test('excluded records, records with a role and records with no category are ski
   const row = (d: string) => effectiveTransactions(store, { includeExcluded: true }).find((t) => t.description === d)!;
   assert.ok(row('Pagamento de fatura').role !== null, 'the fixture is a card payment');
   const plan = await planAuvpTags(store, adapter, NOW());
-  assert.deepEqual(plan.items.map((i) => i.to), ['Mercado']);
+  assert.deepEqual(plan.items.map((i) => i.to).sort(), ['Mercado', 'Pagamento de fatura']);
   assert.equal(plan.skipped.excluded, 1);
-  assert.equal(plan.skipped.role, 1);
   assert.equal(plan.skipped.no_category, 1);
   await applyAuvpTags(store, adapter, plan, NOW(), OPTIONS);
-  assert.equal(server.writes.filter((w) => w.path.startsWith('/transactions')).length, 1);
+  assert.equal(server.writes.filter((w) => w.path.startsWith('/transactions')).length, 2);
 });
 
 test('missing tags are created first, with a color from the fixed palette that depends only on the name', async () => {

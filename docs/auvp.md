@@ -68,7 +68,7 @@ No AUVP o dono categoriza cada transação à mão, com tags. O app já categori
 ### O que é escrito
 
 - O nome da tag é a categoria que o app mostra, sem espaços nas pontas. A tag que falta no AUVP é criada antes, com uma cor de uma paleta fixa escolhida pelo nome (a mesma cor sempre). Uma tag que já existe com o mesmo nome (sem diferença de maiúsculas e acentos) é reaproveitada.
-- Ficam de fora: transação ignorada no app, transação com papel (pagamento de fatura, transferência entre contas, investimento, pagamento de empréstimo, que não são gasto) e transação sem categoria.
+- Ficam de fora: transação ignorada no app e transação sem categoria. Uma transação com papel (pagamento de fatura, transferência entre contas, investimento, pagamento de empréstimo, que não são gasto) recebe a tag com o nome do papel, para nenhum registro ficar sem tag.
 - A janela vai de 90 dias atrás até 400 dias à frente (parcelas futuras) e nunca começa antes de `DATA_START`.
 
 ### Regras de segurança
