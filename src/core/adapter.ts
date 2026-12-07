@@ -1,4 +1,4 @@
-import type { Freshness, SourceAccount, SourceBill, SourceId, SourceTransaction } from './types.ts';
+import type { Freshness, SourceAccount, SourceBill, SourceId, SourceInvestment, SourceTransaction } from './types.ts';
 
 export interface AdapterCapabilities {
   refreshOnDemand: boolean;
@@ -55,6 +55,11 @@ export interface SourceAdapter {
   /** Like fetchTransactions, but a failing account is reported in `failed` instead of ending the whole read. */
   fetchTransactionRead?(since: Date): Promise<TransactionRead>;
   fetchBills(): Promise<SourceBill[]>;
+  /**
+   * The investment positions the source reports. `readItemIds` are the institutions whose read worked: only their saved
+   * positions are replaced, so one failing institution keeps what it had.
+   */
+  fetchInvestments?(): Promise<{ investments: SourceInvestment[]; readItemIds: string[] }>;
   /** Present only when capabilities.refreshOnDemand is true. */
   requestRefresh?(): Promise<RefreshHandle>;
   /**

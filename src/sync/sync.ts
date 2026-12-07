@@ -141,6 +141,16 @@ async function runSync(adapter: SourceAdapter, deps: SyncDeps, since: Date, opti
     result.errors.push(`bills: ${describe(error)}`);
   }
 
+  // Positions come last and never fail the sync: a source without them is the common case.
+  if (adapter.fetchInvestments) {
+    try {
+      const { investments, readItemIds } = await adapter.fetchInvestments();
+      store.replaceSourceInvestments(adapter.id, readItemIds, investments, now().toISOString());
+    } catch (error) {
+      result.warnings.push(`posições de investimento: ${describe(error)}`);
+    }
+  }
+
   result.warnings.push(...(adapter.drainWarnings?.() ?? []));
   trimStorage(store, adapter.id, now(), result);
   return result;

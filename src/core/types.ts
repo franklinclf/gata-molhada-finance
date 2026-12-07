@@ -37,6 +37,32 @@ export interface SourceAccount {
   investedBalance?: Cents | null;
 }
 
+/** A position the owner holds in an investment, as the source reports it. A sold position stays listed with no balance. */
+export interface SourceInvestment {
+  externalId: string;
+  externalItemId: string | null;
+  institution: string;
+  /** The source's own kind (FIXED_INCOME, EQUITY, ETF, MUTUAL_FUND ...) and its finer kind (TREASURY, CDB, STOCK ...). */
+  type: string;
+  subtype: string | null;
+  name: string;
+  /** Ticker or security code, when there is one. */
+  code: string | null;
+  /** What the position is worth now. Zero once it was sold or redeemed. */
+  balance: Cents;
+  /** What was put in. */
+  amountOriginal: Cents | null;
+  quantity: number | null;
+  purchaseDate: string | null;
+  dueDate: string | null;
+  /** The day the source's figures are from. Meu Pluggy can lag by months, so this is not the day it was read. */
+  referenceDate: string | null;
+  /** The source's own word (ACTIVE, TOTAL_WITHDRAWAL ...). */
+  status: string | null;
+  rateType: string | null;
+  rate: number | null;
+}
+
 export interface SourceTransaction {
   externalId: string;
   accountExternalId: string;

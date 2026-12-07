@@ -1,4 +1,4 @@
-import { addMonths, lastDayOf } from '../core/dates.ts';
+import { addMonths, dayNumber, lastDayOf } from '../core/dates.ts';
 import { DATA_START_MONTH, localDay } from '../core/time.ts';
 import type { Store } from '../store/store.ts';
 import { loansView } from './loans.ts';
@@ -22,6 +22,11 @@ export interface NetWorthItem {
   /** Id of the manual asset, for editing. */
   assetId?: number;
 }
+
+/** A position's figures older than this are shown with their date: Meu Pluggy can lag by months, and the number may no longer be true. */
+const STALE_POSITION_DAYS = 45;
+
+const BR_DAY = (day: string) => `${day.slice(8)}/${day.slice(5, 7)}/${day.slice(0, 4)}`;
 
 const KIND_LABEL: Record<string, string> = { checking: 'Conta corrente', savings: 'Poupança' };
 
@@ -71,10 +76,19 @@ export function netWorth(store: Store, now: Date, opts: ViewOptions = {}, months
   const shown = new Set(accounts.map((a) => a.id));
   const loans = loansView(store, now).items.filter((l) => shown.has(l.accountId));
 
+  // Positions the sources report, one row per institution. A sold position stays listed with no balance and counts for nothing.
+  const positions = store.listSourceInvestments().filter((p) => p.balance > 0 && (p.status === null || p.status === 'ACTIVE'));
+  const positionItems = [...new Set(positions.map((p) => p.institution))].sort().map((institution): NetWorthItem => {
+    const own = positions.filter((p) => p.institution === institution);
+    const oldest = own.map((p) => p.referenceDate).filter((d): d is string => d !== null).sort()[0] ?? null;
+    const stale = oldest !== null && dayNumber(today) - dayNumber(oldest) > STALE_POSITION_DAYS;
+    return { name: `${institution} · Investimentos${stale ? ` (posição de ${BR_DAY(oldest)}, desatualizada)` : ''}`, kind: 'invested', value: own.reduce((s, p) => s + p.balance, 0), liability: false };
+  });
   const held = bank.filter((a) => (a.investedBalance ?? 0) > 0);
   const items: NetWorthItem[] = [
     ...bank.map((a): NetWorthItem => ({ name: accountLabel(a, bank), kind: 'bank', value: Math.max(a.balance, 0), liability: false })),
     ...held.map((a): NetWorthItem => ({ name: `${accountLabel(a, bank)} (guardado)`, kind: 'invested', value: a.investedBalance!, liability: false })),
+    ...positionItems,
     ...bank.filter((a) => a.balance < 0).map((a): NetWorthItem => ({ name: `${accountLabel(a, bank)} (saldo negativo)`, kind: 'bank', value: -a.balance, liability: true })),
     ...(debtNow > 0 ? [{ name: 'Dívida no cartão (saldo informado pelo banco)', kind: 'card' as const, value: debtNow, liability: true }] : []),
     // No data about the loan comes from the bank: the debt is what is left of the registered installments.
@@ -109,6 +123,8 @@ export function netWorth(store: Store, now: Date, opts: ViewOptions = {}, months
     let a = Math.max(bankAt, 0) + heldAt;
     let l = debtAt + Math.max(-bankAt, 0);
     // The loan's cash is in the balance from the day it came in, so its debt is counted from then: the installments not yet due on that day.
+    // A position counts from the day it was bought, at today's value: the sources do not give its value month by month.
+    for (const p of positions) if ((p.purchaseDate ?? p.referenceDate ?? today) <= day) a += p.balance;
     for (const loan of loans) if (loan.takenOn <= day) l += loan.schedule.filter((i) => i.day > day).reduce((sum, i) => sum + i.amount, 0);
     for (const asset of active) {
       const v = valueOn(asset.values, day);

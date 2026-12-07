@@ -147,25 +147,37 @@ test('skips unsupported account types and reports them once', async () => {
   const { adapter } = build(routes);
   const { accounts } = await adapter.fetchAccounts();
   assert.deepEqual(accounts.map((a) => a.externalId), ['acc-bank-1']);
-  const warnings = adapter.drainWarnings().filter((w) => !/investment positions/.test(w));
+  const warnings = adapter.drainWarnings();
   assert.equal(warnings.length, 1);
   assert.match(warnings[0] ?? '', /Bank A: skipped an account/);
   assert.deepEqual(adapter.drainWarnings(), []);
 });
 
-test('investment positions are read per item and kept as raw data, and an item without them or an error never stops the read', async () => {
-  const routes = baseRoutes([
-    { method: 'GET', match: /\/investments\?itemId=item-1/, respond: () => ok({ results: [{ id: 'inv-1' }, { id: 'inv-2' }] }) },
-  ]);
-  const { adapter, snapshots } = build(routes);
-  await adapter.fetchAccounts();
-  assert.deepEqual(adapter.drainWarnings(), ['Bank A: 2 investment positions read (kept as raw data, not used yet)']);
-  assert.ok(snapshots.some((s) => s.endpoint.startsWith('/investments?itemId=item-1')));
+const pluggyPosition = {
+  id: 'inv-1', itemId: 'item-1', name: 'Tesouro Selic 2031', type: 'FIXED_INCOME', subtype: 'TREASURY', code: null, currencyCode: 'BRL',
+  balance: 1500.5, amountOriginal: 1400, quantity: 0.1, purchaseDate: '2026-03-10T00:00:00.000Z', dueDate: '2031-03-01T00:00:00.000Z',
+  date: '2026-11-30T00:00:00.000Z', status: 'ACTIVE', rateType: 'SELIC', rate: 0.1,
+};
 
-  const refused = build(baseRoutes([{ method: 'GET', match: /\/investments\?itemId=item-1/, respond: () => ({ status: 403, body: { message: 'no' } }) }]));
-  const { accounts } = await refused.adapter.fetchAccounts();
-  assert.equal(accounts.length, 2);
-  assert.deepEqual(refused.adapter.drainWarnings(), ['Bank A: investment positions not available (HTTP 403)']);
+test('investment positions are read per item, with the pages, and a sold one stays listed with no balance', async () => {
+  const routes = baseRoutes([
+    { method: 'GET', match: /\/investments\?itemId=item-1&pageSize=500&page=1$/, respond: () => ok({ page: 1, totalPages: 2, results: [pluggyPosition] }) },
+    { method: 'GET', match: /\/investments\?itemId=item-1&pageSize=500&page=2$/, respond: () => ok({ page: 2, totalPages: 2, results: [{ ...pluggyPosition, id: 'inv-2', balance: 0, status: 'TOTAL_WITHDRAWAL' }, { ...pluggyPosition, id: 'inv-3', currencyCode: 'USD' }] }) },
+  ]);
+  const { adapter } = build(routes);
+  const { investments, readItemIds } = await adapter.fetchInvestments();
+  assert.deepEqual(readItemIds, ['item-1']);
+  assert.deepEqual(investments.map((p) => [p.externalId, p.institution, p.balance, p.amountOriginal, p.purchaseDate, p.referenceDate, p.status]), [
+    ['inv-1', 'Bank A', 150050, 140000, '2026-03-10', '2026-11-30', 'ACTIVE'],
+    ['inv-2', 'Bank A', 0, 140000, '2026-03-10', '2026-11-30', 'TOTAL_WITHDRAWAL'],
+  ]);
+  assert.deepEqual(adapter.drainWarnings(), ['Bank A: 2 posições de investimento, 1 com saldo']);
+});
+
+test('an item whose positions cannot be read is left out of readItemIds and never stops the sync', async () => {
+  const { adapter } = build(baseRoutes([{ method: 'GET', match: /\/investments\?itemId=item-1/, respond: () => ({ status: 403, body: { message: 'no' } }) }]));
+  assert.deepEqual(await adapter.fetchInvestments(), { investments: [], readItemIds: [] });
+  assert.deepEqual(adapter.drainWarnings(), ['Bank A: posições de investimento indisponíveis (HTTP 403)']);
 });
 
 test('fetchBills reads only credit card accounts and all pages', async () => {

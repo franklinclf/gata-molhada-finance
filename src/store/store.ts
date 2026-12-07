@@ -127,7 +127,7 @@ export interface BudgetRow {
   recurring: boolean;
 }
 import type { Parties } from '../core/parties.ts';
-import type { Freshness, SourceAccount, SourceBill, SourceId, SourceTransaction } from '../core/types.ts';
+import type { Freshness, SourceAccount, SourceBill, SourceId, SourceInvestment, SourceTransaction } from '../core/types.ts';
 
 export interface NewSnapshot {
   sourceId: SourceId;
@@ -155,6 +155,7 @@ export interface Seen {
 }
 
 export type StoredSourceAccount = SourceAccount & Seen;
+export type StoredSourceInvestment = SourceInvestment & Seen;
 export type StoredSourceTransaction = SourceTransaction & Seen;
 export type StoredSourceBill = SourceBill & Seen;
 
@@ -357,6 +358,9 @@ export interface Store {
   setSourceTransactionAmount(sourceId: SourceId, externalId: string, amount: number): void;
   upsertSourceTransactions(sourceId: SourceId, transactions: SourceTransaction[], seenAt: string): void;
   upsertSourceBills(sourceId: SourceId, bills: SourceBill[], seenAt: string): void;
+  /** Replaces the saved positions of the given institutions (by the source's item id) with these. Other institutions are left as they were. */
+  replaceSourceInvestments(sourceId: SourceId, readItemIds: string[], investments: SourceInvestment[], seenAt: string): void;
+  listSourceInvestments(): StoredSourceInvestment[];
   listSourceAccounts(sourceId: SourceId): StoredSourceAccount[];
   listSourceTransactions(sourceId: SourceId): StoredSourceTransaction[];
   listSourceBills(sourceId: SourceId): StoredSourceBill[];

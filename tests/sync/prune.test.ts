@@ -103,3 +103,17 @@ test('a read that says it covers only recent days does not remove older records 
   await syncSource(short, { store, now }, SINCE);
   assert.deepEqual(ids(store), ['also', 'keep', 'old'], 'gone (inside the covered days) is removed, old (before them) is kept');
 });
+
+test('positions are saved from sources that report them, replaced per institution, and a failing institution keeps what it had', async () => {
+  const position = (externalId: string, itemId: string, balance: number) => ({
+    externalId, externalItemId: itemId, institution: itemId, type: 'EQUITY', subtype: 'STOCK', name: externalId, code: null, balance, amountOriginal: null, quantity: null,
+    purchaseDate: null, dueDate: null, referenceDate: '2026-10-01', status: balance > 0 ? 'ACTIVE' : 'TOTAL_WITHDRAWAL', rateType: null, rate: null,
+  });
+  const { store, adapter, data } = setup({ accounts: [account('a1')], investments: { investments: [position('x1', 'one', 100), position('y1', 'two', 200)], readItemIds: ['one', 'two'] } });
+  await syncSource(adapter, { store, now }, SINCE);
+  assert.deepEqual(store.listSourceInvestments().map((p) => [p.externalId, p.balance]), [['x1', 100], ['y1', 200]]);
+  // Next read: 'one' answers with another list, 'two' failed (not in readItemIds, and nothing comes back for it).
+  data.investments = { investments: [position('x2', 'one', 300)], readItemIds: ['one'] };
+  await syncSource(adapter, { store, now }, SINCE);
+  assert.deepEqual(store.listSourceInvestments().map((p) => [p.externalId, p.balance]), [['x2', 300], ['y1', 200]]);
+});

@@ -117,3 +117,26 @@ test('money the bank holds outside the balance counts as an asset of its own, an
   // End of September: 1.200 available and 400 held, the same 1.600 as today.
   assert.equal(view.history.find((p) => p.day === '2026-09-30')?.assets, 160000);
 });
+
+test('investment positions that have a balance count as an asset per institution, flagged when their figures are old, and sold ones count for nothing', () => {
+  const store = seeded();
+  const position = (externalId: string, institution: string, balance: number, status: string, referenceDate: string, purchaseDate: string | null) => ({
+    externalId, externalItemId: 'item', institution, type: 'FIXED_INCOME', subtype: 'TREASURY', name: externalId, code: null, balance, amountOriginal: null, quantity: null,
+    purchaseDate, dueDate: null, referenceDate, status, rateType: null, rate: null,
+  });
+  store.upsertSourceAccounts('pluggy', [], T);
+  store.replaceSourceInvestments('pluggy', ['item'], [
+    position('a', 'Broker', 30000, 'ACTIVE', '2026-10-10', '2026-09-20'),
+    position('b', 'Broker', 20000, 'ACTIVE', '2026-10-12', '2026-10-05'),
+    position('sold', 'Broker', 0, 'TOTAL_WITHDRAWAL', '2026-10-12', '2026-08-01'),
+    position('old', 'Bank B', 40000, 'ACTIVE', '2025-12-26', '2025-06-11'),
+  ], T);
+  const view = netWorth(store, NOW);
+  assert.deepEqual(view.items.filter((i) => i.kind === 'invested').map((i) => [i.name, i.value]), [
+    ['Bank B · Investimentos (posição de 26/12/2025, desatualizada)', 40000],
+    ['Broker · Investimentos', 50000],
+  ]);
+  assert.deepEqual([view.assets, view.net], [190000, 150000]);
+  // End of September: only the position bought on 2026-09-20 counts, besides the old one and the bank (800).
+  assert.equal(view.history.find((p) => p.day === '2026-09-30')?.assets, 80000 + 30000 + 40000);
+});

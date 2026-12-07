@@ -1,11 +1,13 @@
 import type { AdapterCapabilities, RefreshHandle, SourceAdapter } from '../../src/core/adapter.ts';
-import type { Freshness, SourceAccount, SourceBill, SourceTransaction } from '../../src/core/types.ts';
+import type { Freshness, SourceAccount, SourceBill, SourceInvestment, SourceTransaction } from '../../src/core/types.ts';
 
 export interface FakeData {
   accounts?: SourceAccount[];
   freshness?: Freshness[];
   transactions?: SourceTransaction[];
   bills?: SourceBill[];
+  /** Positions a source reports. Only adapters given this answer `fetchInvestments`. */
+  investments?: { investments: SourceInvestment[]; readItemIds: string[] };
 }
 
 export class FakeAdapter implements SourceAdapter {
@@ -25,6 +27,7 @@ export class FakeAdapter implements SourceAdapter {
       installments: true,
       ...capabilities,
     };
+    if (data.investments) this.fetchInvestments = async () => data.investments!;
     if (this.capabilities.refreshOnDemand) {
       this.requestRefresh = async (): Promise<RefreshHandle> => {
         const requestedAt = new Date().toISOString();
@@ -35,6 +38,7 @@ export class FakeAdapter implements SourceAdapter {
   }
 
   requestRefresh?: () => Promise<RefreshHandle>;
+  fetchInvestments?: () => Promise<{ investments: SourceInvestment[]; readItemIds: string[] }>;
 
   async fetchAccounts() {
     return { accounts: this.data.accounts ?? [], freshness: this.data.freshness ?? [] };
