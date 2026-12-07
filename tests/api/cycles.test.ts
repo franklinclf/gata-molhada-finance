@@ -736,3 +736,31 @@ test('cards view: a balance that holds more than a recent payment plus the open 
   store.replaceCanonicalAccounts([{ ...card1, balance: 68000 + 500 + 9000 }], [], NOW.toISOString());
   assert.equal(cards(store, NOW).cards[0]!.total, 9500);
 });
+
+test('investments: applications, redemptions and trades are moves of principal; yields are income', async () => {
+  const { evidenceRole, roleOf, isYield } = await import('../../src/api/roles.ts');
+  // Text alone.
+  assert.equal(evidenceRole(null, 'PROVISÃO DE COMPRA DE TESOURO DIRETO'), 'investment');
+  assert.equal(evidenceRole('Shopping', 'Compra de Renda Variável'), 'investment');
+  assert.equal(evidenceRole('Third party transfers', 'Valor recebido de Investimentos'), 'investment');
+  assert.equal(evidenceRole(null, 'Saída COR ITAUCOR LIQUIDACAO'), 'investment');
+  assert.equal(evidenceRole(null, 'Entrada COR OPERACOES B3 04/11'), 'investment');
+  assert.equal(evidenceRole(null, 'Aplicação RDB'), 'investment');
+  // The operation the bank reports catches what the text does not.
+  assert.equal(evidenceRole('Shopping', 'Compra de ação XYZ', 'RESGATE_APLIC_FINANCEIRA'), 'investment');
+  assert.equal(evidenceRole('Shopping', 'Compra de ação XYZ', 'OUTROS'), null);
+  // A reward is not an investment redemption.
+  assert.equal(evidenceRole('Cashback', 'Resgate de Cashback'), null);
+  assert.equal(evidenceRole(null, 'Resgate de pontos'), null);
+  // Yields are income whatever the label says.
+  for (const [label, text, op] of [['Investments', 'Entrada COR RENDIMENTO XPTO11', null], ['Same person transfer', 'Lucro', 'RENDIMENTO_APLIC_FINANCEIRA'], ['Proceeds interests and dividends', 'Entrada COR DIVIDENDOS ABCD3', null], [null, 'Entrada COR JSCP ABCD3', null], [null, 'Rendimentos REND PAGO APLIC AUT MAIS', null]] as const) {
+    assert.equal(isYield(text, op), true, text);
+    assert.equal(evidenceRole(label, text, op), null, text);
+    assert.equal(roleOf({ sourceCategory: label, description: text, operation: op, category: label, categoryOrigin: 'source', ownerDocument: true }), null, text);
+  }
+  assert.equal(isYield('Aplicação RDB'), false);
+  // A card charge is never an investment, and the owner's own choice still wins.
+  assert.equal(roleOf({ sourceCategory: null, description: 'Compra de Renda Variável', category: null, categoryOrigin: 'source', card: true }), null);
+  assert.equal(roleOf({ sourceCategory: 'Shopping', description: 'Compra de Renda Variável', category: 'Compras', categoryOrigin: 'override' }), null);
+  assert.equal(roleOf({ sourceCategory: 'Shopping', description: 'Compra de Renda Variável', category: 'Investimentos', categoryOrigin: 'override' }), 'investment');
+});
