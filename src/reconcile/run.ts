@@ -3,6 +3,7 @@ import { DATA_START, startOfLocalDay } from '../core/time.ts';
 import type { SourceAccount, SourceBill, SourceTransaction } from '../core/types.ts';
 import type { Store } from '../store/store.ts';
 import { proveByBills } from './bill-proof.ts';
+import { markNamedInvestmentAccounts } from './investment-accounts.ts';
 import { reconcileAccounts, type AccountPin } from './accounts.ts';
 import { reconcileTransactions, type TransactionReconciliation } from './transactions.ts';
 import type { AccountReconciliation, SourceView } from './types.ts';
@@ -98,6 +99,7 @@ export function runAccountReconciliation(store: Store, options: RunOptions = {})
   const now = options.now ?? (() => new Date());
   const result = reconcileAccounts(loadSourceViews(store, options.priority ?? sourcePriority(store)), pinsOf(store));
   store.replaceCanonicalAccounts(result.accounts, result.groups, now().toISOString());
+  markNamedInvestmentAccounts(store, result.accounts, now().toISOString());
   return result;
 }
 
@@ -142,6 +144,7 @@ export function runReconciliation(store: Store, options: FullOptions = {}): Full
   const now = options.now ?? (() => new Date());
   const { accounts, transactions } = planReconciliation(store, options);
   store.replaceCanonicalAccounts(accounts.accounts, accounts.groups, now().toISOString());
+  markNamedInvestmentAccounts(store, accounts.accounts, now().toISOString());
   // What the owner typed in is added after the sources are matched. It has no source record, so no link.
   const known = new Set(accounts.accounts.map((a) => a.id));
   for (const m of store.listManualTransactions()) {

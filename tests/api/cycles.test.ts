@@ -764,3 +764,12 @@ test('investments: applications, redemptions and trades are moves of principal; 
   assert.equal(roleOf({ sourceCategory: 'Shopping', description: 'Compra de Renda Variável', category: 'Compras', categoryOrigin: 'override' }), null);
   assert.equal(roleOf({ sourceCategory: 'Shopping', description: 'Compra de Renda Variável', category: 'Investimentos', categoryOrigin: 'override' }), 'investment');
 });
+
+test('a broker labels its own movements as transfers, but the words say what they are', async () => {
+  const { evidenceRole } = await import('../../src/api/roles.ts');
+  for (const text of ['Compra de Tesouro Direto: NTN-B 15/08/2040', 'LIQ BOLSA - VISTA BRUTO - PREGÃO: 03/12/2026', 'CONTA REMUNERADA - APLICAÇÃO AUTOMÁTICA']) {
+    assert.equal(evidenceRole('Same person transfer', text), 'investment', text);
+  }
+  // A plain transfer from the owner keeps its label.
+  assert.equal(evidenceRole('Same person transfer', 'RECEBIMENTO TRANSFERÊNCIA'), 'own_transfer');
+});

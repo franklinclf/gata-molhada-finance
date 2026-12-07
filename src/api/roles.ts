@@ -34,9 +34,13 @@ const DESCRIPTION: Array<[RegExp, Role]> = [
   [/^saldo adicionado na (sua )?conta/, 'own_transfer'],
   // A cashback, points or miles "resgate" is a reward, not money taken out of an investment.
   [/^(aplicacao|resgate(?! de (cashback|pontos|milhas)))\b/, 'investment'],
-  // Buying or selling a security, a bond or crypto, however the bank labels it (a bank may call a purchase "Shopping").
-  [/tesouro direto|provisao de compra|(compra|venda) de renda (variavel|fixa)|(compra|venda) de cripto|valor recebido de investimentos|\bcor (itaucor )?(liquidacao|operacoes b3)\b/, 'investment'],
 ];
+
+/**
+ * Buying or selling a security, a bond or crypto, or a broker's own movements. The words say it, whatever label the source put on it:
+ * a bank may call a purchase "Shopping", and a broker labels a Treasury purchase "Same person transfer".
+ */
+const INVESTMENT_TEXT = /tesouro direto|provisao de compra|(compra|venda) de renda (variavel|fixa)|(compra|venda) de cripto|valor recebido de investimentos|\bliq bolsa\b|\bcor (itaucor )?(liquidacao|operacoes b3)\b|conta remunerada|aplicacao automatica/;
 
 /** What an investment pays out: a dividend, a share of profit, interest. It is income, unlike moving money in or out of the investment. */
 const YIELD_TEXT = /^(rendimentos?|lucro)\b|\bcor (rendimento|dividendos?|jscp|jcp|btc)\b|\bdividendos?\b/;
@@ -67,6 +71,7 @@ function firstMatch(rules: Array<[RegExp, Role]>, text: string): Role | null {
 export function evidenceRole(labels: string | null | Array<string | null>, description: string, operation: string | null = null): Role | null {
   // A yield is income even when the source labels it as an investment or as a move between the owner's own accounts.
   if (isYield(description, operation)) return null;
+  if (INVESTMENT_TEXT.test(normalizeName(description))) return 'investment';
   // Two sources can label one transaction differently (one said card fees, the other card payment), so every label counts.
   for (const label of Array.isArray(labels) ? labels : [labels]) {
     const found = label ? firstMatch(SOURCE_CATEGORY, normalizeName(label)) : null;

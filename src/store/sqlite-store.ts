@@ -808,6 +808,10 @@ export function openSqliteStore(path: string, migrationsDir: string): Store {
       db.prepare('INSERT INTO account_prefs (account_id, hidden, investment, updated_at) VALUES (?, 0, ?, ?) ON CONFLICT(account_id) DO UPDATE SET investment = excluded.investment, updated_at = excluded.updated_at').run(accountId, investment ? 1 : 0, now);
     },
 
+    markInvestmentAccountIfUnset(accountId: string, now: string): void {
+      db.prepare('INSERT INTO account_prefs (account_id, hidden, investment, updated_at) VALUES (?, 0, 1, ?) ON CONFLICT(account_id) DO NOTHING').run(accountId, now);
+    },
+
     setAccountHidden(accountId: string, hidden: boolean, now: string): void {
       db.prepare('INSERT INTO account_prefs (account_id, hidden, updated_at) VALUES (?, ?, ?) ON CONFLICT(account_id) DO UPDATE SET hidden = excluded.hidden, updated_at = excluded.updated_at').run(accountId, hidden ? 1 : 0, now);
     },
