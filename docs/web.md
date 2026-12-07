@@ -195,7 +195,7 @@ A tela Patrimônio (`src/api/networth.ts`, tabelas `assets` e `asset_values`, mi
 
 ## Investimentos
 
-A visão Investimentos (Contas > Investimentos, `src/api/investments.ts`, `GET /api/investments`, tabela `source_investments`, migração 040) mostra o que você tem investido.
+A tela Investimentos (Investimentos ou Contas > Investimentos, `src/api/investments.ts`, `GET /api/investments`, tabela `source_investments`, migração 040) mostra o que você tem investido.
 
 - **De onde vêm as posições:** do Meu Pluggy, item por item, a cada sync (`/investments`, com paginação). O AUVP não expõe posições. Uma instituição que falha mantém o que tinha, e a posição que ela deixa de listar some. Posição vendida (`TOTAL_WITHDRAWAL`) ou sem saldo não conta.
 - **Total e resultado:** o total soma as posições com saldo. O resultado (valor menos custo) só vale para as posições em que a fonte informa o valor aplicado; ações e fundos de algumas corretoras vêm sem custo e ficam fora, com um aviso.

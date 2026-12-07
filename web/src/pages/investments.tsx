@@ -1,3 +1,4 @@
+import type { ComponentChildren } from 'preact';
 import { api } from '../api.ts';
 import type { InvestmentsView, PositionRow } from '../api.ts';
 import { Bars, PALETTE, StackBar } from '../charts.tsx';
@@ -59,23 +60,30 @@ function Months({ view, hidden }: { view: InvestmentsView; hidden: boolean }) {
 }
 
 /** What the owner holds in investments, where it is, what is due soon, and the money that went in and out each month. */
-export function InvestmentsPage({ hidden }: { hidden: boolean }) {
+export function InvestmentsPage({ hidden, embedded = false }: { hidden: boolean; embedded?: boolean }) {
   const { data, error, loading } = useLoad(() => api.investments(), []);
-  if (error || (loading && !data)) return <Loading error={error} />;
+  const frame = (body: ComponentChildren) =>
+    embedded ? <>{body}</> : (
+      <div class="page-body">
+        <h1 class="page-title">Investimentos</h1>
+        {body}
+      </div>
+    );
+  if (error || (loading && !data)) return frame(<Loading error={error} />);
   if (!data) return null;
   const view = data;
   if (view.positions.length === 0 && view.cash === 0 && view.months.every((m) => m.applied === 0 && m.redeemed === 0 && m.yield === 0)) {
-    return (
+    return frame(
       <section class="panel">
-        <h2>Investimentos</h2>
+        {embedded && <h2>Investimentos</h2>}
         <p class="muted">Nenhum investimento encontrado. As posições vêm do Meu Pluggy quando o banco ou a corretora as informa. Para uma conta de corretora, marque Investimento em Ajustes &gt; Contas.</p>
-      </section>
+      </section>,
     );
   }
   const byInstitution = new Map<string, PositionRow[]>();
   for (const p of view.positions) byInstitution.set(p.institution, [...(byInstitution.get(p.institution) ?? []), p]);
   const { cost, value, result, positions: counted } = view.withCost;
-  return (
+  return frame(
     <>
       <div class="panel">
         <div class="big">{brl(view.total, hidden)}</div>
@@ -135,6 +143,6 @@ export function InvestmentsPage({ hidden }: { hidden: boolean }) {
           <ul class="rows">{list.map((p) => <Position key={p.id} p={p} hidden={hidden} />)}</ul>
         </section>
       ))}
-    </>
+    </>,
   );
 }
