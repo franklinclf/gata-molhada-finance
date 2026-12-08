@@ -1,6 +1,6 @@
 import type { Store } from '../store/store.ts';
 
-export const WIDGET_IDS = ['outlook', 'balances', 'cards', 'cashflow', 'spending', 'installments', 'budget', 'networth', 'goals', 'summary', 'calendar', 'trend', 'review', 'recent', 'freshness', 'findings'] as const;
+export const WIDGET_IDS = ['outlook', 'balances', 'cards', 'cashflow', 'spending', 'installments', 'budget', 'networth', 'investments', 'goals', 'summary', 'calendar', 'trend', 'review', 'recent', 'freshness', 'findings'] as const;
 export type WidgetId = (typeof WIDGET_IDS)[number];
 
 /** Columns of the reference desktop grid (see COLUMNS in web/src/grid.ts). */
@@ -53,6 +53,7 @@ export const DEFAULT_SIZES: Record<WidgetId, Size> = {
   installments: { w: 3, h: 2 },
   budget: { w: 4, h: 5 },
   networth: { w: 3, h: 2 },
+  investments: { w: 4, h: 6 },
   goals: { w: 4, h: 4 },
   summary: { w: 3, h: 2 },
   calendar: { w: 5, h: 7 },
@@ -76,6 +77,7 @@ export const MIN_SIZES: Record<WidgetId, Size> = {
   installments: { w: 1, h: 1 },
   budget: { w: 2, h: 1 },
   networth: { w: 1, h: 1 },
+  investments: { w: 2, h: 1 },
   goals: { w: 2, h: 1 },
   summary: { w: 1, h: 1 },
   calendar: { w: 3, h: 4 },
@@ -101,6 +103,7 @@ const MOBILE_DEFAULT: Array<[WidgetId, number, number]> = [
   ['cashflow', 2, 6],
   ['spending', 2, 6],
   ['budget', 2, 5],
+  ['investments', 2, 5],
   ['goals', 2, 4],
   ['trend', 2, 5],
   ['recent', 2, 6],
@@ -172,8 +175,9 @@ const DESKTOP_DEFAULT: Array<[WidgetId, number, number, number, number]> = [
   ['review', 12, 9, 1, 2],
   ['findings', 12, 11, 1, 2],
   ['freshness', 12, 13, 1, 2],
-  ['trend', 0, 15, 5, 6],
-  ['recent', 5, 15, 8, 6],
+  ['trend', 0, 15, 4, 6],
+  ['investments', 4, 15, 4, 6],
+  ['recent', 8, 15, 5, 6],
 ];
 
 export function defaultLayout(device: Device = 'desktop'): Layout {

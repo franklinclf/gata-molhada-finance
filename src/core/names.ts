@@ -8,6 +8,10 @@ export function normalizeName(value: string): string {
     .trim();
 }
 
+/** Names that one bank goes by across sources: the issuer of a card and the bank it belongs to, or the long and short form of a name. */
+const SAME_BANK: Record<string, string> = { bradescard: 'bradesco', 'btg pactual': 'btg', btgpactual: 'btg' };
+
 export function institutionKey(institution: string): string {
-  return normalizeName(institution);
+  const key = normalizeName(institution);
+  return SAME_BANK[key] ?? key;
 }
