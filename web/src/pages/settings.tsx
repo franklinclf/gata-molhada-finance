@@ -53,6 +53,7 @@ function AccountsTab({ hidden }: { hidden: boolean }) {
       <p class="muted">Contas e cartões ocultos saem de todos os totais, gráficos e listas. Os dados continuam sendo lidos e você pode voltar a mostrá-los aqui.</p>
       {toggleError && <div class="error" role="alert">{toggleError}</div>}
       <div class="note" role="status">{toggled}</div>
+      <div class="chart-grid">
       {[...byInstitution].map(([institution, list]) => (
         <section class="panel" key={institution}>
           <h2>{institution}</h2>
@@ -83,6 +84,7 @@ function AccountsTab({ hidden }: { hidden: boolean }) {
           </ul>
         </section>
       ))}
+      </div>
     </>
   );
 }

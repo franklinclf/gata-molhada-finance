@@ -18,6 +18,7 @@ import { ReviewWidget } from './review.tsx';
 import { SummaryWidget } from './summary.tsx';
 import { TrendWidget } from './trend.tsx';
 import { SpendingWidget } from './spending.tsx';
+import { InvAllocWidget, InvConcentrationWidget, InvCostsWidget, InvEvolutionWidget, InvLadderWidget, InvMaturitiesWidget, InvMonthsWidget, InvNetWidget, InvPositionsWidget, InvResultWidget, InvTotalWidget } from './invest.tsx';
 
 export interface WidgetProps {
   item: LayoutItem;
@@ -49,4 +50,15 @@ export const WIDGETS: Record<WidgetId, { title: string; component: FunctionCompo
   recent: { title: 'Transações recentes', component: RecentWidget },
   freshness: { title: 'Atualização das fontes', component: FreshnessWidget },
   findings: { title: 'Para conferir', component: FindingsWidget },
+  'inv-total': { title: 'Carteira', component: InvTotalWidget },
+  'inv-evolution': { title: 'Evolução', component: InvEvolutionWidget },
+  'inv-net': { title: 'Aporte líquido', component: InvNetWidget },
+  'inv-costs': { title: 'Custos para informar', component: InvCostsWidget },
+  'inv-alloc': { title: 'Alocação', component: InvAllocWidget },
+  'inv-concentration': { title: 'Concentração', component: InvConcentrationWidget },
+  'inv-months': { title: 'Aplicações por mês', component: InvMonthsWidget },
+  'inv-positions': { title: 'Posições', component: InvPositionsWidget },
+  'inv-result': { title: 'Resultado por posição', component: InvResultWidget },
+  'inv-ladder': { title: 'Escada de vencimentos', component: InvLadderWidget },
+  'inv-maturities': { title: 'Próximos vencimentos', component: InvMaturitiesWidget },
 };

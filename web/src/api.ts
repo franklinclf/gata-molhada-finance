@@ -1,6 +1,6 @@
 import { invalidateData } from './invalidate.ts';
 import type { TransactionDetail } from '../../src/api/detail.ts';
-import type { Device, Layout, LayoutItem, WidgetId } from '../../src/api/layout.ts';
+import type { Device, Layout, LayoutItem, Page, WidgetId } from '../../src/api/layout.ts';
 import type { AiRunReply } from '../../src/ai/job.ts';
 import type { AiView, Decision, DecisionStatus, Suggestion } from '../../src/api/ai.ts';
 import type { IncomeItem } from '../../src/store/store.ts';
@@ -324,6 +324,6 @@ export const api = {
   undoBillImport: (id: number) => request<{ removed: number; restoredManual: number }>(`/api/bill-files/${id}`, { method: 'DELETE' }),
   readBillWithAi: (input: { fileHash: string; image: string }) =>
     request<BillPreview>('/api/bill-files/vision', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(input) }),
-  layout: (device: Device = 'desktop') => request<Layout>(`/api/layout?device=${device}`),
-  saveLayout: (layout: Layout, device: Device = 'desktop') => request<Layout>(`/api/layout?device=${device}`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(layout) }),
+  layout: (device: Device = 'desktop', page: Page = 'dashboard') => request<Layout>(`/api/layout?device=${device}&page=${page}`),
+  saveLayout: (layout: Layout, device: Device = 'desktop', page: Page = 'dashboard') => request<Layout>(`/api/layout?device=${device}&page=${page}`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(layout) }),
 };

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { DEFAULT_SIZES, defaultLayout, MIN_SIZES, MOBILE_BREAKPOINT, MOBILE_SIZES, WIDGET_IDS } from '../../src/api/layout.ts';
-import type { Device } from '../../src/api/layout.ts';
+import { DEFAULT_SIZES, defaultLayout, MIN_SIZES, MOBILE_BREAKPOINT, MOBILE_SIZES, PAGE_WIDGETS } from '../../src/api/layout.ts';
+import type { Device, Page } from '../../src/api/layout.ts';
 import { api } from './api.ts';
 import type { LayoutItem, WidgetId } from './api.ts';
 import { compact, fitToColumns, freeSlot, isTinyPx, packStack, place, reflow, shiftInStack, sizeClassPx, type Pixels } from './grid.ts';
@@ -37,10 +37,11 @@ const MOBILE_CHOICES: Array<[string, string]> = [
 ];
 const mobileChoice = (i: LayoutItem) => (i.w === 1 ? 'half' : i.h <= 2 ? 'compact' : 'full');
 
-export function Dashboard({ hidden, now, editing }: { hidden: boolean; now: Date; editing: boolean }) {
+/** A page of widgets: the dashboard, or the investments page. Each has its own widgets and its own saved layout. */
+export function Dashboard({ hidden, now, editing, page = 'dashboard' }: { hidden: boolean; now: Date; editing: boolean; page?: Page }) {
   const device = useDevice();
   const narrow = device === 'mobile';
-  const saved = useLoad(async () => ({ device, layout: await api.layout(device) }), [device]);
+  const saved = useLoad(async () => ({ device, layout: await api.layout(device, page) }), [device, page]);
   const [items, setItems] = useState<LayoutItem[] | null>(null);
   const [columns, setColumns] = useState(12);
   const [wide, setWide] = useStoredFlag('gmf-wide', true);
@@ -52,11 +53,11 @@ export function Dashboard({ hidden, now, editing }: { hidden: boolean; now: Date
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // Each environment has its own layout: the one on screen is dropped while the other loads.
-  useEffect(() => setItems(null), [device]);
+  useEffect(() => setItems(null), [device, page]);
   // A reload after any change must not put back an older layout while a move waits to be saved.
   useEffect(() => {
     if (saved.data && saved.data.device === device && !timer.current) setItems(saved.data.layout.items);
-  }, [saved.data, device]);
+  }, [saved.data, device, page]);
 
   function update(next: LayoutItem[]) {
     setItems(next);
@@ -64,7 +65,7 @@ export function Dashboard({ hidden, now, editing }: { hidden: boolean; now: Date
     const target = device;
     timer.current = setTimeout(() => {
       timer.current = null;
-      void api.saveLayout({ version: 2, items: next }, target).catch(() => {});
+      void api.saveLayout({ version: 2, items: next }, target, page).catch(() => {});
     }, 500);
   }
 
@@ -140,7 +141,7 @@ export function Dashboard({ hidden, now, editing }: { hidden: boolean; now: Date
       canWiden: !narrow,
       wide,
       setWide,
-      rows: widgetRows(items, WIDGET_IDS, narrow).map(({ widget, item, canUp, canDown }) => ({
+      rows: widgetRows(items, PAGE_WIDGETS[page], narrow).map(({ widget, item, canUp, canDown }) => ({
         widget,
         title: WIDGETS[widget].title,
         id: item?.id ?? null,
@@ -158,9 +159,9 @@ export function Dashboard({ hidden, now, editing }: { hidden: boolean; now: Date
         if (row.id) update(narrow ? shiftInStack(items, row.id, delta) : shiftReading(fitToColumns(items, columns), row.id, delta, columns));
       },
       spread: !narrow && columns > 12 ? () => update(reflow(items, columns)) : null,
-      restore: () => update(defaultLayout(device).items),
+      restore: () => update(defaultLayout(device, page).items),
     });
-  }, [items, device, wide, columns]);
+  }, [items, device, wide, columns, page]);
   useEffect(() => () => publishControls(null), []);
 
   if (!items) return <Loading error={saved.error} />;
@@ -204,7 +205,7 @@ export function Dashboard({ hidden, now, editing }: { hidden: boolean; now: Date
       )}
       {removed && (
         <div class="dash-undo" role="status">
-          {removed.title} saiu do painel.
+          {removed.title} saiu {page === 'investments' ? 'da página' : 'do painel'}.
           <button
             class="icon"
             onClick={() => {
@@ -216,7 +217,7 @@ export function Dashboard({ hidden, now, editing }: { hidden: boolean; now: Date
           </button>
         </div>
       )}
-      {items.length === 0 && <div class="empty page">O painel está vazio. Abra o menu (⋯ no alto ou Mais no celular) e use Personalizar painel para adicionar widgets.</div>}
+      {items.length === 0 && <div class="empty page">{page === 'investments' ? 'A página está vazia.' : 'O painel está vazio.'} Abra o menu (⋯ no alto ou Mais no celular) e use Personalizar painel para adicionar widgets.</div>}
     </>
   );
 }

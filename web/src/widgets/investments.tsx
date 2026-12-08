@@ -15,7 +15,7 @@ export function InvestmentsWidget({ now, hidden, size }: WidgetProps) {
   return (
     <Widget
       title="Investimentos"
-      to={{ page: 'accounts', params: { view: 'investments' } }}
+      to={{ page: 'investments' }}
       now={now}
       loading={loading && !data}
       error={error}
@@ -46,7 +46,7 @@ export function InvestmentsWidget({ now, hidden, size }: WidgetProps) {
             ...data.byKind.map((k, i) => (
               <li key={k.kind}>
                 <span class="dot" style={{ background: PALETTE[i % PALETTE.length] }} />
-                <Go class="grow clip" page="accounts" params={{ view: 'investments' }}>
+                <Go class="grow clip" page="investments">
                   {k.kind}
                 </Go>
                 <span class="muted">{percent(data.total > 0 ? k.value / data.total : 0)}</span>

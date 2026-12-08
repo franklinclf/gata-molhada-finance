@@ -1,7 +1,18 @@
 import type { Store } from '../store/store.ts';
 
+/** The widgets of the main dashboard. */
 export const WIDGET_IDS = ['outlook', 'balances', 'cards', 'cashflow', 'spending', 'installments', 'budget', 'networth', 'investments', 'goals', 'summary', 'calendar', 'trend', 'review', 'recent', 'freshness', 'findings'] as const;
-export type WidgetId = (typeof WIDGET_IDS)[number];
+/** The widgets of the investments dashboard. */
+export const INVESTMENT_WIDGET_IDS = ['inv-total', 'inv-evolution', 'inv-net', 'inv-costs', 'inv-alloc', 'inv-concentration', 'inv-months', 'inv-positions', 'inv-result', 'inv-ladder', 'inv-maturities'] as const;
+const ALL_WIDGET_IDS = [...WIDGET_IDS, ...INVESTMENT_WIDGET_IDS] as const;
+export type WidgetId = (typeof ALL_WIDGET_IDS)[number];
+
+/** The pages that are a dashboard of widgets, each with its own layout and its own widgets. */
+export const PAGES = ['dashboard', 'investments'] as const;
+export type Page = (typeof PAGES)[number];
+export const isPage = (value: unknown): value is Page => typeof value === 'string' && (PAGES as readonly string[]).includes(value);
+/** The widgets a page can show. */
+export const PAGE_WIDGETS: Record<Page, readonly WidgetId[]> = { dashboard: WIDGET_IDS, investments: INVESTMENT_WIDGET_IDS };
 
 /** Columns of the reference desktop grid (see COLUMNS in web/src/grid.ts). */
 /** Moves every item up as far as it goes without touching another one, keeping the left-to-right order. The server cannot import the web grid code: the production image holds only `src`. */
@@ -58,6 +69,17 @@ export const DEFAULT_SIZES: Record<WidgetId, Size> = {
   summary: { w: 3, h: 2 },
   calendar: { w: 5, h: 7 },
   trend: { w: 4, h: 5 },
+  'inv-total': { w: 4, h: 3 },
+  'inv-evolution': { w: 5, h: 3 },
+  'inv-net': { w: 4, h: 3 },
+  'inv-costs': { w: 13, h: 4 },
+  'inv-alloc': { w: 4, h: 6 },
+  'inv-concentration': { w: 4, h: 6 },
+  'inv-months': { w: 5, h: 6 },
+  'inv-positions': { w: 13, h: 10 },
+  'inv-result': { w: 4, h: 6 },
+  'inv-ladder': { w: 4, h: 6 },
+  'inv-maturities': { w: 5, h: 6 },
   review: { w: 2, h: 2 },
   recent: { w: 4, h: 6 },
   freshness: { w: 2, h: 2 },
@@ -86,6 +108,17 @@ export const MIN_SIZES: Record<WidgetId, Size> = {
   recent: { w: 2, h: 2 },
   freshness: { w: 1, h: 1 },
   findings: { w: 1, h: 1 },
+  'inv-total': { w: 2, h: 2 },
+  'inv-evolution': { w: 2, h: 2 },
+  'inv-net': { w: 2, h: 2 },
+  'inv-costs': { w: 3, h: 2 },
+  'inv-alloc': { w: 2, h: 3 },
+  'inv-concentration': { w: 2, h: 3 },
+  'inv-months': { w: 2, h: 3 },
+  'inv-positions': { w: 3, h: 3 },
+  'inv-result': { w: 2, h: 3 },
+  'inv-ladder': { w: 2, h: 3 },
+  'inv-maturities': { w: 2, h: 3 },
 };
 
 /** The phone stack in reading order, with each widget's width in half columns (2 = full width) and height: 2 rows or less is the compact look. */
@@ -109,8 +142,23 @@ const MOBILE_DEFAULT: Array<[WidgetId, number, number]> = [
   ['recent', 2, 6],
 ];
 
+/** The phone stack of the investments page. */
+const MOBILE_INVESTMENTS: Array<[WidgetId, number, number]> = [
+  ['inv-total', 2, 4],
+  ['inv-costs', 2, 5],
+  ['inv-positions', 2, 9],
+  ['inv-alloc', 2, 6],
+  ['inv-months', 2, 6],
+  ['inv-concentration', 2, 6],
+  ['inv-evolution', 2, 5],
+  ['inv-net', 2, 5],
+  ['inv-result', 2, 6],
+  ['inv-ladder', 2, 5],
+  ['inv-maturities', 2, 5],
+];
+
 /** Size a widget starts with when it is added to the phone layout. */
-export const MOBILE_SIZES: Record<WidgetId, Size> = Object.fromEntries(MOBILE_DEFAULT.map(([id, w, h]) => [id, { w, h }])) as Record<WidgetId, Size>;
+export const MOBILE_SIZES: Record<WidgetId, Size> = Object.fromEntries([...MOBILE_DEFAULT, ...MOBILE_INVESTMENTS].map(([id, w, h]) => [id, { w, h }])) as Record<WidgetId, Size>;
 
 /** One widget on the dashboard. The same widget can appear more than once, each with its own settings. */
 export interface LayoutItem {
@@ -130,8 +178,11 @@ export interface Layout {
 }
 
 /** The desktop layout keeps the key it always had, so a layout saved before the phone one existed still loads. */
-const KEYS: Record<Device, string> = { desktop: 'dashboard_layout', mobile: 'dashboard_layout_mobile' };
-const isWidgetId = (value: unknown): value is WidgetId => typeof value === 'string' && (WIDGET_IDS as readonly string[]).includes(value);
+const KEYS: Record<Page, Record<Device, string>> = {
+  dashboard: { desktop: 'dashboard_layout', mobile: 'dashboard_layout_mobile' },
+  investments: { desktop: 'investments_layout', mobile: 'investments_layout_mobile' },
+};
+const isWidgetId = (value: unknown): value is WidgetId => typeof value === 'string' && (ALL_WIDGET_IDS as readonly string[]).includes(value);
 const isInt = (value: unknown, min: number, max: number): value is number => typeof value === 'number' && Number.isInteger(value) && value >= min && value <= max;
 
 /** Puts widgets side by side, left to right and then down. */
@@ -180,7 +231,23 @@ const DESKTOP_DEFAULT: Array<[WidgetId, number, number, number, number]> = [
   ['recent', 8, 15, 5, 6],
 ];
 
-export function defaultLayout(device: Device = 'desktop'): Layout {
+/** Desktop default of the investments page: the figures, what needs the owner (costs), the shares, the positions as cards, then the results and the dates. */
+const INVESTMENTS_DEFAULT: Array<[WidgetId, number, number, number, number]> = [
+  ['inv-total', 0, 0, 4, 3],
+  ['inv-evolution', 4, 0, 5, 3],
+  ['inv-net', 9, 0, 4, 3],
+  ['inv-costs', 0, 3, 13, 4],
+  ['inv-alloc', 0, 7, 4, 6],
+  ['inv-concentration', 4, 7, 4, 6],
+  ['inv-months', 8, 7, 5, 6],
+  ['inv-positions', 0, 13, 13, 10],
+  ['inv-result', 0, 23, 4, 6],
+  ['inv-ladder', 4, 23, 4, 6],
+  ['inv-maturities', 8, 23, 5, 6],
+];
+
+export function defaultLayout(device: Device = 'desktop', page: Page = 'dashboard'): Layout {
+  if (page === 'investments') return { version: 2, items: device === 'mobile' ? flow(MOBILE_INVESTMENTS, MOBILE_COLUMNS) : INVESTMENTS_DEFAULT.map(([widget, x, y, w, h]) => ({ id: widget, widget, x, y, w, h })) };
   return device === 'mobile' ? { version: 2, items: flow(MOBILE_DEFAULT, MOBILE_COLUMNS) } : { version: 2, items: DESKTOP_DEFAULT.map(([widget, x, y, w, h]) => ({ id: widget, widget, x, y, w, h })) };
 }
 
@@ -201,7 +268,7 @@ function parseConfig(value: unknown): Record<string, string> | undefined | null 
  * Accepts the current layout, and the older list of { id, hidden } (hidden ones are dropped, the rest are placed in order).
  * Returns null when the shape is wrong. Unknown widgets are dropped.
  */
-export function parseLayout(value: unknown, device: Device = 'desktop'): Layout | null {
+export function parseLayout(value: unknown, device: Device = 'desktop', page: Page = 'dashboard'): Layout | null {
   const columns = device === 'mobile' ? MOBILE_COLUMNS : MAX_GRID_COLUMNS;
   if (value === null || typeof value !== 'object') return null;
   const record = value as { version?: unknown; items?: unknown; widgets?: unknown };
@@ -213,7 +280,7 @@ export function parseLayout(value: unknown, device: Device = 'desktop'): Layout 
       if (entry === null || typeof entry !== 'object') return null;
       const { id, hidden } = entry as { id?: unknown; hidden?: unknown };
       if (typeof hidden !== 'boolean') return null;
-      if (isWidgetId(id) && !seen.has(id) && !hidden) {
+      if (isWidgetId(id) && PAGE_WIDGETS[page].includes(id) && !seen.has(id) && !hidden) {
         seen.add(id);
         order.push(id);
       }
@@ -232,7 +299,7 @@ export function parseLayout(value: unknown, device: Device = 'desktop'): Layout 
     if (!isInt(x, 0, columns - 1) || !isInt(y, 0, MAX_ROWS) || !isInt(w, 1, columns) || !isInt(h, 1, MAX_HEIGHT) || x + w > columns) return null;
     const parsedConfig = parseConfig(config);
     if (parsedConfig === null) return null;
-    if (!isWidgetId(widget)) {
+    if (!isWidgetId(widget) || !PAGE_WIDGETS[page].includes(widget)) {
       // A widget that no longer exists (such as the old "upcoming") is left out; the ones below it move up into the hole.
       dropped = true;
       continue;
@@ -246,16 +313,16 @@ export function parseLayout(value: unknown, device: Device = 'desktop'): Layout 
 }
 
 /** The saved layout of this environment, or its default when nothing valid is saved. */
-export function loadLayout(store: Store, device: Device = 'desktop'): Layout {
-  const raw = store.getSetting(KEYS[device]);
-  if (raw === null) return defaultLayout(device);
+export function loadLayout(store: Store, device: Device = 'desktop', page: Page = 'dashboard'): Layout {
+  const raw = store.getSetting(KEYS[page][device]);
+  if (raw === null) return defaultLayout(device, page);
   try {
-    return parseLayout(JSON.parse(raw), device) ?? defaultLayout(device);
+    return parseLayout(JSON.parse(raw), device, page) ?? defaultLayout(device, page);
   } catch {
-    return defaultLayout(device);
+    return defaultLayout(device, page);
   }
 }
 
-export function saveLayout(store: Store, layout: Layout, now: Date, device: Device = 'desktop'): void {
-  store.setSetting(KEYS[device], JSON.stringify(layout), now.toISOString());
+export function saveLayout(store: Store, layout: Layout, now: Date, device: Device = 'desktop', page: Page = 'dashboard'): void {
+  store.setSetting(KEYS[page][device], JSON.stringify(layout), now.toISOString());
 }

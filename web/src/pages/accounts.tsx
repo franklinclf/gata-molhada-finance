@@ -1,3 +1,4 @@
+import { useEffect } from 'preact/hooks';
 import { api } from '../api.ts';
 import { PALETTE, StackBar } from '../charts.tsx';
 import { ago, brl, dayMonth, isStale, percent } from '../format.ts';
@@ -9,14 +10,18 @@ import { LoansPanel } from '../LoansPanel.tsx';
 import { Go, Loading } from '../ui.tsx';
 import { OutlookCommitted, OutlookFacts, OutlookTimeline } from '../widgets/outlook.tsx';
 import { CashflowPage } from './cashflow.tsx';
-import { InvestmentsPage } from './investments.tsx';
 import { NetWorthPage } from './networth.tsx';
 
-const VIEWS = [['balances', 'Saldos'], ['cashflow', 'Fluxo de caixa'], ['networth', 'Patrimônio'], ['investments', 'Investimentos']] as const;
+const VIEWS = [['balances', 'Saldos'], ['cashflow', 'Fluxo de caixa'], ['networth', 'Patrimônio']] as const;
 
 /** Money in the accounts: today's balances, what came in and went out, and the net worth they are part of. */
 export function AccountsPage({ route, now, hidden, view }: { route: Route; now: Date; hidden: boolean; view?: string }) {
   const chosen = view ?? route.params.get('view') ?? 'balances';
+  // Investments have a page of their own now; an old link to this tab goes there.
+  useEffect(() => {
+    if (chosen === 'investments') navigate('investments', {});
+  }, [chosen]);
+  if (chosen === 'investments') return null;
   return (
     <div class="page-body">
       <h1 class="page-title">Contas</h1>
@@ -27,7 +32,7 @@ export function AccountsPage({ route, now, hidden, view }: { route: Route; now: 
           </button>
         ))}
       </div>
-      {chosen === 'cashflow' ? <CashflowPage route={route} now={now} hidden={hidden} embedded /> : chosen === 'networth' ? <NetWorthPage now={now} hidden={hidden} embedded /> : chosen === 'investments' ? <InvestmentsPage hidden={hidden} embedded /> : <Balances now={now} hidden={hidden} focusIncome={route.params.get('renda') === '1'} prefill={incomePrefill(route.params)} />}
+      {chosen === 'cashflow' ? <CashflowPage route={route} now={now} hidden={hidden} embedded /> : chosen === 'networth' ? <NetWorthPage now={now} hidden={hidden} embedded /> : <Balances now={now} hidden={hidden} focusIncome={route.params.get('renda') === '1'} prefill={incomePrefill(route.params)} />}
     </div>
   );
 }
