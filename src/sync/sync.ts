@@ -1,5 +1,6 @@
 import type { SourceAdapter, TransactionRead } from '../core/adapter.ts';
 import { SourceHttpError, type SnapshotSink } from '../core/http.ts';
+import { localDay } from '../core/time.ts';
 import type { SourceId } from '../core/types.ts';
 import type { Store } from '../store/store.ts';
 
@@ -149,6 +150,7 @@ async function runSync(adapter: SourceAdapter, deps: SyncDeps, since: Date, opti
       const { investments, readItemIds, itemIds } = await adapter.fetchInvestments();
       store.replaceSourceInvestments(adapter.id, readItemIds, investments, now().toISOString());
       if (itemIds) store.pruneSourceInvestmentsExcept(adapter.id, itemIds);
+      store.savePositionSnapshot(localDay(now().toISOString()));
     } catch (error) {
       result.warnings.push(`posições de investimento: ${describe(error)}`);
     }

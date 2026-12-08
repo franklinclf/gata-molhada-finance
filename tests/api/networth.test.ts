@@ -132,9 +132,9 @@ test('investment positions that have a balance count as an asset per institution
     position('old', 'Bank B', 40000, 'ACTIVE', '2025-12-26', '2025-06-11'),
   ], T);
   const view = netWorth(store, NOW);
-  assert.deepEqual(view.items.filter((i) => i.kind === 'invested').map((i) => [i.name, i.value]), [
-    ['Bank B · Investimentos (posição de 26/12/2025, desatualizada)', 40000],
-    ['Broker · Investimentos', 50000],
+  assert.deepEqual(view.items.filter((i) => i.kind === 'invested').map((i) => [i.name, i.value, i.staleSince]), [
+    ['Bank B · Investimentos', 40000, '2025-12-26'],
+    ['Broker · Investimentos', 50000, undefined],
   ]);
   assert.deepEqual([view.assets, view.net], [190000, 150000]);
   // End of September: only the position bought on 2026-09-20 counts, besides the old one and the bank (800).

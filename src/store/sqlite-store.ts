@@ -449,6 +449,27 @@ export function openSqliteStore(path: string, migrationsDir: string): Store {
       return Number(db.prepare(`DELETE FROM source_investments WHERE source_id = ? AND (external_item_id IS NULL OR external_item_id NOT IN (${marks}))`).run(sourceId, ...itemIds).changes);
     },
 
+    savePositionSnapshot(day: string): number {
+      return Number(db.prepare(
+        `INSERT OR REPLACE INTO position_snapshots (day, source_id, external_id, institution, balance, amount_original, quantity)
+         SELECT ?, source_id, external_id, institution, balance, amount_original, quantity FROM source_investments
+         WHERE balance > 0 AND (status IS NULL OR status = 'ACTIVE')
+           AND NOT EXISTS (SELECT 1 FROM investment_prefs p WHERE p.source_id = source_investments.source_id AND p.external_id = source_investments.external_id AND p.hidden = 1)`,
+      ).run(day).changes);
+    },
+
+    positionHistory(): Array<{ day: string; total: number; institutions: Record<string, number> }> {
+      const rows = db.prepare('SELECT day, institution, SUM(balance) AS balance FROM position_snapshots GROUP BY day, institution ORDER BY day').all() as unknown as Array<{ day: string; institution: string; balance: number }>;
+      const byDay = new Map<string, { day: string; total: number; institutions: Record<string, number> }>();
+      for (const r of rows) {
+        const entry = byDay.get(r.day) ?? { day: r.day, total: 0, institutions: {} };
+        entry.total += r.balance;
+        entry.institutions[r.institution] = r.balance;
+        byDay.set(r.day, entry);
+      }
+      return [...byDay.values()];
+    },
+
     retainFreshness(sourceId: SourceId, institutions: string[]): number {
       if (institutions.length === 0) return 0;
       const marks = institutions.map(() => '?').join(', ');
@@ -1511,6 +1532,7 @@ export function openSqliteStore(path: string, migrationsDir: string): Store {
         { table: 'source_accounts', where: 'source_id = ?', args: [sourceId] },
         { table: 'source_bills', where: 'source_id = ?', args: [sourceId] },
         { table: 'source_investments', where: 'source_id = ?', args: [sourceId] },
+        { table: 'position_snapshots', where: 'source_id = ?', args: [sourceId] },
         { table: 'investment_prefs', where: 'source_id = ?', args: [sourceId] },
         { table: 'raw_snapshots', where: 'source_id = ?', args: [sourceId] },
         { table: 'freshness', where: 'source_id = ?', args: [sourceId] },

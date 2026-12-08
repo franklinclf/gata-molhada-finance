@@ -19,14 +19,14 @@ export interface NetWorthItem {
   kind: 'bank' | 'card' | 'manual' | 'invested';
   /** Positive amount in cents. */
   value: number;
+  /** For an investment whose figures are old: the day they are from. */
+  staleSince?: string;
   liability: boolean;
   /** Id of the manual asset, for editing. */
   assetId?: number;
 }
 
 export { STALE_POSITION_DAYS };
-
-const BR_DAY = (day: string) => `${day.slice(8)}/${day.slice(5, 7)}/${day.slice(0, 4)}`;
 
 const KIND_LABEL: Record<string, string> = { checking: 'Conta corrente', savings: 'Poupança' };
 
@@ -82,7 +82,7 @@ export function netWorth(store: Store, now: Date, opts: ViewOptions = {}, months
     const own = positions.filter((p) => p.institution === institution);
     const oldest = own.map((p) => p.referenceDate).filter((d): d is string => d !== null).sort()[0] ?? null;
     const stale = oldest !== null && dayNumber(today) - dayNumber(oldest) > STALE_POSITION_DAYS;
-    return { name: `${institution} · Investimentos${stale ? ` (posição de ${BR_DAY(oldest)}, desatualizada)` : ''}`, kind: 'invested', value: own.reduce((s, p) => s + p.balance, 0), liability: false };
+    return { name: `${institution} · Investimentos`, kind: 'invested', value: own.reduce((s, p) => s + p.balance, 0), liability: false, ...(stale && oldest !== null ? { staleSince: oldest } : {}) };
   });
   const held = bank.filter((a) => (a.investedBalance ?? 0) > 0);
   // The cash in an account the owner marked as an investment account waits to be invested, so it sits with the investments.

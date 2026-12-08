@@ -151,3 +151,20 @@ test('fees, withheld tax and custody are costs of investing, and JCP, proventos 
   assert.equal(isSweep('CONTA REMUNERADA - APLICAÇÃO AUTOMÁTICA'), true);
   assert.equal(isSweep('Aplicação RDB'), false);
 });
+
+test('the value of the positions is saved once a day, a second save the same day replaces the first, and hidden positions are left out', () => {
+  const store = seeded();
+  store.savePositionSnapshot('2026-12-05');
+  store.replaceSourceInvestments('pluggy', ['item'], [position('tesouro', { balance: 200000 })], '2026-12-07T16:00:00Z');
+  store.savePositionSnapshot('2026-12-06');
+  store.savePositionSnapshot('2026-12-06');
+  assert.deepEqual(store.positionHistory().map((h) => [h.day, h.total]), [['2026-12-05', 175000], ['2026-12-06', 200000]]);
+  assert.deepEqual(investmentsView(store, NOW).history.map((h) => h.total), [175000, 200000]);
+});
+
+test('a Treasury maturity reported a century late takes the year of its name', async () => {
+  const { normalizeInvestment } = await import('../../src/adapters/pluggy/normalize.ts');
+  const raw = { id: 'p', type: 'FIXED_INCOME', subtype: 'TREASURY', name: 'Tesouro Selic 2031', balance: 100, currencyCode: 'BRL', dueDate: '2131-03-01T00:00:00.000Z' };
+  assert.equal(normalizeInvestment(raw, 'Bank')!.dueDate, '2031-03-01');
+  assert.equal(normalizeInvestment({ ...raw, name: 'Tesouro Renda+ 2084', dueDate: '2084-12-15T00:00:00.000Z' }, 'Bank')!.dueDate, '2084-12-15');
+});

@@ -38,6 +38,13 @@ export function normalizeAccount(raw: unknown, institution: string): SourceAccou
   };
 }
 
+/** Itaú reports some Treasury maturities a century late ("Tesouro Selic 2031" due in 2131). The year in the name is the one the bond is sold under. */
+function dueDayFor(name: string | null, due: string | null): string | null {
+  const named = name === null ? null : /\b(20\d{2})\b/.exec(name)?.[1];
+  if (!due || !named) return due;
+  return Number(due.slice(0, 4)) === Number(named) + 100 ? `${named}${due.slice(4)}` : due;
+}
+
 /** One investment position. Positions in another currency are not read: this app adds up reais only. */
 export function normalizeInvestment(raw: unknown, institution: string): SourceInvestment | null {
   const path = 'pluggy.investment';
@@ -57,7 +64,7 @@ export function normalizeInvestment(raw: unknown, institution: string): SourceIn
     amountOriginal: original === null ? null : toCents(original),
     quantity: optNumber(r, 'quantity'),
     purchaseDate: optDay(r, 'purchaseDate'),
-    dueDate: optDay(r, 'dueDate'),
+    dueDate: dueDayFor(optString(r, 'name'), optDay(r, 'dueDate')),
     referenceDate: optDay(r, 'date'),
     status: optString(r, 'status'),
     rateType: optString(r, 'rateType'),
