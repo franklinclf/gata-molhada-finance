@@ -203,3 +203,30 @@ test('the analyst can read the investments in reais', async () => {
   assert.equal(out.total, 1750);
   assert.deepEqual(out.porTipo.map((t) => t.tipo), ['Tesouro Direto', 'Fundos imobiliários']);
 });
+
+test('a cost the owner types is used when the source gives none, can be corrected or removed, and never beats nothing it was not asked for', () => {
+  const store = seeded();
+  const fii = 'pluggy:fii';
+  assert.equal(investmentsView(store, NOW).positions.find((p) => p.name === 'FII X')!.costFrom, null);
+  assert.equal(apiRoute('PUT', `/api/investments/${encodeURIComponent(fii)}`, new URLSearchParams(), store, NOW, JSON.stringify({ cost: 35000 }))?.status, 200);
+  const row = investmentsView(store, NOW).positions.find((p) => p.name === 'FII X')!;
+  assert.deepEqual([row.cost, row.costFrom, row.result], [35000, 'owner', 5000]);
+  assert.equal(investmentsView(store, NOW).withoutCost, 0);
+  // Hiding keeps the cost, and the cost can be taken away.
+  assert.equal(apiRoute('PUT', `/api/investments/${encodeURIComponent(fii)}`, new URLSearchParams(), store, NOW, JSON.stringify({ hidden: true }))?.status, 200);
+  assert.equal(store.listInvestmentCosts().get(fii), 35000);
+  assert.equal(apiRoute('PUT', `/api/investments/${encodeURIComponent(fii)}`, new URLSearchParams(), store, NOW, JSON.stringify({ cost: null }))?.status, 200);
+  assert.equal(store.listInvestmentCosts().size, 0);
+  // Bad values and unknown positions are refused.
+  for (const bad of [0, -5, 12.5, '100', Number.MAX_SAFE_INTEGER]) assert.equal(apiRoute('PUT', `/api/investments/${encodeURIComponent(fii)}`, new URLSearchParams(), store, NOW, JSON.stringify({ cost: bad }))?.status, 400, String(bad));
+  assert.equal(apiRoute('PUT', '/api/investments/pluggy%3Anope', new URLSearchParams(), store, NOW, JSON.stringify({ cost: 100 }))?.status, 404);
+});
+
+test('the investments-only filter keeps moves of principal and yields, and drops everything else', async () => {
+  const { explore } = await import('../../src/api/explorer.ts');
+  const store = seeded();
+  const base: Parameters<typeof explore>[1] = { from: '2026-11-01', to: '2026-12-31', kind: 'all', sort: 'date_desc', limit: 100, offset: 0 };
+  const ids = (q: Partial<Parameters<typeof explore>[1]>) => explore(store, { ...base, ...q }, NOW).items.map((t) => t.id).sort();
+  assert.ok(ids({}).includes('coffee'));
+  assert.deepEqual(ids({ investmentsOnly: true }), ['buy-inside', 'div', 'in-dec', 'in-nov', 'out-dec']);
+});

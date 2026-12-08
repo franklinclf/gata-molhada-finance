@@ -251,6 +251,20 @@ export function setAccountHidden(store: Store, accountId: string, hidden: unknow
 }
 
 /** Leaves a source investment position out of totals and charts (or restores it). Kept across syncs. */
+const MAX_COST = 100_000_000_000;
+
+/** The owner's own figure for what a position cost, in cents. Null takes it away and goes back to what the source says. */
+export function setInvestmentCost(store: Store, id: string, cost: unknown, now: Date): MutationResult {
+  if (cost !== null && (typeof cost !== 'number' || !Number.isInteger(cost) || cost <= 0 || cost > MAX_COST)) return { ok: false, status: 400, error: 'cost must be a whole number of cents above zero, or null' };
+  const sep = id.indexOf(':');
+  if (sep <= 0) return { ok: false, status: 404, error: 'not_found' };
+  const sourceId = id.slice(0, sep);
+  const externalId = id.slice(sep + 1);
+  if (!store.listSourceInvestments().some((p) => p.sourceId === sourceId && p.externalId === externalId)) return { ok: false, status: 404, error: 'not_found' };
+  store.setInvestmentCost(sourceId, externalId, cost, now.toISOString());
+  return { ok: true };
+}
+
 export function setInvestmentHidden(store: Store, id: string, hidden: unknown, now: Date): MutationResult {
   if (typeof hidden !== 'boolean') return { ok: false, status: 400, error: 'hidden must be true or false' };
   const sep = id.indexOf(':');

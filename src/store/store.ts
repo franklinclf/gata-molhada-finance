@@ -418,6 +418,10 @@ export interface Store {
   /** Investment position keys (`${sourceId}:${externalId}`) the owner chose to hide. */
   listHiddenInvestmentKeys(): Set<string>;
   setInvestmentHidden(sourceId: SourceId, externalId: string, hidden: boolean, now: string): void;
+  /** What the owner says a position cost in total (cents), by `source:externalId`. */
+  listInvestmentCosts(): Map<string, number>;
+  /** Saves or, with null, removes the owner's cost for a position. */
+  setInvestmentCost(sourceId: SourceId, externalId: string, cost: number | null, now: string): void;
   /** Every link between a source record and a canonical transaction. */
   listAllTransactionLinks(): Array<{ sourceId: SourceId; externalId: string; transactionId: string }>;
   listTransactionLinks(transactionId: string): Array<{ sourceId: SourceId; externalId: string; matchPass: number }>;

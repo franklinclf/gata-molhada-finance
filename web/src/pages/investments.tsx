@@ -3,7 +3,7 @@ import { useState } from 'preact/hooks';
 import { api } from '../api.ts';
 import type { InvestmentsView, PositionRow } from '../api.ts';
 import { Bars, LineChart, PALETTE, StackBar } from '../charts.tsx';
-import { brl, brlShort, monthName, percent } from '../format.ts';
+import { brl, brlShort, monthName, parseBrl, percent } from '../format.ts';
 import { useLoad } from '../hooks.ts';
 import { Loading } from '../ui.tsx';
 
@@ -13,7 +13,15 @@ const fullDay = (day: string): string => `${day.slice(8, 10)}/${day.slice(5, 7)}
 const signed = (cents: number, hidden: boolean): string => `${cents > 0 ? '+' : cents < 0 ? '−' : ''}${brl(Math.abs(cents), hidden)}`;
 const tone = (cents: number): string => (cents > 0 ? 'good-text' : cents < 0 ? 'bad-text' : '');
 
-function Position({ p, hidden, busy, onHide }: { p: PositionRow; hidden: boolean; busy: boolean; onHide: (id: string) => void }) {
+function Position({ p, hidden, busy, onHide, onCost }: { p: PositionRow; hidden: boolean; busy: boolean; onHide: (id: string) => void; onCost: (id: string, cost: number | null) => Promise<void> }) {
+  const [editing, setEditing] = useState(false);
+  const [text, setText] = useState('');
+  const save = async () => {
+    const cents = text.trim() === '' ? null : parseBrl(text);
+    if (text.trim() !== '' && cents === null) return;
+    await onCost(p.id, cents);
+    setEditing(false);
+  };
   return (
     <li>
       <div class="grow">
@@ -36,6 +44,17 @@ function Position({ p, hidden, busy, onHide }: { p: PositionRow; hidden: boolean
             {signed(p.result, hidden)} ({p.result >= 0 ? '+' : '−'}{Math.abs(p.result / p.cost * 100).toFixed(1).replace('.', ',')}%)
           </div>
         )}
+        {editing ? (
+          <div class="inline-edit">
+            <input type="text" inputMode="decimal" aria-label={`Quanto você pagou em ${p.name}`} placeholder="Custo total, ex.: 1.250,00" value={text} onInput={(e) => setText((e.currentTarget as HTMLInputElement).value)} />
+            <button class="link" disabled={busy} onClick={() => void save()}>Salvar</button>
+            <button class="link" onClick={() => setEditing(false)}>Cancelar</button>
+          </div>
+        ) : p.costFrom !== 'source' ? (
+          <button class="link" disabled={busy} onClick={() => { setText(p.cost !== null ? (p.cost / 100).toFixed(2).replace('.', ',') : ''); setEditing(true); }}>
+            {p.costFrom === 'owner' ? 'Corrigir custo' : 'Informar custo'}
+          </button>
+        ) : null}
         <button class="link" disabled={busy} onClick={() => onHide(p.id)}>
           Ocultar
         </button>
@@ -80,6 +99,18 @@ export function InvestmentsPage({ hidden, embedded = false }: { hidden: boolean;
     setActionError(null);
     try {
       await Promise.all(ids.map((id) => api.setInvestmentHidden(id, hide)));
+      reload();
+    } catch (e) {
+      setActionError(e instanceof Error ? e.message : 'Não foi possível salvar.');
+    } finally {
+      setBusy(false);
+    }
+  };
+  const saveCost = async (id: string, cost: number | null) => {
+    setBusy(true);
+    setActionError(null);
+    try {
+      await api.setInvestmentCost(id, cost);
       reload();
     } catch (e) {
       setActionError(e instanceof Error ? e.message : 'Não foi possível salvar.');
@@ -196,7 +227,7 @@ export function InvestmentsPage({ hidden, embedded = false }: { hidden: boolean;
                 </button>
               )}
             </div>
-            <ul class="rows">{list.map((p) => <Position key={p.id} p={p} hidden={hidden} busy={busy} onHide={(id) => void toggleHidden([id], true)} />)}</ul>
+            <ul class="rows">{list.map((p) => <Position key={p.id} p={p} hidden={hidden} busy={busy} onHide={(id) => void toggleHidden([id], true)} onCost={saveCost} />)}</ul>
           </section>
         );
       })}
