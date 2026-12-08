@@ -119,7 +119,8 @@ export function renameCategory(store: Store, from: unknown, to: unknown, now: Da
   if (!listed.some((c) => c.name === oldName)) return { ok: false, status: 404, error: 'not_found' };
   if (FIXED_NAMES.has(oldName) || FIXED_NAMES.has(newName)) return { ok: false, status: 400, error: 'this name means card payment, move between your accounts or investment, and stays as it is' };
   const parents = categoryParents(store);
-  if (holdsOthers(parents, oldName) || holdsOthers(parents, newName)) return { ok: false, status: 400, error: 'this name is a group that holds other categories' };
+  // A category that sits in a group of its own name (the group Compras holds the category Compras) is a category like any other; a name that is only a group is not.
+  if (isOnlyGroup(parents, oldName) || isOnlyGroup(parents, newName)) return { ok: false, status: 400, error: 'this name is a group that holds other categories' };
   if (resolveAlias(store.listCategoryAliases(), newName) === oldName) return { ok: false, status: 400, error: 'that would make a loop' };
   const at = now.toISOString();
   const target = resolveAlias(store.listCategoryAliases(), newName);
@@ -148,6 +149,11 @@ export function addCategory(store: Store, name: unknown, now: Date): MutationRes
   if (refused) return { ok: false, status: 400, error: refused };
   store.addCustomCategory(clean, now.toISOString());
   return { ok: true };
+}
+
+/** True when the name is a group that holds other categories and is not also a category inside itself. */
+function isOnlyGroup(parents: Map<string, string>, name: string): boolean {
+  return holdsOthers(parents, name) && parents.get(name) !== name;
 }
 
 /** True when another category than the one named sits in the group of that name. */
