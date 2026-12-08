@@ -170,10 +170,22 @@ function detect(store: Store, now: Date, opts: ViewOptions, onlyIgnored: boolean
     if (day > today) continue;
     groups.set(key, [...(groups.get(key) ?? []), { day: dayNumber(day), amount: Math.abs(t.amount), category: t.category, name, month: day.slice(0, 7), card: cardIds.has(t.accountId) }]);
   }
+  // A merchant the owner marked by amount is split: the charges near each marked amount are an item of their own, and the rest stay with the merchant.
+  for (const [base, cents] of recurringScopes(store)) {
+    const list = groups.get(base);
+    if (!list) continue;
+    let rest = list;
+    for (const c of cents) {
+      groups.set(`${base}#${c}`, rest.filter((o) => nearScope(o.amount, c)));
+      rest = rest.filter((o) => !nearScope(o.amount, c));
+    }
+    groups.set(base, rest);
+  }
   const marks = store.listRecurringMarks();
   const items: RecurringItem[] = [];
   const gapsOf = (sorted: Occurrence[]) => sorted.slice(1).map((o, i) => o.day - sorted[i]!.day);
   for (const [key, list] of groups) {
+    if (list.length === 0) continue;
     const mark = marks.get(key) ?? null;
     if (onlyIgnored ? !(ignored.has(key) && mark === null) : ignored.has(key) && mark === null) continue;
     const merged = mergeSameDay(list);
@@ -268,9 +280,45 @@ export function ignoreRecurring(store: Store, key: unknown, ignored: unknown, no
   return { ok: true };
 }
 
+/** How near an amount has to be to a scoped mark (±10%) to belong to it. */
+const SCOPE_BAND = 0.1;
+
+type KeyInput = { amount: number; description: string; counterparty?: { name: string | null } | null; sourceLabels?: string[]; mcc?: string | null; operation?: string | null };
+
 /** The key a charge has among recurring items: direction and merchant. */
-export function recurringKeyOf(t: { amount: number; description: string; counterparty?: { name: string | null } | null; sourceLabels?: string[]; mcc?: string | null; operation?: string | null }): string {
+export function baseRecurringKey(t: KeyInput): string {
   return `${t.amount < 0 ? 'out' : 'in'}|${merchantOf(t as Parameters<typeof merchantOf>[0]).toLowerCase()}`;
+}
+
+/**
+ * The key the owner uses to mark only the charges of a merchant that are near this charge's amount ("iFood" has charges of every size, so
+ * marking one of them must not mark all). Its amount is in cents after the '#'.
+ */
+export function scopedRecurringKey(t: KeyInput): string {
+  return `${baseRecurringKey(t)}#${Math.abs(t.amount)}`;
+}
+
+/** The scoped keys the owner has used, by merchant key: marks, "not recurring" and edits all count. */
+export function recurringScopes(store: Store): Map<string, number[]> {
+  const keys = [...store.listRecurringMarks().keys(), ...store.listRecurringIgnored(), ...store.listRecurringOverrides().keys()];
+  const scopes = new Map<string, number[]>();
+  for (const key of keys) {
+    const at = key.lastIndexOf('#');
+    const cents = Number(key.slice(at + 1));
+    if (at < 0 || !Number.isInteger(cents) || cents <= 0) continue;
+    const base = key.slice(0, at);
+    scopes.set(base, [...new Set([...(scopes.get(base) ?? []), cents])]);
+  }
+  return scopes;
+}
+
+const nearScope = (amount: number, cents: number): boolean => Math.abs(Math.abs(amount) - cents) <= cents * SCOPE_BAND;
+
+/** The key a charge has among recurring items: its merchant, or the scoped key of the owner's mark that its amount falls in. */
+export function recurringKeyOf(t: KeyInput, scopes?: Map<string, number[]>): string {
+  const base = baseRecurringKey(t);
+  const cents = scopes?.get(base)?.find((c) => nearScope(t.amount, c));
+  return cents === undefined ? base : `${base}#${cents}`;
 }
 
 /**

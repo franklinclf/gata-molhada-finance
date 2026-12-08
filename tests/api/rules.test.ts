@@ -124,3 +124,16 @@ test('the routes list, create, update and delete rules', () => {
   assert.equal(call('DELETE', `/api/rules/${id}`)?.status, 404);
   assert.equal(deleteRule(store, 99).ok, false);
 });
+
+test('mapping a source name twice changes the rule it already made instead of failing', () => {
+  const store = openSqliteStore(':memory:', MIGRATIONS);
+  const body = (category: string) => ({ name: 'Fonte: Shopping', active: true, conditions: { match: 'all', items: [{ field: 'sourceLabel', operator: 'equals', value: 'Shopping' }] }, actions: { category } });
+  const first = createRule(store, body('Compras'), NOW);
+  assert.equal(first.ok, true);
+  const second = createRule(store, body('Vestuário e acessórios'), NOW);
+  assert.equal(second.ok, true);
+  assert.equal(store.listRules().length, 1);
+  assert.equal(store.listRules()[0]!.actions.category, 'Vestuário e acessórios');
+  const other = createRule(store, { ...body('Compras'), conditions: { match: 'all', items: [{ field: 'sourceLabel', operator: 'equals', value: 'Outra' }] } }, NOW);
+  assert.equal(other.ok, false);
+});

@@ -5,7 +5,7 @@ import { DATA_START, localDay } from '../core/time.ts';
 import type { Store } from '../store/store.ts';
 import { cyclesFor } from './cycles.ts';
 import { estimatedTransactions } from './installments.ts';
-import { detectRecurring, recurringKeyOf } from './recurring.ts';
+import { detectRecurring, recurringKeyOf, recurringScopes } from './recurring.ts';
 import { effectiveTransactions, visibleAccounts, type EffectiveTransaction, type ViewOptions } from './scope.ts';
 import { isNonSpending } from './views.ts';
 import { isYield } from './roles.ts';
@@ -125,6 +125,7 @@ export function explore(store: Store, query: ExplorerQuery, now: Date, opts: Vie
   const text = query.q?.trim().toLowerCase();
   // A number in the search box also finds the transactions of that amount (the Valor filter without opening it).
   const searchedAmount = text ? amountInText(text) : null;
+  const scopes = query.recurrence ? recurringScopes(store) : undefined;
   const recurringKeys = query.recurrence ? new Map(detectRecurring(store, now, opts).map((i) => [i.key, i.label])) : null;
   const wanted = (skip?: Dimension) => (t: EffectiveTransaction): boolean => {
     const account = byId.get(t.accountId);
@@ -160,7 +161,7 @@ export function explore(store: Store, query: ExplorerQuery, now: Date, opts: Vie
     if (query.hideOwnTransfers && t.role === 'own_transfer') return false;
     if (query.investmentsOnly && t.role !== 'investment' && !isYield(t.description, t.operation)) return false;
     if (recurringKeys && query.recurrence) {
-      const key = recurringKeyOf(t);
+      const key = recurringKeyOf(t, scopes);
       if (!recurringKeys.has(key)) return false;
       const label = recurringKeys.get(key) ?? null;
       if (query.recurrence === 'subscription' && label !== 'subscription') return false;

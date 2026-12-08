@@ -50,7 +50,7 @@ export function InvTotalWidget({ now, hidden, config, setConfig, pixels }: Widge
   if (data && view === 'return') {
     const lines: CompareSeries[] = (bench.data?.series ?? []).map((b, i) => ({ key: b.key, label: b.label, color: PALETTE[(i + 1) % PALETTE.length]!, points: b.points.map((p) => ({ day: p.day, value: p.index - 100 })) }));
     const mine = data.withCost.cost > 0 ? (data.withCost.result / data.withCost.cost) * 100 : null;
-    if (mine !== null) lines.push({ key: 'portfolio', label: 'Carteira', color: 'var(--accent)', points: [{ day: today, value: mine }] });
+    if (mine !== null) lines.push({ key: 'portfolio', label: 'Carteira', color: 'var(--accent)', points: first && first < today ? [{ day: first, value: 0 }, { day: today, value: mine }] : [{ day: today, value: mine }] });
     chart = lines.length > 0 ? <CompareChart series={lines} height={height} format={(v) => pct(v)} /> : <div class="muted">{bench.loading ? 'Carregando índices…' : 'Os índices ainda não foram lidos. O app os busca ao iniciar e duas vezes por dia.'}</div>;
   }
   return (
@@ -557,7 +557,7 @@ export function InvLadderWidget({ now, hidden, pixels }: WidgetProps) {
           <div class="pane-chart">
             <Bars
               hidden={hidden}
-              height={chartHeight(pixels, 150, 90, 220, 120)}
+              height={chartHeight(pixels, 330, 70, 110, 80)}
               selected={picked}
               onSelect={(key) => setPicked(picked === key ? null : key)}
               data={data.ladder.map((l) => ({ key: l.year, label: l.year, value: l.value, color: 'var(--chart-2)', tip: `${l.year}\n${hidden ? '••••' : brl(l.value)} em ${l.count} ${l.count === 1 ? 'posição' : 'posições'}` }))}

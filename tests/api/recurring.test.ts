@@ -275,3 +275,22 @@ test('a correction is validated and only fits an expense', () => {
   assert.equal(route({ key: 'out|netflix' }, 'POST'), 405);
   assert.equal(store.listRecurringOverrides().get('out|netflix')?.dayOfMonth, 20);
 });
+
+test('marking one charge of a merchant with charges of every size marks only the charges near that amount', () => {
+  const noise = ['2026-05-02', '2026-05-19', '2026-06-07', '2026-06-21', '2026-07-03', '2026-08-11', '2026-08-29', '2026-09-14'].map((day, i) => tx(`n${i}`, 'iFood', day, -(1500 + i * 1100)));
+  const club = [5, 6, 7, 8, 9, 10].map((m) => tx(`c${m}`, 'iFood', `2026-${String(m).padStart(2, '0')}-17`, -3225));
+  const store = seeded([...noise, ...club]);
+  assert.equal(detectRecurring(store, NOW).some((i) => i.key.startsWith('out|ifood')), false, 'nothing is recurring by itself');
+  const scope = apiRoute('GET', '/api/transactions/c10', new URLSearchParams(), store, NOW, '');
+  const detail = scope?.body as { recurrence: { key: string; scopeKey: string; similar: number; total: number } };
+  assert.equal(detail.recurrence.scopeKey, 'out|ifood#3225');
+  assert.deepEqual([detail.recurrence.similar, detail.recurrence.total], [6, 14]);
+  assert.equal(markRecurring(store, detail.recurrence.scopeKey, 'subscription', NOW).ok, true);
+  const items = detectRecurring(store, NOW).filter((i) => i.key.startsWith('out|ifood'));
+  assert.deepEqual(items.map((i) => [i.key, i.label, i.occurrences]), [['out|ifood#3225', 'subscription', 6]]);
+  // The detail of a charge near the amount reads the scoped mark; one far from it does not.
+  const near = apiRoute('GET', '/api/transactions/c10', new URLSearchParams(), store, NOW, '')?.body as { recurrence: { key: string; label: string | null } };
+  assert.deepEqual([near.recurrence.key, near.recurrence.label], ['out|ifood#3225', 'subscription']);
+  const far = apiRoute('GET', '/api/transactions/n0', new URLSearchParams(), store, NOW, '')?.body as { recurrence: { key: string; label: string | null } };
+  assert.deepEqual([far.recurrence.key, far.recurrence.label], ['out|ifood', null]);
+});

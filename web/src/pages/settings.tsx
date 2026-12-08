@@ -1,5 +1,8 @@
 import { useEffect, useState } from 'preact/hooks';
-import { IconButton, PencilIcon, TrashIcon } from '../icons.tsx';
+import type { ComponentChildren } from 'preact';
+import { CheckIcon, GripIcon, IconButton, PencilIcon, TrashIcon, UndoIcon, XIcon } from '../icons.tsx';
+import { useDnd } from '../dnd.ts';
+import { Info } from '../Info.tsx';
 import { api, ApiError } from '../api.ts';
 import { ago, dayMonth } from '../format.ts';
 import { createPasskey, guessDeviceName, passkeysSupported } from '../passkey.ts';
@@ -90,57 +93,49 @@ function AccountsTab({ hidden }: { hidden: boolean }) {
   );
 }
 
-/** Create, rename, change the members of and dissolve the groups the categories sit in. */
-function GroupsPanel({ items, groups, run }: { items: CategoryRow[]; groups: string[]; run: (work: () => Promise<unknown>) => Promise<void> }) {
-  // `null` is the form for a new group; a name is the group being edited.
-  const [editing, setEditing] = useState<string | null | undefined>(undefined);
-  const [name, setName] = useState('');
-  const [members, setMembers] = useState<string[]>([]);
-  const open = (group: string | null) => {
-    setEditing(group);
-    setName(group ?? '');
-    setMembers(group === null ? [] : items.filter((c) => c.parent === group).map((c) => c.name));
-  };
-  const options = [...items].sort((a, b) => a.name.localeCompare(b.name)).map((c) => ({ value: c.name, label: c.parent && c.parent !== editing ? `${c.name} (hoje em ${c.parent})` : c.name }));
+/** One group of categories: a drop target for categories, with its own rename and dissolve buttons. */
+function GroupCard({ group, items, hidden, dnd, run, row }: { group: string; items: CategoryRow[]; hidden: boolean; dnd: ReturnType<typeof useDnd<string>>; run: (work: () => Promise<unknown>) => Promise<void>; row: (c: CategoryRow) => ComponentChildren }) {
+  const [renaming, setRenaming] = useState<string | null>(null);
+  const label = group === '' ? 'Sem grupo' : group;
+  const total = items.reduce((sum, c) => sum + c.amount, 0);
   return (
-    <section class="panel">
+    <section class={dnd.over === group ? 'panel cat-group drop-over' : 'panel cat-group'} {...dnd.drop(group)}>
       <div class="panel-head">
-        <h2>Grupos ({groups.length})</h2>
-        <button class="chip" onClick={() => open(null)}>+ Novo grupo</button>
+        {renaming === null ? <h2 class="clip">{label}</h2> : (
+          <form
+            class="recat"
+            onSubmit={(e) => {
+              e.preventDefault();
+              void run(async () => {
+                await api.saveGroup(group, renaming.trim(), items.map((c) => c.name));
+                setRenaming(null);
+              });
+            }}
+          >
+            <input aria-label="Novo nome do grupo" value={renaming} maxLength={60} onInput={(e) => setRenaming((e.currentTarget as HTMLInputElement).value)} />
+            <IconButton label="Salvar" onClick={() => void run(async () => { await api.saveGroup(group, renaming.trim(), items.map((c) => c.name)); setRenaming(null); })} disabled={renaming.trim() === ''}>
+              <CheckIcon />
+            </IconButton>
+            <IconButton label="Cancelar" onClick={() => setRenaming(null)}>
+              <XIcon />
+            </IconButton>
+          </form>
+        )}
+        <span class="icon-row">
+          <span class="muted">{brl(total, hidden)}</span>
+          {group !== '' && renaming === null && (
+            <>
+              <IconButton label="Renomear grupo" onClick={() => setRenaming(group)}>
+                <PencilIcon />
+              </IconButton>
+              <IconButton label="Desfazer grupo" onClick={() => window.confirm(`Desfazer o grupo "${group}"? As categorias dele ficam sem grupo. Se o grupo tiver orçamento, ele também será removido, em todos os meses.`) && void run(() => api.deleteGroup(group))}>
+                <TrashIcon />
+              </IconButton>
+            </>
+          )}
+        </span>
       </div>
-      <ul class="mini-grid">
-        {groups.map((g) => (
-          <li key={g}>
-            <span class="grow clip">{g}</span>
-            <span class="muted">{items.filter((c) => c.parent === g).length} categorias</span>
-            <IconButton label="Editar grupo" onClick={() => open(g)}>
-              <PencilIcon />
-            </IconButton>
-            <IconButton label="Desfazer grupo" onClick={() => window.confirm(`Desfazer o grupo "${g}"? As categorias dele ficam sem grupo. Se o grupo tiver orçamento, ele também será removido, em todos os meses.`) && void run(() => api.deleteGroup(g))}>
-              <TrashIcon />
-            </IconButton>
-          </li>
-        ))}
-      </ul>
-      {editing !== undefined && (
-        <form
-          class="recat group-form"
-          onSubmit={(e) => {
-            e.preventDefault();
-            void run(async () => {
-              await api.saveGroup(editing, name.trim(), members);
-              setEditing(undefined);
-            });
-          }}
-        >
-          <input aria-label="Nome do grupo" placeholder="Nome do grupo" value={name} maxLength={60} onInput={(e) => setName((e.currentTarget as HTMLInputElement).value)} />
-          <CheckList options={options} selected={members} onChange={setMembers} />
-          <div class="row-actions">
-            <button class="primary" disabled={name.trim() === '' || members.length === 0}>Salvar</button>
-            <button type="button" class="link" onClick={() => setEditing(undefined)}>Cancelar</button>
-          </div>
-        </form>
-      )}
+      {items.length === 0 ? <div class="muted cat-empty">Arraste categorias para cá.</div> : <ul class="rows cat-list">{items.map(row)}</ul>}
     </section>
   );
 }
@@ -151,8 +146,9 @@ function CategoriesTab({ hidden }: { hidden: boolean }) {
   const [editing, setEditing] = useState<string | null>(null);
   const [newName, setNewName] = useState('');
   const [message, setMessage] = useState<string | null>(null);
-  if (!data) return <Loading error={error} />;
-  const groups = [...new Set(data.items.map((c) => c.parent).filter((g): g is string => g !== null))].sort();
+  // A category dropped on the "new group" card waits here for the group's name.
+  const [grouping, setGrouping] = useState<string | null>(null);
+  const [groupName, setGroupName] = useState('');
   const run = async (work: () => Promise<unknown>) => {
     setMessage(null);
     try {
@@ -162,32 +158,42 @@ function CategoriesTab({ hidden }: { hidden: boolean }) {
       setMessage(e instanceof Error ? e.message : 'Não foi possível concluir.');
     }
   };
+  const dnd = useDnd<string>((category, target) => {
+    if (target === '@new') {
+      setGrouping(category);
+      setGroupName('');
+      return;
+    }
+    const current = data?.items.find((c) => c.name === category)?.parent ?? '';
+    if (current !== target) void run(() => api.setCategoryParent(category, target === '' ? null : target));
+  });
+  if (!data) return <Loading error={error} />;
+  const groups = [...new Set(data.items.map((c) => c.parent).filter((g): g is string => g !== null))];
   const orphans = data.items.filter((c) => c.fromSource);
   const placed = data.items.filter((c) => !c.fromSource);
-  const used = placed.filter((c) => c.count > 0);
-  const unused = placed.filter((c) => c.count === 0);
-  const byGroup = new Map<string, CategoryRow[]>();
-  for (const c of used) byGroup.set(c.parent ?? '', [...(byGroup.get(c.parent ?? '') ?? []), c]);
-  const order = [...byGroup.keys()].sort((a, b) => (a === '' ? 1 : b === '' ? -1 : a.localeCompare(b)));
-  const total = (list: CategoryRow[]) => list.reduce((sum, c) => sum + c.amount, 0);
+  const byGroup = new Map<string, CategoryRow[]>(groups.map((g) => [g, []]));
+  byGroup.set('', []);
+  for (const c of placed) byGroup.get(c.parent ?? '')!.push(c);
+  // Used categories first, biggest first; the ones with no transactions go last.
+  const sorted = (list: CategoryRow[]) => [...list].sort((a, b) => (b.count > 0 ? 1 : 0) - (a.count > 0 ? 1 : 0) || b.amount - a.amount || a.name.localeCompare(b.name));
+  const weight = (g: string) => byGroup.get(g)!.reduce((sum, c) => sum + c.amount, 0);
+  const order = groups.sort((a, b) => weight(b) - weight(a) || a.localeCompare(b));
   const row = (c: CategoryRow) => (
-    <li key={c.name} class="cat-row">
+    <li key={c.name} class={c.count === 0 ? 'cat-item unused' : 'cat-item'} {...dnd.drag(c.name)}>
+      <span class="cat-grip" aria-hidden="true">
+        <GripIcon />
+      </span>
       <Go class="grow clip" page="transactions" params={{ category: c.name }}>
         {c.name}
       </Go>
-      <Select
-        ariaLabel={`Grupo de ${c.name}`}
-        value={c.parent ?? ''}
-        emptyLabel="Sem grupo"
-        creatable
-        placeholder="Sem grupo"
-        options={groups.map((g) => ({ value: g, label: g }))}
-        onChange={(value) => void run(() => api.setCategoryParent(c.name, value === '' ? null : value))}
-      />
       {c.custom && <span class="badge info">sua</span>}
-      <span class="muted">{c.count === 1 ? '1 transação' : `${c.count} transações`}</span>
-      <span>{brl(c.amount, hidden)}</span>
-      <IconButton label="Renomear" onClick={() => { setEditing(editing === c.name ? null : c.name); setNewName(c.name); }}>
+      {c.count > 0 && (
+        <>
+          <span class="muted nowrap">{c.count === 1 ? '1 transação' : `${c.count} transações`}</span>
+          <span class="amount">{brl(c.amount, hidden)}</span>
+        </>
+      )}
+      <IconButton label="Renomear ou mover" onClick={() => { setEditing(editing === c.name ? null : c.name); setNewName(c.name); }}>
         <PencilIcon />
       </IconButton>
       {c.custom && (
@@ -196,61 +202,71 @@ function CategoriesTab({ hidden }: { hidden: boolean }) {
         </IconButton>
       )}
       {editing === c.name && (
-        <form
-          class="recat"
-          style="flex-basis: 100%"
-          onSubmit={(e) => {
-            e.preventDefault();
-            const target = newName.trim();
-            if (data.items.some((x) => x.name === target) && !window.confirm(`Juntar "${c.name}" em "${target}"? As transações passam para "${target}" e isso não tem como desfazer.`)) return;
-            void run(async () => {
-              await api.renameCategory(c.name, newName);
-              setEditing(null);
-            });
-          }}
-        >
-          <input list="category-names" aria-label={`Novo nome de ${c.name}`} value={newName} maxLength={60} onInput={(e) => setNewName((e.currentTarget as HTMLInputElement).value)} />
-          <button class="primary" disabled={newName.trim() === '' || newName.trim() === c.name}>
-            {data.items.some((x) => x.name === newName.trim()) ? 'Juntar nessa' : 'Renomear'}
-          </button>
-          <span class="muted">Escolher o nome de outra categoria junta as duas.</span>
-        </form>
+        <div class="cat-edit">
+          <form
+            class="recat"
+            onSubmit={(e) => {
+              e.preventDefault();
+              const target = newName.trim();
+              if (data.items.some((x) => x.name === target) && !window.confirm(`Juntar "${c.name}" em "${target}"? As transações passam para "${target}" e isso não tem como desfazer.`)) return;
+              void run(async () => {
+                await api.renameCategory(c.name, newName);
+                setEditing(null);
+              });
+            }}
+          >
+            <input list="category-names" aria-label={`Novo nome de ${c.name}`} value={newName} maxLength={60} onInput={(e) => setNewName((e.currentTarget as HTMLInputElement).value)} />
+            <button class="primary small" disabled={newName.trim() === '' || newName.trim() === c.name}>
+              {data.items.some((x) => x.name === newName.trim()) ? 'Juntar' : 'Renomear'}
+            </button>
+          </form>
+          <Select
+            ariaLabel={`Grupo de ${c.name}`}
+            value={c.parent ?? ''}
+            emptyLabel="Sem grupo"
+            creatable
+            placeholder="Sem grupo"
+            options={groups.map((g) => ({ value: g, label: g }))}
+            onChange={(value) => void run(() => api.setCategoryParent(c.name, value === '' ? null : value))}
+          />
+        </div>
       )}
     </li>
   );
   return (
     <>
-      <p class="muted">
-        A categoria de uma transação vem, nesta ordem, de: sua escolha na transação, uma regra (aba Regras), o que a fonte diz (traduzido para as categorias abaixo) e a IA. Os grupos só servem para somar nos gráficos e no orçamento.
-      </p>
-      <form
-        class="recat"
-        onSubmit={(e) => {
-          e.preventDefault();
-          void run(async () => {
-            await api.addCategory(name);
-            setName('');
-          });
-        }}
-      >
-        <input placeholder="Nova categoria" value={name} maxLength={60} onInput={(e) => setName((e.currentTarget as HTMLInputElement).value)} />
-        <button class="primary" disabled={name.trim() === ''}>
-          Criar
-        </button>
-      </form>
+      <div class="cat-toolbar">
+        <form
+          class="recat"
+          onSubmit={(e) => {
+            e.preventDefault();
+            void run(async () => {
+              await api.addCategory(name);
+              setName('');
+            });
+          }}
+        >
+          <input placeholder="Nova categoria" value={name} maxLength={60} onInput={(e) => setName((e.currentTarget as HTMLInputElement).value)} />
+          <button class="primary small" disabled={name.trim() === ''}>
+            Criar
+          </button>
+        </form>
+        <Info label="Como a categoria é definida" tip={'A categoria de uma transação vem, nesta ordem, de: sua escolha na transação, uma regra (aba Regras), o que a fonte diz (traduzido para as categorias abaixo) e a IA.\nOs grupos só servem para somar nos gráficos e no orçamento.\nArraste uma categoria para outro grupo para movê-la.'} />
+      </div>
       {message && <div class="error">{message}</div>}
-      <GroupsPanel items={data.items.filter((c) => !c.fromSource)} groups={groups} run={run} />
       {orphans.length > 0 && (
         <section class="panel">
-          <h2>Sem equivalente ({orphans.length})</h2>
-          <div class="muted">Nomes que o banco ou o Meu Pluggy mandou e que não são uma categoria nossa nem sua. Escolha para onde cada um vai: o app cria uma regra “categoria da fonte é X” e todas as transações com esse nome mudam de uma vez.</div>
-          <ul class="rows">
+          <div class="panel-head">
+            <h2>Sem equivalente ({orphans.length})</h2>
+            <Info label="Sobre os nomes sem equivalente" tip={'Nomes que o banco ou o Meu Pluggy mandou e que não são uma categoria nossa nem sua.\nEscolha para onde cada um vai: o app cria uma regra "categoria da fonte é X" e todas as transações com esse nome mudam de uma vez.'} />
+          </div>
+          <ul class="mini-grid wide">
             {orphans.map((c) => (
-              <li key={c.name} class="cat-row">
+              <li key={c.name}>
                 <Go class="grow clip" page="transactions" params={{ category: c.name }}>
                   {c.name}
                 </Go>
-                <span class="muted">{c.count === 1 ? '1 transação' : `${c.count} transações`}</span>
+                <span class="muted nowrap">{c.count}</span>
                 <span>{brl(c.amount, hidden)}</span>
                 <CategorySelect
                   ariaLabel={`Mapear ${c.name} para`}
@@ -264,16 +280,35 @@ function CategoriesTab({ hidden }: { hidden: boolean }) {
           </ul>
         </section>
       )}
-      <div class="chart-grid cat-grid">
-      {order.map((group) => (
-        <section class="panel" key={group || 'none'}>
-          <div class="panel-head">
-            <h2>{group === '' ? 'Sem grupo' : group}</h2>
-            <span class="muted">{brl(total(byGroup.get(group)!), hidden)}</span>
-          </div>
-          <ul class="rows">{[...byGroup.get(group)!].sort((a, b) => b.amount - a.amount).map(row)}</ul>
+      <div class="cat-groups">
+        {order.map((g) => (
+          <GroupCard key={g} group={g} items={sorted(byGroup.get(g)!)} hidden={hidden} dnd={dnd} run={run} row={row} />
+        ))}
+        <GroupCard group="" items={sorted(byGroup.get('')!)} hidden={hidden} dnd={dnd} run={run} row={row} />
+        <section class={dnd.over === '@new' ? 'panel cat-group cat-new drop-over' : 'panel cat-group cat-new'} {...dnd.drop('@new')}>
+          {grouping === null ? (
+            <div class="muted cat-empty">Solte uma categoria aqui para criar um grupo novo.</div>
+          ) : (
+            <form
+              class="recat"
+              onSubmit={(e) => {
+                e.preventDefault();
+                void run(async () => {
+                  await api.saveGroup(null, groupName.trim(), [grouping]);
+                  setGrouping(null);
+                });
+              }}
+            >
+              <input aria-label={`Nome do grupo para ${grouping}`} placeholder={`Nome do grupo de ${grouping}`} value={groupName} maxLength={60} onInput={(e) => setGroupName((e.currentTarget as HTMLInputElement).value)} />
+              <button class="primary small" disabled={groupName.trim() === ''}>
+                Criar
+              </button>
+              <IconButton label="Cancelar" onClick={() => setGrouping(null)}>
+                <XIcon />
+              </IconButton>
+            </form>
+          )}
         </section>
-      ))}
       </div>
       <datalist id="category-names">
         {data.items.map((x) => (
@@ -283,26 +318,19 @@ function CategoriesTab({ hidden }: { hidden: boolean }) {
       {data.aliases.length > 0 && (
         <section class="panel">
           <h2>Renomeadas ({data.aliases.length})</h2>
-          <ul class="rows">
+          <ul class="mini-grid wide">
             {data.aliases.map((a) => (
               <li key={a.from}>
                 <span class="grow clip">
                   {a.from} agora aparece como {a.to}
                 </span>
-                <button class="link" onClick={() => void run(() => api.undoRenameCategory(a.from))}>
-                  Desfazer
-                </button>
+                <IconButton label="Desfazer" onClick={() => void run(() => api.undoRenameCategory(a.from))}>
+                  <UndoIcon />
+                </IconButton>
               </li>
             ))}
           </ul>
         </section>
-      )}
-      {unused.length > 0 && (
-        <details class="panel">
-          <summary>Sem transações ({unused.length})</summary>
-          <ul class="rows">{unused.map(row)}</ul>
-          <div class="note">Excluir uma categoria sua devolve as transações dela à categoria da fonte.</div>
-        </details>
       )}
     </>
   );
@@ -828,9 +856,12 @@ function DataTab({ hidden, now }: { hidden: boolean; now: Date }) {
     }
   };
   return (
-    <>
+    <div class="data-grid">
       <section class="panel">
-        <h2>Versão</h2>
+        <div class="panel-head">
+          <h2>Versão</h2>
+          <Info label="Como as versões chegam" tip={'Cada alteração que passa nos testes é publicada sozinha em segundos (aviso do GitHub); a cada 30 minutos o servidor também confere por conta própria.\nSe algo não chegar, o botão manda o servidor procurar uma versão nova agora.'} />
+        </div>
         {version.data ? (
           <>
             <div>
@@ -843,7 +874,6 @@ function DataTab({ hidden, now }: { hidden: boolean; now: Date }) {
               )}
               {version.data.startedAt && <span class="muted"> · no ar desde {new Date(version.data.startedAt).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })}</span>}
             </div>
-            <p class="muted">Cada alteração que passa nos testes é publicada sozinha em segundos (aviso do GitHub); a cada 30 minutos o servidor também confere por conta própria. Se algo não chegar, o botão abaixo manda o servidor procurar uma versão nova agora.</p>
             {version.data.canDeploy && (
               <div class="links">
                 <button class="icon small" disabled={updating !== null && !updating.startsWith('Atualizado') && !updating.startsWith('Já está')} onClick={() => void checkForUpdate()}>
@@ -861,12 +891,14 @@ function DataTab({ hidden, now }: { hidden: boolean; now: Date }) {
       <AuvpTagsPanel hidden={hidden} now={now} />
       <BillImportPanel hidden={hidden} />
       <section class="panel">
-        <h2>Backup</h2>
-        <p class="muted">
-          Baixa uma cópia de todo o banco (transações, regras, orçamentos, escolhas suas, login), cifrada com uma frase-senha que só você sabe (AES-256, chave derivada com scrypt). Peça o backup logo depois de entrar: ele exige um login recente. Para abrir um backup, pare o app e rode <code>GMF_BACKUP_PASSPHRASE=… npm run restore:backup -- arquivo.gmfbak novo.sqlite</code>; o comando cria um arquivo novo e nunca sobrescreve o banco.
-        </p>
-        <input class="search" type="password" autocomplete="new-password" aria-label="Frase-senha do backup" placeholder="Frase-senha (12 caracteres ou mais)" value={passphrase} onInput={(e) => setPassphrase((e.currentTarget as HTMLInputElement).value)} />
-        <input class="search" type="password" autocomplete="new-password" aria-label="Repita a frase-senha" placeholder="Repita a frase-senha" value={again} onInput={(e) => setAgain((e.currentTarget as HTMLInputElement).value)} />
+        <div class="panel-head">
+          <h2>Backup</h2>
+          <Info label="Sobre o backup" tip={'Baixa uma cópia de todo o banco (transações, regras, orçamentos, escolhas suas, login), cifrada com uma frase-senha que só você sabe (AES-256, chave derivada com scrypt).\nPeça o backup logo depois de entrar: ele exige um login recente.\nPara abrir: pare o app e rode GMF_BACKUP_PASSPHRASE=… npm run restore:backup -- arquivo.gmfbak novo.sqlite. O comando cria um arquivo novo e nunca sobrescreve o banco.'} />
+        </div>
+        <div class="pass-pair">
+          <input class="search" type="password" autocomplete="new-password" aria-label="Frase-senha do backup" placeholder="Frase-senha (12 ou mais caracteres)" value={passphrase} onInput={(e) => setPassphrase((e.currentTarget as HTMLInputElement).value)} />
+          <input class="search" type="password" autocomplete="new-password" aria-label="Repita a frase-senha" placeholder="Repita a frase-senha" value={again} onInput={(e) => setAgain((e.currentTarget as HTMLInputElement).value)} />
+        </div>
         {passphrase !== '' && again !== '' && passphrase !== again && <div class="error">As duas frases são diferentes.</div>}
         {message && <div class="note">{message}</div>}
         <div class="links">
@@ -876,10 +908,17 @@ function DataTab({ hidden, now }: { hidden: boolean; now: Date }) {
         </div>
       </section>
       <section class="panel">
-        <h2>Exportar transações</h2>
-        <p class="muted">Em Transações, o botão “Exportar CSV” baixa o que está filtrado na tela, num arquivo que o Excel abre com acentos (separador “;” e vírgula decimal).</p>
+        <div class="panel-head">
+          <h2>Exportar transações</h2>
+          <Info label="Sobre a exportação" tip="O arquivo abre no Excel com acentos (separador ; e vírgula decimal) e traz o que está filtrado na tela." />
+        </div>
+        <div class="links">
+          <Go class="icon small" page="transactions">
+            Abrir Transações e usar “Exportar CSV”
+          </Go>
+        </div>
       </section>
-    </>
+    </div>
   );
 }
 

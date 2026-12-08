@@ -53,7 +53,10 @@ export function createRule(store: Store, body: Record<string, unknown>, now: Dat
   if (!input.ok) return input;
   const existing = store.listRules();
   if (existing.length >= MAX_RULES) return { ok: false, status: 400, error: `at most ${MAX_RULES} rules` };
-  if (existing.some((r) => r.name.toLowerCase() === input.value.name.toLowerCase())) return { ok: false, status: 409, error: 'a rule with this name already exists' };
+  const same = existing.find((r) => r.name.toLowerCase() === input.value.name.toLowerCase());
+  // Asking again for the rule that already exists, with the same conditions, changes its category instead of failing (mapping a source name twice).
+  if (same && JSON.stringify(same.conditions) === JSON.stringify(input.value.conditions)) return updateRule(store, same.id, { actions: input.value.actions, active: true }, now);
+  if (same) return { ok: false, status: 409, error: 'a rule with this name already exists' };
   ensureCategory(store, input.value.actions.category, now);
   const priority = input.value.priority ?? Math.max(0, ...existing.map((r) => r.priority)) + 10;
   return { ok: true, value: store.saveRule({ name: input.value.name, priority, active: input.value.active, conditions: input.value.conditions, actions: input.value.actions }, now.toISOString()) };

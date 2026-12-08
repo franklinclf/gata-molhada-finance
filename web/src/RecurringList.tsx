@@ -82,7 +82,7 @@ export function RecurringList({ items, today, hidden, onChanged }: { items: Recu
             // A loan comes from its registration in Contas, so it has nothing to edit or remove here.
             const loan = r.key.startsWith('loan:');
             return (
-              <li key={id} class="recurring-row">
+              <li key={id} class={open === id ? 'recurring-row editing' : 'recurring-row'}>
                 <div class="grow">
                   <div class="clip">
                     {r.name} {loan && <span class="badge info">Empréstimo</span>} {r.label === 'subscription' && <span class="badge info">assinatura</span>} {r.manual && !loan && <span class="badge muted">marcada por você</span>} {r.edited && <span class="badge muted">ajustada por você</span>} {r.kind === 'variable' && <span class="badge muted">valor varia</span>} {r.account === 'card' && <span class="badge muted">no cartão</span>} {r.late && <span class="badge bad">atrasado</span>} {r.stale && <span class="badge muted">parou de cobrar</span>} {!r.regular && !r.stale && <span class="badge muted">sem periodicidade clara</span>}

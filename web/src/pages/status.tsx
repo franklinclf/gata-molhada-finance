@@ -1,3 +1,4 @@
+import { Info } from '../Info.tsx';
 import { useEffect, useState } from 'preact/hooks';
 import { Button, ButtonLink } from '../ds.tsx';
 import { api, type FreshnessView } from '../api.ts';
@@ -63,6 +64,8 @@ function alertText(event: string, code: string | null, message: string | null): 
   if (code === 'INVALID_CREDENTIALS' || code === 'ACCOUNT_LOCKED') return 'o banco recusou o acesso, reconecte.';
   return 'a última leitura deu erro' + (code ? ` (${code})` : '') + '.';
 }
+
+const INFO_READ = 'As horas são de quando o Meu Pluggy leu cada banco, o que ele faz sozinho uma vez por dia.\nO Pluggy não deixa outro app pedir essa leitura, só o próprio Meu Pluggy. Por isso Atualizar abre a conexão no Meu Pluggy numa janela pequena: toque em Atualizar lá, e o app acompanha, lê os dados assim que o banco responder e fecha a janela. Fora disso, o aviso do Meu Pluggy (webhook) traz os dados novos em segundos, e o app confere por garantia a cada 30 minutos.';
 
 export function StatusPage({ now, hidden, embedded = false }: { now: Date; hidden: boolean; embedded?: boolean }) {
   const [watch, setWatch] = useState<Watch | null>(null);
@@ -218,10 +221,12 @@ export function StatusPage({ now, hidden, embedded = false }: { now: Date; hidde
           </ul>
         </section>
       )}
+      <div class="data-grid">
       <section class="panel">
         <div class="panel-head">
           <h2>Última leitura de cada banco</h2>
           <div class="actions">
+            <Info label="Sobre as horas de leitura" tip={INFO_READ} />
             {onDemand.length > 0 && (
               <Button variant="primary" size="sm" disabled={apiBusy || apiWatch !== null || blocked !== null} title="Pede ao AUVP que leia todos os bancos agora. O AUVP aceita um pedido por dia." onClick={() => void refreshNow()}>
                 Atualizar agora
@@ -266,7 +271,6 @@ export function StatusPage({ now, hidden, embedded = false }: { now: Date; hidde
           </div>
         )}
         {onDemand.length > 0 && <div class="note">"Atualizar agora" pede ao AUVP que leia todos os bancos de uma vez, no máximo uma vez por dia. Para um banco que o AUVP não cobre, use "Atualizar" no Meu Pluggy.</div>}
-        <div class="note">As horas são de quando o Meu Pluggy leu cada banco, o que ele faz sozinho uma vez por dia. O Pluggy não deixa outro app pedir essa leitura, só o próprio Meu Pluggy. Por isso "Atualizar" abre a conexão no Meu Pluggy numa janela pequena: toque em Atualizar lá, e o app acompanha, lê os dados assim que o banco responder e fecha a janela. Fora disso, o aviso do Meu Pluggy (webhook) traz os dados novos em segundos, e o app confere por garantia a cada 30 minutos.</div>
       </section>
       <section class="panel">
         <h2>Leituras do mês por banco</h2>
@@ -289,6 +293,7 @@ export function StatusPage({ now, hidden, embedded = false }: { now: Date; hidde
           </>
         )}
       </section>
+      </div>
       <section class="panel">
         <h2>Para conferir ({findings.data?.items.length ?? 0})</h2>
         <div class="muted">

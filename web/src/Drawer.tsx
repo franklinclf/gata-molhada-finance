@@ -15,6 +15,8 @@ import { Select } from './Select.tsx';
 import { Loading, StatusBadge } from './ui.tsx';
 import { SLOT_LABEL } from './installments.tsx';
 import type { ComponentChildren } from 'preact';
+import { ArrowRightIcon, CopyIcon, EyeIcon, EyeOffIcon, IconButton, LinkIcon, SparkIcon, TrashIcon, UndoIcon } from './icons.tsx';
+import { Info } from './Info.tsx';
 
 type Detail = TransactionDetail;
 
@@ -43,9 +45,10 @@ type Act = ReturnType<typeof useAction>;
 function Field({ label, hint, children }: { label: string; hint?: string; children: ComponentChildren }) {
   return (
     <div class="field">
-      <span class="muted">{label}</span>
+      <span class="muted">
+        {label} {hint && <Info tip={hint} label={`Sobre ${label}`} />}
+      </span>
       {children}
-      {hint && <span class="hint">{hint}</span>}
     </div>
   );
 }
@@ -144,9 +147,15 @@ function Corrections({ id, d, manual, act }: { id: string; d: Detail; manual: bo
   const credit = d.transaction.amount > 0;
   // A very short key ("99") also matches charges that have nothing to do with this one.
   const shortKey = r.name.length < MIN_RECURRING_KEY;
+  // A merchant with charges of many sizes (a delivery app) is marked by amount: only the charges near this one. The owner can widen it to all.
+  const scoped = r.key.includes('#');
+  const manySizes = r.total >= 6 && r.similar < r.total * 0.7;
+  const [wide, setWide] = useState<boolean | null>(null);
+  const toAll = wide ?? (scoped ? false : !manySizes);
+  const target = toAll ? r.key.replace(/#\d+$/, '') : r.scopeKey;
   const markRecurring = (value: string) => {
-    if (value !== '' && value !== 'none' && shortKey && !window.confirm(`A chave desta cobrança tem só ${r.name.length} ${r.name.length === 1 ? 'caractere' : 'caracteres'} (“${r.name}”) e vale para toda cobrança com esse nome, mesmo de outro estabelecimento. Marcar mesmo assim?`)) return;
-    void act.run(() => api.markRecurring(r.key, value === '' ? null : (value as 'subscription' | 'recurring' | 'none')));
+    if (value !== '' && value !== 'none' && toAll && shortKey && !window.confirm(`A chave desta cobrança tem só ${r.name.length} ${r.name.length === 1 ? 'caractere' : 'caracteres'} (“${r.name}”) e vale para toda cobrança com esse nome, mesmo de outro estabelecimento. Marcar mesmo assim?`)) return;
+    void act.run(() => api.markRecurring(value === '' ? r.key : target, value === '' ? null : (value as 'subscription' | 'recurring' | 'none')));
   };
   return (
     <div class="dsec">
@@ -175,7 +184,7 @@ function Corrections({ id, d, manual, act }: { id: string; d: Detail; manual: bo
             />
           </Field>
         )}
-        <Field label="Assinatura ou recorrente" hint={`${detected.charAt(0).toUpperCase()}${detected.slice(1)}. Vale para todas as cobranças de “${d.transaction.customName !== null ? d.transaction.description : d.transaction.title}” (chave “${r.name}”).${shortKey ? ' A chave é curta e pode pegar cobranças de outros lugares.' : ''}`}>
+        <Field label="Assinatura ou recorrente" hint={`${detected.charAt(0).toUpperCase()}${detected.slice(1)}. Chave “${r.name}”.${shortKey ? ' A chave é curta e pode pegar cobranças de outros lugares.' : ''}`}>
           <Select
             ariaLabel="Recorrência"
             value={r.label ?? ''}
@@ -183,6 +192,14 @@ function Corrections({ id, d, manual, act }: { id: string; d: Detail; manual: bo
             options={[{ value: 'subscription', label: 'Assinatura (streaming, app, plano)' }, { value: 'recurring', label: 'Conta recorrente (aluguel, internet)' }, { value: 'none', label: 'Não é recorrente' }]}
             onChange={markRecurring}
           />
+          {r.total > 1 && (
+            <Select
+              ariaLabel="A que cobranças vale"
+              value={toAll ? 'all' : 'similar'}
+              options={[{ value: 'similar', label: `Só as parecidas com ${brl(Math.abs(d.transaction.amount))} (${r.similar})` }, { value: 'all', label: `Todas deste estabelecimento (${r.total})` }]}
+              onChange={(value) => setWide(value === 'all')}
+            />
+          )}
         </Field>
         {!manual && (rev || d.reversalCandidates.length > 0) && (
           <Field label={credit ? 'Este crédito é estorno de' : 'Esta compra foi estornada por'} hint={rev ? `${rev.byUser ? 'Definido por você' : 'O app achou sozinho'}${rev.partial ? ' · estorno parcial' : ''}` : undefined}>
@@ -265,9 +282,9 @@ function CategorySection({ id, d, manual, act }: { id: string; d: Detail; manual
         <span>
           <strong>{t.category ?? 'Sem categoria'}</strong> {origin && <span class="muted">· {origin}</span>}
         </span>
-        <Button size="sm" disabled={act.busy} onClick={() => void ask()} title="Pergunta de novo à IA sobre a descrição desta transação">
-          Perguntar à IA
-        </Button>
+        <IconButton label="Perguntar à IA sobre esta descrição" disabled={act.busy} onClick={() => void ask()}>
+          <SparkIcon />
+        </IconButton>
       </div>
       {t.categoryOrigin !== 'source' && t.sourceCategory !== null && <div class="hint">A fonte diz: {t.sourceCategory}</div>}
       {aiNote && <div class="hint" role="status">{aiNote}</div>}
@@ -284,31 +301,33 @@ function CategorySection({ id, d, manual, act }: { id: string; d: Detail; manual
       {others > 0 && followUp === null && (
         <label class="check">
           <input type="checkbox" checked={similar} onChange={(e) => setSimilar((e.currentTarget as HTMLInputElement).checked)} />
-          Ao escolher, aplicar também às {others} com a descrição “{t.description}”
+          Aplicar também às {others} iguais
         </label>
       )}
       {partyRuleApplies(t) && <PartyRule key={t.counterparty!.name} d={d} categories={categories.data?.items} act={act} onSaved={setSaved} />}
-      {t.categoryOrigin === 'rule' && d.rule !== null && (
-        <button class="link" disabled={act.busy} onClick={() => void removeRule()} title="Apaga a regra desta descrição; vale para todas as que a usam">
-          Remover a regra desta descrição (afeta as {d.merchant.count}, com esta)
-        </button>
-      )}
-      {t.categoryOrigin === 'rule' && d.rule === null && (
-        <button
-          class="link"
-          onClick={() => {
-            patchParams({ tx: null });
-            navigate('settings', { tab: 'rules' });
-          }}
-        >
-          Vem de uma regra criada em Ajustes. Abrir a aba Regras
-        </button>
-      )}
-      {t.categoryOrigin === 'override' && (
-        <button class="link" disabled={act.busy} onClick={() => void save(null)}>
-          {d.rule !== null ? 'Voltar à regra desta descrição' : 'Voltar à categoria da fonte'}
-        </button>
-      )}
+      <div class="icon-row">
+        {t.categoryOrigin === 'rule' && d.rule !== null && (
+          <IconButton label={`Remover a regra desta descrição (afeta as ${d.merchant.count}, com esta)`} disabled={act.busy} onClick={() => void removeRule()}>
+            <TrashIcon />
+          </IconButton>
+        )}
+        {t.categoryOrigin === 'rule' && d.rule === null && (
+          <IconButton
+            label="Vem de uma regra criada em Ajustes: abrir a aba Regras"
+            onClick={() => {
+              patchParams({ tx: null });
+              navigate('settings', { tab: 'rules' });
+            }}
+          >
+            <ArrowRightIcon />
+          </IconButton>
+        )}
+        {t.categoryOrigin === 'override' && (
+          <IconButton label={d.rule !== null ? 'Voltar à regra desta descrição' : 'Voltar à categoria da fonte'} disabled={act.busy} onClick={() => void save(null)}>
+            <UndoIcon />
+          </IconButton>
+        )}
+      </div>
     </div>
   );
 }
@@ -364,28 +383,28 @@ function Mapping({ id, hidden, d, onChange }: { id: string; hidden: boolean; d: 
   const ignored = d.transaction.state === 'ignored';
   return (
     <>
-      <div class="muted">
-        {d.transaction.sourceIds.length > 1 ? `Vista ${d.transaction.sourceIds.map(inSource).join(' e ')}.` : `Só ${theSource(d.transaction.sourceIds[0] ?? '')} tem esta transação. Isso é normal e não afeta os totais.`}
-      </div>
-      <div class="links">
-        {d.joinedByHand && (
-          <button class="link" disabled={busy} onClick={() => void run(() => api.separate(id), true)}>
-            {d.joinedBy === 'ai' ? 'A IA juntou estes dois. Separar (ela errou)' : 'Separar o que juntei'}
-          </button>
-        )}
-        {d.transaction.sourceIds.length === 1 && !ignored && (
-          <button class="link" disabled={busy} onClick={() => setPicking(!picking)}>
-            {picking ? 'Cancelar' : 'Juntar com outra transação'}
-          </button>
-        )}
-        {!ignored && (
-          <button class="link" disabled={busy} onClick={() => setDupes(!dupes)}>
-            {dupes ? 'Cancelar' : 'É cópia de outra transação'}
-          </button>
-        )}
-        <button class="link" disabled={busy} onClick={() => void run(() => api.setIgnored(id, !ignored))}>
-          {ignored ? 'Voltar a considerar nos totais' : 'Ignorar (tirar dos totais)'}
-        </button>
+      <div class="source-line">
+        <span class="muted">{d.transaction.sourceIds.length > 1 ? `Vista ${d.transaction.sourceIds.map(inSource).join(' e ')}` : `Só ${theSource(d.transaction.sourceIds[0] ?? '')} tem esta transação`}</span>
+        <span class="icon-row">
+          {d.joinedByHand && (
+            <IconButton label={d.joinedBy === 'ai' ? 'A IA juntou estes dois: separar (ela errou)' : 'Separar o que juntei'} disabled={busy} onClick={() => void run(() => api.separate(id), true)}>
+              <UndoIcon />
+            </IconButton>
+          )}
+          {d.transaction.sourceIds.length === 1 && !ignored && (
+            <IconButton label={picking ? 'Cancelar' : 'Juntar com outra transação'} disabled={busy} onClick={() => setPicking(!picking)}>
+              <LinkIcon />
+            </IconButton>
+          )}
+          {!ignored && (
+            <IconButton label={dupes ? 'Cancelar' : 'É cópia de outra transação'} disabled={busy} onClick={() => setDupes(!dupes)}>
+              <CopyIcon />
+            </IconButton>
+          )}
+          <IconButton label={ignored ? 'Voltar a considerar nos totais' : 'Ignorar (tirar dos totais)'} disabled={busy} onClick={() => void run(() => api.setIgnored(id, !ignored))}>
+            {ignored ? <EyeIcon /> : <EyeOffIcon />}
+          </IconButton>
+        </span>
       </div>
       {dupes && (
         <div class="candidates">
@@ -481,28 +500,29 @@ function SameDescription({ d, hidden }: { d: Detail; hidden: boolean }) {
   return (
     <details>
       <summary>Neste estabelecimento ({r ? `${r.total} · ${brl(r.sums.net, hidden)}` : '…'})</summary>
-      {r && r.items.length > 0 && <div class="hint">Última em {dayMonth(localDay(r.items[0]!.occurredAt))}/{localDay(r.items[0]!.occurredAt).slice(0, 4)}</div>}
       <ul class="rows">
         {r?.items.map((t) => (
           <li key={t.id}>
             <span class="grow">
               {dayMonth(localDay(t.occurredAt))}/{localDay(t.occurredAt).slice(0, 4)} · {t.category ?? 'Sem categoria'}
             </span>
-            <button class="link" onClick={() => patchParams({ tx: t.id })}>
-              {brl(t.amount, hidden)}
+            <button class="legend-btn" onClick={() => patchParams({ tx: t.id })}>
+              <strong>{brl(t.amount, hidden)}</strong>
             </button>
           </li>
         ))}
       </ul>
-      <button
-        class="link"
-        onClick={() => {
-          patchParams({ tx: null });
-          navigate('transactions', { q: text });
-        }}
-      >
-        Ver todas deste estabelecimento
-      </button>
+      <div class="icon-row">
+        <IconButton
+          label="Ver todas deste estabelecimento"
+          onClick={() => {
+            patchParams({ tx: null });
+            navigate('transactions', { q: text });
+          }}
+        >
+          <ArrowRightIcon />
+        </IconButton>
+      </div>
     </details>
   );
 }
