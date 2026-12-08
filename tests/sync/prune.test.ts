@@ -117,3 +117,26 @@ test('positions are saved from sources that report them, replaced per institutio
   await syncSource(adapter, { store, now }, SINCE);
   assert.deepEqual(store.listSourceInvestments().map((p) => [p.externalId, p.balance]), [['x2', 300], ['y1', 200]]);
 });
+
+test('freshness and positions of an institution that is no longer set up go away, and a read that missed an institution removes nothing', async () => {
+  const position = (externalId: string, itemId: string) => ({
+    externalId, externalItemId: itemId, institution: itemId, type: 'EQUITY', subtype: 'STOCK', name: externalId, code: null, balance: 100, amountOriginal: null, quantity: null,
+    purchaseDate: null, dueDate: null, referenceDate: '2026-10-01', status: 'ACTIVE', rateType: null, rate: null,
+  });
+  const fresh = (institution: string) => ({ sourceId: 'pluggy', institution, lastUpdatedAt: '2026-10-20T00:00:00Z', observedAt: '2026-10-20T00:00:00Z' });
+  const { store, adapter, data } = setup({ accounts: [account('a1')], freshness: [fresh('Kept'), fresh('Gone')], investments: { investments: [position('x', 'one'), position('y', 'two')], readItemIds: ['one', 'two'], itemIds: ['one', 'two'] } });
+  await syncSource(adapter, { store, now }, SINCE);
+  assert.deepEqual(store.listFreshness().map((f) => f.institution).sort(), ['Gone', 'Kept']);
+  // 'Gone' leaves the set-up: its freshness row and its positions are dropped.
+  data.freshness = [fresh('Kept')];
+  data.investments = { investments: [position('x', 'one')], readItemIds: ['one'], itemIds: ['one'] };
+  await syncSource(adapter, { store, now }, SINCE);
+  assert.deepEqual(store.listFreshness().map((f) => f.institution), ['Kept']);
+  assert.deepEqual(store.listSourceInvestments().map((p) => p.externalId), ['x']);
+  // A read marked incomplete keeps everything, even though one institution is not listed.
+  data.freshness = [];
+  data.incomplete = true;
+  data.accounts = [account('a1')];
+  await syncSource(adapter, { store, now }, SINCE);
+  assert.deepEqual(store.listFreshness().map((f) => f.institution), ['Kept']);
+});

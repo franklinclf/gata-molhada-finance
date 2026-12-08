@@ -443,6 +443,18 @@ export function openSqliteStore(path: string, migrationsDir: string): Store {
       });
     },
 
+    pruneSourceInvestmentsExcept(sourceId: SourceId, itemIds: string[]): number {
+      if (itemIds.length === 0) return 0;
+      const marks = itemIds.map(() => '?').join(', ');
+      return Number(db.prepare(`DELETE FROM source_investments WHERE source_id = ? AND (external_item_id IS NULL OR external_item_id NOT IN (${marks}))`).run(sourceId, ...itemIds).changes);
+    },
+
+    retainFreshness(sourceId: SourceId, institutions: string[]): number {
+      if (institutions.length === 0) return 0;
+      const marks = institutions.map(() => '?').join(', ');
+      return Number(db.prepare(`DELETE FROM freshness WHERE source_id = ? AND institution NOT IN (${marks})`).run(sourceId, ...institutions).changes);
+    },
+
     listSourceInvestments(): StoredSourceInvestment[] {
       const rows = db.prepare('SELECT * FROM source_investments ORDER BY institution, name, external_id').all() as unknown as Array<Record<string, string | number | null>>;
       return rows.map((r) => ({

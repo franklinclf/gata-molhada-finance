@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
 import { handle, type AppDeps, type AppRequest } from '../../src/http/app.ts';
-import { effectOf, parsePluggyEvent, readAlerts, recordAlert, tokenMatches, type PluggyEvent } from '../../src/http/pluggy-hook.ts';
+import { effectOf, parsePluggyEvent, pruneAlerts, readAlerts, recordAlert, tokenMatches, type PluggyEvent } from '../../src/http/pluggy-hook.ts';
 import { AuthService } from '../../src/auth/service.ts';
 import { openSqliteStore } from '../../src/store/sqlite-store.ts';
 
@@ -86,4 +86,17 @@ test('an alert stays until a later event clears it', () => {
   assert.equal(Object.keys(readAlerts(store)).length, 1);
   recordAlert(store, 'item-1', null, NOW);
   assert.deepEqual(readAlerts(store), {});
+});
+
+test('alerts that the configuration already answers are dropped, and the others stay', () => {
+  const values = new Map<string, string>();
+  const store = { getSetting: (k: string) => values.get(k) ?? null, setSetting: (k: string, v: string) => void values.set(k, v) };
+  const now = new Date('2026-12-08T12:00:00Z');
+  const alert = (event: string) => ({ institution: 'X', event, code: null, message: null, at: now.toISOString() });
+  recordAlert(store, 'new-now-set-up', alert('item/created'), now);
+  recordAlert(store, 'new-still-missing', alert('item/created'), now);
+  recordAlert(store, 'deleted-and-removed', alert('item/deleted'), now);
+  recordAlert(store, 'deleted-but-still-set-up', alert('item/deleted'), now);
+  assert.equal(pruneAlerts(store, new Set(['new-now-set-up', 'deleted-but-still-set-up']), now), 2);
+  assert.deepEqual(Object.keys(readAlerts(store)).sort(), ['deleted-but-still-set-up', 'new-still-missing']);
 });

@@ -334,6 +334,8 @@ export interface Store {
    * the one saved before (or none was saved). Each distinct time is also counted as one bank read for the month.
    */
   upsertFreshness(freshness: Freshness): { changed: boolean; previous: string | null };
+  /** Drops the freshness rows of a source for institutions that are not in the list (a connection that was removed, or a label that changed). */
+  retainFreshness(sourceId: SourceId, institutions: string[]): number;
   /** Bank reads seen in a month (YYYY-MM), per institution key, summed over all sources. */
   quotaUsage(month: string): Array<{ institutionKey: string; events: number }>;
   startRefresh(sourceId: SourceId, requestedAt: string): number;
@@ -360,6 +362,8 @@ export interface Store {
   upsertSourceBills(sourceId: SourceId, bills: SourceBill[], seenAt: string): void;
   /** Replaces the saved positions of the given institutions (by the source's item id) with these. Other institutions are left as they were. */
   replaceSourceInvestments(sourceId: SourceId, readItemIds: string[], investments: SourceInvestment[], seenAt: string): void;
+  /** Drops the positions of institutions that are no longer set up in the source (removed or renewed under a new id). Returns how many went. */
+  pruneSourceInvestmentsExcept(sourceId: SourceId, itemIds: string[]): number;
   listSourceInvestments(): StoredSourceInvestment[];
   listSourceAccounts(sourceId: SourceId): StoredSourceAccount[];
   listSourceTransactions(sourceId: SourceId): StoredSourceTransaction[];
