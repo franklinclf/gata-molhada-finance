@@ -11,7 +11,7 @@ import { namedTitle, titleOf } from '../core/title.ts';
 import { namesWithSeries } from './series.ts';
 import { merchantOf } from '../core/merchant.ts';
 import { investmentMoves } from './investment-accounts.ts';
-import { counterpartyOf, evidenceRole, isYield, ownerNames, roleOf, slipBillPayments, type Role } from './roles.ts';
+import { counterpartyOf, evidenceRole, isInvestmentCost, isYield, ownerNames, roleOf, slipBillPayments, type Role } from './roles.ts';
 import { publishedSourceBills } from './cycles.ts';
 import { matchAllLoans, matchProceeds } from './loans.ts';
 import type { Store, StoredSourceBill } from '../store/store.ts';
@@ -214,7 +214,7 @@ export function effectiveTransactions(
       // What the source or the AI called it must agree with what it is for the arithmetic.
       if (role && (origin === 'source' || origin === 'ai' || engineHit)) category = ROLE_CATEGORY[role];
       // A source label that names a role ("Fixed income" on a tax slip, "Investments" on a card purchase) without being one says nothing true: the owner picks.
-      else if (!role && origin === 'source' && category !== null && ROLE_CATEGORY_NAMES.has(category)) category = isYield(t.description, parties?.operation ?? null) ? 'Renda' : null;
+      else if (!role && origin === 'source' && category !== null && ROLE_CATEGORY_NAMES.has(category)) category = isYield(t.description, parties?.operation ?? null) ? 'Renda' : isInvestmentCost(t.description) ? 'Impostos e taxas' : null;
       // The owner renamed or merged this category: the new name shows everywhere. A card payment, a move between your accounts and an investment keep their fixed names.
       if (category !== null && !ROLE_CATEGORY_NAMES.has(category)) category = resolveAlias(aliases, category);
       // The owner's word about the status wins over the source's. Calling a set-aside pending entry posted brings it back into the totals.
