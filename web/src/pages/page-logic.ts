@@ -131,9 +131,12 @@ export function choiceOf(key: string, currentKey: string | undefined): string {
   return key === currentKey ? CURRENT_CYCLE : key;
 }
 
-/** Label of the "current cycle" button: the short name of the month the bill falls due in ("Ciclo atual (nov)"). */
-export function currentLabel(currentKey: string | undefined): string {
-  return currentKey !== undefined && currentKey !== 'open' ? `Ciclo atual (${monthName(currentKey).slice(0, 3)})` : 'Ciclo atual';
+/** Label of the "current cycle" button: the short name of the month the bill falls due in ("Ciclo atual (nov)"), or "Em atraso (jul)" when that month is over. */
+export function currentLabel(currentKey: string | undefined, today?: string): string {
+  if (currentKey === undefined || currentKey === 'open') return 'Ciclo atual';
+  // The current cycle is the oldest bill still to pay: when it fell due in an earlier month it is late, not "current".
+  const late = today !== undefined && currentKey < today.slice(0, 7);
+  return `${late ? 'Em atraso' : 'Ciclo atual'} (${monthName(currentKey).slice(0, 3)})`;
 }
 
 /**

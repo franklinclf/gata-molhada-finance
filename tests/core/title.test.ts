@@ -39,3 +39,9 @@ test('bank charges are named the same way, and a shop keeps its cleaned name', (
   assert.equal(titleOf(t({ description: 'Lucro', amount: 236 })), 'Rendimento');
   assert.equal(titleOf(t({ description: 'IFD*PIZZARIA DO ZE' })), 'iFood');
 });
+
+test('the fees a broker charges and the interest on an idle balance read as one name each', () => {
+  for (const description of ['Liq Bolsa Vista Tx Tta B3 Pregao 04 12 2026 Exec', 'Liq Bolsa Vista Tx Emol B3 Pregao 04 12 2026 Exec', 'Liq Bolsa Vista Tx Ccp B3 Pregao 04 12 2026 Exec']) assert.equal(titleOf(t({ description, amount: -100 })), 'Taxas da B3');
+  assert.equal(titleOf(t({ description: 'Irrf Lei 11 033 04 Acao Day Trade', amount: -1 })), 'IRRF');
+  assert.equal(titleOf(t({ description: 'Credito Remuneracao', amount: 1 })), 'Remuneração da conta');
+});

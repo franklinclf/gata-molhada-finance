@@ -53,7 +53,7 @@ export function CardsWidget({ now, hidden, size, pixels }: WidgetProps) {
           <>
             <div class="seg" role="group" aria-label="Faturas em exibição">
               <button class={choice === CURRENT_CYCLE ? 'tab on' : 'tab'} aria-pressed={choice === CURRENT_CYCLE} onClick={() => setChoice(CURRENT_CYCLE)} data-tip={CURRENT_TIP}>
-                {currentLabel(currentKey)}
+                {currentLabel(currentKey, today)}
               </button>
               <button class={choice === 'open' ? 'tab on' : 'tab'} aria-pressed={choice === 'open'} onClick={() => setChoice('open')} data-tip={OPEN_TIP}>
                 Em aberto

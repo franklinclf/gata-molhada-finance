@@ -895,7 +895,7 @@ export function CardsPage({ route, hidden, now }: { route: Route; now: Date; hid
         <div class="filters">
           <div class="seg" role="group" aria-label="Faturas em exibição">
             <button class={choice === CURRENT_CYCLE ? 'tab on' : 'tab'} aria-pressed={choice === CURRENT_CYCLE} onClick={() => patchParams({ cycle: null })} data-tip={CURRENT_TIP}>
-              {currentLabel(currentBill)}
+              {currentLabel(currentBill, today)}
             </button>
             <button class={choice === 'open' ? 'tab on' : 'tab'} aria-pressed={choice === 'open'} onClick={() => patchParams({ cycle: 'open' })} data-tip={OPEN_TIP}>
               Em aberto

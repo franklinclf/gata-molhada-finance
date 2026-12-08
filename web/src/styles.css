@@ -1037,3 +1037,13 @@ input[type='checkbox']:indeterminate::before { transform: scale(1); clip-path: p
 .inline-edit input { width: 170px; max-width: 100%; }
 .inline-edit .link.on { font-weight: 600; text-decoration: underline; }
 .inline-edit > .muted { display: flex; gap: 10px; flex-basis: 100%; justify-content: flex-end; }
+.cost-row { flex-wrap: wrap; }
+.cost-row .grow { min-width: 140px; }
+.cost-form { min-width: 0; }
+.cost-row .inline-edit { flex-wrap: nowrap; }
+.cost-row .inline-edit input { flex: 0 1 190px; min-width: 0; }
+@media (max-width: 640px) {
+  .cost-row .cost-form { flex-basis: 100%; }
+  .cost-row .inline-edit { justify-content: flex-start; }
+  .cost-row .inline-edit input { flex: 1 1 0; width: auto; }
+}

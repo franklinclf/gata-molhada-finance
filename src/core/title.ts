@@ -22,6 +22,9 @@ const FIXED: Array<[RegExp, string]> = [
   [/juros e encargos|encargos financeiros|juros de mora/, 'Juros e encargos'],
   [/tarifa|tar\.? /, 'Tarifa bancária'],
   [/saldo adicionado/, 'Saldo adicionado na conta'],
+  [/\btx (emol|tta|ccp|liq|reg)\b/, 'Taxas da B3'],
+  [/\birrf\b/, 'IRRF'],
+  [/^credito remuneracao\b/, 'Remuneração da conta'],
   [/^(lucro|rendimento|rendimentos)\b|\bcor (rendimento|dividendos?|jscp|jcp|btc)\b/, 'Rendimento'],
 ];
 

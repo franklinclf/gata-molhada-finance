@@ -101,6 +101,8 @@ test('the current cycle is the bar flagged current, and nothing is asked for bef
 
 test('the current cycle button carries the short name of its month, and the month of the current bill is the button, not a list entry', () => {
   assert.equal(currentLabel('2026-11'), 'Ciclo atual (nov)');
+  assert.equal(currentLabel('2026-11', '2026-11-20'), 'Ciclo atual (nov)');
+  assert.equal(currentLabel('2026-07', '2026-12-08'), 'Em atraso (jul)');
   assert.equal(currentLabel('open'), 'Ciclo atual');
   assert.equal(currentLabel(undefined), 'Ciclo atual');
   assert.equal(choiceOf('2026-11', '2026-11'), 'current');
