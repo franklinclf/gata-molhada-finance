@@ -41,6 +41,7 @@ function Cell({ d, today, picked, onPick, hidden }: { d: CalendarDay; today: str
       {d.outflow > 0 && <Amount sign="−" cents={d.outflow} hidden={hidden} class="cal-out" />}
       {inn > 0 && <Amount sign="+" cents={inn} hidden={hidden} class="cal-in soft" />}
       {out > 0 && <Amount sign="−" cents={out} hidden={hidden} class="cal-out soft" />}
+      {d.maturities.length > 0 && <span class="cal-tag">{d.maturities.length === 1 ? 'vence' : `${d.maturities.length} vencem`}</span>}
       {bills > 0 && (
         <span class={late ? 'cal-tag bad-text' : 'cal-tag'}>
           {bills === 1 ? 'fatura' : (<><span class="cal-long">{bills} faturas</span><span class="cal-short">{bills} fat.</span></>)}
@@ -123,6 +124,7 @@ function Selection({ from, to, days, hidden, onClear }: { from: string; to: stri
   const list = useLoad(() => api.explore(new URLSearchParams({ from, to, limit: '200', sort: 'date_desc', includeExcluded: 'false' })), [from, to]);
   const inside = days.filter((d) => d.day >= from && d.day <= to);
   const expected = inside.flatMap((d) => d.projected.map((p) => ({ ...p, day: d.day })));
+  const maturing = inside.flatMap((d) => d.maturities.map((m) => ({ ...m, day: d.day })));
   const last = inside.at(-1);
   const title = from === to ? `${dayMonth(from)}/${from.slice(0, 4)}` : `${dayMonth(from)} a ${dayMonth(to)}/${to.slice(0, 4)}`;
   return (
@@ -173,6 +175,22 @@ function Selection({ from, to, days, hidden, onClear }: { from: string; to: stri
               </li>
             ))}
           </ul>
+        </>
+      )}
+      {maturing.length > 0 && (
+        <>
+          <h3>Vencimentos de investimentos</h3>
+          <ul class="rows">
+            {maturing.map((m, i) => (
+              <li key={i}>
+                <span class="muted">{dayMonth(m.day)}</span>
+                <span class="grow clip">{m.name} <small class="muted">· {m.institution}</small></span>
+                <span class="muted">vence</span>
+                <strong>{brl(m.amount, hidden)}</strong>
+              </li>
+            ))}
+          </ul>
+          <div class="note">O valor é o da posição hoje. O dinheiro volta para a conta de onde saiu e não entra na projeção de saldo.</div>
         </>
       )}
       {last?.balance != null && <div class="muted">Saldo projetado nas contas ao fim de {dayMonth(last.day)}: {brl(last.balance, hidden)}</div>}

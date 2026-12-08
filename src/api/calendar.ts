@@ -5,6 +5,7 @@ import { cyclesFor } from './cycles.ts';
 import { groupBill, incomeEvents, loanDays, monthlyDays } from './projection.ts';
 import { detectRecurring, isExpected, type RecurringItem } from './recurring.ts';
 import { effectiveTransactions, visibleAccounts, type EffectiveTransaction, type ViewOptions } from './scope.ts';
+import { activeInvestments } from './investments.ts';
 import { cards, cashFlow } from './views.ts';
 
 export interface ProjectedItem {
@@ -19,12 +20,22 @@ export interface ProjectedItem {
   note?: string;
 }
 
+/** An investment that reaches its due date. Not a cash flow: the money goes back to the account it came from, and the amount is what the position is worth now. */
+export interface Maturity {
+  name: string;
+  institution: string;
+  /** Positive, in cents. */
+  amount: number;
+}
+
 export interface CalendarDay {
   day: string;
   /** What really went through the bank accounts that day. */
   inflow: number;
   outflow: number;
   projected: ProjectedItem[];
+  /** Investments that fall due this day, whatever the distance (the bank projection stops at 100 days). */
+  maturities: Maturity[];
   /** Bank balance at the end of the day: a projection from today on, null before today. */
   balance: number | null;
 }
@@ -117,10 +128,15 @@ export function calendar(store: Store, month: string, now: Date, opts: ViewOptio
     for (const item of projected.get(day) ?? []) balance += item.direction === 'in' ? item.amount : -item.amount;
     balanceAt.set(day, balance);
   }
+  const due = new Map<string, Maturity[]>();
+  for (const p of activeInvestments(store).visible) {
+    if (!p.dueDate || p.dueDate < today || p.dueDate < monthStart || p.dueDate > monthEnd) continue;
+    due.set(p.dueDate, [...(due.get(p.dueDate) ?? []), { name: p.name, institution: p.institution, amount: p.balance }]);
+  }
   const days: CalendarDay[] = [];
   for (let day = monthStart; day <= monthEnd; day = addDays(day, 1)) {
     const real = actual.get(day);
-    days.push({ day, inflow: real?.inflow ?? 0, outflow: real?.outflow ?? 0, projected: projected.get(day) ?? [], balance: balanceAt.get(day) ?? null });
+    days.push({ day, inflow: real?.inflow ?? 0, outflow: real?.outflow ?? 0, projected: projected.get(day) ?? [], maturities: due.get(day) ?? [], balance: balanceAt.get(day) ?? null });
   }
   return { month, today, bankBalance, days, recurring };
 }

@@ -16,7 +16,7 @@ import { createLoan, deleteLoan, loansView, type LoanResult } from './loans.ts';
 import { createManual, deleteManual, updateManual, type ManualResult } from './manual.ts';
 import { compareMonths, isMonth } from './compare.ts';
 import { categoryTrend } from './trends.ts';
-import { investmentsView } from './investments.ts';
+import { investmentsView, setMonthlyGoal } from './investments.ts';
 import { addAsset, deleteAsset, netWorth, setAssetValue, updateAsset, type AssetResult } from './networth.ts';
 import { budgetsFor, copyBudgets, createBudgets, setBudget, suggestBudgets, type BudgetResult } from './budgets.ts';
 import { acceptRuleSuggestion, dismissRuleSuggestion, suggestRules } from './rule-suggestions.ts';
@@ -281,6 +281,11 @@ export function apiRoute(method: string, pathname: string, params: URLSearchPara
     }
     case 'investments': {
       if (parts.length === 2) return method === 'GET' ? { status: 200, body: investmentsView(store, now, opts) } : methodNotAllowed();
+      if (parts.length === 3 && id === 'goal') {
+        if (method !== 'PUT') return methodNotAllowed();
+        const input = parseBody(body);
+        return input && input.goal !== undefined ? fromMutation(setMonthlyGoal(store, input.goal, now)) : badRequest('body must be { goal }');
+      }
       if (parts.length === 3 && id !== undefined) {
         if (method !== 'PUT') return methodNotAllowed();
         const input = parseBody(body);

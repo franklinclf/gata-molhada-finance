@@ -70,6 +70,8 @@ export interface InvestmentsView {
   maturities: Array<{ id: string; name: string; institution: string; dueDay: string; value: number }>;
   /** The last twelve months, oldest first. */
   months: InvestmentMonth[];
+  /** What the owner wants to put into investments each month, in cents. Null when none was set. */
+  monthlyGoal: number | null;
   /** The total on each day the app read the positions, oldest first. Only from the day the app started saving them. */
   history: Array<{ day: string; total: number }>;
 }
@@ -151,6 +153,20 @@ function toRow(p: StoredSourceInvestment, today: string, costs: Map<string, { co
   };
 }
 
+const GOAL_KEY = 'investment_monthly_goal';
+
+export function monthlyGoalOf(store: Store): number | null {
+  const n = Number(store.getSetting(GOAL_KEY));
+  return Number.isInteger(n) && n > 0 ? n : null;
+}
+
+/** The monthly amount the owner wants to invest, in cents; null takes it away. */
+export function setMonthlyGoal(store: Store, goal: unknown, now: Date): { ok: true } | { ok: false; status: number; error: string } {
+  if (goal !== null && (typeof goal !== 'number' || !Number.isInteger(goal) || goal <= 0 || goal > 100_000_000_000)) return { ok: false, status: 400, error: 'goal must be a whole number of cents above zero, or null' };
+  store.setSetting(GOAL_KEY, goal === null ? '' : String(goal), now.toISOString());
+  return { ok: true };
+}
+
 const byValue = (a: PositionRow, b: PositionRow) => b.value - a.value || a.name.localeCompare(b.name, 'pt-BR');
 
 /** What the owner holds in investments (as the sources report it) and the money that moved in and out of them. */
@@ -210,6 +226,7 @@ export function investmentsView(store: Store, now: Date, options: ViewOptions = 
       .sort((a, b) => a.dueDay!.localeCompare(b.dueDay!))
       .map((p) => ({ id: p.id, name: p.name, institution: p.institution, dueDay: p.dueDay!, value: p.value })),
     months: [...months.values()],
+    monthlyGoal: monthlyGoalOf(store),
     history: store.positionHistory().map((h) => ({ day: h.day, total: h.total })),
   };
 }

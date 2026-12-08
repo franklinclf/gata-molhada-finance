@@ -26,7 +26,7 @@ test('the months to load cover the whole window, across a year end', () => {
 });
 
 test('the upcoming items are the ones from today to the end of the window, each day once, with the sums', () => {
-  const day = (d: string, ...p: Array<[string, number, 'in' | 'out']>) => ({ day: d, inflow: 0, outflow: 0, balance: null, projected: p.map(([name, amount, direction]) => ({ name, amount, direction, kind: 'recurring' as const, late: false })) });
+  const day = (d: string, ...p: Array<[string, number, 'in' | 'out']>) => ({ day: d, inflow: 0, outflow: 0, balance: null, maturities: [], projected: p.map(([name, amount, direction]) => ({ name, amount, direction, kind: 'recurring' as const, late: false })) });
   const days = [day('2026-11-09', ['Passado', 100, 'out']), day('2026-11-12', ['Aluguel', 150_000, 'out']), day('2026-11-12', ['Aluguel', 150_000, 'out']), day('2026-11-20', ['Salário', 500_000, 'in']), day('2026-11-25', ['Longe', 9_000, 'out']), day('2026-11-24', ['Internet', 12_000, 'out'])];
   const items = upcomingItems(days, '2026-11-10', 14);
   assert.deepEqual(items.map((i) => i.name), ['Aluguel', 'Salário', 'Internet']);
