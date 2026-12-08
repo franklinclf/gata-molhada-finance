@@ -3,7 +3,7 @@ import type { Store } from '../store/store.ts';
 /** The widgets of the main dashboard. */
 export const WIDGET_IDS = ['outlook', 'balances', 'cards', 'cashflow', 'spending', 'installments', 'budget', 'networth', 'investments', 'goals', 'summary', 'calendar', 'trend', 'review', 'recent', 'freshness', 'findings'] as const;
 /** The widgets of the investments dashboard. */
-export const INVESTMENT_WIDGET_IDS = ['inv-total', 'inv-evolution', 'inv-net', 'inv-costs', 'inv-alloc', 'inv-concentration', 'inv-months', 'inv-positions', 'inv-result', 'inv-ladder', 'inv-maturities'] as const;
+export const INVESTMENT_WIDGET_IDS = ['inv-total', 'inv-net', 'inv-costs', 'inv-alloc', 'inv-concentration', 'inv-months', 'inv-positions', 'inv-result', 'inv-ladder'] as const;
 const ALL_WIDGET_IDS = [...WIDGET_IDS, ...INVESTMENT_WIDGET_IDS] as const;
 export type WidgetId = (typeof ALL_WIDGET_IDS)[number];
 
@@ -69,17 +69,15 @@ export const DEFAULT_SIZES: Record<WidgetId, Size> = {
   summary: { w: 3, h: 2 },
   calendar: { w: 5, h: 7 },
   trend: { w: 4, h: 5 },
-  'inv-total': { w: 4, h: 3 },
-  'inv-evolution': { w: 5, h: 3 },
-  'inv-net': { w: 4, h: 3 },
+  'inv-total': { w: 8, h: 5 },
+  'inv-net': { w: 5, h: 5 },
   'inv-costs': { w: 13, h: 4 },
   'inv-alloc': { w: 4, h: 6 },
   'inv-concentration': { w: 4, h: 6 },
   'inv-months': { w: 5, h: 6 },
   'inv-positions': { w: 13, h: 10 },
   'inv-result': { w: 4, h: 6 },
-  'inv-ladder': { w: 4, h: 6 },
-  'inv-maturities': { w: 5, h: 6 },
+  'inv-ladder': { w: 9, h: 6 },
   review: { w: 2, h: 2 },
   recent: { w: 4, h: 6 },
   freshness: { w: 2, h: 2 },
@@ -109,7 +107,6 @@ export const MIN_SIZES: Record<WidgetId, Size> = {
   freshness: { w: 1, h: 1 },
   findings: { w: 1, h: 1 },
   'inv-total': { w: 2, h: 2 },
-  'inv-evolution': { w: 2, h: 2 },
   'inv-net': { w: 2, h: 2 },
   'inv-costs': { w: 3, h: 2 },
   'inv-alloc': { w: 2, h: 3 },
@@ -118,7 +115,6 @@ export const MIN_SIZES: Record<WidgetId, Size> = {
   'inv-positions': { w: 3, h: 3 },
   'inv-result': { w: 2, h: 3 },
   'inv-ladder': { w: 2, h: 3 },
-  'inv-maturities': { w: 2, h: 3 },
 };
 
 /** The phone stack in reading order, with each widget's width in half columns (2 = full width) and height: 2 rows or less is the compact look. */
@@ -150,11 +146,9 @@ const MOBILE_INVESTMENTS: Array<[WidgetId, number, number]> = [
   ['inv-alloc', 2, 6],
   ['inv-months', 2, 6],
   ['inv-concentration', 2, 6],
-  ['inv-evolution', 2, 5],
   ['inv-net', 2, 5],
   ['inv-result', 2, 6],
   ['inv-ladder', 2, 5],
-  ['inv-maturities', 2, 5],
 ];
 
 /** Size a widget starts with when it is added to the phone layout. */
@@ -233,17 +227,15 @@ const DESKTOP_DEFAULT: Array<[WidgetId, number, number, number, number]> = [
 
 /** Desktop default of the investments page: the figures, what needs the owner (costs), the shares, the positions as cards, then the results and the dates. */
 const INVESTMENTS_DEFAULT: Array<[WidgetId, number, number, number, number]> = [
-  ['inv-total', 0, 0, 4, 3],
-  ['inv-evolution', 4, 0, 5, 3],
-  ['inv-net', 9, 0, 4, 3],
-  ['inv-costs', 0, 3, 13, 4],
-  ['inv-alloc', 0, 7, 4, 6],
-  ['inv-concentration', 4, 7, 4, 6],
-  ['inv-months', 8, 7, 5, 6],
-  ['inv-positions', 0, 13, 13, 10],
-  ['inv-result', 0, 23, 4, 6],
-  ['inv-ladder', 4, 23, 4, 6],
-  ['inv-maturities', 8, 23, 5, 6],
+  ['inv-total', 0, 0, 8, 5],
+  ['inv-net', 8, 0, 5, 5],
+  ['inv-costs', 0, 5, 13, 4],
+  ['inv-alloc', 0, 9, 4, 6],
+  ['inv-concentration', 4, 9, 4, 6],
+  ['inv-months', 8, 9, 5, 6],
+  ['inv-positions', 0, 15, 13, 10],
+  ['inv-result', 0, 25, 4, 6],
+  ['inv-ladder', 4, 25, 9, 6],
 ];
 
 export function defaultLayout(device: Device = 'desktop', page: Page = 'dashboard'): Layout {

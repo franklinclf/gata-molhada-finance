@@ -76,6 +76,8 @@ export interface InvestmentsView {
   monthlyGoal: number | null;
   /** The total on each day the app read the positions, oldest first. Only from the day the app started saving them. */
   history: Array<{ day: string; total: number }>;
+  /** What was put into the positions with a known cost and a purchase day, added up by day: the line the value is compared with. */
+  invested: Array<{ day: string; total: number }>;
 }
 
 const KIND_BY_SUBTYPE: Record<string, string> = {
@@ -169,6 +171,20 @@ export function setMonthlyGoal(store: Store, goal: unknown, now: Date): { ok: tr
   return { ok: true };
 }
 
+/** The cost of the positions that say when they were bought, summed day by day up to today (a step line). Empty when none says. */
+function investedByDay(positions: PositionRow[], today: string): Array<{ day: string; total: number }> {
+  const events = positions.filter((p) => p.cost !== null && p.purchaseDay !== null && p.purchaseDay <= today).map((p) => [p.purchaseDay!, p.cost!] as const).sort((a, b) => a[0].localeCompare(b[0]));
+  if (events.length === 0) return [];
+  const byDay = new Map<string, number>();
+  let total = 0;
+  for (const [day, cost] of events) {
+    total += cost;
+    byDay.set(day, total);
+  }
+  byDay.set(today, total);
+  return [...byDay].map(([day, value]) => ({ day, total: value }));
+}
+
 const byValue = (a: PositionRow, b: PositionRow) => b.value - a.value || a.name.localeCompare(b.name, 'pt-BR');
 
 /** What the owner holds in investments (as the sources report it) and the money that moved in and out of them. */
@@ -237,5 +253,6 @@ export function investmentsView(store: Store, now: Date, options: ViewOptions = 
     months: [...months.values()],
     monthlyGoal: monthlyGoalOf(store),
     history: store.positionHistory().map((h) => ({ day: h.day, total: h.total })),
+    invested: investedByDay(positions, today),
   };
 }

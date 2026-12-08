@@ -1,4 +1,5 @@
 import { useState } from 'preact/hooks';
+import { IconButton, XIcon } from '../icons.tsx';
 import { api, ApiError } from '../api.ts';
 import type { CategoryRow, RuleConditions, RulePreview, RuleRow } from '../api.ts';
 import { CategorySelect } from '../CategorySelect.tsx';
@@ -279,7 +280,7 @@ export function RulesTab({ hidden }: { hidden: boolean }) {
         <section class="panel">
           <h2>Regras sugeridas</h2>
           <div class="muted">Estabelecimentos em que quase todas as transações têm a mesma categoria. Uma regra mantém assim, acerta as que destoam e já cobre o próximo texto que o banco inventar para o mesmo lugar. Achadas contando, sem usar IA.</div>
-          <ul class="rows tall">
+          <ul class="mini-grid wide">
             {suggestions.data.items.map((s) => (
               <li key={s.merchant} class="suggestion">
                 <div class="grow">
@@ -295,9 +296,9 @@ export function RulesTab({ hidden }: { hidden: boolean }) {
                   <button class="primary small" onClick={() => void run(() => api.acceptRuleSuggestion(s.merchant, s.category))}>
                     Criar regra
                   </button>
-                  <button class="link" onClick={() => void run(() => api.dismissRuleSuggestion(s.merchant))}>
-                    Dispensar
-                  </button>
+                  <IconButton label="Dispensar sugestão" onClick={() => void run(() => api.dismissRuleSuggestion(s.merchant))}>
+                    <XIcon />
+                  </IconButton>
                 </div>
               </li>
             ))}

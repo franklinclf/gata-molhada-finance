@@ -709,7 +709,6 @@ export function findings(store: Store, includeResolved: boolean) {
 }
 
 /** Positions whose figures are old, and cash left waiting in an investment account. Both are things the owner can act on. */
-const IDLE_CASH_MIN = 50_000;
 function investmentIssues(store: Store, now: Date): Array<{ id: string; message: string }> {
   const issues: Array<{ id: string; message: string }> = [];
   const view = investmentsView(store, now);
@@ -720,10 +719,6 @@ function investmentIssues(store: Store, now: Date): Array<{ id: string; message:
   const outdated = view.positions.filter((p) => p.costStale).length;
   if (missing > 0) issues.push({ id: 'investment-cost-missing', message: `${missing} ${missing === 1 ? 'posição não tem' : 'posições não têm'} custo, então ${missing === 1 ? 'fica' : 'ficam'} fora do resultado dos investimentos. Informe o preço médio na aba Investimentos.` });
   if (outdated > 0) issues.push({ id: 'investment-cost-outdated', message: `A quantidade de ${outdated} ${outdated === 1 ? 'posição mudou' : 'posições mudaram'} depois de você informar o custo (uma compra ou venda nova). Atualize o custo na aba Investimentos.` });
-  if (view.cash >= IDLE_CASH_MIN) issues.push({ id: 'idle-investment-cash', message: `Há ${brlText(view.cash)} parados em conta de investimento, esperando aplicação.` });
   return issues;
 }
 
-function brlText(cents: number): string {
-  return `R$ ${(cents / 100).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-}

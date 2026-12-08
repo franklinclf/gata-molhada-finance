@@ -353,3 +353,91 @@ export function DivergingBars({ rows, selected, onSelect }: { rows: RankRow[] } 
     </ul>
   );
 }
+
+export interface CompareSeries {
+  key: string;
+  label: string;
+  color: string;
+  points: Array<{ day: string; value: number }>;
+  /** A series that is a single figure is drawn as a dot, not a line. */
+  step?: boolean;
+}
+
+const dayNo = (day: string): number => Date.parse(`${day}T00:00:00Z`) / 86_400_000;
+
+/**
+ * Several lines on one time axis. Moving over the chart (or touching it) puts a marker on the nearest day and lists the value of every
+ * line on that day, each at its last known value up to there.
+ */
+export function CompareChart({ series, format, height = 150 }: { series: CompareSeries[]; format: (value: number) => string; height?: number }) {
+  const box = useRef<HTMLDivElement>(null);
+  const [at, setAt] = useState<number | null>(null);
+  const all = series.flatMap((s) => s.points);
+  if (all.length === 0) return null;
+  const days = all.map((p) => dayNo(p.day));
+  const x0 = Math.min(...days);
+  const x1 = Math.max(...days, x0 + 1);
+  const values = all.map((p) => p.value);
+  let lo = Math.min(...values);
+  let hi = Math.max(...values);
+  if (hi === lo) { hi += 1; lo -= 1; }
+  const pad = (hi - lo) * 0.08;
+  lo -= pad;
+  hi += pad;
+  const W = 600;
+  const H = height;
+  const X = (d: number) => ((d - x0) / (x1 - x0)) * W;
+  const Y = (v: number) => H - ((v - lo) / (hi - lo)) * H;
+  const valueAt = (s: CompareSeries, d: number): number | null => {
+    let found: number | null = null;
+    for (const p of s.points) if (dayNo(p.day) <= d) found = p.value;
+    return found;
+  };
+  const shownDay = at !== null ? Math.round(x0 + at * (x1 - x0)) : null;
+  const move = (clientX: number) => {
+    const r = box.current?.getBoundingClientRect();
+    if (r && r.width > 0) setAt(Math.min(1, Math.max(0, (clientX - r.left) / r.width)));
+  };
+  return (
+    <div class="compare" ref={box} onPointerMove={(e) => move(e.clientX)} onPointerDown={(e) => move(e.clientX)} onPointerLeave={() => setAt(null)}>
+      <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" width="100%" height={H} role="img" aria-hidden="true">
+        {lo < 0 && hi > 0 && <line x1="0" x2={W} y1={Y(0)} y2={Y(0)} stroke="var(--track)" stroke-dasharray="4 4" vector-effect="non-scaling-stroke" />}
+        {series.map((s) => {
+          if (s.points.length === 1) return null;
+          const path = s.points
+            .map((p, i) => {
+              const x = X(dayNo(p.day));
+              const y = Y(p.value);
+              const prev = s.points[i - 1];
+              return i === 0 ? `M${x},${y}` : s.step && prev ? `L${x},${Y(prev.value)} L${x},${y}` : `L${x},${y}`;
+            })
+            .join(' ');
+          return <path key={s.key} d={path} fill="none" stroke={s.color} stroke-width="2" vector-effect="non-scaling-stroke" stroke-linejoin="round" />;
+        })}
+        {shownDay !== null && <line x1={X(shownDay)} x2={X(shownDay)} y1="0" y2={H} stroke="var(--muted)" stroke-width="1" vector-effect="non-scaling-stroke" />}
+      </svg>
+      {series.map((s) => {
+        const last = s.points.length === 1 ? s.points[0]! : null;
+        return last ? <span key={`${s.key}-dot`} class="compare-dot" style={{ left: `${(X(dayNo(last.day)) / W) * 100}%`, top: `${(Y(last.value) / H) * 100}%`, background: s.color }} /> : null;
+      })}
+      <div class="compare-axis muted">
+        <span>{dayMonth(new Date(x0 * 86_400_000).toISOString().slice(0, 10))}</span>
+        <span>{format(hi - pad)} / {format(lo + pad)}</span>
+        <span>{dayMonth(new Date(x1 * 86_400_000).toISOString().slice(0, 10))}</span>
+      </div>
+      {shownDay !== null && at !== null && (
+        <div class="compare-tip" style={at > 0.6 ? { right: `${(1 - at) * 100}%` } : { left: `${at * 100}%` }}>
+          <strong>{dayMonth(new Date(shownDay * 86_400_000).toISOString().slice(0, 10))}</strong>
+          {series.map((s) => {
+            const v = valueAt(s, shownDay);
+            return v === null ? null : (
+              <span key={s.key}>
+                <i style={{ background: s.color }} /> {s.label}: {format(v)}
+              </span>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}

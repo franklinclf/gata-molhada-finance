@@ -1,4 +1,5 @@
 import { useState } from 'preact/hooks';
+import { EyeOffIcon, IconButton, ListIcon, PlusIcon, SparkIcon, UndoIcon, XIcon } from '../icons.tsx';
 import { api, type BillCheckView, type CardsView } from '../api.ts';
 import { gapShort, gapText, monthSpan } from '../bill-check.ts';
 import { Bars, Meter, StackedBars } from '../charts.tsx';
@@ -39,14 +40,20 @@ type CheckItem = BillCheckView['items'][number];
 /** Bank, app and difference of one bill as a small table: the amounts stay whole on a narrow screen, and the difference is written out. */
 function BillFacts({ item, hidden }: { item: CheckItem; hidden: boolean }) {
   return (
-    <dl class="facts inline">
-      <dt>Banco</dt>
-      <dd>{brl(item.billTotal, hidden)}</dd>
-      <dt>App</dt>
-      <dd>{brl(item.ours, hidden)}</dd>
-      <dt>Diferença</dt>
-      <dd class={item.gap > 0 ? 'bad-text' : ''}>{gapShort(item.gap, hidden)}</dd>
-    </dl>
+    <div class="bill-facts">
+      <div>
+        <span class="muted">Banco</span>
+        <strong>{brl(item.billTotal, hidden)}</strong>
+      </div>
+      <div>
+        <span class="muted">App</span>
+        <strong>{brl(item.ours, hidden)}</strong>
+      </div>
+      <div>
+        <span class="muted">Diferença</span>
+        <strong class={item.gap > 0 ? 'bad-text' : ''}>{gapShort(item.gap, hidden)}</strong>
+      </div>
+    </div>
   );
 }
 
@@ -95,7 +102,7 @@ function CheckTab({ hidden, now }: { hidden: boolean; now: Date }) {
             <ul class="rows">
               {s.moves.map((m) => (
                 <li key={m.transactionId}>
-                  <button class="link grow clip" data-tip={m.name ? `${m.name}\nBanco: ${m.description}` : undefined} onClick={() => patchParams({ tx: m.transactionId })}>
+                  <button class="legend-btn grow clip" data-tip={m.name ? `${m.name}\nBanco: ${m.description}` : undefined} onClick={() => patchParams({ tx: m.transactionId })}>
                     {fullDay(m.day)} · {m.name ?? m.description}
                   </button>
                   <span>{brl(m.amount, hidden)}</span>
@@ -110,7 +117,7 @@ function CheckTab({ hidden, now }: { hidden: boolean; now: Date }) {
               <ul class="rows">
                 {s.records.map((r) => (
                   <li key={r.transactionId}>
-                    <button class="link grow clip" data-tip={r.name ? `${r.name}\nBanco: ${r.description}` : undefined} onClick={() => patchParams({ tx: r.transactionId })}>
+                    <button class="legend-btn grow clip" data-tip={r.name ? `${r.name}\nBanco: ${r.description}` : undefined} onClick={() => patchParams({ tx: r.transactionId })}>
                       {fullDay(r.day)} · {r.name ?? r.description}
                     </button>
                     <span>{brl(r.amount, hidden)}</span>
@@ -129,26 +136,26 @@ function CheckTab({ hidden, now }: { hidden: boolean; now: Date }) {
           {s.kind === 'extra' && <div class="muted">O app soma {brl(s.amount, hidden)} a mais do que o banco cobrou e nenhuma compra perto do fechamento explica. Pode ser uma pendente que o banco nunca lançou: abra a compra suspeita e ignore ou mude o status. Se não achar, use “Lançar a diferença” para registrar um crédito de ajuste.</div>}
         </div>
         <div class="actions">
-          <Button size="sm" onClick={() => navigate('chat', { q: `A fatura do ${item.institution}${item.last4 ? ` final ${item.last4}` : ''} com vencimento em ${item.dueDate} veio ${brlText(item.billTotal)} no banco e o app soma ${brlText(item.ours)} (período ${item.from} a ${item.to}). O que pode explicar a diferença de ${brlText(item.gap)}? Consulte as transações do período e as parcelas.` })}>
-            Perguntar à IA
-          </Button>
+          <IconButton label="Perguntar à IA" onClick={() => navigate('chat', { q: `A fatura do ${item.institution}${item.last4 ? ` final ${item.last4}` : ''} com vencimento em ${item.dueDate} veio ${brlText(item.billTotal)} no banco e o app soma ${brlText(item.ours)} (período ${item.from} a ${item.to}). O que pode explicar a diferença de ${brlText(item.gap)}? Consulte as transações do período e as parcelas.` })}>
+            <SparkIcon />
+          </IconButton>
           {/* A bill larger than the app's sum is fixed by an adjustment charge, a smaller one by an adjustment credit. */}
           {(s.kind === 'missing' || s.kind === 'extra') && (
-            <Button size="sm" onClick={() => (item.old && !window.confirm('Esta fatura é antiga e já foi paga. Lançar a diferença cria um lançamento de ajuste nela. Continuar?') ? undefined : setManual(manual === key ? null : key))}>
-              Lançar a diferença
-            </Button>
+            <IconButton label="Lançar a diferença" onClick={() => (item.old && !window.confirm('Esta fatura é antiga e já foi paga. Lançar a diferença cria um lançamento de ajuste nela. Continuar?') ? undefined : setManual(manual === key ? null : key))}>
+              <PlusIcon />
+            </IconButton>
           )}
           {s.kind === 'ignored' && (
             <Button size="sm" variant="primary" disabled={busy === key} onClick={() => void apply(key, () => setIgnoredAll(s.records, false), { text: 'Lançamentos restaurados. A fatura volta a ser conferida.', undo: () => setIgnoredAll(s.records, true) })}>
               {busy === key ? 'Restaurando...' : s.records.length === 1 ? 'Restaurar o lançamento' : `Restaurar os ${s.records.length} lançamentos`}
             </Button>
           )}
-          <Button size="sm" onClick={() => navigate('transactions', { accountId: item.accountId, cycle: item.cycleKey })}>
-            Ver compras
-          </Button>
-          <Button size="sm" variant="ghost" disabled={busy === key} title="Tira esta fatura da conferência. Dá para voltar atrás em “Dispensadas”." onClick={() => dismiss(key, [item], 'Fatura dispensada.')}>
-            Dispensar
-          </Button>
+          <IconButton label="Ver compras" onClick={() => navigate('transactions', { accountId: item.accountId, cycle: item.cycleKey })}>
+            <ListIcon />
+          </IconButton>
+          <IconButton label="Dispensar: tira esta fatura da conferência (dá para voltar em Dispensadas)" disabled={busy === key} onClick={() => dismiss(key, [item], 'Fatura dispensada.')}>
+            <XIcon />
+          </IconButton>
         </div>
         {manual === key && (
           <div class="grow" style={{ flexBasis: '100%', minWidth: 0 }}>
@@ -198,7 +205,7 @@ function CheckTab({ hidden, now }: { hidden: boolean; now: Date }) {
         {recent.length + runs.length === 0 ? (
           <div class="empty">{old.length > 0 ? 'Nenhuma fatura recente fora do lugar.' : 'Todas as faturas fechadas batem com as compras.'}</div>
         ) : (
-          <ul class="rows tall">
+          <ul class="check-grid">
             {recent.map((item) => row(item))}
             {runs.map((run) => {
               const key = `${run.accountId}|run|${run.toKey}`;
@@ -227,12 +234,12 @@ function CheckTab({ hidden, now }: { hidden: boolean; now: Date }) {
                     </details>
                   </div>
                   <div class="actions">
-                    <Button size="sm" onClick={() => navigate('transactions', { accountId: run.accountId, cycle: run.toKey })}>
-                      Ver compras
-                    </Button>
-                    <Button size="sm" disabled={busy === key} title="Tira estas faturas da conferência. Dá para voltar atrás em “Dispensadas”." onClick={() => dismiss(key, run.bills, `${run.bills.length} faturas dispensadas.`)}>
-                      Dispensar as {run.bills.length}
-                    </Button>
+                    <IconButton label="Ver compras" onClick={() => navigate('transactions', { accountId: run.accountId, cycle: run.toKey })}>
+                      <ListIcon />
+                    </IconButton>
+                    <IconButton label={`Dispensar as ${run.bills.length} faturas: tira da conferência (dá para voltar em Dispensadas)`} disabled={busy === key} onClick={() => dismiss(key, run.bills, `${run.bills.length} faturas dispensadas.`)}>
+                      <XIcon />
+                    </IconButton>
                   </div>
                 </li>
               );
@@ -264,9 +271,9 @@ function CheckTab({ hidden, now }: { hidden: boolean; now: Date }) {
                       </div>
                       <div class="muted">{gapText(item.gap, hidden)}</div>
                     </div>
-                    <button class="link" disabled={busy === key} onClick={() => void apply(key, () => api.dismissBills([ref(item)], false))}>
-                      Voltar a conferir
-                    </button>
+                    <IconButton label="Voltar a conferir" disabled={busy === key} onClick={() => void apply(key, () => api.dismissBills([ref(item)], false))}>
+                      <UndoIcon />
+                    </IconButton>
                   </li>
                 );
               })}
@@ -280,7 +287,7 @@ function CheckTab({ hidden, now }: { hidden: boolean; now: Date }) {
         {duplicatePayments.length === 0 ? (
           <div class="empty">Nenhum.</div>
         ) : (
-          <ul class="rows tall">
+          <ul class="check-grid">
             {duplicatePayments.map((g) => (
               <li key={g.members.map((m) => m.id).join('|')} class="suggestion">
                 <div class="grow">
@@ -291,12 +298,12 @@ function CheckTab({ hidden, now }: { hidden: boolean; now: Date }) {
                   <ul class="rows">
                     {g.members.map((m) => (
                       <li key={m.id}>
-                        <button class="link grow clip" data-tip={m.name ? `${m.name}\nBanco: ${m.description}` : undefined} onClick={() => patchParams({ tx: m.id })}>
+                        <button class="legend-btn grow clip" data-tip={m.name ? `${m.name}\nBanco: ${m.description}` : undefined} onClick={() => patchParams({ tx: m.id })}>
                           {fullDay(m.day)} · {m.name ?? m.description} <span class="muted">({m.status === 'pending' ? 'pendente' : 'lançada'})</span>
                         </button>
-                        <button class="link" disabled={busy === m.id} onClick={() => void apply(m.id, () => api.setIgnored(m.id, true))}>
-                          Ignorar esta
-                        </button>
+                        <IconButton label="Ignorar esta cópia" disabled={busy === m.id} onClick={() => void apply(m.id, () => api.setIgnored(m.id, true))}>
+                          <EyeOffIcon />
+                        </IconButton>
                       </li>
                     ))}
                   </ul>
@@ -315,7 +322,7 @@ function CheckTab({ hidden, now }: { hidden: boolean; now: Date }) {
           <ul class="rows">
             {setAside.map((t) => (
               <li key={t.id}>
-                <button class="link grow clip" data-tip={t.name ? `${t.name}\nBanco: ${t.description}` : undefined} onClick={() => patchParams({ tx: t.id })}>
+                <button class="legend-btn grow clip" data-tip={t.name ? `${t.name}\nBanco: ${t.description}` : undefined} onClick={() => patchParams({ tx: t.id })}>
                   {fullDay(t.day)} · {t.name ?? t.description} <span class="muted">({t.institution}{t.last4 ? ` ${t.last4}` : ''})</span>
                 </button>
                 <span>{brl(t.amount, hidden)}</span>

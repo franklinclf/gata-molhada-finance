@@ -1,3 +1,4 @@
+import { refreshBenchmarks } from './api/benchmarks.ts';
 import { randomBytes } from 'node:crypto';
 import { chmodSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
@@ -114,6 +115,14 @@ const deployNow = () => deployDebounce.allow() && (writeFileSync(deployFile, `${
 const pluggySecret = process.env.PLUGGY_WEBHOOK_SECRET?.trim();
 const pluggyLabels = new Map((loadAdapterEnv(process.env).pluggy?.items ?? []).map((item) => [item.itemId, item.label]));
 pruneAlerts(store, new Set(pluggyLabels.keys()), new Date());
+// The CDI, Ibovespa and S&P 500 the investments page compares the portfolio with: read at start and twice a day, never required.
+const readBenchmarks = () => void refreshBenchmarks(store, new Date(), async (url) => {
+  const response = await fetch(url, { headers: { 'User-Agent': 'Mozilla/5.0' }, signal: AbortSignal.timeout(15_000) });
+  if (!response.ok) throw new Error(`HTTP ${response.status}`);
+  return response.text();
+}).catch(() => false);
+readBenchmarks();
+setInterval(readBenchmarks, 12 * 3_600_000).unref();
 let observer: Observer | undefined;
 let wakeTimer: NodeJS.Timeout | undefined;
 /** What the events of one burst asked for, merged: a forced read wins over a check, and the oldest start wins. */

@@ -1,8 +1,10 @@
 import { useState } from 'preact/hooks';
 import type { InvestmentsView, PositionRow } from '../api.ts';
-import { Bars, DivergingBars, HBars, LineChart, PALETTE, Ring } from '../charts.tsx';
-import type { RankRow } from '../charts.tsx';
+import { Bars, CompareChart, DivergingBars, HBars, LineChart, PALETTE, Ring } from '../charts.tsx';
+import type { CompareSeries, RankRow } from '../charts.tsx';
+import { api } from '../api.ts';
 import { brl, brlShort, monthName, percent } from '../format.ts';
+import { useLoad } from '../hooks.ts';
 import { chartHeight, CostForm, EyeIcon, EyeOffIcon, fullDay, Goal, IconButton, PencilIcon, resultPercent, signed, tone, useInvestmentActions, useInvestments } from '../invest-parts.tsx';
 import { Select } from '../Select.tsx';
 import { Widget } from '../Widget.tsx';
@@ -26,17 +28,38 @@ const Seg = ({ value, options, onChange, label }: { value: string; options: Arra
 
 const share = (value: number, total: number): string => percent(total > 0 ? value / total : 0);
 
-/** The figure of the portfolio and what stands behind it: what was put in, what it gained, what came in as yield. */
-export function InvTotalWidget({ now, hidden }: WidgetProps) {
+const pct = (value: number): string => `${value >= 0 ? '+' : '−'}${Math.abs(value).toFixed(1).replace('.', ',')}%`;
+
+/** The portfolio: its value, what was put in, the result, and a chart that compares the value with what was put in, or the return with the CDI and the indexes. */
+export function InvTotalWidget({ now, hidden, config, setConfig, pixels }: WidgetProps) {
   const { data, error, loading } = useView();
+  const view = config.view === 'return' ? 'return' : 'value';
   const yieldYear = data?.months.reduce((s, m) => s + m.yield, 0) ?? 0;
-  const month = data?.months.at(-1);
+  const today = now.toISOString().slice(0, 10);
+  const first = data ? ([data.invested[0]?.day, data.history[0]?.day].filter(Boolean) as string[]).sort()[0] ?? null : null;
+  const bench = useLoad(() => (first ? api.investmentBenchmarks(first) : Promise.resolve(null)), [first, view], 3_600_000, `benchmarks-${first}`);
+  const height = chartHeight(pixels, 250, 90, 260, 140);
+  let chart: preact.ComponentChildren = null;
+  if (data && view === 'value') {
+    const series: CompareSeries[] = [];
+    if (data.invested.length > 0) series.push({ key: 'invested', label: 'Valor aplicado', color: PALETTE[2]!, step: true, points: data.invested.map((i) => ({ day: i.day, value: i.total })) });
+    const gross = data.history.length > 0 ? data.history.map((h) => ({ day: h.day, value: h.total })) : [{ day: today, value: data.total }];
+    series.push({ key: 'gross', label: 'Valor bruto', color: 'var(--accent)', points: gross.at(-1)?.day === today ? gross : [...gross, { day: today, value: data.total }] });
+    chart = <CompareChart series={series} height={height} format={(v) => brlShort(Math.round(v), hidden)} />;
+  }
+  if (data && view === 'return') {
+    const lines: CompareSeries[] = (bench.data?.series ?? []).map((b, i) => ({ key: b.key, label: b.label, color: PALETTE[(i + 1) % PALETTE.length]!, points: b.points.map((p) => ({ day: p.day, value: p.index - 100 })) }));
+    const mine = data.withCost.cost > 0 ? (data.withCost.result / data.withCost.cost) * 100 : null;
+    if (mine !== null) lines.push({ key: 'portfolio', label: 'Carteira', color: 'var(--accent)', points: [{ day: today, value: mine }] });
+    chart = lines.length > 0 ? <CompareChart series={lines} height={height} format={(v) => pct(v)} /> : <div class="muted">{bench.loading ? 'Carregando índices…' : 'Os índices ainda não foram lidos. O app os busca ao iniciar e duas vezes por dia.'}</div>;
+  }
   return (
     <Widget
       title="Carteira"
       now={now}
       loading={loading && !data}
       error={error}
+      actions={<Seg value={view} onChange={(next) => setConfig({ view: next })} label="Gráfico" options={[['value', 'Valor'], ['return', 'Rentabilidade']]} />}
       head={
         data && (
           <>
@@ -50,60 +73,40 @@ export function InvTotalWidget({ now, hidden }: WidgetProps) {
       }
     >
       {data && (
-        <div class="stat-grid">
-          {data.withCost.positions > 0 && (
-            <>
-              <div>
-                <span class="muted">Valor aplicado</span>
-                <strong>{brl(data.withCost.cost, hidden)}</strong>
-              </div>
-              <div>
-                <span class="muted">Resultado</span>
-                <strong class={tone(data.withCost.result)}>
-                  {signed(data.withCost.result, hidden)} {data.withCost.cost > 0 && <small>({resultPercent(data.withCost.result, data.withCost.cost)})</small>}
-                </strong>
-              </div>
-            </>
-          )}
-          <div>
-            <span class="muted">Rendimentos em 12 meses</span>
-            <strong>{brl(yieldYear, hidden)}</strong>
-          </div>
-          {month && (
-            <div>
-              <span class="muted">Aplicado no mês</span>
-              <strong>{brl(month.applied, hidden)}</strong>
-            </div>
-          )}
-          {data.withoutCost > 0 && (
-            <div>
-              <span class="muted">Sem custo informado</span>
-              <strong>{data.withoutCost}</strong>
-            </div>
-          )}
-        </div>
-      )}
-    </Widget>
-  );
-}
-
-/** The value of the positions day by day, from the first day the app saved them. */
-export function InvEvolutionWidget({ now, hidden, pixels }: WidgetProps) {
-  const { data, error, loading } = useView();
-  const history = data?.history ?? [];
-  const first = history[0];
-  const last = history.at(-1);
-  return (
-    <Widget title="Evolução" now={now} loading={loading && !data} error={error} {...(data && history.length < 2 ? { empty: 'O histórico começa no primeiro dia em que o app guardou as posições.' } : {})} head={last && <div class="big">{brl(last.total, hidden)}</div>}>
-      {data && history.length < 2 ? null : (
-        first && last && (
-          <>
-            <LineChart points={history.map((h) => h.total)} days={history.map((h) => h.day)} hidden={hidden} label="Investido" axis scale="fit" height={chartHeight(pixels, 110, 70, 200, 110)} />
+        <>
+          {chart}
+          {view === 'return' && data.withCost.cost > 0 && (
             <div class="muted">
-              Desde {fullDay(first.day)}: <span class={tone(last.total - first.total)}>{signed(last.total - first.total, hidden)}</span> (inclui aportes e resgates).
+              Carteira: <span class={tone(data.withCost.result)}>{pct((data.withCost.result / data.withCost.cost) * 100)}</span> sobre o custo, nas posições com custo informado. Os índices contam desde {first ? fullDay(first) : 'o início'}.
             </div>
-          </>
-        )
+          )}
+          <div class="stat-grid">
+            {data.withCost.positions > 0 && (
+              <>
+                <div>
+                  <span class="muted">Valor aplicado</span>
+                  <strong>{brl(data.withCost.cost, hidden)}</strong>
+                </div>
+                <div>
+                  <span class="muted">Resultado</span>
+                  <strong class={tone(data.withCost.result)}>
+                    {signed(data.withCost.result, hidden)} {data.withCost.cost > 0 && <small>({resultPercent(data.withCost.result, data.withCost.cost)})</small>}
+                  </strong>
+                </div>
+              </>
+            )}
+            <div>
+              <span class="muted">Rendimentos em 12 meses</span>
+              <strong>{brl(yieldYear, hidden)}</strong>
+            </div>
+            {data.withoutCost > 0 && (
+              <div>
+                <span class="muted">Sem custo informado</span>
+                <strong>{data.withoutCost}</strong>
+              </div>
+            )}
+          </div>
+        </>
       )}
     </Widget>
   );
@@ -115,13 +118,15 @@ export function InvNetWidget({ now, hidden, pixels }: WidgetProps) {
   const net = (data?.months ?? []).reduce<number[]>((acc, m) => [...acc, (acc.at(-1) ?? 0) + m.applied - m.redeemed], []);
   const any = net.some((n) => n !== 0);
   return (
-    <Widget title="Aporte líquido" now={now} loading={loading && !data} error={error} {...(data && !any ? { empty: 'Sem aplicações nem resgates nos últimos 12 meses.' } : {})} head={data && <div class="big">{brl(net.at(-1) ?? 0, hidden)}</div>}>
+    <Widget title="Aporte líquido" now={now} loading={loading && !data} error={error} head={data && <div class="big">{brl(net.at(-1) ?? 0, hidden)}</div>}>
       {data && any ? (
         <>
           <LineChart points={net} days={data.months.map((m) => `${m.month}-01`)} hidden={hidden} label="Aporte líquido" axis scale="fit" height={chartHeight(pixels, 110, 70, 200, 110)} />
           <div class="muted">Aplicações menos resgates, somados mês a mês nos últimos 12 meses.</div>
         </>
-      ) : null}
+      ) : (
+        data && <div class="muted">Sem aplicações nem resgates nos últimos 12 meses.</div>
+      )}
     </Widget>
   );
 }
@@ -138,9 +143,9 @@ export function InvCostsWidget({ now }: WidgetProps) {
       now={now}
       loading={loading && !data}
       error={error ?? actions.error}
-      {...(data && pending.length === 0 ? { empty: 'Todos os custos informados.' } : {})}
       actions={<Seg value={mode} onChange={(m) => setMode(m as 'avg' | 'total')} label="Como informar o custo" options={[['avg', 'Preço médio'], ['total', 'Custo total']]} />}
     >
+      {data && pending.length === 0 && <div class="muted">Todos os custos estão informados. Quando uma ação ou um fundo novo chegar sem custo, ele aparece aqui.</div>}
       {pending.length > 0 && (
         <ul class="rows cost-list">
           {pending.map((p) => (
@@ -179,7 +184,7 @@ function GroupDetail({ title, value, total, positions, hidden }: { title: string
         {title}: {brl(value, hidden)} <span class="muted">({share(value, total)} · {positions.length} {positions.length === 1 ? 'posição' : 'posições'})</span>
       </strong>
       <ul>
-        {positions.slice(0, 6).map((p) => (
+        {positions.map((p) => (
           <li key={p.id}>
             <span class="clip">{p.name}</span>
             <span>
@@ -188,7 +193,6 @@ function GroupDetail({ title, value, total, positions, hidden }: { title: string
             </span>
           </li>
         ))}
-        {positions.length > 6 && <li class="muted">e mais {positions.length - 6}</li>}
       </ul>
     </div>
   );
@@ -241,7 +245,7 @@ export function InvAllocWidget({ now, hidden, config, setConfig }: WidgetProps) 
               ))}
             </ul>
           </div>
-          {current && <GroupDetail title={current.label} value={current.value} total={data.total} positions={current.positions} hidden={hidden} />}
+          <GroupDetail title={current ? current.label : 'Todas as posições'} value={current ? current.value : data.total} total={data.total} positions={current ? current.positions : data.positions} hidden={hidden} />
         </>
       )}
     </Widget>
@@ -279,18 +283,31 @@ export function InvMonthsWidget({ now, hidden, pixels }: WidgetProps) {
   const { data, error, loading } = useView();
   const actions = useInvestmentActions();
   const [picked, setPicked] = useState<string | null>(null);
-  const total = (data?.months ?? []).reduce((s, m) => ({ applied: s.applied + m.applied, redeemed: s.redeemed + m.redeemed, yield: s.yield + m.yield }), { applied: 0, redeemed: 0, yield: 0 });
-  const month = data?.months.find((m) => m.month === picked) ?? data?.months.at(-1);
-  const any = total.applied > 0 || total.redeemed > 0 || total.yield > 0;
+  const current = data?.months.at(-1);
+  const month = data?.months.find((m) => m.month === picked) ?? current;
+  const any = (data?.months ?? []).some((m) => m.applied > 0 || m.redeemed > 0 || m.yield > 0);
   return (
-    <Widget title="Aplicações por mês" now={now} loading={loading && !data} error={error ?? actions.error} head={data && <div class="big">{brl(total.applied, hidden)}</div>}>
+    <Widget
+      title="Aplicações por mês"
+      now={now}
+      loading={loading && !data}
+      error={error ?? actions.error}
+      head={
+        current && (
+          <>
+            <div class="big">{brl(current.applied, hidden)}</div>
+            <div class="muted">aplicados em {monthName(current.month)}</div>
+          </>
+        )
+      }
+    >
       {data && (
         <>
           {any ? (
             <>
               <Bars
                 hidden={hidden}
-                height={chartHeight(pixels, 230)}
+                height={chartHeight(pixels, 300, 70, 200, 100)}
                 selected={picked}
                 onSelect={(key) => { const m = key.split(':')[0]!; setPicked(picked === m ? null : m); }}
                 data={data.months.flatMap((m) => {
@@ -307,14 +324,23 @@ export function InvMonthsWidget({ now, hidden, pixels }: WidgetProps) {
                 <span class="dot" style={{ background: 'var(--accent)' }} />aplicado<span class="dot" style={{ background: PALETTE[2] }} /> resgatado<span class="dot" style={{ background: 'var(--good)' }} /> rendimento
               </div>
               {month && (
-                <div class="chart-detail">
-                  <strong>{monthName(month.month)}</strong>
-                  <ul>
-                    <li><span>Aplicado</span><span>{brl(month.applied, hidden)}</span></li>
-                    <li><span>Resgatado</span><span>{brl(month.redeemed, hidden)}</span></li>
-                    <li><span>Rendimento recebido</span><span>{brl(month.yield, hidden)}</span></li>
-                    <li><span>Líquido</span><span class={tone(month.applied - month.redeemed)}>{signed(month.applied - month.redeemed, hidden)}</span></li>
-                  </ul>
+                <div class="stat-grid">
+                  <div>
+                    <span class="muted">Aplicado em {monthName(month.month)}</span>
+                    <strong>{brl(month.applied, hidden)}</strong>
+                  </div>
+                  <div>
+                    <span class="muted">Resgatado</span>
+                    <strong>{brl(month.redeemed, hidden)}</strong>
+                  </div>
+                  <div>
+                    <span class="muted">Rendimento</span>
+                    <strong>{brl(month.yield, hidden)}</strong>
+                  </div>
+                  <div>
+                    <span class="muted">Líquido</span>
+                    <strong class={tone(month.applied - month.redeemed)}>{signed(month.applied - month.redeemed, hidden)}</strong>
+                  </div>
                 </div>
               )}
             </>
@@ -490,7 +516,8 @@ export function InvResultWidget({ now, hidden }: WidgetProps) {
   const ranked = (data?.positions ?? []).filter((p) => p.result !== null && p.cost !== null && p.cost > 0).sort((a, b) => b.result! / b.cost! - a.result! / a.cost!);
   const current = ranked.find((p) => p.id === picked) ?? null;
   return (
-    <Widget title="Resultado por posição" now={now} loading={loading && !data} error={error} {...(data && ranked.length === 0 ? { empty: 'Nenhuma posição com custo conhecido.' } : {})}>
+    <Widget title="Resultado por posição" now={now} loading={loading && !data} error={error}>
+      {data && ranked.length === 0 && <div class="muted">Nenhuma posição com custo conhecido. Informe o custo das ações e dos fundos para ver o resultado de cada uma.</div>}
       {ranked.length > 0 && (
         <>
           <DivergingBars
@@ -514,50 +541,44 @@ export function InvResultWidget({ now, hidden }: WidgetProps) {
   );
 }
 
-/** What falls due in each year, at today's value. Pick a year for the positions that fall in it. */
+/** What falls due: the amount by year (pick a year for its positions) and the next positions to fall due, with the days left. */
 export function InvLadderWidget({ now, hidden, pixels }: WidgetProps) {
   const { data, error, loading } = useView();
   const [picked, setPicked] = useState<string | null>(null);
-  const current = data?.ladder.find((l) => l.year === picked) ?? null;
-  const inside = current ? (data?.positions ?? []).filter((p) => p.dueDay?.startsWith(current.year)) : [];
-  return (
-    <Widget title="Escada de vencimentos" now={now} loading={loading && !data} error={error} {...(data && data.ladder.length === 0 ? { empty: 'Nenhuma posição com vencimento.' } : {})}>
-      {data && data.ladder.length > 0 && (
-        <>
-          <Bars
-            hidden={hidden}
-            height={chartHeight(pixels, 190)}
-            selected={picked}
-            onSelect={(key) => setPicked(picked === key ? null : key)}
-            data={data.ladder.map((l) => ({ key: l.year, label: l.year, value: l.value, color: 'var(--chart-2)', tip: `${l.year}\n${hidden ? '••••' : brl(l.value)} em ${l.count} ${l.count === 1 ? 'posição' : 'posições'}` }))}
-          />
-          {current ? <GroupDetail title={current.year} value={current.value} total={data.total} positions={inside} hidden={hidden} /> : <div class="muted">Toque numa barra para ver o que vence naquele ano.</div>}
-        </>
-      )}
-    </Widget>
-  );
-}
-
-/** The next positions to fall due, with the days left. */
-export function InvMaturitiesWidget({ now, hidden }: WidgetProps) {
-  const { data, error, loading } = useView();
   const today = Date.parse(`${now.toISOString().slice(0, 10)}T00:00:00Z`);
   const daysLeft = (day: string) => Math.round((Date.parse(`${day}T00:00:00Z`) - today) / 86_400_000);
+  const due = (data?.positions ?? []).filter((p) => p.dueDay !== null && p.dueDay >= now.toISOString().slice(0, 10)).sort((a, b) => a.dueDay!.localeCompare(b.dueDay!));
+  const list = picked ? due.filter((p) => p.dueDay!.startsWith(picked)) : due;
   return (
-    <Widget title="Próximos vencimentos" now={now} loading={loading && !data} error={error} {...(data && data.maturities.length === 0 ? { empty: 'Nada vence nos próximos 3 anos.' } : {})}>
-      <ul class="rows">
-        {(data?.maturities ?? []).map((m) => {
-          const days = daysLeft(m.dueDay);
-          return (
-            <li key={m.id}>
-              <span class="grow clip" data-tip={`${m.name} · ${m.institution}`}>{m.name}</span>
-              <span class="badge muted">{days <= 0 ? 'hoje' : days === 1 ? '1 dia' : days < 90 ? `${days} dias` : `${Math.round(days / 30)} meses`}</span>
-              <span class="muted">{fullDay(m.dueDay)}</span>
-              <strong>{brlShort(m.value, hidden)}</strong>
-            </li>
-          );
-        })}
-      </ul>
+    <Widget title="Vencimentos" now={now} loading={loading && !data} error={error}>
+      {data && due.length === 0 && <div class="muted">Nenhuma posição com vencimento.</div>}
+      {data && due.length > 0 && (
+        <div class="split-pane">
+          <div class="pane-chart">
+            <Bars
+              hidden={hidden}
+              height={chartHeight(pixels, 150, 90, 220, 120)}
+              selected={picked}
+              onSelect={(key) => setPicked(picked === key ? null : key)}
+              data={data.ladder.map((l) => ({ key: l.year, label: l.year, value: l.value, color: 'var(--chart-2)', tip: `${l.year}\n${hidden ? '••••' : brl(l.value)} em ${l.count} ${l.count === 1 ? 'posição' : 'posições'}` }))}
+            />
+            <div class="muted">{picked ? `Vencem em ${picked}: ${list.length}. Toque na barra de novo para ver todas.` : 'Toque numa barra para ver só as posições daquele ano.'}</div>
+          </div>
+          <ul class="rows pane-list">
+            {list.map((p) => {
+              const days = daysLeft(p.dueDay!);
+              return (
+                <li key={p.id}>
+                  <span class="grow clip" data-tip={`${p.name} · ${p.institution}`}>{p.name}</span>
+                  <span class="badge muted">{days <= 0 ? 'hoje' : days === 1 ? '1 dia' : days < 90 ? `${days} dias` : `${Math.round(days / 30)} meses`}</span>
+                  <span class="muted">{fullDay(p.dueDay!)}</span>
+                  <strong>{brlShort(p.value, hidden)}</strong>
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      )}
     </Widget>
   );
 }
