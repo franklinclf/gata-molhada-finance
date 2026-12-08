@@ -44,15 +44,17 @@ function CostForm({ p, busy, onCost, onDone, cancellable = true, fixed }: { p: P
   };
   return (
     <div class="inline-edit">
-      {modes.length > 1 && <span class="muted">
-        {modes.map((m) => (
-          <button key={m} class={m === mode ? 'link on' : 'link'} aria-pressed={m === mode} onClick={() => setMode(m)}>{modeLabel[m]}</button>
-        ))}
-      </span>}
-      <input type="text" inputMode="decimal" aria-label={`${modeLabel[mode]} de ${p.name}`} placeholder={mode === 'total' ? 'Custo total, ex.: 1.250,00' : 'Por unidade, ex.: 9,85'} value={text} onInput={(e) => setText((e.currentTarget as HTMLInputElement).value)} />
+      {modes.length > 1 && (
+        <span class="seg" role="group" aria-label="Como informar o custo">
+          {modes.map((m) => (
+            <button key={m} class={m === mode ? 'tab on' : 'tab'} aria-pressed={m === mode} onClick={() => setMode(m)}>{modeLabel[m]}</button>
+          ))}
+        </span>
+      )}
+      <input class="search" type="text" inputMode="decimal" aria-label={`${modeLabel[mode]} de ${p.name}`} placeholder={mode === 'total' ? 'Custo total, ex.: 1.250,00' : 'Por unidade, ex.: 9,85'} value={text} onInput={(e) => setText((e.currentTarget as HTMLInputElement).value)} />
       {cost !== null && mode !== 'total' && <span class="muted">Custo total: {brl(cost, false)}</span>}
-      <button class="link" disabled={busy || cost === null} onClick={() => void save()}>Salvar</button>
-      {cancellable && <button class="link" onClick={onDone}>Cancelar</button>}
+      <button class="primary small" disabled={busy || cost === null} onClick={() => void save()}>Salvar</button>
+      {cancellable && <button class="icon small" onClick={onDone}>Cancelar</button>}
     </div>
   );
 }
@@ -111,9 +113,9 @@ function Goal({ view, hidden, onGoal, busy }: { view: InvestmentsView; hidden: b
   if (editing) {
     return (
       <div class="inline-edit">
-        <input type="text" inputMode="decimal" aria-label="Meta de aporte por mês" placeholder="Valor por mês, ex.: 1.000,00" value={text} onInput={(e) => setText((e.currentTarget as HTMLInputElement).value)} />
-        <button class="link" disabled={busy} onClick={() => void save()}>Salvar</button>
-        <button class="link" onClick={() => setEditing(false)}>Cancelar</button>
+        <input class="search" type="text" inputMode="decimal" aria-label="Meta de aporte por mês" placeholder="Valor por mês, ex.: 1.000,00" value={text} onInput={(e) => setText((e.currentTarget as HTMLInputElement).value)} />
+        <button class="primary small" disabled={busy} onClick={() => void save()}>Salvar</button>
+        <button class="icon small" onClick={() => setEditing(false)}>Cancelar</button>
       </div>
     );
   }
