@@ -279,3 +279,52 @@ export function Sparkline({ points, color = 'var(--accent)', tip }: { points: nu
     </svg>
   );
 }
+
+export interface RankRow {
+  key: string;
+  label: string;
+  /** The size of the bar. In `DivergingBars` it carries the sign. */
+  value: number;
+  /** The figure written at the end of the row. */
+  display: string;
+  color?: string;
+  tip?: string;
+}
+
+/** Horizontal bars, one row each: a ranking (what weighs most) read at a glance, with the label first and the figure last. */
+export function HBars({ rows }: { rows: RankRow[] }) {
+  const max = Math.max(1, ...rows.map((r) => Math.abs(r.value)));
+  return (
+    <ul class="hbars">
+      {rows.map((r) => (
+        <li key={r.key} data-tip={r.tip}>
+          <span class="hbar-label clip">{r.label}</span>
+          <span class="hbar-track"><i style={{ width: `${Math.max(2, (Math.abs(r.value) / max) * 100)}%`, background: r.color ?? 'var(--accent)' }} /></span>
+          <span class="hbar-value">{r.display}</span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** Horizontal bars around a zero line: a gain grows to the right (green) and a loss to the left (red). */
+export function DivergingBars({ rows }: { rows: RankRow[] }) {
+  const max = Math.max(1e-9, ...rows.map((r) => Math.abs(r.value)));
+  return (
+    <ul class="hbars diverging">
+      {rows.map((r) => {
+        const width = `${Math.max(2, (Math.abs(r.value) / max) * 100)}%`;
+        return (
+          <li key={r.key} data-tip={r.tip}>
+            <span class="hbar-label clip">{r.label}</span>
+            <span class="hbar-track">
+              <span class="neg">{r.value < 0 && <i style={{ width, background: 'var(--bad)' }} />}</span>
+              <span class="pos">{r.value >= 0 && <i style={{ width, background: 'var(--good)' }} />}</span>
+            </span>
+            <span class={r.value < 0 ? 'hbar-value bad-text' : 'hbar-value good-text'}>{r.display}</span>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}

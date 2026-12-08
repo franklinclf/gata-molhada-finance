@@ -1047,3 +1047,33 @@ input[type='checkbox']:indeterminate::before { transform: scale(1); clip-path: p
   .cost-row .inline-edit { justify-content: flex-start; }
   .cost-row .inline-edit input { flex: 1 1 0; width: auto; }
 }
+.changes-list li { min-height: 0; padding: 3px 6px; }
+.changes-list li::before { content: '•'; color: var(--muted); flex: none; }
+/* A narrow widget wraps its title onto a second line instead of cutting it ("Para revi…"). */
+.widget.col h2, .widget.sm h2 { white-space: normal; text-overflow: clip; line-height: 1.2; }
+.hbars { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.hbars li { display: grid; grid-template-columns: minmax(80px, 140px) minmax(0, 1fr) 92px; gap: 10px; align-items: center; }
+.hbar-label { min-width: 0; }
+.hbar-track { height: 8px; border-radius: var(--radius-pill); background: var(--track); overflow: hidden; }
+.hbar-track i { display: block; height: 100%; border-radius: var(--radius-pill); }
+.hbar-value { white-space: nowrap; font-weight: 600; font-size: 13px; text-align: right; }
+.hbars.diverging .hbar-track { display: grid; grid-template-columns: 1fr 1fr; background: none; overflow: visible; height: 14px; align-items: center; }
+.hbars.diverging .neg, .hbars.diverging .pos { display: flex; height: 8px; background: var(--track); }
+.hbars.diverging .neg { justify-content: flex-end; border-radius: var(--radius-pill) 0 0 var(--radius-pill); }
+.hbars.diverging .pos { border-radius: 0 var(--radius-pill) var(--radius-pill) 0; border-left: 1px solid var(--muted); }
+.hbars.diverging .neg i { border-radius: var(--radius-pill) 0 0 var(--radius-pill); }
+.hbars.diverging .pos i { border-radius: 0 var(--radius-pill) var(--radius-pill) 0; }
+.chart-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr)); gap: 14px; align-items: start; }
+.chart-grid > .panel { margin: 0; }
+.alloc { display: flex; gap: 18px; align-items: center; flex-wrap: wrap; }
+.alloc .rows { flex: 1 1 220px; min-width: 0; }
+
+.cost-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr)); column-gap: 28px; }
+.chart-legend .dot { display: inline-block; width: 10px; height: 10px; margin: 0 5px 0 12px; vertical-align: -1px; }
+.chart-legend .dot:first-child { margin-left: 0; }
+.hbar-label { white-space: normal; }
+.chart-grid { align-items: stretch; }
+@media (max-width: 640px) {
+  .hbars li { grid-template-columns: minmax(0, 1fr) auto; row-gap: 4px; }
+  .hbars li .hbar-track { grid-column: 1 / -1; grid-row: 2; }
+}

@@ -46,7 +46,7 @@ function Line({ line, month, hidden, onChanged, onError }: { line: BudgetLine; m
           </span>
         )}
         <strong class={over ? 'bad-text' : ''}>{brl(line.actual, hidden)}</strong>
-        <span class="muted">{line.budget !== null ? `de ${brl(line.budget, hidden)}` : 'sem limite definido'}</span>
+        {line.budget !== null && <span class="muted">de {brl(line.budget, hidden)}</span>}
         <button class="link" onClick={() => setEditing(!editing)}>
           {line.budget === null ? 'Definir' : 'Editar'}
         </button>
@@ -217,9 +217,15 @@ export function BudgetsPage({ route, now, hidden }: { route: Route; now: Date; h
       ) : data ? (
         <>
           <div class="panel">
-            <div class="big">{brl(data.totals.actual, hidden)}</div>
-            <div class="muted">gastos nas categorias com orçamento, de {brl(data.totals.budget, hidden)}{data.totals.over > 0 ? ` · ${data.totals.over} acima do limite` : ''}</div>
-            <Meter fraction={data.totals.budget > 0 ? data.totals.actual / data.totals.budget : 0} color={data.totals.budget > 0 && data.totals.actual > data.totals.budget ? 'var(--bad)' : data.totals.budget > 0 && data.totals.pace > data.totals.budget ? 'var(--warn)' : undefined} />
+            {data.totals.budget > 0 ? (
+              <>
+                <div class="big">{brl(data.totals.actual, hidden)}</div>
+                <div class="muted">gastos nas categorias com orçamento, de {brl(data.totals.budget, hidden)}{data.totals.over > 0 ? ` · ${data.totals.over} acima do limite` : ''}</div>
+              </>
+            ) : (
+              <div class="muted">Nenhum orçamento neste mês. Defina um limite nas categorias abaixo, peça uma sugestão pela média ou copie o mês anterior.</div>
+            )}
+            {data.totals.budget > 0 && <Meter fraction={data.totals.budget > 0 ? data.totals.actual / data.totals.budget : 0} color={data.totals.actual > data.totals.budget ? 'var(--bad)' : data.totals.pace > data.totals.budget ? 'var(--warn)' : undefined} />}
             {data.elapsedDays > 0 && data.elapsedDays < data.totalDays && data.totals.budget > 0 && (
               <div class={data.totals.pace > data.totals.budget ? 'muted warn-text' : 'muted'}>
                 Dia {data.elapsedDays} de {data.totalDays}. No ritmo atual, o mês fecha em {brl(data.totals.pace, hidden)}.
@@ -263,7 +269,7 @@ export function BudgetsPage({ route, now, hidden }: { route: Route; now: Date; h
                 )}
                 {withoutBudget.length > 0 && (
                   <>
-                    <h3>Gastos sem orçamento</h3>
+                    <h3>Gastos sem orçamento <span class="muted">(sem limite definido)</span></h3>
                     <ul class="rows tall">
                       {withoutBudget.map((l) => (
                         <Line key={`${l.scope}${l.name}${l.budget}`} line={l} month={month} hidden={hidden} onChanged={reload} onError={setMessage} />

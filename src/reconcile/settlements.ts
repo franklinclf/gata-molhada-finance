@@ -1,4 +1,4 @@
-import { localDay } from '../core/time.ts';
+import { localDay, startOfLocalDay } from '../core/time.ts';
 import type { SourceView } from './types.ts';
 
 /** One line per trading day that AUVP writes for the whole settlement: "LIQ BOLSA (Operacoes)- Pregão:03/12/2026", net of fees. */
@@ -31,6 +31,30 @@ export function withoutRolledUpSettlements(views: SourceView[]): SourceView[] {
       const day = TRADING_DAY.exec(t.description)?.[1];
       const sum = day ? pieces.get(`${localDay(t.occurredAt)}|${day}`) : undefined;
       return sum === undefined || Math.abs(sum - t.amount) > TOLERANCE;
+    });
+    return kept.length === v.transactions.length ? v : { ...v, transactions: kept };
+  });
+}
+
+/**
+ * The retired Pierre source saved some card payments twice: once with the time of the payment and once as a date only (midnight).
+ * The timed row joins its twin in the other sources; the date-only one stays alone and counts as a second payment, so the bill
+ * looks paid twice. A date-only row with a timed row of the same account, day, amount and text in that source is dropped.
+ */
+export function withoutDateOnlyTwins(views: SourceView[]): SourceView[] {
+  return views.map((v) => {
+    if (v.sourceId !== 'pierre') return v;
+    const timed = new Map<string, number>();
+    const key = (t: SourceView['transactions'][number]) => `${t.accountExternalId}|${localDay(t.occurredAt)}|${t.amount}|${t.description}`;
+    const isDateOnly = (t: SourceView['transactions'][number]) => t.occurredAt === startOfLocalDay(localDay(t.occurredAt));
+    for (const t of v.transactions) if (!isDateOnly(t)) timed.set(key(t), (timed.get(key(t)) ?? 0) + 1);
+    if (timed.size === 0) return v;
+    const kept = v.transactions.filter((t) => {
+      if (!isDateOnly(t)) return true;
+      const left = timed.get(key(t)) ?? 0;
+      if (left <= 0) return true;
+      timed.set(key(t), left - 1);
+      return false;
     });
     return kept.length === v.transactions.length ? v : { ...v, transactions: kept };
   });

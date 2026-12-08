@@ -243,7 +243,8 @@ export function TransactionsPage({ route, now, hidden }: { route: Route; now: Da
   const toggleFlag = (name: string) => (on: boolean) => set({ [name]: on ? 'true' : null });
   // Filtered to one bill, the payment of that bill stays in the list but not in the totals.
   const byBill = p.get('cycle') !== null;
-  const sums = data ? tileSums(data.sums, data.internal, byBill) : { income: 0, expense: 0, net: 0 };
+  // Card payments, moves between own accounts and investments stay in the list but not in the totals, unless the list is only investments.
+  const sums = data ? tileSums(data.sums, data.internal, byBill || !flag('investmentsOnly')) : { income: 0, expense: 0, net: 0 };
   const resultNote = data ? (byBill ? billPaymentNote(data.internal, hidden) : internalNote(data.internal, hidden)) : null;
   const estimated = data ? estimatedNote(data.estimated, hidden) : null;
   const typeActive = (kind !== 'all' ? 1 : 0) + (p.get('status') ? 1 : 0) + (p.get('installment') ? 1 : 0) + (p.get('recurrence') ? 1 : 0) + sources.length + states.length + ['spendingOnly', 'investmentsOnly', 'future', 'international', 'uncategorized', 'named', 'refunded', 'netSpending', 'hideOwnTransfers'].filter(flag).length;

@@ -19,7 +19,7 @@ export function internalNote(internal: { count: number; income: number; expense:
   const parts = [internal.income > 0 ? `entraram ${money(internal.income)}` : '', internal.expense > 0 ? `saíram ${money(internal.expense)}` : ''].filter(Boolean);
   return `${internal.count} ${internal.count === 1 ? 'movimento' : 'movimentos'} fora de renda e gasto: ${parts.join(' e ')}.`;
 }
-export const INTERNAL_TIP = 'Pagamento de fatura, transferência entre suas contas e investimento não são renda nem gasto. Ligue "Só gastos reais" para tirá-los da lista.';
+export const INTERNAL_TIP = 'Pagamento de fatura, transferência entre suas contas e investimento não são renda nem gasto: ficam na lista, mas fora das somas. Ligue "Só gastos reais" para tirá-los também da lista.';
 
 /** One short line on the installments the bank bills but never listed; null when none is in the result. */
 export function estimatedNote(estimated: { count: number; expense: number }, hidden: boolean): string | null {
@@ -29,11 +29,11 @@ export function estimatedNote(estimated: { count: number; expense: number }, hid
 export const ESTIMATED_TIP = 'O banco cobra estas parcelas na fatura, mas não as listou. Elas já estão no total da fatura e não podem ser editadas.';
 
 /**
- * The totals of the tiles. Filtered to one bill, the payment of that bill is left out: it shows in the list but is money moving between
+ * The totals of the tiles. `leaveOut` takes out the moves that are neither income nor spending (always, except in a list of only investments). Filtered to one bill, the payment of that bill is left out: it shows in the list but is money moving between
  * the account and the card, so counting it would make the purchases and the payment cancel each other out (income = expenses, result 0).
  */
-export function tileSums(sums: { income: number; expense: number; net: number }, internal: { income: number; expense: number }, bill: boolean): { income: number; expense: number; net: number } {
-  if (!bill) return sums;
+export function tileSums(sums: { income: number; expense: number; net: number }, internal: { income: number; expense: number }, leaveOut: boolean): { income: number; expense: number; net: number } {
+  if (!leaveOut) return sums;
   const income = sums.income - internal.income;
   const expense = sums.expense - internal.expense;
   return { income, expense, net: income - expense };

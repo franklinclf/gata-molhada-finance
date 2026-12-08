@@ -272,3 +272,8 @@ test('the monthly investing goal is saved, shown in the view, validated and remo
   assert.equal(put(null), 200);
   assert.equal(investmentsView(store, NOW).monthlyGoal, null);
 });
+
+test('what falls due is added up by year, from today on', () => {
+  const view = investmentsView(seeded(), NOW);
+  assert.deepEqual(view.ladder, [{ year: '2029', value: 105000, count: 1 }, { year: '2031', value: 20000, count: 1 }, { year: '2060', value: 10000, count: 1 }]);
+});

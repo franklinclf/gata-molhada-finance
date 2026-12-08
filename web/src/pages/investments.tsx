@@ -2,7 +2,7 @@ import type { ComponentChildren } from 'preact';
 import { useState } from 'preact/hooks';
 import { api } from '../api.ts';
 import type { InvestmentsView, PositionRow } from '../api.ts';
-import { Bars, LineChart, PALETTE, StackBar } from '../charts.tsx';
+import { Bars, DivergingBars, HBars, LineChart, PALETTE, Ring } from '../charts.tsx';
 import { brl, brlShort, monthName, parseBrl, percent } from '../format.ts';
 import { useLoad } from '../hooks.ts';
 import { Loading } from '../ui.tsx';
@@ -137,10 +137,20 @@ function Months({ view, hidden, onGoal, busy }: { view: InvestmentsView; hidden:
     <>
       <Bars
         hidden={hidden}
-        height={120}
-        valueOnSelected
-        data={view.months.map((m) => ({ key: m.month, label: monthName(m.month).slice(0, 3), value: m.applied, tip: `${monthName(m.month)}: aplicado ${brl(m.applied, hidden)}, resgatado ${brl(m.redeemed, hidden)}, rendimento ${brl(m.yield, hidden)}` }))}
+        height={130}
+        data={view.months.flatMap((m) => {
+          const label = monthName(m.month).slice(0, 3);
+          const tip = `${monthName(m.month)}: aplicado ${brl(m.applied, hidden)}, resgatado ${brl(m.redeemed, hidden)}, rendimento ${brl(m.yield, hidden)}`;
+          return [
+            { key: `${m.month}:a`, group: m.month, label, value: m.applied, color: 'var(--accent)', tip },
+            { key: `${m.month}:r`, group: m.month, label: '', value: m.redeemed, color: PALETTE[2], tip },
+            { key: `${m.month}:y`, group: m.month, label: '', value: m.yield, color: 'var(--good)', tip },
+          ];
+        })}
       />
+      <div class="muted chart-legend">
+        <span class="dot" style={{ background: 'var(--accent)' }} />aplicado<span class="dot" style={{ background: PALETTE[2] }} /> resgatado <span class="dot" style={{ background: 'var(--good)' }} /> rendimento
+      </div>
       <div class="muted">
         Em 12 meses: {brl(total.applied, hidden)} aplicados, {brl(total.redeemed, hidden)} resgatados (líquido {signed(total.applied - total.redeemed, hidden)}) e {brl(total.yield, hidden)} em rendimentos recebidos.
       </div>
@@ -212,6 +222,8 @@ export function InvestmentsPage({ hidden, embedded = false }: { hidden: boolean;
   const byInstitution = new Map<string, PositionRow[]>();
   for (const p of view.positions) byInstitution.set(p.institution, [...(byInstitution.get(p.institution) ?? []), p]);
   const { cost, value, result, positions: counted } = view.withCost;
+  const ranked = view.positions.filter((p) => p.result !== null && p.cost !== null && p.cost > 0).sort((a, b) => b.result! / b.cost! - a.result! / a.cost!);
+  const net = view.months.reduce<number[]>((acc, m) => [...acc, (acc.at(-1) ?? 0) + m.applied - m.redeemed], []);
   const pending = view.positions.filter((p) => p.costFrom === null || p.costStale);
   return frame(
     <>
@@ -241,7 +253,7 @@ export function InvestmentsPage({ hidden, embedded = false }: { hidden: boolean;
             </span>
           </div>
           <div class="muted">A corretora não envia o custo de ações e fundos, nem avisa quando você compra mais. Informe o preço médio que o app dela mostra, e o resultado de cada posição passa a aparecer.</div>
-          <ul class="rows">
+          <ul class="rows cost-list">
             {pending.map((p) => (
               <li key={p.id} class="cost-row">
                 <div class="grow">
@@ -257,38 +269,59 @@ export function InvestmentsPage({ hidden, embedded = false }: { hidden: boolean;
         </section>
       )}
 
-      {view.byKind.length > 0 && (
-        <section class="panel">
-          <h2>Divisão</h2>
-          <StackBar parts={view.byKind.map((k, i) => ({ value: k.value, color: PALETTE[i % PALETTE.length]!, label: `${k.kind}: ${brl(k.value, hidden)}` }))} />
-          <ul class="rows">
-            {view.byKind.map((k, i) => (
-              <li key={k.kind}>
-                <span class="dot" style={{ background: PALETTE[i % PALETTE.length] }} />
-                <span class="grow clip">{k.kind}</span>
-                <span class="muted">{percent(view.total > 0 ? k.value / view.total : 0)}</span>
-                <strong>{brl(k.value, hidden)}</strong>
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
+      <div class="chart-grid">
+        {view.byKind.length > 0 && (
+          <section class="panel">
+            <h2>Alocação</h2>
+            <div class="alloc">
+              <Ring size={150} segments={view.byKind.map((k, i) => ({ key: k.kind, value: k.value, color: PALETTE[i % PALETTE.length]!, tip: `${k.kind}\n${hidden ? '••••' : brl(k.value)} · ${percent(view.total > 0 ? k.value / view.total : 0)}` }))}>
+                <span class="muted">Total</span>
+                <strong>{brlShort(view.total, hidden)}</strong>
+              </Ring>
+              <ul class="rows">
+                {view.byKind.map((k, i) => (
+                  <li key={k.kind}>
+                    <span class="dot" style={{ background: PALETTE[i % PALETTE.length] }} />
+                    <span class="grow clip">{k.kind}</span>
+                    <span class="muted">{percent(view.total > 0 ? k.value / view.total : 0)}</span>
+                    <strong>{brl(k.value, hidden)}</strong>
+                  </li>
+                ))}
+              </ul>
+            </div>
+            {view.byInstitution.length > 1 && (
+              <>
+                <h3>Por instituição</h3>
+                <div class="alloc">
+                  <Ring size={110} segments={view.byInstitution.map((i, n) => ({ key: i.institution, value: i.value, color: PALETTE[(n + 3) % PALETTE.length]!, tip: `${i.institution}\n${hidden ? '••••' : brl(i.value)} · ${percent(view.total > 0 ? i.value / view.total : 0)}` }))}>
+                    <span class="muted">{view.byInstitution.length} instituições</span>
+                  </Ring>
+                  <ul class="rows">
+                    {view.byInstitution.map((i, n) => (
+                      <li key={i.institution}>
+                        <span class="dot" style={{ background: PALETTE[(n + 3) % PALETTE.length] }} />
+                        <span class="grow clip">{i.institution}</span>
+                        <span class="muted">{percent(view.total > 0 ? i.value / view.total : 0)}</span>
+                        <strong>{brl(i.value, hidden)}</strong>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              </>
+            )}
+          </section>
+        )}
 
-      {view.positions.length > 1 && (
-        <section class="panel">
-          <h2>Concentração</h2>
-          <ul class="rows">
-            {view.byIndexer.map((i) => (
-              <li key={i.indexer}>
-                <span class="grow clip">{i.indexer}</span>
-                <span class="muted">{percent(view.total > 0 ? i.value / view.total : 0)}</span>
-                <strong>{brl(i.value, hidden)}</strong>
-              </li>
-            ))}
-          </ul>
-          <div class="muted">Maiores posições: {view.top.slice(0, 3).map((t) => `${t.name} (${percent(t.share)})`).join(', ')}.</div>
-        </section>
-      )}
+        {view.positions.length > 1 && (
+          <section class="panel">
+            <h2>Concentração</h2>
+            <h3>Por indexador</h3>
+            <HBars rows={view.byIndexer.map((i, n) => ({ key: i.indexer, label: i.indexer, value: i.value, color: PALETTE[n % PALETTE.length], display: `${percent(view.total > 0 ? i.value / view.total : 0)} · ${brlShort(i.value, hidden)}`, tip: `${i.indexer}\n${hidden ? '••••' : brl(i.value)}` }))} />
+            <h3>Maiores posições</h3>
+            <HBars rows={view.top.slice(0, 5).map((t) => ({ key: t.id, label: t.name, value: t.share, display: percent(t.share), tip: `${t.name}\n${hidden ? '••••' : brl(t.value)}` }))} />
+          </section>
+        )}
+      </div>
 
       {view.history.length >= 2 && (
         <section class="panel">
@@ -306,6 +339,30 @@ export function InvestmentsPage({ hidden, embedded = false }: { hidden: boolean;
         <h2>Aplicações por mês</h2>
         <Months view={view} hidden={hidden} onGoal={saveGoal} busy={busy} />
       </section>
+
+      <div class="chart-grid">
+        {net.length >= 3 && net.some((n) => n !== 0) && (
+          <section class="panel">
+            <h2>Aporte líquido acumulado</h2>
+            <LineChart points={net} days={view.months.map((m) => `${m.month}-01`)} hidden={hidden} label="Aporte líquido" axis scale="fit" />
+            <div class="note">Soma de aplicações menos resgates, mês a mês, nos últimos 12 meses. Quando a linha sobe, você coloca mais do que tira.</div>
+          </section>
+        )}
+        {ranked.length > 0 && (
+          <section class="panel">
+            <h2>Resultado por posição</h2>
+            <DivergingBars rows={ranked.map((p) => ({ key: p.id, label: p.name, value: p.result! / p.cost!, display: `${p.result! >= 0 ? '+' : '−'}${Math.abs((p.result! / p.cost!) * 100).toFixed(1).replace('.', ',')}%`, tip: `${p.name}\n${hidden ? '••••' : signed(p.result!, false)} sobre ${hidden ? '••••' : brl(p.cost!)}` }))} />
+            <div class="note">Só posições com custo conhecido. Informe o custo das demais no painel de custos.</div>
+          </section>
+        )}
+        {view.ladder.length > 0 && (
+          <section class="panel">
+            <h2>Escada de vencimentos</h2>
+            <Bars hidden={hidden} height={110} data={view.ladder.map((l) => ({ key: l.year, label: l.year, value: l.value, color: 'var(--chart-2)', tip: `${l.year}: ${hidden ? '••••' : brl(l.value)} em ${l.count} ${l.count === 1 ? 'posição' : 'posições'}` }))} />
+            <div class="note">O quanto vence em cada ano, pelo valor de hoje. Mostra se o dinheiro está concentrado em um prazo só.</div>
+          </section>
+        )}
+      </div>
 
       {view.maturities.length > 0 && (
         <section class="panel">

@@ -6,7 +6,12 @@ import { assessBudget, type BudgetOptions, type InstitutionBudget } from './budg
 /** Bank reads used this month per institution, with the display name taken from the freshness records. */
 export function quotaReport(store: Store, now: Date, options: BudgetOptions = {}): InstitutionBudget[] {
   const month = localMonth(now.toISOString());
-  const used = new Map(store.quotaUsage(month).map((u) => [u.institutionKey, u.events]));
+  // Reads saved before two names were known as one bank (Bradescard and Bradesco) are counted under the bank's current key.
+  const used = new Map<string, number>();
+  for (const u of store.quotaUsage(month)) {
+    const key = institutionKey(u.institutionKey);
+    used.set(key, (used.get(key) ?? 0) + u.events);
+  }
   const names = new Map<string, string>();
   const exhausted = new Set<string>();
   for (const f of store.listFreshness()) {
