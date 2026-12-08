@@ -1,4 +1,5 @@
 import { useState } from 'preact/hooks';
+import { IconButton, PencilIcon, PlusIcon } from '../invest-parts.tsx';
 import { api, ApiError } from '../api.ts';
 import type { BudgetLine, SuggestionLine } from '../api.ts';
 import { Meter } from '../charts.tsx';
@@ -47,9 +48,9 @@ function Line({ line, month, hidden, onChanged, onError }: { line: BudgetLine; m
         )}
         <strong class={over ? 'bad-text' : ''}>{brl(line.actual, hidden)}</strong>
         {line.budget !== null && <span class="muted">de {brl(line.budget, hidden)}</span>}
-        <button class="link" onClick={() => setEditing(!editing)}>
-          {line.budget === null ? 'Definir' : 'Editar'}
-        </button>
+        <IconButton label={line.budget === null ? 'Definir limite' : 'Editar limite'} onClick={() => setEditing(!editing)}>
+          {line.budget === null ? <PlusIcon /> : <PencilIcon />}
+        </IconButton>
       </div>
       {line.budget !== null && (
         <>
@@ -261,7 +262,7 @@ export function BudgetsPage({ route, now, hidden }: { route: Route; now: Date; h
             ) : (
               <>
                 {withBudget.length > 0 && (
-                  <ul class="rows tall">
+                  <ul class="budget-grid">
                     {withBudget.map((l) => (
                       <Line key={`${l.scope}${l.name}${l.budget}`} line={l} month={month} hidden={hidden} onChanged={reload} onError={setMessage} />
                     ))}
@@ -270,7 +271,7 @@ export function BudgetsPage({ route, now, hidden }: { route: Route; now: Date; h
                 {withoutBudget.length > 0 && (
                   <>
                     <h3>Gastos sem orçamento <span class="muted">(sem limite definido)</span></h3>
-                    <ul class="rows tall">
+                    <ul class="budget-grid">
                       {withoutBudget.map((l) => (
                         <Line key={`${l.scope}${l.name}${l.budget}`} line={l} month={month} hidden={hidden} onChanged={reload} onError={setMessage} />
                       ))}

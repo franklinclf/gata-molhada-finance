@@ -6,7 +6,6 @@ import { useStoredFlag } from './hooks.ts';
 import { Login } from './Login.tsx';
 import { AccountsPage } from './pages/accounts.tsx';
 import { CardsPage } from './pages/cards.tsx';
-import { InvestmentsPage } from './pages/investments.tsx';
 import { Palette } from './Palette.tsx';
 import { ChatPage } from './pages/chat.tsx';
 import { GoalsPage } from './pages/goals.tsx';
@@ -194,7 +193,7 @@ export function App() {
   if (phase === 'out') return <Login onDone={() => setPhase('in')} />;
 
   const tx = route.params.get('tx');
-  const onDashboard = route.page === '' || route.page === 'dashboard';
+  const onDashboard = route.page === '' || route.page === 'dashboard' || route.page === 'investments';
   const inMore = MORE.some(([id]) => id === (route.page === 'cashflow' || route.page === 'networth' ? 'accounts' : route.page));
   let page;
   switch (route.page) {
@@ -226,7 +225,7 @@ export function App() {
       page = <AccountsPage route={route} now={now} hidden={hidden} />;
       break;
     case 'investments':
-      page = <InvestmentsPage hidden={hidden} />;
+      page = <Dashboard key="investments" page="investments" hidden={hidden} now={now} editing={tools || (more && custom)} />;
       break;
     case 'cashflow':
       page = <AccountsPage route={route} now={now} hidden={hidden} view="cashflow" />;
@@ -240,7 +239,7 @@ export function App() {
       break;
     case '':
     case 'dashboard':
-      page = <Dashboard hidden={hidden} now={now} editing={tools || (more && custom)} />;
+      page = <Dashboard key="dashboard" hidden={hidden} now={now} editing={tools || (more && custom)} />;
       break;
     default:
       page = (

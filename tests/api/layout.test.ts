@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
 import { apiRoute } from '../../src/api/routes.ts';
-import { defaultLayout, GRID_COLUMNS, loadLayout, MIN_SIZES, MOBILE_COLUMNS, parseLayout, saveLayout, WIDGET_IDS } from '../../src/api/layout.ts';
+import { defaultLayout, GRID_COLUMNS, INVESTMENT_WIDGET_IDS, loadLayout, MIN_SIZES, MOBILE_COLUMNS, parseLayout, saveLayout, WIDGET_IDS } from '../../src/api/layout.ts';
 import { openSqliteStore } from '../../src/store/sqlite-store.ts';
 
 const MIGRATIONS = fileURLToPath(new URL('../../migrations', import.meta.url));
@@ -183,4 +183,24 @@ test('a saved layout that still holds "upcoming" loads without it, the others st
   // The phone layout and the old list format drop it too.
   assert.deepEqual(parseLayout({ version: 2, items: [{ id: 'up', widget: 'upcoming', x: 0, y: 0, w: 2, h: 4 }, { id: 'k', widget: 'cards', x: 0, y: 4, w: 2, h: 4 }] }, 'mobile')?.items.map((i) => i.id), ['k']);
   assert.deepEqual(parseLayout({ widgets: [{ id: 'upcoming', hidden: false }, { id: 'cards', hidden: false }] })?.items.map((i) => i.widget), ['cards']);
+});
+
+test('the investments page has its own widgets and layout, apart from the dashboard', () => {
+  const store = openSqliteStore(':memory:', MIGRATIONS);
+  const desktop = defaultLayout('desktop', 'investments');
+  assert.equal(desktop.items.length, INVESTMENT_WIDGET_IDS.length);
+  for (const a of desktop.items) {
+    assert.ok(a.x + a.w <= GRID_COLUMNS);
+    for (const b of desktop.items) assert.equal(a !== b && a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h, false, `${a.id} overlaps ${b.id}`);
+  }
+  assert.equal(defaultLayout('mobile', 'investments').items.length, INVESTMENT_WIDGET_IDS.length);
+  // A widget of the other page is not accepted, and a saved layout stays on its page.
+  assert.deepEqual(parseLayout({ version: 2, items: [{ id: 'a', widget: 'spending', x: 0, y: 0, w: 4, h: 4 }] }, 'desktop', 'investments')?.items, []);
+  assert.deepEqual(parseLayout({ version: 2, items: [{ id: 'a', widget: 'inv-alloc', x: 0, y: 0, w: 4, h: 4 }] }, 'desktop', 'dashboard')?.items, []);
+  const custom = { version: 2 as const, items: [{ id: 'a', widget: 'inv-alloc' as const, x: 0, y: 0, w: 6, h: 4 }] };
+  const put = apiRoute('PUT', '/api/layout', new URLSearchParams({ device: 'desktop', page: 'investments' }), store, NOW, JSON.stringify(custom));
+  assert.equal(put?.status, 200);
+  assert.deepEqual(loadLayout(store, 'desktop', 'investments').items.map((i) => i.id), ['a']);
+  assert.equal(loadLayout(store, 'desktop').items.length, WIDGET_IDS.length, 'the dashboard keeps its own');
+  assert.equal(apiRoute('GET', '/api/layout', new URLSearchParams({ page: 'nope' }), store, NOW, '')?.status, 400);
 });

@@ -55,7 +55,7 @@ const ROUTES: Array<[string, string, number]> = [
   ['cartoes-futuras', 'cards?tab=forecast', 1500],
   ['orcamento', 'budgets', 1300],
   ['patrimonio', 'accounts?view=networth', 1200],
-  ['investimentos', 'accounts?view=investments', 1500],
+  ['investimentos', 'investments', 2400],
   ['metas', 'goals', 1200],
   ['analista', 'chat?c=1', 1100],
   ['calendario', 'calendar', 1500],

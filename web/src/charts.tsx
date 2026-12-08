@@ -291,13 +291,38 @@ export interface RankRow {
   tip?: string;
 }
 
+/** The rows of a ranking can be picked: the one chosen stays at full strength while the others dim, and the page shows its detail. */
+interface Pickable {
+  selected?: string | null | undefined;
+  onSelect?: ((key: string | null) => void) | undefined;
+}
+
+function rowProps(r: RankRow, { selected, onSelect }: Pickable): Record<string, unknown> {
+  const tip = r.tip !== undefined ? { 'data-tip': r.tip } : {};
+  if (!onSelect) return tip;
+  return {
+    ...tip,
+    class: `clickable${selected === r.key ? ' on' : selected ? ' dim' : ''}`,
+    role: 'button',
+    tabIndex: 0,
+    'aria-pressed': selected === r.key,
+    onClick: () => onSelect(selected === r.key ? null : r.key),
+    onKeyDown: (e: KeyboardEvent) => {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        onSelect(selected === r.key ? null : r.key);
+      }
+    },
+  };
+}
+
 /** Horizontal bars, one row each: a ranking (what weighs most) read at a glance, with the label first and the figure last. */
-export function HBars({ rows }: { rows: RankRow[] }) {
+export function HBars({ rows, selected, onSelect }: { rows: RankRow[] } & Pickable) {
   const max = Math.max(1, ...rows.map((r) => Math.abs(r.value)));
   return (
     <ul class="hbars">
       {rows.map((r) => (
-        <li key={r.key} data-tip={r.tip}>
+        <li key={r.key} {...rowProps(r, { selected, onSelect })}>
           <span class="hbar-label clip">{r.label}</span>
           <span class="hbar-track"><i style={{ width: `${Math.max(2, (Math.abs(r.value) / max) * 100)}%`, background: r.color ?? 'var(--accent)' }} /></span>
           <span class="hbar-value">{r.display}</span>
@@ -308,14 +333,14 @@ export function HBars({ rows }: { rows: RankRow[] }) {
 }
 
 /** Horizontal bars around a zero line: a gain grows to the right (green) and a loss to the left (red). */
-export function DivergingBars({ rows }: { rows: RankRow[] }) {
+export function DivergingBars({ rows, selected, onSelect }: { rows: RankRow[] } & Pickable) {
   const max = Math.max(1e-9, ...rows.map((r) => Math.abs(r.value)));
   return (
     <ul class="hbars diverging">
       {rows.map((r) => {
         const width = `${Math.max(2, (Math.abs(r.value) / max) * 100)}%`;
         return (
-          <li key={r.key} data-tip={r.tip}>
+          <li key={r.key} {...rowProps(r, { selected, onSelect })}>
             <span class="hbar-label clip">{r.label}</span>
             <span class="hbar-track">
               <span class="neg">{r.value < 0 && <i style={{ width, background: 'var(--bad)' }} />}</span>
