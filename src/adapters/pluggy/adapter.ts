@@ -94,7 +94,7 @@ export class PluggyAdapter implements SourceAdapter {
     return out;
   }
 
-  async fetchAccounts(): Promise<{ accounts: SourceAccount[]; freshness: Freshness[] }> {
+  async fetchAccounts(): Promise<{ accounts: SourceAccount[]; freshness: Freshness[]; incomplete?: boolean }> {
     // Rebuilt on every read, so an account Pluggy dropped is not asked for again.
     this.kinds.clear();
     this.labels.clear();
@@ -102,10 +102,21 @@ export class PluggyAdapter implements SourceAdapter {
     const freshness: Freshness[] = [];
     const observedAt = this.now().toISOString();
 
+    let incomplete = false;
     for (const item of this.config.items) {
-      freshness.push(this.freshnessOf(item, asRecord(await this.get(`/items/${item.itemId}`), 'pluggy.item'), observedAt));
-
-      const list = asRecord(await this.get(`/accounts?itemId=${item.itemId}`), 'pluggy.accounts');
+      let state: Record<string, unknown>;
+      let list: Record<string, unknown>;
+      try {
+        state = asRecord(await this.get(`/items/${item.itemId}`), 'pluggy.item');
+        list = asRecord(await this.get(`/accounts?itemId=${item.itemId}`), 'pluggy.accounts');
+      } catch (error) {
+        // Meu Pluggy answers 404 for a connection that was deleted there. The other institutions are still read.
+        if (!(error instanceof SourceHttpError) || error.status !== 404) throw error;
+        this.warnings.push(`${item.label}: a conexão não existe mais no Meu Pluggy (HTTP 404), então esta instituição não foi lida. Conecte de novo e troque o id em PLUGGY_ITEMS.`);
+        incomplete = true;
+        continue;
+      }
+      freshness.push(this.freshnessOf(item, state, observedAt));
       for (const raw of asArray(list.results, 'pluggy.accounts.results')) {
         try {
           const account = normalizeAccount(raw, item.label);
@@ -118,14 +129,14 @@ export class PluggyAdapter implements SourceAdapter {
         }
       }
     }
-    return { accounts, freshness };
+    return { accounts, freshness, ...(incomplete ? { incomplete } : {}) };
   }
 
   /**
    * The investment positions of every item. An item that does not offer them, or that answers with an error, is left out of
    * `readItemIds`, so what was saved for it stays as it was, and the report says what happened.
    */
-  async fetchInvestments(): Promise<{ investments: SourceInvestment[]; readItemIds: string[] }> {
+  async fetchInvestments(): Promise<{ investments: SourceInvestment[]; readItemIds: string[]; itemIds: string[] }> {
     const investments: SourceInvestment[] = [];
     const readItemIds: string[] = [];
     for (const item of this.config.items) {
@@ -149,7 +160,7 @@ export class PluggyAdapter implements SourceAdapter {
         this.warnings.push(`${item.label}: posições de investimento indisponíveis (${error instanceof SourceHttpError ? `HTTP ${error.status}` : 'formato inesperado'})`);
       }
     }
-    return { investments, readItemIds };
+    return { investments, readItemIds, itemIds: this.config.items.map((i) => i.itemId) };
   }
 
   /** Reads only the items, which is cheap and does not touch the banks. */
@@ -157,7 +168,12 @@ export class PluggyAdapter implements SourceAdapter {
     const observedAt = this.now().toISOString();
     const out: Freshness[] = [];
     for (const item of this.config.items) {
-      out.push(this.freshnessOf(item, asRecord(await this.get(`/items/${item.itemId}`, false), 'pluggy.item'), observedAt));
+      try {
+        out.push(this.freshnessOf(item, asRecord(await this.get(`/items/${item.itemId}`, false), 'pluggy.item'), observedAt));
+      } catch (error) {
+        // A connection deleted at Meu Pluggy must not stop the check of the others.
+        if (!(error instanceof SourceHttpError) || error.status !== 404) throw error;
+      }
     }
     return out;
   }

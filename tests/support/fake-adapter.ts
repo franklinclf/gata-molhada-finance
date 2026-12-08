@@ -7,7 +7,9 @@ export interface FakeData {
   transactions?: SourceTransaction[];
   bills?: SourceBill[];
   /** Positions a source reports. Only adapters given this answer `fetchInvestments`. */
-  investments?: { investments: SourceInvestment[]; readItemIds: string[] };
+  investments?: { investments: SourceInvestment[]; readItemIds: string[]; itemIds?: string[] };
+  /** The read missed an institution. */
+  incomplete?: boolean;
 }
 
 export class FakeAdapter implements SourceAdapter {
@@ -38,10 +40,10 @@ export class FakeAdapter implements SourceAdapter {
   }
 
   requestRefresh?: () => Promise<RefreshHandle>;
-  fetchInvestments?: () => Promise<{ investments: SourceInvestment[]; readItemIds: string[] }>;
+  fetchInvestments?: () => Promise<{ investments: SourceInvestment[]; readItemIds: string[]; itemIds?: string[] }>;
 
   async fetchAccounts() {
-    return { accounts: this.data.accounts ?? [], freshness: this.data.freshness ?? [] };
+    return { accounts: this.data.accounts ?? [], freshness: this.data.freshness ?? [], ...(this.data.incomplete ? { incomplete: true } : {}) };
   }
 
   async fetchTransactions(since: Date): Promise<SourceTransaction[]> {

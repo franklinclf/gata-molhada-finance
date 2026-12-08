@@ -48,7 +48,8 @@ export interface TransactionRead {
 export interface SourceAdapter {
   readonly id: SourceId;
   readonly capabilities: AdapterCapabilities;
-  fetchAccounts(): Promise<{ accounts: SourceAccount[]; freshness: Freshness[] }>;
+  /** `incomplete` is true when an institution could not be read this time: what the source lists is then not the whole picture, so nothing is pruned from it. */
+  fetchAccounts(): Promise<{ accounts: SourceAccount[]; freshness: Freshness[]; incomplete?: boolean }>;
   /** A cheap read of when each institution was last synced, safe to poll often. Does not touch the banks. */
   fetchFreshness?(): Promise<Freshness[]>;
   fetchTransactions(since: Date): Promise<SourceTransaction[]>;
@@ -59,7 +60,7 @@ export interface SourceAdapter {
    * The investment positions the source reports. `readItemIds` are the institutions whose read worked: only their saved
    * positions are replaced, so one failing institution keeps what it had.
    */
-  fetchInvestments?(): Promise<{ investments: SourceInvestment[]; readItemIds: string[] }>;
+  fetchInvestments?(): Promise<{ investments: SourceInvestment[]; readItemIds: string[]; /** Every institution the source is set up to read, whether or not this read worked. */ itemIds?: string[] }>;
   /** Present only when capabilities.refreshOnDemand is true. */
   requestRefresh?(): Promise<RefreshHandle>;
   /**

@@ -4,7 +4,7 @@ import { readFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Debounce } from './http/deploy-hook.ts';
-import { effectOf, recordAlert, type PluggyEvent } from './http/pluggy-hook.ts';
+import { effectOf, pruneAlerts, recordAlert, type PluggyEvent } from './http/pluggy-hook.ts';
 import { encryptBackupAsync } from './backup/backup.ts';
 import { assertCopyWritten, pruneCopies } from './backup/retention.ts';
 import { ask } from './ai/analyst.ts';
@@ -113,6 +113,7 @@ const deployNow = () => deployDebounce.allow() && (writeFileSync(deployFile, `${
 // Pluggy tells the app when an item changed. Its dashboard sends no headers, so the secret is the last part of the URL.
 const pluggySecret = process.env.PLUGGY_WEBHOOK_SECRET?.trim();
 const pluggyLabels = new Map((loadAdapterEnv(process.env).pluggy?.items ?? []).map((item) => [item.itemId, item.label]));
+pruneAlerts(store, new Set(pluggyLabels.keys()), new Date());
 let observer: Observer | undefined;
 let wakeTimer: NodeJS.Timeout | undefined;
 /** What the events of one burst asked for, merged: a forced read wins over a check, and the oldest start wins. */

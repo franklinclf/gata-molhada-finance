@@ -105,3 +105,21 @@ export function recordAlert(store: AlertStore, itemId: string, alert: Connection
   }
   store.setSetting(ALERTS_KEY, JSON.stringify(alerts), now.toISOString());
 }
+
+/**
+ * Drops the alerts that the configuration already answers: a new connection that is now in PLUGGY_ITEMS, and a deleted connection that
+ * is no longer in it. Alerts are kept until a later event clears them, so without this they outlive the change that fixed them.
+ */
+export function pruneAlerts(store: AlertStore, configuredItemIds: Set<string>, now: Date): number {
+  const alerts = readAlerts(store);
+  let dropped = 0;
+  for (const [itemId, alert] of Object.entries(alerts)) {
+    const known = configuredItemIds.has(itemId);
+    if ((alert.event === 'item/created' && known) || (alert.event === 'item/deleted' && !known)) {
+      delete alerts[itemId];
+      dropped++;
+    }
+  }
+  if (dropped > 0) store.setSetting(ALERTS_KEY, JSON.stringify(alerts), now.toISOString());
+  return dropped;
+}

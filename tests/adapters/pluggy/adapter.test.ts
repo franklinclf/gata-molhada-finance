@@ -36,10 +36,10 @@ function baseRoutes(overrides: FakeRoute[] = []): FakeRoute[] {
   ];
 }
 
-function build(routes: FakeRoute[] = baseRoutes()) {
+function build(routes: FakeRoute[] = baseRoutes(), config: typeof CONFIG = CONFIG) {
   const http = new FakeHttp(routes);
   const snapshots: Array<{ endpoint: string; httpStatus: number; body: unknown }> = [];
-  const adapter = new PluggyAdapter(CONFIG, { http, sink: (s) => snapshots.push(s), now: NOW });
+  const adapter = new PluggyAdapter(config, { http, sink: (s) => snapshots.push(s), now: NOW });
   return { http, snapshots, adapter };
 }
 
@@ -176,7 +176,7 @@ test('investment positions are read per item, with the pages, and a sold one sta
 
 test('an item whose positions cannot be read is left out of readItemIds and never stops the sync', async () => {
   const { adapter } = build(baseRoutes([{ method: 'GET', match: /\/investments\?itemId=item-1/, respond: () => ({ status: 403, body: { message: 'no' } }) }]));
-  assert.deepEqual(await adapter.fetchInvestments(), { investments: [], readItemIds: [] });
+  assert.deepEqual(await adapter.fetchInvestments(), { investments: [], readItemIds: [], itemIds: ['item-1'] });
   assert.deepEqual(adapter.drainWarnings(), ['Bank A: posições de investimento indisponíveis (HTTP 403)']);
 });
 
@@ -230,4 +230,20 @@ test('requestRefresh asks Pluggy to update each item once', async () => {
 test('requestRefresh reports the status Pluggy answered when it refuses every item', async () => {
   const { adapter } = build(baseRoutes([{ method: 'PATCH', match: '/items/item-1', respond: () => ({ status: 400, body: { code: 400 } }) }]));
   await assert.rejects(() => adapter.requestRefresh(), (error: Error) => error.name === 'RefreshRefusedError' && /Bank A: HTTP 400/.test(error.message));
+});
+
+test('a connection deleted at Meu Pluggy (404) is reported and skipped, and the other institutions are still read', async () => {
+  const routes = baseRoutes([
+    { method: 'GET', match: '/items/item-gone', respond: () => ({ status: 404, body: { message: 'not found' } }) },
+  ]);
+  const { adapter } = build(routes, { ...CONFIG, items: [{ label: 'Bank A', itemId: 'item-1' }, { label: 'Old Bank', itemId: 'item-gone' }] });
+  const read = await adapter.fetchAccounts();
+  assert.equal(read.incomplete, true);
+  assert.deepEqual(read.freshness.map((f) => f.institution), ['Bank A']);
+  assert.equal(read.accounts.length, 2);
+  assert.match(adapter.drainWarnings().join('\n'), /Old Bank: a conexão não existe mais/);
+  assert.equal((await adapter.fetchFreshness()).length, 1);
+  // Any other error still stops the read.
+  const broken = build(baseRoutes([{ method: 'GET', match: '/items/item-1', respond: () => ({ status: 500, body: null }) }]));
+  await assert.rejects(broken.adapter.fetchAccounts(), SourceHttpError);
 });

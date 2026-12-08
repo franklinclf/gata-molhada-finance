@@ -86,14 +86,16 @@ async function runSync(adapter: SourceAdapter, deps: SyncDeps, since: Date, opti
   };
 
   try {
-    const { accounts, freshness } = await adapter.fetchAccounts();
+    const { accounts, freshness, incomplete } = await adapter.fetchAccounts();
     const seenAt = now().toISOString();
     store.upsertSourceAccounts(adapter.id, accounts, seenAt);
     for (const entry of freshness) store.upsertFreshness(entry);
     result.accounts = accounts.length;
     result.freshness = freshness.length;
     // An account the provider no longer lists (a reconnected item gets new ids) goes away with its records, so it cannot double a balance.
-    if (accounts.length > 0) {
+    // A read that missed an institution cannot say what is gone, so nothing is removed from this source this time.
+    if (!incomplete) store.retainFreshness(adapter.id, freshness.map((f) => f.institution));
+    if (accounts.length > 0 && !incomplete) {
       const pruned = store.pruneUnseenSourceAccounts(adapter.id, seenAt, options.fullWindow === true);
       if (pruned.skipped) result.warnings.push('accounts: several saved accounts were not listed this time, so none were removed');
     }
@@ -144,8 +146,9 @@ async function runSync(adapter: SourceAdapter, deps: SyncDeps, since: Date, opti
   // Positions come last and never fail the sync: a source without them is the common case.
   if (adapter.fetchInvestments) {
     try {
-      const { investments, readItemIds } = await adapter.fetchInvestments();
+      const { investments, readItemIds, itemIds } = await adapter.fetchInvestments();
       store.replaceSourceInvestments(adapter.id, readItemIds, investments, now().toISOString());
+      if (itemIds) store.pruneSourceInvestmentsExcept(adapter.id, itemIds);
     } catch (error) {
       result.warnings.push(`posições de investimento: ${describe(error)}`);
     }
