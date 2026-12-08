@@ -716,6 +716,10 @@ function investmentIssues(store: Store, now: Date): Array<{ id: string; message:
   const stale = new Map<string, string>();
   for (const p of view.positions) if (p.stale && p.referenceDay) stale.set(p.institution, [stale.get(p.institution) ?? '9999', p.referenceDay].sort()[0]!);
   for (const [institution, day] of stale) issues.push({ id: `stale-positions-${institution}`, message: `As posições de investimento de ${institution} são de ${day.slice(8, 10)}/${day.slice(5, 7)}/${day.slice(0, 4)}. Se você já as vendeu, oculte-as na aba Investimentos; se não, a corretora não está atualizando.` });
+  const missing = view.positions.filter((p) => p.costFrom === null).length;
+  const outdated = view.positions.filter((p) => p.costStale).length;
+  if (missing > 0) issues.push({ id: 'investment-cost-missing', message: `${missing} ${missing === 1 ? 'posição não tem' : 'posições não têm'} custo, então ${missing === 1 ? 'fica' : 'ficam'} fora do resultado dos investimentos. Informe o preço médio na aba Investimentos.` });
+  if (outdated > 0) issues.push({ id: 'investment-cost-outdated', message: `A quantidade de ${outdated} ${outdated === 1 ? 'posição mudou' : 'posições mudaram'} depois de você informar o custo (uma compra ou venda nova). Atualize o custo na aba Investimentos.` });
   if (view.cash >= IDLE_CASH_MIN) issues.push({ id: 'idle-investment-cash', message: `Há ${brlText(view.cash)} parados em conta de investimento, esperando aplicação.` });
   return issues;
 }

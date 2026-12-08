@@ -854,13 +854,13 @@ export function openSqliteStore(path: string, migrationsDir: string): Store {
       return new Set(rows.map((r) => `${r.source_id}:${r.external_id}`));
     },
 
-    listInvestmentCosts(): Map<string, number> {
-      const rows = db.prepare('SELECT source_id, external_id, manual_cost FROM investment_prefs WHERE manual_cost IS NOT NULL').all() as Array<{ source_id: string; external_id: string; manual_cost: number }>;
-      return new Map(rows.map((r) => [`${r.source_id}:${r.external_id}`, r.manual_cost]));
+    listInvestmentCosts(): Map<string, { cost: number; quantity: number | null }> {
+      const rows = db.prepare('SELECT source_id, external_id, manual_cost, manual_quantity FROM investment_prefs WHERE manual_cost IS NOT NULL').all() as Array<{ source_id: string; external_id: string; manual_cost: number; manual_quantity: number | null }>;
+      return new Map(rows.map((r) => [`${r.source_id}:${r.external_id}`, { cost: r.manual_cost, quantity: r.manual_quantity }]));
     },
 
-    setInvestmentCost(sourceId: SourceId, externalId: string, cost: number | null, now: string): void {
-      db.prepare('INSERT INTO investment_prefs (source_id, external_id, hidden, manual_cost, updated_at) VALUES (?, ?, 0, ?, ?) ON CONFLICT(source_id, external_id) DO UPDATE SET manual_cost = excluded.manual_cost, updated_at = excluded.updated_at').run(sourceId, externalId, cost, now);
+    setInvestmentCost(sourceId: SourceId, externalId: string, cost: number | null, quantity: number | null, now: string): void {
+      db.prepare('INSERT INTO investment_prefs (source_id, external_id, hidden, manual_cost, manual_quantity, updated_at) VALUES (?, ?, 0, ?, ?, ?) ON CONFLICT(source_id, external_id) DO UPDATE SET manual_cost = excluded.manual_cost, manual_quantity = excluded.manual_quantity, updated_at = excluded.updated_at').run(sourceId, externalId, cost, cost === null ? null : quantity, now);
     },
 
     setInvestmentHidden(sourceId: SourceId, externalId: string, hidden: boolean, now: string): void {

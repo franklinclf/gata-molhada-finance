@@ -22,6 +22,10 @@ export interface PositionRow {
   cost: number | null;
   /** Where the cost comes from. */
   costFrom: 'source' | 'owner' | null;
+  /** The owner typed the cost for another quantity than the position has now (a purchase or a sale since), so it may be out of date. */
+  costStale: boolean;
+  /** The quantity the position had when the owner typed the cost. */
+  costQuantity: number | null;
   /** Value minus cost, when the cost is known. */
   result: number | null;
   quantity: number | null;
@@ -121,9 +125,10 @@ export function indexerOf(p: { type: string; subtype: string | null; name: strin
   return 'Renda fixa';
 }
 
-function toRow(p: StoredSourceInvestment, today: string, costs: Map<string, number>): PositionRow {
+function toRow(p: StoredSourceInvestment, today: string, costs: Map<string, { cost: number; quantity: number | null }>): PositionRow {
   const id = `${p.sourceId}:${p.externalId}`;
-  const own = costs.get(id);
+  const typed = costs.get(id);
+  const own = typed?.cost;
   const cost = own ?? (p.amountOriginal !== null && p.amountOriginal > 0 ? p.amountOriginal : null);
   return {
     id: `${p.sourceId}:${p.externalId}`,
@@ -135,6 +140,8 @@ function toRow(p: StoredSourceInvestment, today: string, costs: Map<string, numb
     value: p.balance,
     cost,
     costFrom: own !== undefined ? 'owner' : cost !== null ? 'source' : null,
+    costStale: typed !== undefined && typed.quantity !== null && p.quantity !== null && Math.abs(typed.quantity - p.quantity) > 1e-6,
+    costQuantity: typed?.quantity ?? null,
     result: cost !== null ? p.balance - cost : null,
     quantity: p.quantity,
     purchaseDay: p.purchaseDate,

@@ -1035,3 +1035,5 @@ input[type='checkbox']:indeterminate::before { transform: scale(1); clip-path: p
 
 .inline-edit { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; justify-content: flex-end; }
 .inline-edit input { width: 170px; max-width: 100%; }
+.inline-edit .link.on { font-weight: 600; text-decoration: underline; }
+.inline-edit > .muted { display: flex; gap: 10px; flex-basis: 100%; justify-content: flex-end; }
