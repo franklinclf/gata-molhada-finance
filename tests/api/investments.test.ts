@@ -248,3 +248,27 @@ test('a typed cost is marked out of date when the quantity changes later, and th
   assert.equal(put(90000)?.status, 200);
   assert.deepEqual([row().costStale, row().costQuantity], [false, 3]);
 });
+
+test('a position that falls due shows on its day in the calendar, without touching the projected bank balance', async () => {
+  const { calendar } = await import('../../src/api/calendar.ts');
+  const store = seeded();
+  const march = calendar(store, '2029-03', NOW);
+  const day = march.days.find((d) => d.day === '2029-03-01')!;
+  assert.deepEqual(day.maturities.map((m) => [m.name, m.amount]), [['Tesouro Selic 2029', 105000]]);
+  assert.ok(march.days.every((d) => d.day === '2029-03-01' || d.maturities.length === 0));
+  assert.equal(day.projected.length, 0);
+  // Before today and in other months nothing shows.
+  assert.ok(calendar(store, '2026-12', NOW).days.every((d) => d.maturities.length === 0));
+});
+
+test('the monthly investing goal is saved, shown in the view, validated and removable', () => {
+  const store = seeded();
+  const put = (goal: unknown) => apiRoute('PUT', '/api/investments/goal', new URLSearchParams(), store, NOW, JSON.stringify({ goal }))?.status;
+  assert.equal(investmentsView(store, NOW).monthlyGoal, null);
+  assert.equal(put(150000), 200);
+  assert.equal(investmentsView(store, NOW).monthlyGoal, 150000);
+  for (const bad of [0, -1, 10.5, '100']) assert.equal(put(bad), 400, String(bad));
+  assert.equal(investmentsView(store, NOW).monthlyGoal, 150000);
+  assert.equal(put(null), 200);
+  assert.equal(investmentsView(store, NOW).monthlyGoal, null);
+});

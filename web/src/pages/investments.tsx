@@ -95,10 +95,42 @@ function Position({ p, hidden, busy, onHide, onCost }: { p: PositionRow; hidden:
   );
 }
 
-function Months({ view, hidden }: { view: InvestmentsView; hidden: boolean }) {
+function Goal({ view, hidden, onGoal, busy }: { view: InvestmentsView; hidden: boolean; onGoal: (goal: number | null) => Promise<void>; busy: boolean }) {
+  const [editing, setEditing] = useState(false);
+  const [text, setText] = useState('');
+  const now = view.months.at(-1);
+  const goal = view.monthlyGoal;
+  const save = async () => {
+    const cents = text.trim() === '' ? null : parseBrl(text);
+    if (text.trim() !== '' && (cents === null || cents <= 0)) return;
+    await onGoal(cents);
+    setEditing(false);
+  };
+  if (editing) {
+    return (
+      <div class="inline-edit">
+        <input type="text" inputMode="decimal" aria-label="Meta de aporte por mês" placeholder="Valor por mês, ex.: 1.000,00" value={text} onInput={(e) => setText((e.currentTarget as HTMLInputElement).value)} />
+        <button class="link" disabled={busy} onClick={() => void save()}>Salvar</button>
+        <button class="link" onClick={() => setEditing(false)}>Cancelar</button>
+      </div>
+    );
+  }
+  const edit = () => { setText(goal !== null ? (goal / 100).toFixed(2).replace('.', ',') : ''); setEditing(true); };
+  if (goal === null || !now) return <button class="link" onClick={edit}>Definir meta de aporte por mês</button>;
+  const share = Math.min(1, now.applied / goal);
+  return (
+    <div>
+      <div>Meta do mês: {brl(now.applied, hidden)} de {brl(goal, hidden)} ({percent(now.applied / goal)})</div>
+      <div class="meter" role="progressbar" aria-valuenow={Math.round(share * 100)} aria-valuemin={0} aria-valuemax={100}><span style={{ width: `${share * 100}%`, background: share >= 1 ? 'var(--good)' : 'var(--accent)' }} /></div>
+      <button class="link" onClick={edit}>Mudar meta</button>
+    </div>
+  );
+}
+
+function Months({ view, hidden, onGoal, busy }: { view: InvestmentsView; hidden: boolean; onGoal: (goal: number | null) => Promise<void>; busy: boolean }) {
   const total = view.months.reduce((s, m) => ({ applied: s.applied + m.applied, redeemed: s.redeemed + m.redeemed, yield: s.yield + m.yield }), { applied: 0, redeemed: 0, yield: 0 });
   const any = total.applied > 0 || total.redeemed > 0 || total.yield > 0;
-  if (!any) return <p class="muted">Nenhuma aplicação, resgate ou rendimento nos últimos 12 meses.</p>;
+  if (!any) return <><p class="muted">Nenhuma aplicação, resgate ou rendimento nos últimos 12 meses.</p><Goal view={view} hidden={hidden} onGoal={onGoal} busy={busy} /></>;
   return (
     <>
       <Bars
@@ -110,6 +142,7 @@ function Months({ view, hidden }: { view: InvestmentsView; hidden: boolean }) {
       <div class="muted">
         Em 12 meses: {brl(total.applied, hidden)} aplicados, {brl(total.redeemed, hidden)} resgatados (líquido {signed(total.applied - total.redeemed, hidden)}) e {brl(total.yield, hidden)} em rendimentos recebidos.
       </div>
+      <Goal view={view} hidden={hidden} onGoal={onGoal} busy={busy} />
     </>
   );
 }
@@ -143,6 +176,18 @@ export function InvestmentsPage({ hidden, embedded = false }: { hidden: boolean;
     setActionError(null);
     try {
       await api.setInvestmentCost(id, cost);
+      reload();
+    } catch (e) {
+      setActionError(e instanceof Error ? e.message : 'Não foi possível salvar.');
+    } finally {
+      setBusy(false);
+    }
+  };
+  const saveGoal = async (goal: number | null) => {
+    setBusy(true);
+    setActionError(null);
+    try {
+      await api.setInvestmentGoal(goal);
       reload();
     } catch (e) {
       setActionError(e instanceof Error ? e.message : 'Não foi possível salvar.');
@@ -250,7 +295,7 @@ export function InvestmentsPage({ hidden, embedded = false }: { hidden: boolean;
 
       <section class="panel">
         <h2>Aplicações por mês</h2>
-        <Months view={view} hidden={hidden} />
+        <Months view={view} hidden={hidden} onGoal={saveGoal} busy={busy} />
       </section>
 
       {view.maturities.length > 0 && (
