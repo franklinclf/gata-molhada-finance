@@ -136,6 +136,22 @@ export function InvestmentsPage({ hidden, embedded = false }: { hidden: boolean;
         </section>
       )}
 
+      {view.positions.length > 1 && (
+        <section class="panel">
+          <h2>Concentração</h2>
+          <ul class="rows">
+            {view.byIndexer.map((i) => (
+              <li key={i.indexer}>
+                <span class="grow clip">{i.indexer}</span>
+                <span class="muted">{percent(view.total > 0 ? i.value / view.total : 0)}</span>
+                <strong>{brl(i.value, hidden)}</strong>
+              </li>
+            ))}
+          </ul>
+          <div class="muted">Maiores posições: {view.top.slice(0, 3).map((t) => `${t.name} (${percent(t.share)})`).join(', ')}.</div>
+        </section>
+      )}
+
       {view.history.length >= 2 && (
         <section class="panel">
           <h2>Evolução</h2>

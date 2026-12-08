@@ -7,6 +7,7 @@ import { forecast } from '../api/forecast.ts';
 import { listGoals } from '../api/goals.ts';
 import { unregisteredIncome } from '../api/income.ts';
 import { listCategories } from '../api/mutations.ts';
+import { investmentsView } from '../api/investments.ts';
 import { netWorth } from '../api/networth.ts';
 import { outlook } from '../api/outlook.ts';
 import { detectRecurring } from '../api/recurring.ts';
@@ -335,6 +336,27 @@ export const TOOLS: Tool[] = [
     run: (store, now) => {
       const v = netWorth(store, now);
       return { bens: reais(v.assets), dividas: reais(v.liabilities), patrimonio: reais(v.net), itens: v.items.map((i) => ({ nome: i.name, valor: reais(i.liability ? -i.value : i.value) })), historico: v.history.map((p) => ({ dia: p.day, patrimonio: reais(p.net) })) };
+    },
+  },
+  {
+    name: 'investments',
+    help: 'investments {} : o que está investido (posições, por tipo e instituição), custo e resultado onde a fonte informa, vencimentos, caixa esperando aplicação e aplicações, resgates e rendimentos dos últimos 12 meses.',
+    run: (store, now) => {
+      const v = investmentsView(store, now);
+      return {
+        total: reais(v.total),
+        caixaEmContaDeInvestimento: reais(v.cash),
+        resultado: v.withCost.positions > 0 ? { custo: reais(v.withCost.cost), valor: reais(v.withCost.value), ganho: reais(v.withCost.result), posicoes: v.withCost.positions } : null,
+        posicoesSemCusto: v.withoutCost,
+        haDadosDesatualizados: v.stale,
+        porTipo: v.byKind.map((k) => ({ tipo: k.kind, valor: reais(k.value) })),
+        porInstituicao: v.byInstitution.map((i) => ({ instituicao: i.institution, valor: reais(i.value) })),
+        porIndexador: v.byIndexer.map((i) => ({ indexador: i.indexer, valor: reais(i.value) })),
+        maiores: v.top.map((t) => ({ nome: t.name, valor: reais(t.value), parte: Math.round(t.share * 100) })),
+        posicoes: v.positions.map((p) => ({ nome: p.name, instituicao: p.institution, tipo: p.kind, valor: reais(p.value), custo: p.cost === null ? null : reais(p.cost), ganho: p.result === null ? null : reais(p.result), vence: p.dueDay, dadosDe: p.referenceDay, desatualizada: p.stale })),
+        vencimentos: v.maturities.map((m) => ({ nome: m.name, dia: m.dueDay, valor: reais(m.value) })),
+        meses: v.months.map((m) => ({ mes: m.month, aplicado: reais(m.applied), resgatado: reais(m.redeemed), rendimentos: reais(m.yield) })),
+      };
     },
   },
   {

@@ -2,8 +2,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
 import type { CanonicalAccount, CanonicalTransaction } from '../../src/core/canonical.ts';
-import { investmentsView, kindOf } from '../../src/api/investments.ts';
-import { balances, cashFlow } from '../../src/api/views.ts';
+import { indexerOf, investmentsView, kindOf } from '../../src/api/investments.ts';
+import { balances, cashFlow, dataHealth } from '../../src/api/views.ts';
 import { apiRoute } from '../../src/api/routes.ts';
 import { openSqliteStore } from '../../src/store/sqlite-store.ts';
 
@@ -167,4 +167,39 @@ test('a Treasury maturity reported a century late takes the year of its name', a
   const raw = { id: 'p', type: 'FIXED_INCOME', subtype: 'TREASURY', name: 'Tesouro Selic 2031', balance: 100, currencyCode: 'BRL', dueDate: '2131-03-01T00:00:00.000Z' };
   assert.equal(normalizeInvestment(raw, 'Bank')!.dueDate, '2031-03-01');
   assert.equal(normalizeInvestment({ ...raw, name: 'Tesouro Renda+ 2084', dueDate: '2084-12-15T00:00:00.000Z' }, 'Bank')!.dueDate, '2084-12-15');
+});
+
+test('positions are also split by what they follow, and the biggest ones show their share', () => {
+  const view = investmentsView(seeded(), NOW);
+  assert.deepEqual(view.byIndexer.map((i) => i.indexer), ['Renda fixa', 'Fundos imobiliários']);
+  assert.equal(view.top[0]!.name, 'Tesouro Selic 2029');
+  assert.ok(Math.abs(view.top.reduce((s, t) => s + t.share, 0) - 1) < 0.001, 'with five positions or fewer the shares add up to the whole');
+});
+
+test('what a bond follows comes from its rate type, or from its name when the source gives none', () => {
+  const p = (rateType: string | null, name: string, type = 'FIXED_INCOME', subtype: string | null = 'TREASURY') => indexerOf({ type, subtype, name, rateType });
+  assert.equal(p('SELIC', 'Tesouro Selic 2031'), 'Selic');
+  assert.equal(p('IPCA', 'Tesouro IPCA+ 2035'), 'IPCA+');
+  assert.equal(p('CDI', 'CDB X', 'FIXED_INCOME', 'CDB'), 'CDI');
+  assert.equal(p(null, 'Tesouro Prefixado 2032 (LTN)'), 'Prefixado');
+  assert.equal(p(null, 'Debênture Y', 'FIXED_INCOME', null), 'Renda fixa');
+  assert.equal(p(null, 'ABCD3', 'EQUITY', 'STOCK'), 'Ações');
+});
+
+test('old positions and cash left in an investment account raise a notice the owner can act on', () => {
+  const issues = dataHealth(seeded(), NOW).map((i) => i.id);
+  assert.ok(issues.includes('stale-positions-Outro'));
+  assert.equal(issues.includes('idle-investment-cash'), false, 'R$ 300 is below the limit');
+  const store = seeded();
+  store.replaceCanonicalAccounts([account('bank', 'Banco', 500000), account('broker', 'Corretora', 120000)], [], T);
+  assert.ok(dataHealth(store, NOW).some((i) => i.id === 'idle-investment-cash'));
+});
+
+test('the analyst can read the investments in reais', async () => {
+  const { TOOLS } = await import('../../src/ai/analyst-tools.ts');
+  const tool = TOOLS.find((t: { name: string }) => t.name === 'investments');
+  assert.ok(tool, 'the tool exists');
+  const out = (await tool!.run(seeded(), NOW, {} as never)) as { total: number; porTipo: Array<{ tipo: string }> };
+  assert.equal(out.total, 1750);
+  assert.deepEqual(out.porTipo.map((t) => t.tipo), ['Tesouro Direto', 'Fundos imobiliários']);
 });
