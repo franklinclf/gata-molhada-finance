@@ -279,8 +279,18 @@ test('what falls due is added up by year, from today on', () => {
 test('what was put in is added up by purchase day, and a piggy bank is an investment that does not count as income', async () => {
   const view = investmentsView(seeded(), NOW);
   assert.deepEqual(view.invested.at(-1), { day: '2026-12-07', total: 100000 + 25000 + 10000 });
+  // The line ends at the cost shown beside it, even for positions that do not say when they were bought.
+  assert.equal(view.invested.at(-1)!.total, view.withCost.cost);
   const { evidenceRole } = await import('../../src/api/roles.ts');
   assert.equal(evidenceRole('Atividades de empreendedorismo', 'Fintech Payment Optimization Piggybank'), 'investment');
   assert.equal(evidenceRole(null, 'Resgate Cofrinho'), 'investment');
   assert.equal(evidenceRole(null, 'Rendimento Cofrinho'), null);
+});
+
+test('a position with a cost and no purchase day counts from the first day the chart knows, so the line ends at the total cost', async () => {
+  const { investedByDay } = await import('../../src/api/investments.ts');
+  const row = (cost: number | null, purchaseDay: string | null) => ({ cost, purchaseDay }) as never;
+  const line = investedByDay([row(1000, '2026-12-05'), row(3000, null), row(500, null), row(null, '2026-12-01'), row(700, '2027-01-10')], '2026-12-08', '2026-12-02');
+  assert.deepEqual(line, [{ day: '2026-12-02', total: 3500 }, { day: '2026-12-05', total: 4500 }, { day: '2026-12-08', total: 4500 }]);
+  assert.deepEqual(investedByDay([row(null, null)], '2026-12-08', null), []);
 });

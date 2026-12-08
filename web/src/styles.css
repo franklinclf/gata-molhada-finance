@@ -1216,3 +1216,4 @@ input[type='checkbox']:indeterminate::before { transform: scale(1); clip-path: p
 @media (max-width: 900px) { .outlook-split { grid-template-columns: 1fr; } }
 .accent-field { display: flex; flex-direction: row; align-items: center; gap: 12px; }
 .cash-grid { align-items: stretch; }
+.short-chart { display: flex; flex-direction: column; gap: 10px; padding: 8px 0; }

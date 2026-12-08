@@ -171,10 +171,17 @@ export function setMonthlyGoal(store: Store, goal: unknown, now: Date): { ok: tr
   return { ok: true };
 }
 
-/** The cost of the positions that say when they were bought, summed day by day up to today (a step line). Empty when none says. */
-function investedByDay(positions: PositionRow[], today: string): Array<{ day: string; total: number }> {
-  const events = positions.filter((p) => p.cost !== null && p.purchaseDay !== null && p.purchaseDay <= today).map((p) => [p.purchaseDay!, p.cost!] as const).sort((a, b) => a[0].localeCompare(b[0]));
-  if (events.length === 0) return [];
+/**
+ * The cost of the positions, summed day by day up to today (a step line). A position that does not say when it was bought counts from
+ * the first day the chart has any other mark (the first stored total or the first dated purchase, whichever is earlier), so that the line ends at
+ * the same sum as the cost shown beside it. Empty when no position has a cost.
+ */
+export function investedByDay(positions: PositionRow[], today: string, firstHistoryDay: string | null): Array<{ day: string; total: number }> {
+  const withCost = positions.filter((p) => p.cost !== null && (p.purchaseDay === null || p.purchaseDay <= today));
+  if (withCost.length === 0) return [];
+  const dated = withCost.filter((p) => p.purchaseDay !== null).map((p) => p.purchaseDay!).sort();
+  const fallback = [dated[0], firstHistoryDay].filter((d): d is string => d != null).sort()[0] ?? today;
+  const events = withCost.map((p) => [p.purchaseDay ?? fallback, p.cost!] as const).sort((a, b) => a[0].localeCompare(b[0]));
   const byDay = new Map<string, number>();
   let total = 0;
   for (const [day, cost] of events) {
@@ -253,6 +260,6 @@ export function investmentsView(store: Store, now: Date, options: ViewOptions = 
     months: [...months.values()],
     monthlyGoal: monthlyGoalOf(store),
     history: store.positionHistory().map((h) => ({ day: h.day, total: h.total })),
-    invested: investedByDay(positions, today),
+    invested: investedByDay(positions, today, store.positionHistory()[0]?.day ?? null),
   };
 }

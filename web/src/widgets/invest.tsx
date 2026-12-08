@@ -40,14 +40,47 @@ export function InvTotalWidget({ now, hidden, config, setConfig, pixels }: Widge
   const bench = useLoad(() => (first ? api.investmentBenchmarks(first) : Promise.resolve(null)), [first, view], 3_600_000, `benchmarks-${first}`);
   const height = chartHeight(pixels, 250, 90, 260, 140);
   let chart: preact.ComponentChildren = null;
-  if (data && view === 'value') {
+  // A portfolio that is a few days old has no line worth drawing on a time scale: the days since the first application are few, so the chart shows the totals side by side.
+  const spanDays = first ? Math.round((Date.parse(`${today}T00:00:00Z`) - Date.parse(`${first}T00:00:00Z`)) / 86_400_000) : 0;
+  const short = spanDays < 30 || (data?.history.length ?? 0) < 3;
+  const since = first ? `${first.slice(8, 10)}/${first.slice(5, 7)}` : '';
+  if (data && view === 'value' && short && data.withCost.positions > 0) {
+    const rows: RankRow[] = [
+      { key: 'invested', label: 'Aplicado', value: data.withCost.cost, display: brl(data.withCost.cost, hidden), color: PALETTE[2]! },
+      { key: 'gross', label: 'Bruto', value: data.withCost.value, display: brl(data.withCost.value, hidden), color: 'var(--accent)' },
+    ];
+    chart = (
+      <div class="short-chart">
+        <HBars rows={rows} />
+        <div class="muted">
+          {spanDays < 30 ? (spanDays <= 0 ? 'Carteira de hoje' : `Carteira com ${spanDays} ${spanDays === 1 ? 'dia' : 'dias'}, desde ${since}`) + ': o gráfico de linha aparece com mais de 30 dias de histórico.' : 'Poucos registros do valor da carteira ao longo do tempo: o gráfico de linha aparece quando houver mais.'}
+        </div>
+      </div>
+    );
+  } else if (data && view === 'value') {
     const series: CompareSeries[] = [];
     if (data.invested.length > 0) series.push({ key: 'invested', label: 'Valor aplicado', color: PALETTE[2]!, step: true, points: data.invested.map((i) => ({ day: i.day, value: i.total })) });
     const gross = data.history.length > 0 ? data.history.map((h) => ({ day: h.day, value: h.total })) : [{ day: today, value: data.total }];
     series.push({ key: 'gross', label: 'Valor bruto', color: 'var(--accent)', points: gross.at(-1)?.day === today ? gross : [...gross, { day: today, value: data.total }] });
     chart = <CompareChart series={series} height={height} format={(v) => brlShort(Math.round(v), hidden)} />;
   }
-  if (data && view === 'return') {
+  if (data && view === 'return' && short && data.withCost.cost > 0 && bench.data) {
+    const mine = (data.withCost.result / data.withCost.cost) * 100;
+    const rows: RankRow[] = [
+      { key: 'portfolio', label: 'Carteira', value: mine, display: pct(mine), color: 'var(--accent)' },
+      ...bench.data.series.map((b, i) => {
+        const last = b.points.at(-1);
+        const value = last ? last.index - 100 : 0;
+        return { key: b.key, label: b.label, value, display: pct(value), color: PALETTE[(i + 1) % PALETTE.length]! };
+      }),
+    ];
+    chart = (
+      <div class="short-chart">
+        <DivergingBars rows={rows} />
+        <div class="muted">{spanDays <= 0 ? 'Rentabilidade de hoje' : `Rentabilidade desde ${since} (${spanDays} ${spanDays === 1 ? 'dia' : 'dias'})`}: a comparação em linha aparece com mais histórico.</div>
+      </div>
+    );
+  } else if (data && view === 'return') {
     const lines: CompareSeries[] = (bench.data?.series ?? []).map((b, i) => ({ key: b.key, label: b.label, color: PALETTE[(i + 1) % PALETTE.length]!, points: b.points.map((p) => ({ day: p.day, value: p.index - 100 })) }));
     const mine = data.withCost.cost > 0 ? (data.withCost.result / data.withCost.cost) * 100 : null;
     if (mine !== null) lines.push({ key: 'portfolio', label: 'Carteira', color: 'var(--accent)', points: first && first < today ? [{ day: first, value: 0 }, { day: today, value: mine }] : [{ day: today, value: mine }] });
