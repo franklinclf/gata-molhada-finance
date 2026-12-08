@@ -189,10 +189,8 @@ test('what a bond follows comes from its rate type, or from its name when the so
 test('old positions and cash left in an investment account raise a notice the owner can act on', () => {
   const issues = dataHealth(seeded(), NOW).map((i) => i.id);
   assert.ok(issues.includes('stale-positions-Outro'));
-  assert.equal(issues.includes('idle-investment-cash'), false, 'R$ 300 is below the limit');
-  const store = seeded();
-  store.replaceCanonicalAccounts([account('bank', 'Banco', 500000), account('broker', 'Corretora', 120000)], [], T);
-  assert.ok(dataHealth(store, NOW).some((i) => i.id === 'idle-investment-cash'));
+  // Cash waiting in an investment account is shown on the page, not raised as a notice.
+  assert.equal(issues.includes('idle-investment-cash'), false);
 });
 
 test('the analyst can read the investments in reais', async () => {
@@ -276,4 +274,13 @@ test('the monthly investing goal is saved, shown in the view, validated and remo
 test('what falls due is added up by year, from today on', () => {
   const view = investmentsView(seeded(), NOW);
   assert.deepEqual(view.ladder, [{ year: '2029', value: 105000, count: 1 }, { year: '2031', value: 20000, count: 1 }, { year: '2060', value: 10000, count: 1 }]);
+});
+
+test('what was put in is added up by purchase day, and a piggy bank is an investment that does not count as income', async () => {
+  const view = investmentsView(seeded(), NOW);
+  assert.deepEqual(view.invested.at(-1), { day: '2026-12-07', total: 100000 + 25000 + 10000 });
+  const { evidenceRole } = await import('../../src/api/roles.ts');
+  assert.equal(evidenceRole('Atividades de empreendedorismo', 'Fintech Payment Optimization Piggybank'), 'investment');
+  assert.equal(evidenceRole(null, 'Resgate Cofrinho'), 'investment');
+  assert.equal(evidenceRole(null, 'Rendimento Cofrinho'), null);
 });

@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'preact/hooks';
+import { IconButton, PencilIcon, TrashIcon } from '../icons.tsx';
 import { api, ApiError } from '../api.ts';
 import { ago, dayMonth } from '../format.ts';
 import { createPasskey, guessDeviceName, passkeysSupported } from '../passkey.ts';
@@ -107,13 +108,17 @@ function GroupsPanel({ items, groups, run }: { items: CategoryRow[]; groups: str
         <h2>Grupos ({groups.length})</h2>
         <button class="chip" onClick={() => open(null)}>+ Novo grupo</button>
       </div>
-      <ul class="rows">
+      <ul class="mini-grid">
         {groups.map((g) => (
           <li key={g}>
             <span class="grow clip">{g}</span>
             <span class="muted">{items.filter((c) => c.parent === g).length} categorias</span>
-            <button class="link" onClick={() => open(g)}>Editar</button>
-            <button class="link" onClick={() => window.confirm(`Desfazer o grupo "${g}"? As categorias dele ficam sem grupo. Se o grupo tiver orçamento, ele também será removido, em todos os meses.`) && void run(() => api.deleteGroup(g))}>Desfazer grupo</button>
+            <IconButton label="Editar grupo" onClick={() => open(g)}>
+              <PencilIcon />
+            </IconButton>
+            <IconButton label="Desfazer grupo" onClick={() => window.confirm(`Desfazer o grupo "${g}"? As categorias dele ficam sem grupo. Se o grupo tiver orçamento, ele também será removido, em todos os meses.`) && void run(() => api.deleteGroup(g))}>
+              <TrashIcon />
+            </IconButton>
           </li>
         ))}
       </ul>
@@ -182,13 +187,13 @@ function CategoriesTab({ hidden }: { hidden: boolean }) {
       {c.custom && <span class="badge info">sua</span>}
       <span class="muted">{c.count === 1 ? '1 transação' : `${c.count} transações`}</span>
       <span>{brl(c.amount, hidden)}</span>
-      <button class="link" onClick={() => { setEditing(editing === c.name ? null : c.name); setNewName(c.name); }}>
-        Renomear
-      </button>
+      <IconButton label="Renomear" onClick={() => { setEditing(editing === c.name ? null : c.name); setNewName(c.name); }}>
+        <PencilIcon />
+      </IconButton>
       {c.custom && (
-        <button class="link" onClick={() => window.confirm(`Excluir a categoria "${c.name}"? As transações dela voltam para a categoria que a fonte informa.`) && void run(() => api.deleteCategory(c.name))}>
-          Excluir
-        </button>
+        <IconButton label="Excluir categoria" onClick={() => window.confirm(`Excluir a categoria "${c.name}"? As transações dela voltam para a categoria que a fonte informa.`) && void run(() => api.deleteCategory(c.name))}>
+          <TrashIcon />
+        </IconButton>
       )}
       {editing === c.name && (
         <form
@@ -259,6 +264,7 @@ function CategoriesTab({ hidden }: { hidden: boolean }) {
           </ul>
         </section>
       )}
+      <div class="chart-grid cat-grid">
       {order.map((group) => (
         <section class="panel" key={group || 'none'}>
           <div class="panel-head">
@@ -268,6 +274,7 @@ function CategoriesTab({ hidden }: { hidden: boolean }) {
           <ul class="rows">{[...byGroup.get(group)!].sort((a, b) => b.amount - a.amount).map(row)}</ul>
         </section>
       ))}
+      </div>
       <datalist id="category-names">
         {data.items.map((x) => (
           <option key={x.name} value={x.name} />
@@ -352,9 +359,9 @@ function SecurityTab({ now }: { now: Date }) {
                 <div>{p.name}</div>
                 <div class="muted">criada {ago(p.createdAt, now)} · {p.lastUsedAt ? `usada ${ago(p.lastUsedAt, now)}` : 'nunca usada'}</div>
               </div>
-              <button class="link" disabled={!full} onClick={() => void run(() => api.deletePasskey(p.id))}>
-                Remover
-              </button>
+              <IconButton label="Remover passkey" disabled={!full} onClick={() => void run(() => api.deletePasskey(p.id))}>
+                <TrashIcon />
+              </IconButton>
             </li>
           ))}
         </ul>
@@ -380,9 +387,9 @@ function SecurityTab({ now }: { now: Date }) {
                 </div>
                 <div class="muted">usado {ago(d.lastUsedAt, now)} · vale até {d.expiresAt.slice(0, 10).split('-').reverse().join('/')}</div>
               </div>
-              <button class="link" disabled={!full} onClick={() => void run(() => api.forgetDevice(d.id))}>
-                Esquecer
-              </button>
+              <IconButton label="Esquecer este aparelho" disabled={!full} onClick={() => void run(() => api.forgetDevice(d.id))}>
+                <TrashIcon />
+              </IconButton>
             </li>
           ))}
         </ul>

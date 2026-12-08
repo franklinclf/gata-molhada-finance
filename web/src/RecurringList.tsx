@@ -1,4 +1,5 @@
 import { useState } from 'preact/hooks';
+import { IconButton, PencilIcon, XIcon } from './icons.tsx';
 import { api } from './api.ts';
 import type { RecurringItem } from './api.ts';
 import { brl, dayMonth, parseBrl } from './format.ts';
@@ -75,7 +76,7 @@ export function RecurringList({ items, today, hidden, onChanged }: { items: Recu
       {items.length === 0 ? (
         <div class="empty">Nenhuma ainda.</div>
       ) : (
-        <ul class="rows tall">
+        <ul class="mini-grid wide recurring-grid">
           {items.map((r) => {
             const id = rowId(r);
             // A loan comes from its registration in Contas, so it has nothing to edit or remove here.
@@ -93,9 +94,9 @@ export function RecurringList({ items, today, hidden, onChanged }: { items: Recu
                   {brl(r.amount, hidden)}
                 </strong>
                 {!loan && (
-                  <button class="small" aria-expanded={open === id} onClick={() => setOpen(open === id ? null : id)}>
-                    {open === id ? 'Fechar' : 'Editar'}
-                  </button>
+                  <IconButton label={open === id ? 'Fechar a edição' : 'Editar'} onClick={() => setOpen(open === id ? null : id)}>
+                    {open === id ? <XIcon /> : <PencilIcon />}
+                  </IconButton>
                 )}
                 {open === id && !loan && (
                   <div class="recurring-edit">

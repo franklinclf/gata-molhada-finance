@@ -1,0 +1,63 @@
+import type { ComponentChildren } from 'preact';
+
+const svg = { width: 16, height: 16, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-width': 2, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'aria-hidden': true } as const;
+export const PencilIcon = () => (
+  <svg {...svg}>
+    <path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z" />
+  </svg>
+);
+export const EyeOffIcon = () => (
+  <svg {...svg}>
+    <path d="M17.9 17.9A10 10 0 0 1 12 20C5 20 1 12 1 12a18 18 0 0 1 5.1-5.9M9.9 4.2A9 9 0 0 1 12 4c7 0 11 8 11 8a18 18 0 0 1-2.2 3.2M1 1l22 22M14.1 14.1a3 3 0 0 1-4.2-4.2" />
+  </svg>
+);
+export const EyeIcon = () => (
+  <svg {...svg}>
+    <path d="M1 12S5 4 12 4s11 8 11 8-4 8-11 8S1 12 1 12Z" />
+    <circle cx="12" cy="12" r="3" />
+  </svg>
+);
+export const PlusIcon = () => (
+  <svg {...svg}>
+    <path d="M12 5v14M5 12h14" />
+  </svg>
+);
+
+/** A small round button that holds only a symbol; its name is the tooltip and the label for screen readers. */
+export function IconButton({ label, onClick, disabled, children }: { label: string; onClick: () => void; disabled?: boolean | undefined; children: ComponentChildren }) {
+  return (
+    <button type="button" class="icon-btn sm" aria-label={label} data-tip={label} disabled={disabled} onClick={onClick}>
+      {children}
+    </button>
+  );
+}
+export const XIcon = () => (
+  <svg {...svg}>
+    <path d="M6 6l12 12M18 6L6 18" />
+  </svg>
+);
+export const TrashIcon = () => (
+  <svg {...svg}>
+    <path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14M10 11v6M14 11v6" />
+  </svg>
+);
+export const SparkIcon = () => (
+  <svg {...svg}>
+    <path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8ZM19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8Z" />
+  </svg>
+);
+export const ListIcon = () => (
+  <svg {...svg}>
+    <path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01" />
+  </svg>
+);
+export const UndoIcon = () => (
+  <svg {...svg}>
+    <path d="M3 7v6h6M3 13a9 9 0 1 0 3-7" />
+  </svg>
+);
+export const CheckIcon = () => (
+  <svg {...svg}>
+    <path d="M5 12l5 5L20 7" />
+  </svg>
+);

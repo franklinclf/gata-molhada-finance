@@ -40,7 +40,7 @@ const DESCRIPTION: Array<[RegExp, Role]> = [
  * Buying or selling a security, a bond or crypto, or a broker's own movements. The words say it, whatever label the source put on it:
  * a bank may call a purchase "Shopping", and a broker labels a Treasury purchase "Same person transfer".
  */
-const INVESTMENT_TEXT = /tesouro direto|provisao de compra|(compra|venda) de renda (variavel|fixa)|(compra|venda) de cripto|valor recebido de investimentos|\bliq bolsa\b|\bcor (itaucor )?(liquidacao|operacoes b3)\b|conta remunerada|aplicacao automatica/;
+const INVESTMENT_TEXT = /tesouro direto|provisao de compra|(compra|venda) de renda (variavel|fixa)|(compra|venda) de cripto|valor recebido de investimentos|\bliq bolsa\b|\bcor (itaucor )?(liquidacao|operacoes b3)\b|conta remunerada|aplicacao automatica|\b(piggybank|cofrinhos?)\b/;
 
 /** What an investment pays out: a dividend, a share of profit, interest. It is income, unlike moving money in or out of the investment. */
 const YIELD_TEXT = /^(rendimentos?|lucro)\b|\bcor (rendimento|dividendos?|jscp|jcp|btc)\b|\b(dividendos?|proventos?|jscp|jcp|juros sobre capital)\b|\bpagamento de cupom\b|\bcupom (de )?juros\b/;

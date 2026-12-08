@@ -136,37 +136,8 @@ export function Goal({ view, hidden, onGoal, busy }: { view: InvestmentsView; hi
 }
 
 
-const svg = { width: 16, height: 16, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-width': 2, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'aria-hidden': true } as const;
-export const PencilIcon = () => (
-  <svg {...svg}>
-    <path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z" />
-  </svg>
-);
-export const EyeOffIcon = () => (
-  <svg {...svg}>
-    <path d="M17.9 17.9A10 10 0 0 1 12 20C5 20 1 12 1 12a18 18 0 0 1 5.1-5.9M9.9 4.2A9 9 0 0 1 12 4c7 0 11 8 11 8a18 18 0 0 1-2.2 3.2M1 1l22 22M14.1 14.1a3 3 0 0 1-4.2-4.2" />
-  </svg>
-);
-export const EyeIcon = () => (
-  <svg {...svg}>
-    <path d="M1 12S5 4 12 4s11 8 11 8-4 8-11 8S1 12 1 12Z" />
-    <circle cx="12" cy="12" r="3" />
-  </svg>
-);
-export const PlusIcon = () => (
-  <svg {...svg}>
-    <path d="M12 5v14M5 12h14" />
-  </svg>
-);
-
-/** A small round button that holds only a symbol; its name is the tooltip and the label for screen readers. */
-export function IconButton({ label, onClick, disabled, children }: { label: string; onClick: () => void; disabled?: boolean | undefined; children: ComponentChildren }) {
-  return (
-    <button type="button" class="icon-btn sm" aria-label={label} data-tip={label} disabled={disabled} onClick={onClick}>
-      {children}
-    </button>
-  );
-}
+export { EyeIcon, EyeOffIcon, IconButton, PencilIcon, PlusIcon } from './icons.tsx';
+import { EyeIcon, EyeOffIcon, IconButton, PencilIcon, PlusIcon } from './icons.tsx';
 
 /** Height a chart can take inside a widget: what is left of the widget after the lines around it. */
 export const chartHeight = (pixels: { height: number } | undefined, reserve: number, min = 90, max = 240, fallback = 120): number =>

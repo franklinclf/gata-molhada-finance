@@ -235,6 +235,7 @@ export const api = {
     request<{ ok: true }>(`/api/investments/${encodeURIComponent(id)}`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ hidden }) }),
   setInvestmentCost: (id: string, cost: number | null) =>
     request<{ ok: true }>(`/api/investments/${encodeURIComponent(id)}`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ cost }) }),
+  investmentBenchmarks: (from: string) => request<{ fetchedAt: string | null; series: Array<{ key: string; label: string; points: Array<{ day: string; index: number }> }> }>(`/api/investments/benchmarks?from=${from}`),
   setInvestmentGoal: (goal: number | null) =>
     request<{ ok: true }>('/api/investments/goal', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ goal }) }),
   addAsset: (name: string, kind: 'asset' | 'liability', value: number | null) =>

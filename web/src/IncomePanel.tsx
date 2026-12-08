@@ -1,4 +1,5 @@
 import type { ComponentChildren } from 'preact';
+import { IconButton, PencilIcon, TrashIcon } from './icons.tsx';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { api } from './api.ts';
 import { brl, monthName, parseBrl } from './format.ts';
@@ -111,8 +112,12 @@ export function IncomePanel({ months, hidden, focus = false, prefill = null }: {
             <li key={i.id}>
               <span class="grow clip">{i.name} <span class="muted" title="Se o dia cair em fim de semana ou feriado">dia {i.dayOfMonth} · {RULES.find((r) => r.value === i.nonBusinessRule)?.short}</span></span>
               <strong>{brl(i.amount, hidden)}</strong>
-              <button class="link" onClick={() => setForm({ id: i.id, name: i.name, amount: String(i.amount / 100).replace('.', ','), day: String(i.dayOfMonth), rule: i.nonBusinessRule })}>Editar</button>
-              <button class="link" onClick={() => window.confirm(`Remover a renda “${i.name}”? A previsão deixa de contar esse valor.`) && void run(() => api.deleteIncome(i.id))}>Remover</button>
+              <IconButton label="Editar renda" onClick={() => setForm({ id: i.id, name: i.name, amount: String(i.amount / 100).replace('.', ','), day: String(i.dayOfMonth), rule: i.nonBusinessRule })}>
+                <PencilIcon />
+              </IconButton>
+              <IconButton label="Remover renda" onClick={() => window.confirm(`Remover a renda “${i.name}”? A previsão deixa de contar esse valor.`) && void run(() => api.deleteIncome(i.id))}>
+                <TrashIcon />
+              </IconButton>
             </li>
           ))}
         </ul>

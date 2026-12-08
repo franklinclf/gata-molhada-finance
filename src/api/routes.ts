@@ -16,6 +16,7 @@ import { createLoan, deleteLoan, loansView, type LoanResult } from './loans.ts';
 import { createManual, deleteManual, updateManual, type ManualResult } from './manual.ts';
 import { compareMonths, isMonth } from './compare.ts';
 import { categoryTrend } from './trends.ts';
+import { benchmarkView } from './benchmarks.ts';
 import { investmentsView, setMonthlyGoal } from './investments.ts';
 import { addAsset, deleteAsset, netWorth, setAssetValue, updateAsset, type AssetResult } from './networth.ts';
 import { budgetsFor, copyBudgets, createBudgets, setBudget, suggestBudgets, type BudgetResult } from './budgets.ts';
@@ -283,6 +284,11 @@ export function apiRoute(method: string, pathname: string, params: URLSearchPara
     }
     case 'investments': {
       if (parts.length === 2) return method === 'GET' ? { status: 200, body: investmentsView(store, now, opts) } : methodNotAllowed();
+      if (parts.length === 3 && id === 'benchmarks') {
+        if (method !== 'GET') return methodNotAllowed();
+        const from = params.get('from') ?? '';
+        return /^\d{4}-\d{2}-\d{2}$/.test(from) ? { status: 200, body: benchmarkView(store, from) } : badRequest('from must be YYYY-MM-DD');
+      }
       if (parts.length === 3 && id === 'goal') {
         if (method !== 'PUT') return methodNotAllowed();
         const input = parseBody(body);
