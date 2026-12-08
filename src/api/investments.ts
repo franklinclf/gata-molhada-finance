@@ -14,6 +14,8 @@ export interface PositionRow {
   /** What kind of investment it is, in the owner's words (Tesouro Direto, Ações, Fundos imobiliários ...). */
   kind: string;
   code: string | null;
+  /** What it pays or follows (Selic, IPCA+, CDI, Prefixado), or the market it is in (Ações, Fundos imobiliários). */
+  indexer: string;
   /** What it is worth now, in cents. */
   value: number;
   /** What was put in, when the source says. */
@@ -52,6 +54,9 @@ export interface InvestmentsView {
   stale: boolean;
   byKind: Array<{ kind: string; value: number }>;
   byInstitution: Array<{ institution: string; value: number }>;
+  byIndexer: Array<{ indexer: string; value: number }>;
+  /** The biggest positions with their share of the total, so a concentration is easy to see. */
+  top: Array<{ id: string; name: string; value: number; share: number }>;
   positions: PositionRow[];
   /** Positions with a balance that the owner chose to hide. */
   hiddenPositions: PositionRow[];
@@ -103,12 +108,24 @@ export function activeInvestments(store: Store): { visible: StoredSourceInvestme
   return { visible, hidden };
 }
 
+/** What a position follows. Fixed income says it in `rateType`; a Treasury bond with no index in its name is a fixed-rate one. */
+export function indexerOf(p: { type: string; subtype: string | null; name: string; rateType: string | null }): string {
+  if (p.type !== 'FIXED_INCOME') return kindOf(p.type, p.subtype);
+  const rate = (p.rateType ?? '').toUpperCase();
+  if (rate === 'SELIC') return 'Selic';
+  if (rate === 'IPCA') return 'IPCA+';
+  if (rate === 'CDI' || rate === 'DI') return 'CDI';
+  if (rate === 'PRE' || rate === 'PREFIXADO' || /prefixado|ltn|ntn-f/i.test(p.name)) return 'Prefixado';
+  return 'Renda fixa';
+}
+
 function toRow(p: StoredSourceInvestment, today: string): PositionRow {
   return {
     id: `${p.sourceId}:${p.externalId}`,
     institution: p.institution,
     name: p.name,
     kind: kindOf(p.type, p.subtype),
+    indexer: indexerOf(p),
     code: p.code,
     value: p.balance,
     cost: p.amountOriginal !== null && p.amountOriginal > 0 ? p.amountOriginal : null,
@@ -170,6 +187,8 @@ export function investmentsView(store: Store, now: Date, options: ViewOptions = 
     stale: positions.some((p) => p.stale),
     byKind: sumBy((p) => p.kind, 'kind'),
     byInstitution: sumBy((p) => p.institution, 'institution'),
+    byIndexer: sumBy((p) => p.indexer, 'indexer'),
+    top: positions.slice(0, 5).map((p) => ({ id: p.id, name: p.name, value: p.value, share: positions.reduce((s, x) => s + x.value, 0) > 0 ? p.value / positions.reduce((s, x) => s + x.value, 0) : 0 })),
     positions,
     hiddenPositions,
     maturities: positions

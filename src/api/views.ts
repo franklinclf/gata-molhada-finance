@@ -13,6 +13,7 @@ import { pendingSyncKey } from '../scheduler/defaults.ts';
 import { AUVP_SOURCE, connectionIssuesKey } from '../core/sources.ts';
 import type { Store } from '../store/store.ts';
 import { readAlerts } from '../http/pluggy-hook.ts';
+import { investmentsView } from './investments.ts';
 import { isSweep } from './roles.ts';
 import { stamp, type Stamped } from './stamp.ts';
 import { effectiveTransactions, visibleAccounts, visibleLimitGroups, type EffectiveTransaction, type ViewOptions } from './scope.ts';
@@ -522,6 +523,7 @@ export function dataHealth(store: Store, now: Date): HealthIssue[] {
   if (view.totals.outstanding > view.totals.creditLimit && view.totals.creditLimit > 0) issues.push({ id: 'owed-total', message: 'O total de faturas fechadas e não pagas passa do limite somado dos cartões. Isso indica pagamentos não reconhecidos.' });
   issues.push(...debtAboveIssuerBalance(view));
   issues.push(...silentAccounts(store, now));
+  issues.push(...investmentIssues(store, now));
   // A source that has not been read for far longer than its daily rhythm means the sync is stuck, not that nothing happened.
   for (const f of store.listFreshness()) {
     if (f.consentExpiresAt && Date.parse(f.consentExpiresAt) < now.getTime()) continue;
@@ -704,4 +706,20 @@ export function freshness(store: Store, now: Date, refreshOnDemand: string[] = [
 
 export function findings(store: Store, includeResolved: boolean) {
   return store.listFindings({ includeResolved });
+}
+
+/** Positions whose figures are old, and cash left waiting in an investment account. Both are things the owner can act on. */
+const IDLE_CASH_MIN = 50_000;
+function investmentIssues(store: Store, now: Date): Array<{ id: string; message: string }> {
+  const issues: Array<{ id: string; message: string }> = [];
+  const view = investmentsView(store, now);
+  const stale = new Map<string, string>();
+  for (const p of view.positions) if (p.stale && p.referenceDay) stale.set(p.institution, [stale.get(p.institution) ?? '9999', p.referenceDay].sort()[0]!);
+  for (const [institution, day] of stale) issues.push({ id: `stale-positions-${institution}`, message: `As posições de investimento de ${institution} são de ${day.slice(8, 10)}/${day.slice(5, 7)}/${day.slice(0, 4)}. Se você já as vendeu, oculte-as na aba Investimentos; se não, a corretora não está atualizando.` });
+  if (view.cash >= IDLE_CASH_MIN) issues.push({ id: 'idle-investment-cash', message: `Há ${brlText(view.cash)} parados em conta de investimento, esperando aplicação.` });
+  return issues;
+}
+
+function brlText(cents: number): string {
+  return `R$ ${(cents / 100).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 }
