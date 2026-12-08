@@ -39,3 +39,14 @@ test('formats a readable table with a caveat', () => {
   assert.match(lines.at(-1) ?? '', /real bank usage may be higher/);
   assert.deepEqual(formatQuotaReport([]), ['No bank reads recorded this month.']);
 });
+
+test('reads saved under an old name of a bank count under the bank it is now known as', () => {
+  const store = openSqliteStore(':memory:', MIGRATIONS);
+  store.registerSource({ id: 'pluggy', kind: 'aggregator', capabilities: {} }, NOW.toISOString());
+  const at = NOW.toISOString();
+  store.upsertFreshness({ sourceId: 'pluggy', institution: 'BTG', lastUpdatedAt: '2026-10-26T09:00:00.000Z', observedAt: at });
+  store.upsertFreshness({ sourceId: 'pluggy', institution: 'BTGPactual', lastUpdatedAt: '2026-10-26T12:00:00.000Z', observedAt: at });
+  const rows = quotaReport(store, NOW);
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0]!.used, 2);
+});

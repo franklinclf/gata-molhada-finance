@@ -26,3 +26,14 @@ test('a settlement written as one net line in one source and as gross plus fees 
   const alone = [view('auvp', auvp.transactions)];
   assert.equal(withoutRolledUpSettlements(alone), alone);
 });
+
+test('a card payment the retired source saved twice, with a time and as a date only, counts once', async () => {
+  const { withoutDateOnlyTwins } = await import('../../src/reconcile/settlements.ts');
+  const timed = { ...tx('t', '2026-08-14', 222201, 'Pagamento recebido'), occurredAt: '2026-08-14T17:28:56.097Z' };
+  const dateOnly = { ...tx('d', '2026-08-14', 222201, 'Pagamento recebido'), occurredAt: '2026-08-14T03:00:00.000Z' };
+  const other = { ...tx('o', '2026-08-14', 5000, 'Padaria'), occurredAt: '2026-08-14T03:00:00.000Z' };
+  const alone = { ...tx('a', '2026-09-14', 100, 'Pagamento recebido'), occurredAt: '2026-09-14T03:00:00.000Z' };
+  const [pierre, pluggy] = withoutDateOnlyTwins([view('pierre', [timed, dateOnly, other, alone]), view('pluggy', [dateOnly])]);
+  assert.deepEqual(pierre!.transactions.map((t) => t.externalId), ['t', 'o', 'a']);
+  assert.equal(pluggy!.transactions.length, 1, 'other sources are left as they are');
+});

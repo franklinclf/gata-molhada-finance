@@ -68,6 +68,8 @@ export interface InvestmentsView {
   hiddenPositions: PositionRow[];
   /** Positions that end within three years, soonest first. */
   maturities: Array<{ id: string; name: string; institution: string; dueDay: string; value: number }>;
+  /** What falls due in each year, from the first one on, for every position with a due day (the ladder of maturities). */
+  ladder: Array<{ year: string; value: number; count: number }>;
   /** The last twelve months, oldest first. */
   months: InvestmentMonth[];
   /** What the owner wants to put into investments each month, in cents. Null when none was set. */
@@ -225,6 +227,13 @@ export function investmentsView(store: Store, now: Date, options: ViewOptions = 
       .filter((p) => p.dueDay !== null && dayNumber(p.dueDay) >= dayNumber(today) && dayNumber(p.dueDay) <= limit)
       .sort((a, b) => a.dueDay!.localeCompare(b.dueDay!))
       .map((p) => ({ id: p.id, name: p.name, institution: p.institution, dueDay: p.dueDay!, value: p.value })),
+    ladder: [...positions.filter((p) => p.dueDay !== null && p.dueDay >= today).reduce((m, p) => {
+      const year = p.dueDay!.slice(0, 4);
+      const row = m.get(year) ?? { year, value: 0, count: 0 };
+      row.value += p.value;
+      row.count += 1;
+      return m.set(year, row);
+    }, new Map<string, { year: string; value: number; count: number }>()).values()].sort((a, b) => a.year.localeCompare(b.year)),
     months: [...months.values()],
     monthlyGoal: monthlyGoalOf(store),
     history: store.positionHistory().map((h) => ({ day: h.day, total: h.total })),
