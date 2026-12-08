@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'preact/hooks';
 import type { ComponentChildren } from 'preact';
-import { CheckIcon, GripIcon, IconButton, PencilIcon, TrashIcon, UndoIcon, XIcon } from '../icons.tsx';
+import { ArrowRightIcon, CheckIcon, ChevronDownIcon, ChevronUpIcon, GripIcon, IconButton, PencilIcon, TopIcon, TrashIcon, UndoIcon, XIcon } from '../icons.tsx';
 import { useDnd } from '../dnd.ts';
 import { Info } from '../Info.tsx';
 import { api, ApiError } from '../api.ts';
@@ -54,9 +54,12 @@ function AccountsTab({ hidden }: { hidden: boolean }) {
   };
   return (
     <>
-      <p class="muted">Contas e cartões ocultos saem de todos os totais, gráficos e listas. Os dados continuam sendo lidos e você pode voltar a mostrá-los aqui.</p>
+      <div class="cat-toolbar">
+        <span class="muted">Contas e cartões</span>
+        <Info label="Sobre ocultar contas" tip="Contas e cartões ocultos saem de todos os totais, gráficos e listas.\nOs dados continuam sendo lidos e você pode voltar a mostrá-los aqui." />
+      </div>
       {toggleError && <div class="error" role="alert">{toggleError}</div>}
-      <div class="note" role="status">{toggled}</div>
+      {toggled && <div class="note" role="status">{toggled}</div>}
       <div class="chart-grid">
       {[...byInstitution].map(([institution, list]) => (
         <section class="panel" key={institution}>
@@ -156,6 +159,15 @@ function CategoriesTab({ hidden }: { hidden: boolean }) {
       reload();
     } catch (e) {
       setMessage(e instanceof Error ? e.message : 'Não foi possível concluir.');
+    }
+  };
+  // The rule covers the next transactions that come with the source name. Joining the name covers the ones already here, even when a choice of yours or a shortcut on a description beats the rule.
+  const mapOrphan = async (from: string, to: string) => {
+    await api.saveRule({ name: `Fonte: ${from}`, autoName: true, active: true, conditions: { match: 'all', items: [{ field: 'sourceLabel', operator: 'equals', value: from }] }, actions: { category: to } });
+    try {
+      await api.renameCategory(from, to);
+    } catch (e) {
+      throw new Error(`A regra foi criada, mas "${from}" não pôde ser juntada a "${to}": ${e instanceof Error ? e.message : 'erro'}`);
     }
   };
   const dnd = useDnd<string>((category, target) => {
@@ -273,7 +285,7 @@ function CategoriesTab({ hidden }: { hidden: boolean }) {
                   placeholder="Mapear para..."
                   value=""
                   categories={placed}
-                  onChange={(category) => category !== '' && void run(() => api.saveRule({ name: `Fonte: ${c.name}`, active: true, conditions: { match: 'all', items: [{ field: 'sourceLabel', operator: 'equals', value: c.name }] }, actions: { category } }))}
+                  onChange={(category) => category !== '' && void run(() => mapOrphan(c.name, category))}
                 />
               </li>
             ))}
@@ -364,10 +376,11 @@ function SecurityTab({ now }: { now: Date }) {
   return (
     <>
       {!full && <div class="note">Você entrou por um aparelho confiável. Para criar ou remover passkeys e aparelhos, saia e entre de novo com a senha e o código ou com uma passkey.</div>}
+      <div class="data-grid">
       <section class="panel">
-        <h2>Passkeys</h2>
-        <div class="muted">
-          Entrar com a biometria do aparelho (Touch ID, impressão digital do celular, Windows Hello) ou PIN, sem digitar senha. Ficam no gerenciador do navegador ou do sistema (iCloud, Google), então uma passkey criada no Mac pode valer no Chrome do celular logado na mesma conta.
+        <div class="panel-head">
+          <h2>Passkeys</h2>
+          <Info label="Sobre as passkeys" tip={'Entrar com a biometria do aparelho (Touch ID, impressão digital do celular, Windows Hello) ou PIN, sem digitar senha.\nFicam no gerenciador do navegador ou do sistema (iCloud, Google), então uma passkey criada no Mac pode valer no Chrome do celular logado na mesma conta.\nRemover aqui apaga só o registro do servidor. Apague também a passkey no gerenciador do aparelho, se quiser.'} />
         </div>
         {!data.passkeysAvailable || !passkeysSupported() ? (
           <div class="note">{data.passkeysAvailable ? 'Este navegador não oferece passkeys.' : 'Passkeys ainda não foram ligadas no servidor (falta PUBLIC_ORIGIN com https).'}</div>
@@ -393,11 +406,12 @@ function SecurityTab({ now }: { now: Date }) {
             </li>
           ))}
         </ul>
-        <div class="note">Remover aqui apaga só o registro do servidor. Apague também a passkey no gerenciador do aparelho, se quiser.</div>
       </section>
       <section class="panel">
-        <h2>Aparelhos confiáveis</h2>
-        <div class="muted">Um aparelho confiável fica conectado por até 30 dias sem uso (e no máximo 90 dias desde que foi marcado), sem pedir senha de novo. Marque só aparelhos seus. "Sair" tira o aparelho da lista.</div>
+        <div class="panel-head">
+          <h2>Aparelhos confiáveis</h2>
+          <Info label="Sobre os aparelhos confiáveis" tip={'Um aparelho confiável fica conectado por até 30 dias sem uso (e no máximo 90 dias desde que foi marcado), sem pedir senha de novo.\nMarque só aparelhos seus. "Sair" tira o aparelho da lista.'} />
+        </div>
         {!here && (
           <div class="recat">
             <button class="icon" disabled={!full} onClick={() => void run(() => api.trustDevice(guessDeviceName()), 'Este aparelho agora é confiável.')}>
@@ -422,6 +436,7 @@ function SecurityTab({ now }: { now: Date }) {
           ))}
         </ul>
       </section>
+      </div>
       {message && <div class="note" role="status">{message}</div>}
     </>
   );
@@ -459,8 +474,10 @@ function DecisionsPanel() {
   };
   return (
     <section class="panel">
-      <h2>Decisões anteriores</h2>
-      <div class="muted">Veja o que a IA aplicou sozinha e o que você aceitou ou recusou. Dá para mudar de ideia em cada uma ou limpar em massa.</div>
+      <div class="panel-head">
+        <h2>Decisões anteriores</h2>
+        <Info label="Sobre as decisões" tip="O que a IA aplicou sozinha e o que você aceitou ou recusou. Dá para mudar de ideia em cada uma ou limpar em massa." />
+      </div>
       <div class="tabs">
         {(['applied', 'accepted', 'rejected', 'skipped'] as const).map((s) => (
           <button key={s} class={status === s ? 'tab on' : 'tab'} onClick={() => setStatus(s)}>
@@ -490,33 +507,33 @@ function DecisionsPanel() {
               <div class="links" data-no-nav>
                 {d.status === 'applied' && (
                   <>
-                    <button class="primary small" onClick={() => void run(() => api.decide(d.key, 'accept', choice[d.key] ?? d.category))}>
-                      Confirmar
-                    </button>
-                    <button class="icon small" onClick={() => void run(() => api.decide(d.key, 'reject'))}>
-                      Voltar à fonte
-                    </button>
+                    <IconButton label="Confirmar" onClick={() => void run(() => api.decide(d.key, 'accept', choice[d.key] ?? d.category))}>
+                      <CheckIcon />
+                    </IconButton>
+                    <IconButton label="Voltar à fonte" onClick={() => void run(() => api.decide(d.key, 'reject'))}>
+                      <UndoIcon />
+                    </IconButton>
                   </>
                 )}
                 {d.status === 'accepted' && (
                   <>
-                    <button class="primary small" onClick={() => void run(() => api.decide(d.key, 'accept', choice[d.key] ?? d.rule ?? d.category))}>
-                      Trocar
-                    </button>
-                    <button class="icon small" onClick={() => void run(() => api.decide(d.key, 'reset'))}>
-                      Desfazer
-                    </button>
+                    <IconButton label="Trocar a categoria" onClick={() => void run(() => api.decide(d.key, 'accept', choice[d.key] ?? d.rule ?? d.category))}>
+                      <CheckIcon />
+                    </IconButton>
+                    <IconButton label="Desfazer" onClick={() => void run(() => api.decide(d.key, 'reset'))}>
+                      <UndoIcon />
+                    </IconButton>
                   </>
                 )}
                 {(d.status === 'rejected' || d.status === 'skipped') && (
-                  <button class="icon small" onClick={() => void run(() => api.decide(d.key, 'reset'))}>
-                    Perguntar de novo
-                  </button>
+                  <IconButton label="Perguntar de novo" onClick={() => void run(() => api.decide(d.key, 'reset'))}>
+                    <UndoIcon />
+                  </IconButton>
                 )}
                 {d.sampleTransactionId && (
-                  <button class="link" onClick={() => patchParams({ tx: d.sampleTransactionId })}>
-                    Ver
-                  </button>
+                  <IconButton label="Ver a transação" onClick={() => patchParams({ tx: d.sampleTransactionId })}>
+                    <ArrowRightIcon />
+                  </IconButton>
                 )}
               </div>
             </li>
@@ -574,33 +591,46 @@ function AiTab({ hidden }: { hidden: boolean }) {
   return (
     <>
       <section class="panel">
-        <h2>Categorização automática</h2>
-        <dl class="facts">
-          <dt>Situação</dt>
-          <dd>{job.enabled ? `ligada (${job.model})` : 'desligada (precisa de AI_ENABLED=on e da chave da OpenRouter no servidor)'}</dd>
-          <dt>Última execução</dt>
-          <dd>{job.lastRunAt ? `${job.lastRunAt.slice(0, 16).replace('T', ' ')} · ${job.lastResult}` : (job.lastResult ?? 'nunca')}</dd>
-          <dt>Gasto no mês</dt>
-          <dd>
-            US$ {data.spentThisMonth.toFixed(3)}
-            {data.monthlyBudget !== null ? ` de US$ ${data.monthlyBudget.toFixed(2)}` : ''}
-          </dd>
-          <dt>De onde vem</dt>
-          <dd>
-            O app registrou US$ {data.recordedThisMonth.toFixed(3)} em respostas.{' '}
-            {data.keyThisMonth
-              ? `A chave soma US$ ${data.keyThisMonth.usd.toFixed(3)} no OpenRouter (lido às ${data.keyThisMonth.at.slice(11, 16)} UTC), o que inclui testes e avaliações feitos com a mesma chave. O limite vale para o maior dos dois.`
-              : 'A leitura do total da chave no OpenRouter ainda não aconteceu; ela roda a cada 10 minutos.'}
-          </dd>
-          <dt>Já aplicadas</dt>
-          <dd>{data.applied} descrições, com confiança alta</dd>
-          <dt>Quem decidiu cada descrição</dt>
-          <dd>
-            Das {data.coverage.descriptions} descrições diferentes: {data.coverage.byRule} por sua escolha ou regra, {data.coverage.bySource} pela tradução do que o banco diz, {data.coverage.byAi} pela IA, {data.coverage.waiting} esperando você, {data.coverage.rejected} que você ou a IA recusou e {data.coverage.open} ainda sem decisão. A IA decide por descrição, não por transação; por isso as sugestões diminuem quando as descrições já têm resposta. Só as {data.coverage.open} sem decisão entram numa nova rodada.
-          </dd>
-        </dl>
-        <div class="note">
-          O modelo recebe o texto da descrição, o sentido (entrou ou saiu), o banco e o tipo da conta, os rótulos da fonte, o código do estabelecimento (MCC), quantas vezes e em quantos meses o texto aparece, uma faixa de valor (nunca o valor), a parcela e a forma (Pix, TED, boleto). Também recebe como você categorizou textos parecidos (até 40) e as respostas que você rejeitou (até 15). Categorias que você escolher ou regras que você criar sempre valem mais que a IA, e sugestões de confiança média ou baixa só valem depois que você aceita.
+        <div class="panel-head">
+          <h2>Categorização automática</h2>
+          <Info
+            label="O que o modelo recebe"
+            tip={'O modelo recebe o texto da descrição, o sentido (entrou ou saiu), o banco e o tipo da conta, os rótulos da fonte, o código do estabelecimento (MCC), quantas vezes e em quantos meses o texto aparece, uma faixa de valor (nunca o valor), a parcela e a forma (Pix, TED, boleto).\nTambém recebe como você categorizou textos parecidos (até 40) e as respostas que você rejeitou (até 15).\nCategorias que você escolher ou regras que você criar sempre valem mais que a IA, e sugestões de confiança média ou baixa só valem depois que você aceita.'}
+          />
+        </div>
+        <div class="tile-grid">
+          <div class="tile">
+            <span class="muted">Situação</span>
+            <strong>{job.enabled ? 'ligada' : 'desligada'}</strong>
+            <span class="muted clip">{job.enabled ? job.model : 'precisa de AI_ENABLED=on e da chave da OpenRouter no servidor'}</span>
+          </div>
+          <div class="tile">
+            <span class="muted">Última execução</span>
+            <strong>{job.lastRunAt ? job.lastRunAt.slice(0, 16).replace('T', ' ') : 'nunca'}</strong>
+            <span class="muted clip">{job.lastRunAt ? job.lastResult : (job.lastResult ?? '')}</span>
+          </div>
+          <div class="tile">
+            <span class="muted">
+              Gasto no mês{' '}
+              <Info
+                label="De onde vem o gasto"
+                tip={`O app registrou US$ ${data.recordedThisMonth.toFixed(3)} em respostas.\n${data.keyThisMonth ? `A chave soma US$ ${data.keyThisMonth.usd.toFixed(3)} no OpenRouter (lido às ${data.keyThisMonth.at.slice(11, 16)} UTC), o que inclui testes e avaliações feitos com a mesma chave. O limite vale para o maior dos dois.` : 'A leitura do total da chave no OpenRouter ainda não aconteceu; ela roda a cada 10 minutos.'}`}
+              />
+            </span>
+            <strong>US$ {data.spentThisMonth.toFixed(3)}</strong>
+            <span class="muted">{data.monthlyBudget !== null ? `de US$ ${data.monthlyBudget.toFixed(2)}` : 'sem limite'}</span>
+          </div>
+          <div class="tile">
+            <span class="muted">
+              Quem decidiu{' '}
+              <Info
+                label="Quem decidiu cada descrição"
+                tip={`Das ${data.coverage.descriptions} descrições diferentes: ${data.coverage.byRule} por sua escolha ou regra, ${data.coverage.bySource} pela tradução do que o banco diz, ${data.coverage.byAi} pela IA, ${data.coverage.waiting} esperando você, ${data.coverage.rejected} que você ou a IA recusou e ${data.coverage.open} ainda sem decisão.\nA IA decide por descrição, não por transação; por isso as sugestões diminuem quando as descrições já têm resposta. Só as ${data.coverage.open} sem decisão entram numa nova rodada.`}
+              />
+            </span>
+            <strong>{data.coverage.descriptions - data.coverage.open} de {data.coverage.descriptions}</strong>
+            <span class="muted">{data.applied} aplicadas pela IA com confiança alta</span>
+          </div>
         </div>
         <div class="row-head">
           <span class="muted">{running ?? 'Roda sob demanda, além da rodada automática a cada 10 minutos.'}</span>
@@ -637,16 +667,16 @@ function AiTab({ hidden }: { hidden: boolean }) {
                 </div>
                 <CategorySelect value={choice[s.key] ?? s.category} categories={categories.data?.items} onChange={(value) => setChoice({ ...choice, [s.key]: value })} />
                 <div class="links" data-no-nav>
-                  <button class="primary small" onClick={() => void run(() => api.acceptAi(s.key, choice[s.key] ?? s.category))}>
-                    Aceitar
-                  </button>
-                  <button class="icon small" onClick={() => void run(() => api.rejectAi(s.key))}>
-                    Não
-                  </button>
+                  <IconButton label="Aceitar" onClick={() => void run(() => api.acceptAi(s.key, choice[s.key] ?? s.category))}>
+                    <CheckIcon />
+                  </IconButton>
+                  <IconButton label="Recusar" onClick={() => void run(() => api.rejectAi(s.key))}>
+                    <XIcon />
+                  </IconButton>
                   {s.sampleTransactionId && (
-                    <button class="link" onClick={() => patchParams({ tx: s.sampleTransactionId })}>
-                      Ver
-                    </button>
+                    <IconButton label="Ver a transação" onClick={() => patchParams({ tx: s.sampleTransactionId })}>
+                      <ArrowRightIcon />
+                    </IconButton>
                   )}
                 </div>
               </li>
@@ -938,21 +968,24 @@ function MenuOrderSection() {
   const order = useNavOrder();
   return (
     <section class="panel">
-      <h2>Ordem do menu superior</h2>
-      <div class="muted">Vale para telas largas e só neste navegador. Use as setas para subir ou descer cada seção, ou “Topo” para levá-la ao início. Com a barra cheia, as últimas ficam em “Mais”.</div>
-      <ol class="rows order-list">
+      <div class="panel-head">
+        <h2>Ordem do menu superior</h2>
+        <Info label="Sobre a ordem do menu" tip={'Vale para telas largas e só neste navegador.\nUse as setas para subir ou descer cada seção, ou o botão de topo para levá-la ao início.\nCom a barra cheia, as últimas ficam em "Mais".'} />
+      </div>
+      <ol class="mini-grid order-list">
         {order.items.map(([id, label], index) => (
           <li key={id}>
-            <span class="grow">{label}</span>
-            <Button size="sm" aria-label={`Mover ${label} para o topo`} title="Mover para o topo" disabled={index === 0} onClick={() => order.top(id)}>
-              Topo
-            </Button>
-            <Button size="sm" aria-label={`Subir ${label}`} disabled={index === 0} onClick={() => order.shift(id, -1)}>
-              ↑
-            </Button>
-            <Button size="sm" aria-label={`Descer ${label}`} disabled={index === order.items.length - 1} onClick={() => order.shift(id, 1)}>
-              ↓
-            </Button>
+            <span class="muted order-n">{index + 1}</span>
+            <span class="grow clip">{label}</span>
+            <IconButton label={`Mover ${label} para o topo`} disabled={index === 0} onClick={() => order.top(id)}>
+              <TopIcon />
+            </IconButton>
+            <IconButton label={`Subir ${label}`} disabled={index === 0} onClick={() => order.shift(id, -1)}>
+              <ChevronUpIcon />
+            </IconButton>
+            <IconButton label={`Descer ${label}`} disabled={index === order.items.length - 1} onClick={() => order.shift(id, 1)}>
+              <ChevronDownIcon />
+            </IconButton>
           </li>
         ))}
       </ol>
@@ -1041,10 +1074,9 @@ function AppearanceTab() {
         </section>
       )}
       <section class="panel">
-        <h2>Só a cor de destaque</h2>
         <div class="row-head">
-          <label class="field">
-            <span class="muted">Troca o destaque da paleta escolhida</span>
+          <label class="field accent-field">
+            <span><strong>Só a cor de destaque</strong> <span class="muted">troca o destaque da paleta escolhida</span></span>
             <input type="color" value={accent ?? all.find((p) => p.id === palette)?.vars['--accent'] ?? '#c6f432'} onChange={(e) => { const value = (e.currentTarget as HTMLInputElement).value; chooseAccent(value); setAccent(value); }} />
           </label>
           {accent !== null && (

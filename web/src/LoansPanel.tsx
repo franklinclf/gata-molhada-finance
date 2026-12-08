@@ -1,3 +1,4 @@
+import { Info } from './Info.tsx';
 import { useState } from 'preact/hooks';
 import { api } from './api.ts';
 import type { InstallmentStatus, LoanView } from './api.ts';
@@ -85,9 +86,11 @@ export function LoansPanel({ hidden, now }: { hidden: boolean; now: Date }) {
     <div class="panel">
       <div class="panel-head">
         <h3>Empréstimos</h3>
-        <button class="chip" onClick={() => setForm(blank(today))}>+ Novo empréstimo</button>
+        <span class="icon-row">
+          <Info label="Sobre os empréstimos" tip={'Cadastre um empréstimo pago em débitos mensais na conta.\nO app reconhece o dinheiro que entrou e cada parcela debitada, e nenhum dos dois conta como receita ou gasto: o juros já está dentro das parcelas.\nAs parcelas que faltam aparecem no Mês em curso e no Calendário.'} />
+          <button class="chip" onClick={() => setForm(blank(today))}>+ Novo empréstimo</button>
+        </span>
       </div>
-      <div class="muted">Cadastre um empréstimo pago em débitos mensais na conta. O app reconhece o dinheiro que entrou e cada parcela debitada, e nenhum dos dois conta como receita ou gasto: o juros já está dentro das parcelas. As parcelas que faltam aparecem no Mês em curso e no Calendário.</div>
       {items.length === 0 && !form && <div class="empty">Nenhum empréstimo cadastrado.</div>}
       {items.length > 0 && (
         <ul class="rows tall">

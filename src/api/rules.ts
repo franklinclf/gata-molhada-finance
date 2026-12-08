@@ -56,10 +56,13 @@ export function createRule(store: Store, body: Record<string, unknown>, now: Dat
   const same = existing.find((r) => r.name.toLowerCase() === input.value.name.toLowerCase());
   // Asking again for the rule that already exists, with the same conditions, changes its category instead of failing (mapping a source name twice).
   if (same && JSON.stringify(same.conditions) === JSON.stringify(input.value.conditions)) return updateRule(store, same.id, { actions: input.value.actions, active: true }, now);
-  if (same) return { ok: false, status: 409, error: 'a rule with this name already exists' };
+  // The screen that names rules by itself (mapping a source name) asks for `autoName`: a name taken by a rule the owner wrote gets a number instead of failing.
+  let name = input.value.name;
+  if (same && body.autoName === true) for (let n = 2; existing.some((r) => r.name.toLowerCase() === name.toLowerCase()); n++) name = `${input.value.name} (${n})`;
+  else if (same) return { ok: false, status: 409, error: 'a rule with this name already exists' };
   ensureCategory(store, input.value.actions.category, now);
   const priority = input.value.priority ?? Math.max(0, ...existing.map((r) => r.priority)) + 10;
-  return { ok: true, value: store.saveRule({ name: input.value.name, priority, active: input.value.active, conditions: input.value.conditions, actions: input.value.actions }, now.toISOString()) };
+  return { ok: true, value: store.saveRule({ name, priority, active: input.value.active, conditions: input.value.conditions, actions: input.value.actions }, now.toISOString()) };
 }
 
 export function updateRule(store: Store, id: number, body: Record<string, unknown>, now: Date): RuleResult<Rule> {
