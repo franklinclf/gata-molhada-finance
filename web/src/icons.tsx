@@ -61,3 +61,34 @@ export const CheckIcon = () => (
     <path d="M5 12l5 5L20 7" />
   </svg>
 );
+export const LinkIcon = () => (
+  <svg {...svg}>
+    <path d="M10 13a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-1 1M14 11a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l1-1" />
+  </svg>
+);
+export const CopyIcon = () => (
+  <svg {...svg}>
+    <rect x="9" y="9" width="13" height="13" rx="2" />
+    <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
+  </svg>
+);
+export const ArrowRightIcon = () => (
+  <svg {...svg}>
+    <path d="M5 12h14M13 6l6 6-6 6" />
+  </svg>
+);
+export const GripIcon = () => (
+  <svg {...svg}>
+    <path d="M9 6h.01M15 6h.01M9 12h.01M15 12h.01M9 18h.01M15 18h.01" stroke-width="3" />
+  </svg>
+);
+export const ChevronUpIcon = () => (
+  <svg {...svg}>
+    <path d="M6 15l6-6 6 6" />
+  </svg>
+);
+export const ChevronDownIcon = () => (
+  <svg {...svg}>
+    <path d="M6 9l6 6 6-6" />
+  </svg>
+);

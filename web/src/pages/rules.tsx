@@ -1,5 +1,7 @@
 import { useState } from 'preact/hooks';
-import { IconButton, XIcon } from '../icons.tsx';
+import { ChevronDownIcon, ChevronUpIcon, EyeIcon, EyeOffIcon, GripIcon, IconButton, PencilIcon, TrashIcon, XIcon } from '../icons.tsx';
+import { useDnd } from '../dnd.ts';
+import { Info } from '../Info.tsx';
 import { api, ApiError } from '../api.ts';
 import type { CategoryRow, RuleConditions, RulePreview, RuleRow } from '../api.ts';
 import { CategorySelect } from '../CategorySelect.tsx';
@@ -221,6 +223,15 @@ export function RulesTab({ hidden }: { hidden: boolean }) {
       setMessage(e instanceof Error ? e.message : 'Não foi possível concluir.');
     }
   };
+  const dnd = useDnd<number>((id, target) => {
+    const ids = (rules.data?.items ?? []).map((r) => r.id);
+    const from = ids.indexOf(id);
+    const to = ids.indexOf(Number(target));
+    if (from < 0 || to < 0 || from === to) return;
+    ids.splice(from, 1);
+    ids.splice(to, 0, id);
+    void run(() => api.reorderRules(ids));
+  });
   if (!rules.data) return <Loading error={rules.error} />;
   const items = rules.data.items;
   const move = (i: number, by: number) => {
@@ -260,10 +271,7 @@ export function RulesTab({ hidden }: { hidden: boolean }) {
   };
   return (
     <>
-      <p class="muted">
-        Uma regra define a categoria de todas as transações que combinam com as condições. A de número menor (mais acima) vale primeiro, e a primeira que combina ganha. Sua escolha numa transação e a regra “aplicar a todas com a mesma descrição” valem mais que estas. Pagamentos de fatura e transferências entre contas suas continuam fora dos gastos, a não ser que a regra use uma dessas categorias.
-      </p>
-      <div class="links">
+      <div class="cat-toolbar">
         <button class="primary small" onClick={() => setDraft(newDraft())}>
           Nova regra
         </button>
@@ -274,12 +282,18 @@ export function RulesTab({ hidden }: { hidden: boolean }) {
           Importar
           <input type="file" accept="application/json,.json" hidden onChange={(e) => { const f = (e.currentTarget as HTMLInputElement).files?.[0]; (e.currentTarget as HTMLInputElement).value = ''; if (f) void upload(f); }} />
         </label>
+        <Info
+          label="Como as regras funcionam"
+          tip={'Uma regra define a categoria de todas as transações que combinam com as condições.\nA que está mais acima vale primeiro, e a primeira que combina ganha. Arraste para mudar a ordem.\nSua escolha numa transação e o atalho "aplicar a todas com a mesma descrição" valem mais que as regras.\nPagamentos de fatura e transferências entre contas suas continuam fora dos gastos, a não ser que a regra use uma dessas categorias.'}
+        />
       </div>
       {message && <div class="note">{message}</div>}
       {suggestions.data && suggestions.data.items.length > 0 && !draft && (
         <section class="panel">
-          <h2>Regras sugeridas</h2>
-          <div class="muted">Estabelecimentos em que quase todas as transações têm a mesma categoria. Uma regra mantém assim, acerta as que destoam e já cobre o próximo texto que o banco inventar para o mesmo lugar. Achadas contando, sem usar IA.</div>
+          <div class="panel-head">
+            <h2>Regras sugeridas</h2>
+            <Info label="Sobre as regras sugeridas" tip={'Estabelecimentos em que quase todas as transações têm a mesma categoria.\nUma regra mantém assim, acerta as que destoam e já cobre o próximo texto que o banco inventar para o mesmo lugar. Achadas contando, sem usar IA.'} />
+          </div>
           <ul class="mini-grid wide">
             {suggestions.data.items.map((s) => (
               <li key={s.merchant} class="suggestion">
@@ -311,33 +325,39 @@ export function RulesTab({ hidden }: { hidden: boolean }) {
         {items.length === 0 ? (
           <div class="empty">Nenhuma regra ainda. Crie uma, por exemplo “descrição contém uber” vai para Transporte por aplicativo.</div>
         ) : (
-          <ul class="rows tall">
+          <ul class="rule-list">
             {items.map((r: RuleRow, i) => (
-              <li key={r.id} class="suggestion">
+              <li key={r.id} class={`${r.active ? 'rule' : 'rule off'}${dnd.over === String(r.id) ? ' drop-over' : ''}`} {...dnd.drag(r.id)} {...dnd.drop(String(r.id))}>
+                <span class="cat-grip" aria-hidden="true">
+                  <GripIcon />
+                </span>
+                <span class="rule-n muted">{i + 1}</span>
                 <div class="grow">
                   <div class="clip">
-                    {i + 1}. {r.name} {!r.active && <span class="badge muted">desligada</span>}
+                    <strong>{r.name}</strong> {!r.active && <span class="badge muted">desligada</span>}
                   </div>
-                  <div class="muted">
-                    {describe(r.conditions)} → {r.actions.category} · {r.matches} transações
+                  <div class="muted rule-desc">
+                    {describe(r.conditions)} → <strong>{r.actions.category}</strong> · {r.matches} {r.matches === 1 ? 'transação' : 'transações'}
                   </div>
                 </div>
-                <div class="links" data-no-nav>
-                  <button class="link" disabled={i === 0} onClick={() => move(i, -1)} aria-label="Subir">
-                    Subir
-                  </button>
-                  <button class="link" disabled={i === items.length - 1} onClick={() => move(i, 1)} aria-label="Descer">
-                    Descer
-                  </button>
-                  <button class="link" onClick={() => void run(() => api.setRuleActive(r.id, !r.active))}>
-                    {r.active ? 'Desligar' : 'Ligar'}
-                  </button>
-                  <button class="link" onClick={() => setDraft({ id: r.id, name: r.name, active: r.active, match: r.conditions.match, items: structuredClone(r.conditions.items) as Item[], category: r.actions.category })}>
-                    Editar
-                  </button>
-                  <button class="link" onClick={() => window.confirm(`Excluir a regra “${r.name}”?`) && void run(() => api.deleteRuleById(r.id))}>
-                    Excluir
-                  </button>
+                <div class="icon-row" data-no-nav>
+                  <span class="rule-move">
+                    <IconButton label="Subir" onClick={() => move(i, -1)} disabled={i === 0}>
+                      <ChevronUpIcon />
+                    </IconButton>
+                    <IconButton label="Descer" onClick={() => move(i, 1)} disabled={i === items.length - 1}>
+                      <ChevronDownIcon />
+                    </IconButton>
+                  </span>
+                  <IconButton label={r.active ? 'Desligar' : 'Ligar'} onClick={() => void run(() => api.setRuleActive(r.id, !r.active))}>
+                    {r.active ? <EyeIcon /> : <EyeOffIcon />}
+                  </IconButton>
+                  <IconButton label="Editar" onClick={() => setDraft({ id: r.id, name: r.name, active: r.active, match: r.conditions.match, items: structuredClone(r.conditions.items) as Item[], category: r.actions.category })}>
+                    <PencilIcon />
+                  </IconButton>
+                  <IconButton label="Excluir" onClick={() => window.confirm(`Excluir a regra “${r.name}”?`) && void run(() => api.deleteRuleById(r.id))}>
+                    <TrashIcon />
+                  </IconButton>
                 </div>
               </li>
             ))}
@@ -346,15 +366,17 @@ export function RulesTab({ hidden }: { hidden: boolean }) {
       </section>
       {categories.data && categories.data.rules.length > 0 && (
         <section class="panel">
-          <h2>Atalhos por descrição ({categories.data.rules.length})</h2>
-          <div class="muted">Criados ao marcar “Aplicar a todas com a mesma descrição” numa transação. Cada um vale para um texto exato e passa na frente das regras acima.</div>
-          <ul class="rows">
+          <div class="panel-head">
+            <h2>Atalhos por descrição ({categories.data.rules.length})</h2>
+            <Info label="Sobre os atalhos" tip={'Criados ao marcar "Aplicar a todas com a mesma descrição" numa transação.\nCada um vale para um texto exato e passa na frente das regras acima.'} />
+          </div>
+          <ul class="mini-grid wide">
             {categories.data.rules.map((r) => (
               <li key={r.match}>
-                <span class="grow clip">“{r.match}” vai para {r.category}</span>
-                <button class="link" onClick={() => void run(async () => { await api.deleteRule(r.match); categories.reload(); })}>
-                  Remover
-                </button>
+                <span class="grow clip">“{r.match}” → {r.category}</span>
+                <IconButton label="Remover atalho" onClick={() => void run(async () => { await api.deleteRule(r.match); categories.reload(); })}>
+                  <TrashIcon />
+                </IconButton>
               </li>
             ))}
           </ul>

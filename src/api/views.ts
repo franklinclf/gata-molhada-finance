@@ -4,7 +4,7 @@ import { institutionKey } from '../core/names.ts';
 import { categoryParents } from './category-groups.ts';
 import { merchantOf } from '../core/merchant.ts';
 import { addDays } from '../core/dates.ts';
-import { DATA_START, localDay } from '../core/time.ts';
+import { DATA_START, DATA_START_MONTH, localDay } from '../core/time.ts';
 import { summarizeAccounts } from '../reconcile/accounts.ts';
 import { addMonthsToDay, cyclesFor, type Cycle } from './cycles.ts';
 import { estimatedTransactions, installments } from './installments.ts';
@@ -282,7 +282,7 @@ export function cards(store: Store, now: Date, opts: ViewOptions = {}, cycleChoi
   const billed = rows.filter((r) => r.total > 0);
   const dues = (owing.length > 0 ? owing : billed.length > 0 ? billed : rows).map((r) => r.nextDueDate).filter((d): d is string => d !== null).sort();
   const months = new Set<string>();
-  for (const list of allCycles.values()) for (const c of list) if (c.status !== 'open') months.add(c.key);
+  for (const list of allCycles.values()) for (const c of list) if (c.status !== 'open' && c.key >= DATA_START_MONTH) months.add(c.key);
 
   return {
     ...stamp(cardAccounts, now),

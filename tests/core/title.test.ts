@@ -45,3 +45,8 @@ test('the fees a broker charges and the interest on an idle balance read as one 
   assert.equal(titleOf(t({ description: 'Irrf Lei 11 033 04 Acao Day Trade', amount: -1 })), 'IRRF');
   assert.equal(titleOf(t({ description: 'Credito Remuneracao', amount: 1 })), 'Remuneração da conta');
 });
+
+test('a credit that is the money going into a piggy bank reads as an aporte', () => {
+  assert.equal(titleOf(t({ description: 'Fintech Payment Optimization Piggybank', role: 'investment', amount: 247157 })), 'Aporte no cofrinho');
+  assert.equal(titleOf(t({ description: 'Resgate Cofrinho', role: 'investment', amount: -1000 })), 'Resgate do cofrinho');
+});

@@ -2,7 +2,7 @@ import type { Cents } from '../core/money.ts';
 import { DATA_START, localDay } from '../core/time.ts';
 import type { Store, StoredFinding } from '../store/store.ts';
 import { cyclesFor } from './cycles.ts';
-import { detectRecurring, recurringKeyOf } from './recurring.ts';
+import { baseRecurringKey, detectRecurring, recurringKeyOf, recurringScopes, scopedRecurringKey } from './recurring.ts';
 import { seriesDescription } from './installments.ts';
 import { effectiveTransactions, ruleKey, type EffectiveTransaction } from './scope.ts';
 
@@ -35,7 +35,7 @@ export interface TransactionDetail {
   /** Billing cycle the transaction falls in, for card transactions. */
   cycle: { key: string; from: string; to: string; dueDate: string; status: string } | null;
   /** What the app and the owner say about this merchant's charges coming back: its key, the owner's word, and whether the app detected it. */
-  recurrence: { key: string; name: string; label: 'subscription' | 'recurring' | 'none' | null; detected: boolean; detectedLabel: 'subscription' | 'recurring' | null };
+  recurrence: { key: string; /** The key that marks only the charges near this amount. */ scopeKey: string; /** Charges of this merchant near this amount, and all of them. */ similar: number; total: number; name: string; label: 'subscription' | 'recurring' | 'none' | null; detected: boolean; detectedLabel: 'subscription' | 'recurring' | null };
   /** The bills of this card the charge can be moved to, newest first. Empty for anything but a card charge. */
   cycleOptions: Array<{ key: string; from: string; to: string; dueDate: string; status: string }>;
   /** The owner moved the charge to this bill, or set its status by hand. */
@@ -152,9 +152,12 @@ export function transactionDetail(store: Store, id: string, now: Date): Transact
 }
 
 function recurrenceOf(store: Store, t: Parameters<typeof recurringKeyOf>[0], now: Date): TransactionDetail['recurrence'] {
-  const key = recurringKeyOf(t);
+  const key = recurringKeyOf(t, recurringScopes(store));
+  const base = baseRecurringKey(t);
+  const mine = effectiveTransactions(store, { includeHidden: true }).filter((o) => !o.excluded && baseRecurringKey(o) === base);
+  const similar = mine.filter((o) => Math.abs(Math.abs(o.amount) - Math.abs(t.amount)) <= Math.abs(t.amount) * 0.1).length;
   const mark = store.listRecurringMarks().get(key) ?? null;
   const ignored = store.listRecurringIgnored().has(key);
   const found = detectRecurring(store, now, { includeHidden: true }).find((i) => i.key === key);
-  return { key, name: key.slice(key.indexOf('|') + 1), label: mark ?? (ignored ? 'none' : null), detected: found !== undefined && !found.manual, detectedLabel: found && !found.manual ? found.label : null };
+  return { key, scopeKey: scopedRecurringKey(t), similar, total: mine.length, name: key.slice(key.indexOf('|') + 1).replace(/#\d+$/, ''), label: mark ?? (ignored ? 'none' : null), detected: found !== undefined && !found.manual, detectedLabel: found && !found.manual ? found.label : null };
 }

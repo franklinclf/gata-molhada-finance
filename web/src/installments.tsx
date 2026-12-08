@@ -3,6 +3,7 @@ import type { InstallmentPurchase, InstallmentSlot } from './api.ts';
 import { Bars } from './charts.tsx';
 import { brl, monthName } from './format.ts';
 import { Info } from './Info.tsx';
+import { IconButton, ListIcon } from './icons.tsx';
 import { Go } from './ui.tsx';
 
 export const SLOT_LABEL: Record<InstallmentSlot['status'], string> = {
@@ -35,6 +36,81 @@ export function SlotStrip({ p, hidden }: { p: InstallmentPurchase; hidden: boole
   );
 }
 
+/** Installment by installment: bill, status and date. */
+function SlotTable({ p }: { p: InstallmentPurchase }) {
+  return (
+    <div class="scroll-x">
+      <table class="table">
+        <thead>
+          <tr>
+            <th>Parcela</th>
+            <th>Fatura (venc.)</th>
+            <th>Situação</th>
+            <th class="num">
+              Data <Info tip="Dia da compra ou da cobrança desta parcela, quando o banco a listou." label="Sobre a data" />
+            </th>
+          </tr>
+        </thead>
+        <tbody>
+          {p.slots.map((s) => (
+            <tr key={s.number}>
+              <td class="num">
+                {p.customName !== null ? `${p.customName} ` : ''}
+                {s.number}/{p.total}
+              </td>
+              <td class="num">
+                <Go page="cards" params={{ cycle: s.cycle }}>
+                  {monthName(s.cycle)}
+                </Go>
+              </td>
+              <td>
+                <span class="nowrap">
+                  <span class="dot-status" style={{ background: SLOT_COLOR[s.status] }} /> {SLOT_LABEL[s.status]}
+                </span>
+                {s.inferred && (
+                  <>
+                    {' · '}
+                    <Info tip="O banco não listou esta parcela: o app deduz o mês contando a partir das parcelas que ele listou.">estimada</Info>
+                  </>
+                )}
+              </td>
+              <td class="num">{s.day ? s.day.split('-').reverse().join('/') : '–'}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+/** Compact card for the installments page: name, progress strip, amounts, and the slot table behind an icon button. */
+export function PurchaseCard({ p, hidden }: { p: InstallmentPurchase; hidden: boolean }) {
+  const [open, setOpen] = useState(false);
+  const next = p.slots.find((s) => s.status !== 'paid');
+  return (
+    <li class="purchase-card">
+      <div class="purchase-head">
+        <div class="grow">
+          <div class="clip" data-tip={p.customName !== null ? `${p.customName}\nBanco: ${p.description}` : undefined}>
+            <strong>{p.customName ?? p.description}</strong>
+          </div>
+          <div class="muted clip">{p.card}</div>
+        </div>
+        <IconButton label={open ? 'Ocultar parcelas' : 'Ver parcelas'} onClick={() => setOpen(!open)}>
+          <ListIcon />
+        </IconButton>
+      </div>
+      <SlotStrip p={p} hidden={hidden} />
+      <div class="purchase-foot">
+        <strong>{brl(p.amount, hidden)}</strong>
+        <span class="muted nowrap">{p.finished ? `quitada (${p.total}x)` : `restam ${brl(p.remaining, hidden)}`}</span>
+      </div>
+      <div class="muted clip purchase-note">{p.finished ? '' : `${p.paid} de ${p.total} pagas${next ? ` · próxima na fatura de ${monthName(next.cycle)}` : ''}`}</div>
+      {open && <SlotTable p={p} />}
+    </li>
+  );
+}
+
 export function PurchaseRow({ p, hidden, detailed = false }: { p: InstallmentPurchase; hidden: boolean; detailed?: boolean }) {
   const [open, setOpen] = useState(false);
   const next = p.slots.find((s) => s.status !== 'paid');
@@ -55,49 +131,7 @@ export function PurchaseRow({ p, hidden, detailed = false }: { p: InstallmentPur
           <span class="muted">{p.finished ? '' : `restam ${brl(p.remaining, hidden)}`}</span>
         </div>
       </button>
-      {(open || detailed) && (
-        <div class="scroll-x">
-          <table class="table">
-            <thead>
-              <tr>
-                <th>Parcela</th>
-                <th>Fatura (venc.)</th>
-                <th>Situação</th>
-                <th class="num">
-                  Data <Info tip="Dia da compra ou da cobrança desta parcela, quando o banco a listou." label="Sobre a data" />
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              {p.slots.map((s) => (
-                <tr key={s.number}>
-                  <td class="num">
-                    {p.customName !== null ? `${p.customName} ` : ''}
-                    {s.number}/{p.total}
-                  </td>
-                  <td class="num">
-                    <Go page="cards" params={{ cycle: s.cycle }}>
-                      {monthName(s.cycle)}
-                    </Go>
-                  </td>
-                  <td>
-                    <span class="nowrap">
-                      <span class="dot-status" style={{ background: SLOT_COLOR[s.status] }} /> {SLOT_LABEL[s.status]}
-                    </span>
-                    {s.inferred && (
-                      <>
-                        {' · '}
-                        <Info tip="O banco não listou esta parcela: o app deduz o mês contando a partir das parcelas que ele listou.">estimada</Info>
-                      </>
-                    )}
-                  </td>
-                  <td class="num">{s.day ? s.day.split('-').reverse().join('/') : '–'}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
+      {(open || detailed) && <SlotTable p={p} />}
     </li>
   );
 }

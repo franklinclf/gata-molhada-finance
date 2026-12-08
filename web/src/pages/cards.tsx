@@ -11,7 +11,7 @@ import { Button, ButtonLink, Chip } from '../ds.tsx';
 import { Info } from '../Info.tsx';
 import { paidNotes, SETTLE_LABEL, SETTLE_VALUE, statusCell, totalCell, type CellNote } from '../bill-history.ts';
 import { ManualForm } from '../ManualForm.tsx';
-import { MonthBars, PurchaseRow } from '../installments.tsx';
+import { MonthBars, PurchaseCard } from '../installments.tsx';
 import { Go, Loading, StatusBadge } from '../ui.tsx';
 import { Select } from '../Select.tsx';
 import { BillEditor } from '../BillEditor.tsx';
@@ -254,13 +254,13 @@ function CheckTab({ hidden, now }: { hidden: boolean; now: Date }) {
                 Dispensar as antigas
               </Button>
             </div>
-            <ul class="rows tall">{old.map((item) => row(item))}</ul>
+            <ul class="check-grid">{old.map((item) => row(item))}</ul>
           </details>
         )}
         {dismissed.length > 0 && (
           <details>
             <summary class="muted">Dispensadas ({dismissed.length})</summary>
-            <ul class="rows tall">
+            <ul class="mini-grid wide">
               {dismissed.map((item) => {
                 const key = `${item.accountId}|${item.cycleKey}`;
                 return (
@@ -700,26 +700,31 @@ function ForecastTab({ hidden, installments, route }: { hidden: boolean; install
       <h2 class="section-title">Parcelas em andamento</h2>
       <InstallmentsTab installments={installments} hidden={hidden} route={route} />
       <div class="panel">
-        <h3>Como foi calculado</h3>
-        <div class="muted">
-          Parcelas já compradas vêm do plano de parcelas e são certas. As cobranças que se repetem são as que apareceram em pelo menos 3 meses, com valor estável (até 10% de variação), e entram todo mês pelo último valor. O gasto de costume é uma média das últimas faturas fechadas depois de tirar parcelas e repetidas: é um chute e cai ou sobe conforme o seu mês. A fatura em aberto nunca é estimada abaixo do que já tem. Quando o banco já publicou a fatura de um cartão naquele mês, vale o valor publicado, sem somar nada por cima. “Previsto” é o que é certo (parcelas, cobranças que se repetem e faturas publicadas); “Estimado” soma a média do gasto de costume.
+        <div class="panel-head">
+          <h3>Como foi calculado</h3>
+          <Info
+            label="Como a previsão é calculada"
+            tip={'Parcelas já compradas vêm do plano de parcelas e são certas.\nAs cobranças que se repetem são as que apareceram em pelo menos 3 meses, com valor estável (até 10% de variação), e entram todo mês pelo último valor.\nO gasto de costume é uma média das últimas faturas fechadas depois de tirar parcelas e repetidas: é um chute e cai ou sobe conforme o seu mês.\nA fatura em aberto nunca é estimada abaixo do que já tem. Quando o banco já publicou a fatura de um cartão naquele mês, vale o valor publicado.\n"Previsto" é o que é certo; "Estimado" soma a média do gasto de costume.'}
+          />
         </div>
-        <ul class="rows">
+        <ul class="mini-grid">
           {data.basis.map((b) => (
             <li key={b.card}>
-              <span class="grow">{b.card}</span>
-              <span class="muted">média de {b.bills} fatura(s): {brl(b.average, hidden)}</span>
+              <span class="grow clip">{b.card}</span>
+              <span class="muted nowrap">{b.bills} fatura(s) · média {brl(b.average, hidden)}</span>
             </li>
           ))}
         </ul>
         {data.recurring.length > 0 && (
           <>
             <h3>Cobranças que se repetem</h3>
-            <ul class="rows">
+            <ul class="mini-grid">
               {data.recurring.map((r) => (
                 <li key={`${r.card}${r.description}`}>
-                  <span class="grow clip">{r.description}</span>
-                  <span class="muted">{r.card} · {r.months} meses</span>
+                  <div class="grow">
+                    <div class="clip">{r.description}</div>
+                    <div class="muted clip">{r.card} · {r.months} meses</div>
+                  </div>
                   <strong>{brl(r.amount, hidden)}</strong>
                 </li>
               ))}
@@ -786,9 +791,9 @@ function InstallmentsTab({ installments, hidden, route }: { installments: Return
         {shown.length === 0 ? (
           <div class="empty">Nenhuma compra parcelada com esses filtros.</div>
         ) : (
-          <ul class="rows tall purchases">
+          <ul class="mini-grid purchase-grid">
             {shown.map((p) => (
-              <PurchaseRow key={p.id} p={p} hidden={hidden} />
+              <PurchaseCard key={p.id} p={p} hidden={hidden} />
             ))}
           </ul>
         )}

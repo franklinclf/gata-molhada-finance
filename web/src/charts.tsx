@@ -420,6 +420,17 @@ export function CompareChart({ series, format, height = 150 }: { series: Compare
         const last = s.points.length === 1 ? s.points[0]! : null;
         return last ? <span key={`${s.key}-dot`} class="compare-dot" style={{ left: `${(X(dayNo(last.day)) / W) * 100}%`, top: `${(Y(last.value) / H) * 100}%`, background: s.color }} /> : null;
       })}
+      <div class="compare-legend">
+        {series.map((s) => {
+          const last = s.points.at(-1);
+          return (
+            <span key={s.key}>
+              <i style={{ background: s.color }} /> {s.label}
+              {last && <strong> {format(last.value)}</strong>}
+            </span>
+          );
+        })}
+      </div>
       <div class="compare-axis muted">
         <span>{dayMonth(new Date(x0 * 86_400_000).toISOString().slice(0, 10))}</span>
         <span>{format(hi - pad)} / {format(lo + pad)}</span>
