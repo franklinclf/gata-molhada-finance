@@ -1035,8 +1035,7 @@ input[type='checkbox']:indeterminate::before { transform: scale(1); clip-path: p
 
 .inline-edit { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; justify-content: flex-end; }
 .inline-edit input { width: 170px; max-width: 100%; }
-.inline-edit .link.on { font-weight: 600; text-decoration: underline; }
-.inline-edit > .muted { display: flex; gap: 10px; flex-basis: 100%; justify-content: flex-end; }
+.inline-edit > .seg { flex-basis: 100%; justify-content: flex-end; }
 .cost-row { flex-wrap: wrap; }
 .cost-row .grow { min-width: 140px; }
 .cost-form { min-width: 0; }
@@ -1077,3 +1076,10 @@ input[type='checkbox']:indeterminate::before { transform: scale(1); clip-path: p
   .hbars li { grid-template-columns: minmax(0, 1fr) auto; row-gap: 4px; }
   .hbars li .hbar-track { grid-column: 1 / -1; grid-row: 2; }
 }
+
+/* A text field with no class of its own looks like the others, so a new input follows the design system by default. Classes with more weight (.search, .recat input ...) still win. */
+:where(input:not([type]), input[type='text'], input[type='search'], input[type='number'], input[type='password'], input[type='email'], input[type='url'], textarea) {
+  background: var(--card-2); border: 1px solid var(--track); border-radius: 10px; padding: 6px 10px; color: inherit; font: inherit;
+}
+:where(input:not([type]), input[type='text'], input[type='search'], input[type='number'], input[type='password'], input[type='email'], input[type='url'], textarea):focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+@media (max-width: 640px) { .cost-row .inline-edit > .seg { justify-content: flex-start; } }
