@@ -18,8 +18,10 @@ export interface PositionRow {
   indexer: string;
   /** What it is worth now, in cents. */
   value: number;
-  /** What was put in, when the source says. */
+  /** What was put in: what the owner typed, or else what the source says. */
   cost: number | null;
+  /** Where the cost comes from. */
+  costFrom: 'source' | 'owner' | null;
   /** Value minus cost, when the cost is known. */
   result: number | null;
   quantity: number | null;
@@ -119,7 +121,10 @@ export function indexerOf(p: { type: string; subtype: string | null; name: strin
   return 'Renda fixa';
 }
 
-function toRow(p: StoredSourceInvestment, today: string): PositionRow {
+function toRow(p: StoredSourceInvestment, today: string, costs: Map<string, number>): PositionRow {
+  const id = `${p.sourceId}:${p.externalId}`;
+  const own = costs.get(id);
+  const cost = own ?? (p.amountOriginal !== null && p.amountOriginal > 0 ? p.amountOriginal : null);
   return {
     id: `${p.sourceId}:${p.externalId}`,
     institution: p.institution,
@@ -128,8 +133,9 @@ function toRow(p: StoredSourceInvestment, today: string): PositionRow {
     indexer: indexerOf(p),
     code: p.code,
     value: p.balance,
-    cost: p.amountOriginal !== null && p.amountOriginal > 0 ? p.amountOriginal : null,
-    result: p.amountOriginal !== null && p.amountOriginal > 0 ? p.balance - p.amountOriginal : null,
+    cost,
+    costFrom: own !== undefined ? 'owner' : cost !== null ? 'source' : null,
+    result: cost !== null ? p.balance - cost : null,
     quantity: p.quantity,
     purchaseDay: p.purchaseDate,
     dueDay: p.dueDate,
@@ -148,8 +154,9 @@ export function investmentsView(store: Store, now: Date, options: ViewOptions = 
   const cash = accounts.filter((a) => investmentIds.has(a.id) && a.kind !== 'credit_card').reduce((s, a) => s + Math.max(a.balance, 0), 0);
 
   const active = activeInvestments(store);
-  const positions = active.visible.map((p) => toRow(p, today)).sort(byValue);
-  const hiddenPositions = active.hidden.map((p) => toRow(p, today)).sort(byValue);
+  const costs = store.listInvestmentCosts();
+  const positions = active.visible.map((p) => toRow(p, today, costs)).sort(byValue);
+  const hiddenPositions = active.hidden.map((p) => toRow(p, today, costs)).sort(byValue);
 
   const sumBy = <K extends string>(key: (p: PositionRow) => string, label: K): Array<Record<K, string> & { value: number }> => {
     const totals = new Map<string, number>();

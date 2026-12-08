@@ -1032,3 +1032,6 @@ input[type='checkbox']:indeterminate::before { transform: scale(1); clip-path: p
 .loan-hints, .loan-form .error { line-height: 1.4; }
 .loan-actions { display: flex; justify-content: flex-end; align-items: center; gap: 12px; }
 @container (max-width: 420px) { .loan-grid { grid-template-columns: minmax(0, 1fr); } }
+
+.inline-edit { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; justify-content: flex-end; }
+.inline-edit input { width: 170px; max-width: 100%; }

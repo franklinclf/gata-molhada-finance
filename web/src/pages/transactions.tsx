@@ -246,7 +246,7 @@ export function TransactionsPage({ route, now, hidden }: { route: Route; now: Da
   const sums = data ? tileSums(data.sums, data.internal, byBill) : { income: 0, expense: 0, net: 0 };
   const resultNote = data ? (byBill ? billPaymentNote(data.internal, hidden) : internalNote(data.internal, hidden)) : null;
   const estimated = data ? estimatedNote(data.estimated, hidden) : null;
-  const typeActive = (kind !== 'all' ? 1 : 0) + (p.get('status') ? 1 : 0) + (p.get('installment') ? 1 : 0) + (p.get('recurrence') ? 1 : 0) + sources.length + states.length + ['spendingOnly', 'future', 'international', 'uncategorized', 'named', 'refunded', 'netSpending', 'hideOwnTransfers'].filter(flag).length;
+  const typeActive = (kind !== 'all' ? 1 : 0) + (p.get('status') ? 1 : 0) + (p.get('installment') ? 1 : 0) + (p.get('recurrence') ? 1 : 0) + sources.length + states.length + ['spendingOnly', 'investmentsOnly', 'future', 'international', 'uncategorized', 'named', 'refunded', 'netSpending', 'hideOwnTransfers'].filter(flag).length;
   const accountLabelOf = (id: string) => {
     const f = data?.facets.accounts.find((a) => a.id === id);
     return f ? accountLabel(f) : 'Conta';
@@ -273,6 +273,7 @@ export function TransactionsPage({ route, now, hidden }: { route: Route; now: Da
     ...(flag('refunded') ? [{ label: 'Só estornadas', remove: () => set({ refunded: null }) }] : []),
     ...(p.get('recurrence') ? [{ label: p.get('recurrence') === 'subscription' ? 'Só assinaturas' : p.get('recurrence') === 'recurring' ? 'Só outras recorrentes' : 'Assinaturas e recorrentes', remove: () => set({ recurrence: null }) }] : []),
     ...(flag('netSpending') ? [{ label: 'Compras menos estornos', remove: () => set({ netSpending: null }) }] : []),
+    ...(flag('investmentsOnly') ? [{ label: 'Só investimentos', remove: () => set({ investmentsOnly: null }) }] : []),
     ...(flag('hideOwnTransfers') ? [{ label: 'Sem transf. entre suas contas', remove: () => set({ hideOwnTransfers: null }) }] : []),
   ];
 
@@ -294,7 +295,7 @@ export function TransactionsPage({ route, now, hidden }: { route: Route; now: Da
       <Section
         title="Tipo e status"
         active={typeActive}
-        onClear={() => set({ kind: null, status: null, installment: null, recurrence: null, source: null, state: null, spendingOnly: null, future: null, international: null, uncategorized: null, named: null, refunded: null, netSpending: null, hideOwnTransfers: null })}
+        onClear={() => set({ kind: null, status: null, installment: null, recurrence: null, source: null, state: null, spendingOnly: null, investmentsOnly: null, future: null, international: null, uncategorized: null, named: null, refunded: null, netSpending: null, hideOwnTransfers: null })}
       >
         {segmented('Tipo', 'kind', kind === 'all' ? '' : kind, [['', 'Todas'], ['expense', 'Gastos'], ['income', 'Entradas']])}
         {segmented('Status', 'status', p.get('status') ?? '', [['', 'Todos'], ['posted', 'Lançadas'], ['pending', 'Pendentes']])}
@@ -315,6 +316,7 @@ export function TransactionsPage({ route, now, hidden }: { route: Route; now: Da
         </div>
         <div class="switches">
           <Switch label="Só gastos reais" checked={flag('spendingOnly')} onChange={toggleFlag('spendingOnly')} title="Sem pagar fatura, transferir entre contas ou investir" />
+          <Switch label="Só investimentos" checked={flag('investmentsOnly')} onChange={toggleFlag('investmentsOnly')} title="Aportes, resgates, compras e vendas de papéis e rendimentos" />
           <Switch label="Incluir datas futuras" checked={flag('future')} onChange={toggleFlag('future')} title="Mostra parcelas previstas" />
           <Switch label="Compras internacionais" checked={flag('international')} onChange={toggleFlag('international')} title="Só compras com valor em outra moeda" />
           <Switch
