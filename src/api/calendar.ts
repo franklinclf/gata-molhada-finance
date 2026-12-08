@@ -99,7 +99,9 @@ function projectedByDay(store: Store, recurring: RecurringItem[], now: Date, opt
 
 export function calendar(store: Store, month: string, now: Date, opts: ViewOptions = {}): CalendarView {
   const today = localDay(now.toISOString());
-  const accounts = visibleAccounts(store, opts).filter((a) => a.kind !== 'credit_card');
+  // Cash in an investment account waits to be invested: it is not what the month can spend.
+  const investmentIds = store.listInvestmentAccountIds();
+  const accounts = visibleAccounts(store, opts).filter((a) => a.kind !== 'credit_card' && !investmentIds.has(a.id));
   const bankBalance = accounts.reduce((s, a) => s + a.balance, 0);
   const monthStart = `${month}-01`;
   const monthEnd = lastDayOf(month);

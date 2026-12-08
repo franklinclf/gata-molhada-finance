@@ -97,6 +97,25 @@ function Balances({ now, hidden, focusIncome, prefill }: { now: Date; hidden: bo
               </ul>
             </section>
           ))}
+          {data.accounts.some((a) => a.investment) && (
+            <section class="panel">
+              <div class="row-head">
+                <h2>Em corretora</h2>
+                <strong>{brl(data.investmentCash, hidden)}</strong>
+              </div>
+              <div class="muted">Dinheiro esperando aplicação. Não entra no saldo acima nem na projeção do mês.</div>
+              <ul class="rows">
+                {data.accounts.filter((a) => a.investment).map((a) => (
+                  <li key={a.id}>
+                    <Go class="grow" page="transactions" params={{ accountId: a.id }}>
+                      {accountName(a.institution, a.name, a.kind)}
+                    </Go>
+                    <strong>{brl(a.balance, hidden)}</strong>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
           <div class="note">
             Contas e cartões que você não usa podem ser ocultados em <Go page="settings">Ajustes</Go>.
           </div>

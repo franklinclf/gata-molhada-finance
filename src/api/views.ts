@@ -13,6 +13,7 @@ import { pendingSyncKey } from '../scheduler/defaults.ts';
 import { AUVP_SOURCE, connectionIssuesKey } from '../core/sources.ts';
 import type { Store } from '../store/store.ts';
 import { readAlerts } from '../http/pluggy-hook.ts';
+import { isSweep } from './roles.ts';
 import { stamp, type Stamped } from './stamp.ts';
 import { effectiveTransactions, visibleAccounts, visibleLimitGroups, type EffectiveTransaction, type ViewOptions } from './scope.ts';
 
@@ -64,13 +65,18 @@ const LAG_TOLERANCE = 100;
 export type { Stamped };
 
 export interface BalancesView extends Stamped {
+  /** What can be spent: the bank accounts, without the cash waiting in investment accounts. */
   total: Cents;
+  /** Cash in the accounts marked as investment accounts. */
+  investmentCash: Cents;
   institutions: Array<{ institution: string; balance: Cents; share: number; accounts: number; asOf: string | null }>;
-  accounts: Array<{ id: string; institution: string; name: string; kind: string; last4: string | null; balance: Cents; asOf: string | null }>;
+  accounts: Array<{ id: string; institution: string; name: string; kind: string; last4: string | null; balance: Cents; asOf: string | null; investment: boolean }>;
 }
 
 export function balances(store: Store, now: Date, opts: ViewOptions = {}): BalancesView {
-  const accounts = visibleAccounts(store, opts).filter(isBank);
+  const all = visibleAccounts(store, opts).filter(isBank);
+  const investmentIds = store.listInvestmentAccountIds();
+  const accounts = all.filter((a) => !investmentIds.has(a.id));
   const total = accounts.reduce((sum, a) => sum + a.balance, 0);
   const byInstitution = new Map<string, { institution: string; balance: Cents; accounts: number; times: string[] }>();
   for (const a of accounts) {
@@ -82,12 +88,13 @@ export function balances(store: Store, now: Date, opts: ViewOptions = {}): Balan
     byInstitution.set(key, row);
   }
   return {
-    ...stamp(accounts, now),
+    ...stamp(all, now),
     total,
+    investmentCash: all.filter((a) => investmentIds.has(a.id)).reduce((sum, a) => sum + Math.max(a.balance, 0), 0),
     institutions: [...byInstitution.values()]
       .sort((a, b) => b.balance - a.balance)
       .map((r) => ({ institution: r.institution, balance: r.balance, share: total > 0 ? r.balance / total : 0, accounts: r.accounts, asOf: r.times.sort()[0] ?? null })),
-    accounts: accounts.map((a) => ({ id: a.id, institution: a.institution, name: a.name, kind: a.kind, last4: a.last4, balance: a.balance, asOf: a.balanceAsOf })),
+    accounts: all.map((a) => ({ id: a.id, institution: a.institution, name: a.name, kind: a.kind, last4: a.last4, balance: a.balance, asOf: a.balanceAsOf, investment: investmentIds.has(a.id) })),
   };
 }
 
@@ -392,7 +399,10 @@ export interface CashFlowView extends Stamped, DateRange {
   outflow: Cents;
   net: Cents;
   /** Net money put into investments in the period (applications minus redemptions); negative when more was redeemed. Not in `inflow`, `outflow` or `net`. */
+  /** Net money put into investments (applied minus redeemed). */
   invested: Cents;
+  applied: Cents;
+  redeemed: Cents;
   days: Array<{ day: string; inflow: Cents; outflow: Cents }>;
 }
 
@@ -405,11 +415,16 @@ export function cashFlow(store: Store, range: DateRange, now: Date, opts: ViewOp
   const accounts = visibleAccounts(store, opts);
   const bankIds = new Set(accounts.filter(isBank).map((a) => a.id));
   const perDay = new Map<string, { inflow: Cents; outflow: Cents }>();
-  let invested = 0;
+  let applied = 0;
+  let redeemed = 0;
+  const investmentIds = store.listInvestmentAccountIds();
   for (const t of liveTransactions(store, range, opts)) {
     if (!bankIds.has(t.accountId) || isOwnTransfer(t)) continue;
     if (t.role === 'investment') {
-      invested -= t.amount;
+      // What happens inside an investment account (a bond bought with the cash waiting there) is not money put in: the move into the account already was. A bank's own sweep is not the owner's decision.
+      if (investmentIds.has(t.accountId) || isSweep(t.description)) continue;
+      if (t.amount < 0) applied += -t.amount;
+      else redeemed += t.amount;
       continue;
     }
     const day = localDay(t.occurredAt);
@@ -421,7 +436,7 @@ export function cashFlow(store: Store, range: DateRange, now: Date, opts: ViewOp
   const days = [...perDay].sort(([a], [b]) => a.localeCompare(b)).map(([day, v]) => ({ day, ...v }));
   const inflow = days.reduce((s, d) => s + d.inflow, 0);
   const outflow = days.reduce((s, d) => s + d.outflow, 0);
-  return { ...stamp(accounts.filter(isBank), now), ...range, inflow, outflow, net: inflow - outflow, invested, days };
+  return { ...stamp(accounts.filter(isBank), now), ...range, inflow, outflow, net: inflow - outflow, invested: applied - redeemed, applied, redeemed, days };
 }
 
 // ---------- spending ----------

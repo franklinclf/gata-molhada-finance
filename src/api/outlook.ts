@@ -95,7 +95,8 @@ export function outlook(store: Store, now: Date, opts: ViewOptions = {}): Outloo
   const month = today.slice(0, 7);
   const monthEnd = lastDayOf(month);
   const accounts = visibleAccounts(store, opts);
-  const bankAccounts = accounts.filter((a) => a.kind !== 'credit_card');
+  const investmentIds = store.listInvestmentAccountIds();
+  const bankAccounts = accounts.filter((a) => a.kind !== 'credit_card' && !investmentIds.has(a.id));
   const cardAccounts = accounts.filter((a) => a.kind === 'credit_card');
   const balance = bankAccounts.reduce((s, a) => s + a.balance, 0);
   // A marked item with no monthly rhythm, or one that stopped, is listed on its screen but not expected here.

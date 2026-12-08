@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
 import type { CanonicalAccount, CanonicalTransaction } from '../../src/core/canonical.ts';
 import { investmentsView, kindOf } from '../../src/api/investments.ts';
+import { balances, cashFlow } from '../../src/api/views.ts';
 import { apiRoute } from '../../src/api/routes.ts';
 import { openSqliteStore } from '../../src/store/sqlite-store.ts';
 
@@ -116,4 +117,37 @@ test('a position can be hidden across syncs and shown again through the route', 
   assert.equal(put('pluggy:missing', { hidden: true })?.status, 404);
   assert.equal(put('pluggy:old', { hidden: 'yes' })?.status, 400);
   assert.equal(apiRoute('GET', '/api/investments/pluggy%3Aold', new URLSearchParams(), store, NOW, '')?.status, 405);
+});
+
+test('cash flow counts only what moved into and out of investments from ordinary accounts, never what happens inside an investment account or a bank sweep', () => {
+  const store = seeded();
+  const list = store.listCanonicalTransactions({ includeExcluded: true });
+  const extra = [
+    tx('sweep', 'bank', '2026-12-05', -4000, 'Aplicação APL APLIC AUT MAIS'),
+    tx('sweep-back', 'bank', '2026-12-06', 4000, 'Resgate RES APLIC AUT MAIS'),
+  ];
+  store.replaceCanonicalTransactions([...list, ...extra], [...list, ...extra].map((t) => ({ sourceId: 'pluggy', externalId: `e-${t.id}`, transactionId: t.id, matchPass: 0 })), T);
+  const flow = cashFlow(store, { from: '2026-12-01', to: '2026-12-31' }, NOW);
+  assert.deepEqual([flow.applied, flow.redeemed, flow.invested], [50000, 120000, 50000 - 120000]);
+});
+
+test('the balances do not count the cash waiting in an investment account as money to spend', () => {
+  const view = balances(seeded(), NOW);
+  assert.equal(view.total, 500000);
+  assert.equal(view.investmentCash, 30000);
+  assert.deepEqual(view.accounts.map((a) => [a.id, a.investment]).sort(), [['bank', false], ['broker', true]]);
+  assert.deepEqual(view.institutions.map((i) => i.institution), ['Banco']);
+});
+
+test('fees, withheld tax and custody are costs of investing, and JCP, proventos and coupons are yield', async () => {
+  const { evidenceRole, isInvestmentCost, isYield, isSweep } = await import('../../src/api/roles.ts');
+  for (const text of ['LIQ BOLSA - VISTA TX EMOL B3 - PREGÃO: 03/12/2026', 'IRRF sobre rendimento', 'Taxa de custódia B3', 'IOF resgate']) {
+    assert.equal(isInvestmentCost(text), true, text);
+    assert.equal(evidenceRole('Investments', text), null, text);
+  }
+  assert.equal(evidenceRole('Investments', 'LIQ BOLSA - VISTA BRUTO - PREGÃO: 03/12/2026'), 'investment');
+  for (const text of ['Entrada COR JSCP ABCD3', 'PROVENTOS ABCD3', 'Pagamento de cupom', 'Juros sobre capital próprio']) assert.equal(isYield(text), true, text);
+  assert.equal(isSweep('Aplicação APL APLIC AUT MAIS'), true);
+  assert.equal(isSweep('CONTA REMUNERADA - APLICAÇÃO AUTOMÁTICA'), true);
+  assert.equal(isSweep('Aplicação RDB'), false);
 });

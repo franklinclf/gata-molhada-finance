@@ -43,10 +43,24 @@ const DESCRIPTION: Array<[RegExp, Role]> = [
 const INVESTMENT_TEXT = /tesouro direto|provisao de compra|(compra|venda) de renda (variavel|fixa)|(compra|venda) de cripto|valor recebido de investimentos|\bliq bolsa\b|\bcor (itaucor )?(liquidacao|operacoes b3)\b|conta remunerada|aplicacao automatica/;
 
 /** What an investment pays out: a dividend, a share of profit, interest. It is income, unlike moving money in or out of the investment. */
-const YIELD_TEXT = /^(rendimentos?|lucro)\b|\bcor (rendimento|dividendos?|jscp|jcp|btc)\b|\bdividendos?\b/;
+const YIELD_TEXT = /^(rendimentos?|lucro)\b|\bcor (rendimento|dividendos?|jscp|jcp|btc)\b|\b(dividendos?|proventos?|jscp|jcp|juros sobre capital)\b|\bpagamento de cupom\b|\bcupom (de )?juros\b/;
+/** What it costs to invest: exchange fees, income tax withheld, IOF, custody. Spending on investing, not a move of principal. */
+const COST_TEXT = /\btx (emol|tta|ccp|liq|reg)\b|\birrf\b|\biof\b|come ?cotas|\bcustodia\b/;
+/** Money that a bank moves by itself between the balance and an investment (Itaú APLIC AUT MAIS, a remunerated account). Not a decision of the owner. */
+const SWEEP_TEXT = /\baplic aut\b|aplicacao automatica|resgate automatico|conta remunerada/;
 /** Open Finance names the kind of operation. An application or a redemption is a move of principal. */
 const PRINCIPAL_OPERATION = /^(aplicacao|resgate)_aplic_financeira$/;
 const YIELD_OPERATION = /^rendimento_aplic_financeira$/;
+
+/** True when the text is a cost of investing (a fee, a tax withheld). */
+export function isInvestmentCost(description: string): boolean {
+  return COST_TEXT.test(normalizeName(description));
+}
+
+/** True when the bank moved the money by itself between the balance and an investment. */
+export function isSweep(description: string): boolean {
+  return SWEEP_TEXT.test(normalizeName(description));
+}
 
 /** True when the transaction is something an investment paid, by the source's operation or by its text. */
 export function isYield(description: string, operation: string | null = null): boolean {
@@ -71,6 +85,7 @@ function firstMatch(rules: Array<[RegExp, Role]>, text: string): Role | null {
 export function evidenceRole(labels: string | null | Array<string | null>, description: string, operation: string | null = null): Role | null {
   // A yield is income even when the source labels it as an investment or as a move between the owner's own accounts.
   if (isYield(description, operation)) return null;
+  if (isInvestmentCost(description)) return null;
   if (INVESTMENT_TEXT.test(normalizeName(description))) return 'investment';
   // Two sources can label one transaction differently (one said card fees, the other card payment), so every label counts.
   for (const label of Array.isArray(labels) ? labels : [labels]) {
@@ -120,7 +135,7 @@ export function roleOf(input: { sourceCategory: string | null; labels?: string[]
     return (input.category ? (CHOSEN_CATEGORY[normalizeName(input.category)] ?? evidenceRole(input.category, '')) : null) ?? null;
   }
   // A yield is income: no source label or owner match turns it into a move of money.
-  if (isYield(input.description, input.operation ?? null)) return null;
+  if (isYield(input.description, input.operation ?? null) || isInvestmentCost(input.description)) return null;
   const found = evidenceRole(input.labels ?? input.sourceCategory, input.description, input.operation ?? null);
   // A card charge buys something: money cannot go into an investment through the card, whatever the label says.
   if (found && !(found === 'investment' && input.card)) return found;
