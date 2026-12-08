@@ -214,7 +214,7 @@ test('a cost the owner types is used when the source gives none, can be correcte
   assert.equal(investmentsView(store, NOW).withoutCost, 0);
   // Hiding keeps the cost, and the cost can be taken away.
   assert.equal(apiRoute('PUT', `/api/investments/${encodeURIComponent(fii)}`, new URLSearchParams(), store, NOW, JSON.stringify({ hidden: true }))?.status, 200);
-  assert.equal(store.listInvestmentCosts().get(fii), 35000);
+  assert.equal(store.listInvestmentCosts().get(fii)?.cost, 35000);
   assert.equal(apiRoute('PUT', `/api/investments/${encodeURIComponent(fii)}`, new URLSearchParams(), store, NOW, JSON.stringify({ cost: null }))?.status, 200);
   assert.equal(store.listInvestmentCosts().size, 0);
   // Bad values and unknown positions are refused.
@@ -229,4 +229,22 @@ test('the investments-only filter keeps moves of principal and yields, and drops
   const ids = (q: Partial<Parameters<typeof explore>[1]>) => explore(store, { ...base, ...q }, NOW).items.map((t) => t.id).sort();
   assert.ok(ids({}).includes('coffee'));
   assert.deepEqual(ids({ investmentsOnly: true }), ['buy-inside', 'div', 'in-dec', 'in-nov', 'out-dec']);
+});
+
+test('a typed cost is marked out of date when the quantity changes later, and the owner is told about missing and out-of-date costs', () => {
+  const store = seeded();
+  const put = (cost: number) => apiRoute('PUT', `/api/investments/${encodeURIComponent('pluggy:fii')}`, new URLSearchParams(), store, NOW, JSON.stringify({ cost }));
+  const issues = () => dataHealth(store, NOW).map((i) => i.id);
+  assert.ok(issues().includes('investment-cost-missing'));
+  assert.equal(put(35000)?.status, 200);
+  assert.ok(!issues().includes('investment-cost-missing'));
+  assert.ok(!issues().includes('investment-cost-outdated'));
+  const row = () => investmentsView(store, NOW).positions.find((p) => p.name === 'FII X')!;
+  assert.deepEqual([row().costStale, row().costQuantity], [false, 1]);
+  // A new purchase arrives: the same position now has more units.
+  store.replaceSourceInvestments('pluggy', ['item'], [position('fii', { name: 'FII X', type: 'EQUITY', subtype: 'REAL_ESTATE_FUND', balance: 60000, amountOriginal: null, dueDate: null, purchaseDate: null, quantity: 3 })], T);
+  assert.equal(row().costStale, true);
+  assert.ok(issues().includes('investment-cost-outdated'));
+  assert.equal(put(90000)?.status, 200);
+  assert.deepEqual([row().costStale, row().costQuantity], [false, 3]);
 });

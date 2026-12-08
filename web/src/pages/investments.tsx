@@ -13,15 +13,50 @@ const fullDay = (day: string): string => `${day.slice(8, 10)}/${day.slice(5, 7)}
 const signed = (cents: number, hidden: boolean): string => `${cents > 0 ? '+' : cents < 0 ? '−' : ''}${brl(Math.abs(cents), hidden)}`;
 const tone = (cents: number): string => (cents > 0 ? 'good-text' : cents < 0 ? 'bad-text' : '');
 
+type CostMode = 'avg' | 'total' | 'new';
+
+/** The total cost in cents from what the owner typed, by the way they chose to say it. Null when the text is not a value. */
+function costFromText(p: PositionRow, mode: CostMode, text: string): number | null {
+  const typed = parseBrl(text);
+  if (typed === null || typed <= 0) return null;
+  const quantity = p.quantity ?? 0;
+  if (mode === 'total' || quantity <= 0) return typed;
+  if (mode === 'avg') return Math.round(typed * quantity);
+  const added = quantity - (p.costQuantity ?? quantity);
+  return p.cost !== null && added > 0 ? p.cost + Math.round(typed * added) : null;
+}
+
+const modeLabel: Record<CostMode, string> = { avg: 'Preço médio', total: 'Custo total', new: 'Preço das novas' };
+
+/** Asks for what a position cost: the average price (what the broker's app shows), the total, or only the price of units bought since the cost was typed. */
+function CostForm({ p, busy, onCost, onDone, cancellable = true }: { p: PositionRow; busy: boolean; onCost: (id: string, cost: number | null) => Promise<void>; onDone: () => void; cancellable?: boolean }) {
+  const canNew = p.costStale && p.cost !== null && p.quantity !== null && p.costQuantity !== null && p.quantity > p.costQuantity;
+  const [mode, setMode] = useState<CostMode>(canNew ? 'new' : p.quantity !== null && p.quantity > 0 ? 'avg' : 'total');
+  const [text, setText] = useState('');
+  const modes: CostMode[] = [...(p.quantity !== null && p.quantity > 0 ? ['avg' as const] : []), 'total', ...(canNew ? ['new' as const] : [])];
+  const cost = text.trim() === '' ? null : costFromText(p, mode, text);
+  const save = async () => {
+    if (cost === null) return;
+    await onCost(p.id, cost);
+    onDone();
+  };
+  return (
+    <div class="inline-edit">
+      <span class="muted">
+        {modes.map((m) => (
+          <button key={m} class={m === mode ? 'link on' : 'link'} aria-pressed={m === mode} onClick={() => setMode(m)}>{modeLabel[m]}</button>
+        ))}
+      </span>
+      <input type="text" inputMode="decimal" aria-label={`${modeLabel[mode]} de ${p.name}`} placeholder={mode === 'total' ? 'Custo total, ex.: 1.250,00' : 'Por unidade, ex.: 9,85'} value={text} onInput={(e) => setText((e.currentTarget as HTMLInputElement).value)} />
+      {cost !== null && mode !== 'total' && <span class="muted">Custo total: {brl(cost, false)}</span>}
+      <button class="link" disabled={busy || cost === null} onClick={() => void save()}>Salvar</button>
+      {cancellable && <button class="link" onClick={onDone}>Cancelar</button>}
+    </div>
+  );
+}
+
 function Position({ p, hidden, busy, onHide, onCost }: { p: PositionRow; hidden: boolean; busy: boolean; onHide: (id: string) => void; onCost: (id: string, cost: number | null) => Promise<void> }) {
   const [editing, setEditing] = useState(false);
-  const [text, setText] = useState('');
-  const save = async () => {
-    const cents = text.trim() === '' ? null : parseBrl(text);
-    if (text.trim() !== '' && cents === null) return;
-    await onCost(p.id, cents);
-    setEditing(false);
-  };
   return (
     <li>
       <div class="grow">
@@ -45,16 +80,13 @@ function Position({ p, hidden, busy, onHide, onCost }: { p: PositionRow; hidden:
           </div>
         )}
         {editing ? (
-          <div class="inline-edit">
-            <input type="text" inputMode="decimal" aria-label={`Quanto você pagou em ${p.name}`} placeholder="Custo total, ex.: 1.250,00" value={text} onInput={(e) => setText((e.currentTarget as HTMLInputElement).value)} />
-            <button class="link" disabled={busy} onClick={() => void save()}>Salvar</button>
-            <button class="link" onClick={() => setEditing(false)}>Cancelar</button>
-          </div>
+          <CostForm p={p} busy={busy} onCost={onCost} onDone={() => setEditing(false)} />
         ) : p.costFrom !== 'source' ? (
-          <button class="link" disabled={busy} onClick={() => { setText(p.cost !== null ? (p.cost / 100).toFixed(2).replace('.', ',') : ''); setEditing(true); }}>
+          <button class="link" disabled={busy} onClick={() => setEditing(true)}>
             {p.costFrom === 'owner' ? 'Corrigir custo' : 'Informar custo'}
           </button>
         ) : null}
+        {p.costStale && !editing && <div class="muted warn-text">A quantidade mudou depois do custo informado.</div>}
         <button class="link" disabled={busy} onClick={() => onHide(p.id)}>
           Ocultar
         </button>
@@ -132,6 +164,7 @@ export function InvestmentsPage({ hidden, embedded = false }: { hidden: boolean;
   const byInstitution = new Map<string, PositionRow[]>();
   for (const p of view.positions) byInstitution.set(p.institution, [...(byInstitution.get(p.institution) ?? []), p]);
   const { cost, value, result, positions: counted } = view.withCost;
+  const pending = view.positions.filter((p) => p.costFrom === null || p.costStale);
   return frame(
     <>
       {actionError && <div class="error" role="alert">{actionError}</div>}
@@ -149,6 +182,26 @@ export function InvestmentsPage({ hidden, embedded = false }: { hidden: boolean;
         {view.withoutCost > 0 && <div class="note">{view.withoutCost} {view.withoutCost === 1 ? 'posição não tem' : 'posições não têm'} o custo informado pela fonte (comum em ações e fundos), então ficam fora do resultado.</div>}
         {view.stale && <div class="note" role="status">Algumas posições têm dados de mais de 45 dias, porque o Meu Pluggy às vezes atrasa a leitura da corretora. Elas estão marcadas como desatualizadas.</div>}
       </div>
+
+      {pending.length > 0 && (
+        <section class="panel">
+          <h2>Custos para informar</h2>
+          <div class="muted">A corretora não envia o custo de ações e fundos, nem avisa quando você compra mais. Informe o preço médio que o app dela mostra, e o resultado de cada posição passa a aparecer.</div>
+          <ul class="rows">
+            {pending.map((p) => (
+              <li key={p.id}>
+                <div class="grow">
+                  <div>{p.name}</div>
+                  <div class="muted position-meta">{[p.institution, p.quantity !== null ? `${p.quantity.toLocaleString('pt-BR', { maximumFractionDigits: 4 })} un.` : null, p.costStale ? 'quantidade mudou desde o último custo' : null].filter(Boolean).join(' · ')}</div>
+                </div>
+                <div class="right">
+                  <CostForm p={p} busy={busy} onCost={saveCost} onDone={() => undefined} cancellable={false} />
+                </div>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
 
       {view.byKind.length > 0 && (
         <section class="panel">

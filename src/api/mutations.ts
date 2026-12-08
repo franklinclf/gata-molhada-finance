@@ -260,8 +260,9 @@ export function setInvestmentCost(store: Store, id: string, cost: unknown, now: 
   if (sep <= 0) return { ok: false, status: 404, error: 'not_found' };
   const sourceId = id.slice(0, sep);
   const externalId = id.slice(sep + 1);
-  if (!store.listSourceInvestments().some((p) => p.sourceId === sourceId && p.externalId === externalId)) return { ok: false, status: 404, error: 'not_found' };
-  store.setInvestmentCost(sourceId, externalId, cost, now.toISOString());
+  const position = store.listSourceInvestments().find((p) => p.sourceId === sourceId && p.externalId === externalId);
+  if (!position) return { ok: false, status: 404, error: 'not_found' };
+  store.setInvestmentCost(sourceId, externalId, cost, position.quantity, now.toISOString());
   return { ok: true };
 }
 
