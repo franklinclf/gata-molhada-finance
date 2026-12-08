@@ -8,6 +8,7 @@ import { CashflowWidget } from './cashflow.tsx';
 import { FindingsWidget } from './findings.tsx';
 import { FreshnessWidget } from './freshness.tsx';
 import { InstallmentsWidget } from './installments.tsx';
+import { InvestmentsWidget } from './investments.tsx';
 import { CalendarWidget } from './calendar.tsx';
 import { GoalsWidget } from './goals.tsx';
 import { NetWorthWidget } from './networth.tsx';
@@ -44,6 +45,7 @@ export const WIDGETS: Record<WidgetId, { title: string; component: FunctionCompo
   trend: { title: 'Maiores altas', component: TrendWidget },
   review: { title: 'Para revisar', component: ReviewWidget },
   networth: { title: 'Patrimônio', component: NetWorthWidget },
+  investments: { title: 'Investimentos', component: InvestmentsWidget },
   recent: { title: 'Transações recentes', component: RecentWidget },
   freshness: { title: 'Atualização das fontes', component: FreshnessWidget },
   findings: { title: 'Para conferir', component: FindingsWidget },
