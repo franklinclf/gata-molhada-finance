@@ -1,3 +1,4 @@
+import { Info } from '../Info.tsx';
 import { api } from '../api.ts';
 import { Bars, DayDots } from '../charts.tsx';
 import { brl, dayMonth, lastMonths, localDay, monthBounds, monthName } from '../format.ts';
@@ -63,16 +64,24 @@ export function CashflowPage({ route, now, hidden, embedded = false }: { route: 
               </div>
             )}
           </div>
+          <div class="chart-grid cash-grid">
           <div class="panel">
-            <div class="muted chart-legend">Um ponto por dia do período: verde quando entrou mais do que saiu, vermelho quando saiu mais, cinza quando nada se moveu. Passe o mouse ou toque para ver os valores.</div>
+            <div class="panel-head">
+              <h3>Dias do período</h3>
+              <Info label="Como ler os pontos" tip="Um ponto por dia do período: verde quando entrou mais do que saiu, vermelho quando saiu mais, cinza quando nada se moveu.\nPasse o mouse ou toque para ver os valores." />
+            </div>
             <DayDots days={flow.data.days} from={flow.data.from} to={flow.data.to} hidden={hidden} onSelect={(day) => patchParams({ from: day, to: day })} />
             <div class="muted chart-range">
               <span>{dayMonth(flow.data.from)}</span>
               <span>{dayMonth(flow.data.to)}</span>
             </div>
-            <h3>Últimos 12 meses (clique em um mês)</h3>
+          </div>
+          <div class="panel">
+            <div class="panel-head">
+              <h3>Últimos 12 meses (clique em um mês)</h3>
+              <Info label="Como ler as barras" tip={'Barras verdes são o que entrou no mês e vermelhas o que saiu. Os valores aparecem ao passar o mouse ou tocar.\nConsidera só o dinheiro que entra e sai das contas. Compras no cartão entram quando a fatura é paga. Transferências entre suas contas e aplicações ou resgates de investimento ficam de fora; o líquido investido aparece à parte.'} />
+            </div>
             {perMonth.size > 0 && [...perMonth.values()].every((r) => r.inflow === 0 && r.outflow === 0) && !yearAgo.loading && <div class="muted chart-legend">Nenhuma entrada ou saída nas contas nestes 12 meses.</div>}
-            <div class="muted chart-legend">Barras verdes são o que entrou no mês e vermelhas o que saiu. Os valores aparecem ao passar o mouse ou tocar.</div>
             {/* Until the year is back, bars would draw zero months as if they were facts. */}
             {yearAgo.data ? (
               <Bars
@@ -88,7 +97,7 @@ export function CashflowPage({ route, now, hidden, embedded = false }: { route: 
             ) : (
               <Loading error={yearAgo.error} />
             )}
-            <div class="note">Considera só o dinheiro que entra e sai das contas. Compras no cartão entram quando a fatura é paga. Transferências entre suas contas e aplicações ou resgates de investimento ficam de fora; o líquido investido aparece à parte.</div>
+          </div>
           </div>
           <div class="tabs">
             {[['all', 'Tudo'], ['in', 'Entradas'], ['out', 'Saídas']].map(([id, label]) => (

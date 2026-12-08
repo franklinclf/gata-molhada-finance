@@ -1,3 +1,4 @@
+import { Info } from './Info.tsx';
 import type { ComponentChildren } from 'preact';
 import { IconButton, PencilIcon, TrashIcon } from './icons.tsx';
 import { useEffect, useRef, useState } from 'preact/hooks';
@@ -103,9 +104,11 @@ export function IncomePanel({ months, hidden, focus = false, prefill = null }: {
     <div class="panel" ref={top}>
       <div class="panel-head">
         <h3>Renda fixa e o que sobra</h3>
-        <button class="chip" onClick={() => setForm(blank())}>+ Nova renda</button>
+        <span class="icon-row">
+          <Info label="Sobre a renda fixa" tip={'Cadastre o que entra todo mês (salário, aluguel recebido).\nA previsão desconta as faturas já conhecidas e mostra quanto sobra para gastar fora do cartão.\nSe o salário cai em dois dias do mês, cadastre uma renda para cada dia, cada uma com o valor daquele pagamento.\nCadastre o dia em que o pagamento é feito: se ele cai em fim de semana ou feriado, a previsão usa o dia útil que você escolher abaixo.\nSe um crédito de valor parecido já chegou perto dessa data (até 6 dias antes ou 3 depois), a renda não é somada de novo.'} />
+          <button class="chip" onClick={() => setForm(blank())}>+ Nova renda</button>
+        </span>
       </div>
-      <div class="muted">Cadastre o que entra todo mês (salário, aluguel recebido). A previsão desconta as faturas já conhecidas e mostra quanto sobra para gastar fora do cartão. Se o salário cai em dois dias do mês, cadastre uma renda para cada dia, cada uma com o valor daquele pagamento. Cadastre o dia em que o pagamento é feito: se ele cai em fim de semana ou feriado, a previsão usa o dia útil que você escolher abaixo. Se um crédito de valor parecido já chegou perto dessa data (até 6 dias antes ou 3 depois), a renda não é somada de novo.</div>
       {items.length > 0 && (
         <ul class="rows">
           {items.map((i) => (

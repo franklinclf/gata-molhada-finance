@@ -1,3 +1,4 @@
+import { Info } from '../Info.tsx';
 import { useEffect } from 'preact/hooks';
 import { api } from '../api.ts';
 import { PALETTE, StackBar } from '../charts.tsx';
@@ -61,21 +62,26 @@ function Balances({ now, hidden, focusIncome, prefill }: { now: Date; hidden: bo
           </div>
           {outlook.data && (
             <section class="panel">
-              <h2>Próximos compromissos</h2>
-              <div class="muted">
-                {outlook.data.firstUncovered
-                  ? `O saldo não cobre ${outlook.data.firstUncovered.name} em ${dayMonth(outlook.data.firstUncovered.day)}: faltam ${brl(outlook.data.firstUncovered.shortfall, hidden)}.`
-                  : 'O saldo projetado cobre todos os vencimentos da lista.'}{' '}
-                Entradas e contas fixas vêm do que se repete todo mês nas suas contas.
-                {outlook.data.expectedIn.source !== 'registered' && ' Cadastre sua renda logo abaixo para a previsão contar com os dias certos.'}
+              <div class="panel-head">
+                <h2>Próximos compromissos</h2>
+                <Info
+                  label="Sobre a previsão"
+                  tip={`Entradas e contas fixas vêm do que se repete todo mês nas suas contas.${outlook.data.expectedIn.source !== 'registered' ? '\nCadastre sua renda logo abaixo para a previsão contar com os dias certos.' : ''}`}
+                />
               </div>
-              <OutlookFacts data={outlook.data} hidden={hidden} />
-              <OutlookTimeline data={outlook.data} hidden={hidden} limit={12} detail />
-              <OutlookCommitted data={outlook.data} hidden={hidden} />
+              {outlook.data.firstUncovered && <div class="error">O saldo não cobre {outlook.data.firstUncovered.name} em {dayMonth(outlook.data.firstUncovered.day)}: faltam {brl(outlook.data.firstUncovered.shortfall, hidden)}.</div>}
+              <div class="outlook-split">
+                <div class="outlook-side">
+                  <OutlookFacts data={outlook.data} hidden={hidden} />
+                  <OutlookCommitted data={outlook.data} hidden={hidden} />
+                </div>
+                <OutlookTimeline data={outlook.data} hidden={hidden} limit={12} detail />
+              </div>
             </section>
           )}
           <IncomePanel hidden={hidden} focus={focusIncome} prefill={prefill} />
           <LoansPanel hidden={hidden} now={now} />
+          <div class="inst-grid">
           {data.institutions.map((inst, n) => (
             <section class="panel" key={inst.institution}>
               <div class="row-head">
@@ -102,6 +108,7 @@ function Balances({ now, hidden, focusIncome, prefill }: { now: Date; hidden: bo
               </ul>
             </section>
           ))}
+          </div>
           {data.accounts.some((a) => a.investment) && (
             <section class="panel">
               <div class="row-head">

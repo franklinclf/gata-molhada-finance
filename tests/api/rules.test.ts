@@ -136,4 +136,6 @@ test('mapping a source name twice changes the rule it already made instead of fa
   assert.equal(store.listRules()[0]!.actions.category, 'Vestuário e acessórios');
   const other = createRule(store, { ...body('Compras'), conditions: { match: 'all', items: [{ field: 'sourceLabel', operator: 'equals', value: 'Outra' }] } }, NOW);
   assert.equal(other.ok, false);
+  const named = createRule(store, { ...body('Compras'), conditions: { match: 'all', items: [{ field: 'sourceLabel', operator: 'equals', value: 'Outra' }] }, autoName: true }, NOW);
+  assert.equal(named.ok && named.value.name, 'Fonte: Shopping (2)');
 });

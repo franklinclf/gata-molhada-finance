@@ -259,7 +259,7 @@ export const api = {
     request<{ id: number }>('/api/rules/suggestions/accept', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ merchant, category }) }),
   dismissRuleSuggestion: (merchant: string) =>
     request<Record<string, never>>('/api/rules/suggestions/dismiss', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ merchant }) }),
-  saveRule: (rule: { id?: number; name: string; active: boolean; conditions: RuleConditions; actions: { category: string } }) =>
+  saveRule: (rule: { id?: number; name: string; autoName?: boolean; active: boolean; conditions: RuleConditions; actions: { category: string } }) =>
     request<Rule>(rule.id === undefined ? '/api/rules' : `/api/rules/${rule.id}`, { method: rule.id === undefined ? 'POST' : 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(rule) }),
   setRuleActive: (id: number, active: boolean) => request<Rule>(`/api/rules/${id}`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ active }) }),
   deleteRuleById: (id: number) => request<Record<string, never>>(`/api/rules/${id}`, { method: 'DELETE' }),

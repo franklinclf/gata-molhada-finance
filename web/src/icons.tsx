@@ -92,3 +92,8 @@ export const ChevronDownIcon = () => (
     <path d="M6 9l6 6 6-6" />
   </svg>
 );
+export const TopIcon = () => (
+  <svg {...svg}>
+    <path d="M5 4h14M12 20V9M6 14l6-6 6 6" />
+  </svg>
+);
