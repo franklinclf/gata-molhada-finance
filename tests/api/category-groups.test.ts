@@ -128,3 +128,17 @@ test('free text from a tool is one short line without quotes', () => {
   assert.equal(out.lista[0]!.n.length, 81);
   assert.equal(out.valor, 12);
 });
+
+test('a category that sits in a group of its own name can be merged into and renamed, a name that is only a group cannot', () => {
+  const store = seeded();
+  assert.deepEqual(addCategory(store, 'Lojas', NOW), { ok: true });
+  assert.deepEqual(saveGroup(store, null, { name: 'Lojas', members: ['Lojas', 'Pets'] }, NOW), { ok: true });
+  // Merging a source name into the category Lojas works although the group Lojas holds other categories.
+  assert.deepEqual(renameCategory(store, 'Compras online', 'Lojas', NOW), { ok: true });
+  assert.equal(listCategories(store).find((c) => c.name === 'Lojas')?.count, 4);
+  // Renaming it keeps it in the group.
+  assert.deepEqual(renameCategory(store, 'Lojas', 'Lojas físicas', NOW), { ok: true });
+  assert.equal(listCategories(store).find((c) => c.name === 'Lojas físicas')?.parent, 'Lojas');
+  // A name that is only a group still refuses.
+  assert.equal(renameCategory(store, 'Supermercado', 'Alimentação', NOW).ok, false);
+});
