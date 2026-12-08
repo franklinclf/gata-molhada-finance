@@ -2,7 +2,7 @@ import type { ComponentChildren } from 'preact';
 import { useState } from 'preact/hooks';
 import { api } from '../api.ts';
 import type { InvestmentsView, PositionRow } from '../api.ts';
-import { Bars, PALETTE, StackBar } from '../charts.tsx';
+import { Bars, LineChart, PALETTE, StackBar } from '../charts.tsx';
 import { brl, brlShort, monthName, percent } from '../format.ts';
 import { useLoad } from '../hooks.ts';
 import { Loading } from '../ui.tsx';
@@ -133,6 +133,18 @@ export function InvestmentsPage({ hidden, embedded = false }: { hidden: boolean;
               </li>
             ))}
           </ul>
+        </section>
+      )}
+
+      {view.history.length >= 2 && (
+        <section class="panel">
+          <h2>Evolução</h2>
+          <LineChart points={view.history.map((h) => h.total)} days={view.history.map((h) => h.day)} hidden={hidden} label="Investido" axis scale="fit" />
+          <div class="muted chart-range with-axis">
+            <span>{fullDay(view.history[0]!.day)}</span>
+            <span>{fullDay(view.history.at(-1)!.day)}</span>
+          </div>
+          <div class="note">Valor das posições em cada dia em que o app as leu. O histórico começa no primeiro dia em que o app guardou as posições, porque as fontes só informam o valor de hoje.</div>
         </section>
       )}
 

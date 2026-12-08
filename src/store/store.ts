@@ -364,6 +364,10 @@ export interface Store {
   replaceSourceInvestments(sourceId: SourceId, readItemIds: string[], investments: SourceInvestment[], seenAt: string): void;
   /** Drops the positions of institutions that are no longer set up in the source (removed or renewed under a new id). Returns how many went. */
   pruneSourceInvestmentsExcept(sourceId: SourceId, itemIds: string[]): number;
+  /** Saves what the positions with a balance are worth, for the given day (YYYY-MM-DD). A second save the same day replaces the first. */
+  savePositionSnapshot(day: string): number;
+  /** Total value of the positions per saved day, oldest first, with the institutions that make it up. */
+  positionHistory(): Array<{ day: string; total: number; institutions: Record<string, number> }>;
   listSourceInvestments(): StoredSourceInvestment[];
   listSourceAccounts(sourceId: SourceId): StoredSourceAccount[];
   listSourceTransactions(sourceId: SourceId): StoredSourceTransaction[];

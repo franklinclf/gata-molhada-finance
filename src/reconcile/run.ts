@@ -4,6 +4,7 @@ import type { SourceAccount, SourceBill, SourceTransaction } from '../core/types
 import type { Store } from '../store/store.ts';
 import { proveByBills } from './bill-proof.ts';
 import { markNamedInvestmentAccounts } from './investment-accounts.ts';
+import { withoutRolledUpSettlements } from './settlements.ts';
 import { reconcileAccounts, type AccountPin } from './accounts.ts';
 import { reconcileTransactions, type TransactionReconciliation } from './transactions.ts';
 import type { AccountReconciliation, SourceView } from './types.ts';
@@ -67,7 +68,7 @@ export function loadSourceViews(store: Store, priority: readonly string[], overr
       freshness: freshness.filter((f) => f.sourceId === sourceId),
     });
   });
-  return views;
+  return withoutRolledUpSettlements(views);
 }
 
 /** The owner's ties between a PDF card and a card of another source. */

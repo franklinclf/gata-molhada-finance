@@ -59,6 +59,8 @@ export interface InvestmentsView {
   maturities: Array<{ id: string; name: string; institution: string; dueDay: string; value: number }>;
   /** The last twelve months, oldest first. */
   months: InvestmentMonth[];
+  /** The total on each day the app read the positions, oldest first. Only from the day the app started saving them. */
+  history: Array<{ day: string; total: number }>;
 }
 
 const KIND_BY_SUBTYPE: Record<string, string> = {
@@ -175,5 +177,6 @@ export function investmentsView(store: Store, now: Date, options: ViewOptions = 
       .sort((a, b) => a.dueDay!.localeCompare(b.dueDay!))
       .map((p) => ({ id: p.id, name: p.name, institution: p.institution, dueDay: p.dueDay!, value: p.value })),
     months: [...months.values()],
+    history: store.positionHistory().map((h) => ({ day: h.day, total: h.total })),
   };
 }

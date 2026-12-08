@@ -98,7 +98,9 @@ export function NetWorthPage({ now, hidden, embedded = false }: { now: Date; hid
         <ul class="rows">
           {shown.map((i) => (
             <li key={`${i.kind}${i.name}`}>
-              <span class="grow clip wrap-phone">{i.name}</span>
+              <span class="grow clip wrap-phone">
+                {i.name} {i.staleSince && <span class="badge warn" data-tip={`Dados de ${dayMonth(i.staleSince)}/${i.staleSince.slice(0, 4)}`}>desatualizada</span>}
+              </span>
               <strong class={i.liability ? 'bad-text' : ''}>{i.liability ? '−' : ''}{brl(i.value, hidden)}</strong>
             </li>
           ))}
