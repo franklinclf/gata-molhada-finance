@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'preact/hooks';
 import type { ComponentChildren } from 'preact';
 import { ArrowRightIcon, CheckIcon, ChevronDownIcon, ChevronUpIcon, GripIcon, IconButton, PencilIcon, TopIcon, TrashIcon, UndoIcon, XIcon } from '../icons.tsx';
+import { ColorPicker } from '../ColorPicker.tsx';
 import { useDnd } from '../dnd.ts';
 import { Info } from '../Info.tsx';
 import { api, ApiError } from '../api.ts';
@@ -56,7 +57,7 @@ function AccountsTab({ hidden }: { hidden: boolean }) {
     <>
       <div class="cat-toolbar">
         <span class="muted">Contas e cartões</span>
-        <Info label="Sobre ocultar contas" tip="Contas e cartões ocultos saem de todos os totais, gráficos e listas.\nOs dados continuam sendo lidos e você pode voltar a mostrá-los aqui." />
+        <Info label="Sobre ocultar contas" tip={'Contas e cartões ocultos saem de todos os totais, gráficos e listas.\nOs dados continuam sendo lidos e você pode voltar a mostrá-los aqui.'} />
       </div>
       {toggleError && <div class="error" role="alert">{toggleError}</div>}
       {toggled && <div class="note" role="status">{toggled}</div>}
@@ -292,7 +293,7 @@ function CategoriesTab({ hidden }: { hidden: boolean }) {
           </ul>
         </section>
       )}
-      <div class="cat-groups">
+      <div class="cat-groups masonry">
         {order.map((g) => (
           <GroupCard key={g} group={g} items={sorted(byGroup.get(g)!)} hidden={hidden} dnd={dnd} run={run} row={row} />
         ))}
@@ -644,6 +645,7 @@ function AiTab({ hidden }: { hidden: boolean }) {
           </span>
         </div>
       </section>
+      <div class="settings-pair even">
       <section class="panel">
         <div class="row-head">
           <h2>Para você decidir ({data.suggestions.length})</h2>
@@ -686,6 +688,7 @@ function AiTab({ hidden }: { hidden: boolean }) {
         {message && <div class="error">{message}</div>}
       </section>
       <DecisionsPanel />
+      </div>
     </>
   );
 }
@@ -886,7 +889,7 @@ function DataTab({ hidden, now }: { hidden: boolean; now: Date }) {
     }
   };
   return (
-    <div class="data-grid">
+    <div class="contents">
       <section class="panel">
         <div class="panel-head">
           <h2>Versão</h2>
@@ -966,15 +969,27 @@ const COLOR_LABELS: Array<[keyof CustomColors, string]> = [
 /** The order of the top bar sections, by buttons that work on touch and keyboard (the bar also accepts a drag on a mouse). */
 function MenuOrderSection() {
   const order = useNavOrder();
+  const dnd = useDnd<string>((id, target) => {
+    const ids = [...order.ids];
+    const from = ids.indexOf(id);
+    const to = ids.indexOf(target);
+    if (from < 0 || to < 0 || from === to) return;
+    ids.splice(from, 1);
+    ids.splice(to, 0, id);
+    order.set(ids);
+  });
   return (
     <section class="panel">
       <div class="panel-head">
         <h2>Ordem do menu superior</h2>
-        <Info label="Sobre a ordem do menu" tip={'Vale para telas largas e só neste navegador.\nUse as setas para subir ou descer cada seção, ou o botão de topo para levá-la ao início.\nCom a barra cheia, as últimas ficam em "Mais".'} />
+        <Info label="Sobre a ordem do menu" tip={'Arraste uma seção para mudar a ordem, ou use os botões (úteis no celular).\nVale para telas largas e só neste navegador.\nCom a barra cheia, as últimas ficam em "Mais".'} />
       </div>
-      <ol class="mini-grid order-list">
+      <ol class="menu-order">
         {order.items.map(([id, label], index) => (
-          <li key={id}>
+          <li key={id} class={dnd.over === id ? 'drop-over' : ''} {...dnd.drag(id)} {...dnd.drop(id)}>
+            <span class="cat-grip" aria-hidden="true">
+              <GripIcon />
+            </span>
             <span class="muted order-n">{index + 1}</span>
             <span class="grow clip">{label}</span>
             <IconButton label={`Mover ${label} para o topo`} disabled={index === 0} onClick={() => order.top(id)}>
@@ -1019,11 +1034,24 @@ function AppearanceTab() {
     pick(next.id);
     setVersion((n) => n + 1);
   };
+  const accentNow = accent ?? all.find((p) => p.id === palette)?.vars['--accent'] ?? '#c6f432';
   return (
     <>
+      <div class="settings-pair">
       <section class="panel">
-        <h2>Paleta de cores</h2>
-        <div class="muted">A escolha vale só neste navegador.</div>
+        <div class="panel-head">
+          <h2>Paleta de cores</h2>
+          <span class="icon-row">
+            <span class="muted">Destaque</span>
+            <ColorPicker label="Cor de destaque" value={accentNow} onChange={(hex) => { chooseAccent(hex); setAccent(hex); }} />
+            {accent !== null && (
+              <IconButton label="Voltar à cor da paleta" onClick={() => { chooseAccent(null); setAccent(null); }}>
+                <UndoIcon />
+              </IconButton>
+            )}
+            <Info label="Sobre as cores" tip={'A escolha vale só neste navegador.\nO destaque troca só a cor de destaque da paleta escolhida.'} />
+          </span>
+        </div>
         <div class="palette-grid">
           {all.map((p) => (
             <button key={p.id} class="palette-card" aria-pressed={palette === p.id && accent === null} onClick={() => pick(p.id)}>
@@ -1047,6 +1075,8 @@ function AppearanceTab() {
           )}
         </div>
       </section>
+      <MenuOrderSection />
+      </div>
       {draft && (
         <section class="panel">
           <h2>Minha paleta</h2>
@@ -1058,7 +1088,7 @@ function AppearanceTab() {
             {COLOR_LABELS.map(([key, label]) => (
               <label key={key} class="field">
                 <span class="muted">{label}</span>
-                <input type="color" value={draft.colors[key]} onInput={(e) => edit({ ...draft, colors: { ...draft.colors, [key]: (e.currentTarget as HTMLInputElement).value } })} />
+                <ColorPicker label={label} value={draft.colors[key]} onChange={(hex) => edit({ ...draft, colors: { ...draft.colors, [key]: hex } })} />
               </label>
             ))}
           </div>
@@ -1073,20 +1103,6 @@ function AppearanceTab() {
           </div>
         </section>
       )}
-      <section class="panel">
-        <div class="row-head">
-          <label class="field accent-field">
-            <span><strong>Só a cor de destaque</strong> <span class="muted">troca o destaque da paleta escolhida</span></span>
-            <input type="color" value={accent ?? all.find((p) => p.id === palette)?.vars['--accent'] ?? '#c6f432'} onChange={(e) => { const value = (e.currentTarget as HTMLInputElement).value; chooseAccent(value); setAccent(value); }} />
-          </label>
-          {accent !== null && (
-            <Button size="sm" onClick={() => { chooseAccent(null); setAccent(null); }}>
-              Voltar à cor da paleta
-            </Button>
-          )}
-        </div>
-      </section>
-      <MenuOrderSection />
     </>
   );
 }
@@ -1119,7 +1135,7 @@ export function SettingsPage({ route, hidden, now }: { route: Route; hidden: boo
           Segurança
         </button>
       </div>
-      {tab === 'categories' ? <CategoriesTab hidden={hidden} /> : tab === 'rules' ? <RulesTab hidden={hidden} /> : tab === 'data' ? <><StatusPage now={now} hidden={hidden} embedded /><DataTab hidden={hidden} now={now} /></> : tab === 'ai' ? <AiTab hidden={hidden} /> : tab === 'security' ? <SecurityTab now={now} /> : tab === 'appearance' ? <AppearanceTab /> : <AccountsTab hidden={hidden} />}
+      {tab === 'categories' ? <CategoriesTab hidden={hidden} /> : tab === 'rules' ? <RulesTab hidden={hidden} /> : tab === 'data' ? <div class="masonry"><StatusPage now={now} hidden={hidden} embedded /><DataTab hidden={hidden} now={now} /></div> : tab === 'ai' ? <AiTab hidden={hidden} /> : tab === 'security' ? <SecurityTab now={now} /> : tab === 'appearance' ? <AppearanceTab /> : <AccountsTab hidden={hidden} />}
     </div>
   );
 }

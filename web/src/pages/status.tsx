@@ -192,7 +192,7 @@ export function StatusPage({ now, hidden, embedded = false }: { now: Date; hidde
     return src.syncing ? 'lendo os dados' : refreshed(src) ? 'lido agora' : 'esperando o Meu Pluggy';
   };
   return (
-    <div class="page-body">
+    <div class={embedded ? 'contents' : 'page-body'}>
       {embedded ? <h2>Fontes e conferência</h2> : <h1 class="page-title">Fontes e conferência</h1>}
       {fresh.data && fresh.data.health.length > 0 && (
         <section class="panel health" role="alert">
@@ -221,7 +221,7 @@ export function StatusPage({ now, hidden, embedded = false }: { now: Date; hidde
           </ul>
         </section>
       )}
-      <div class="data-grid">
+      <div class="contents">
       <section class="panel">
         <div class="panel-head">
           <h2>Última leitura de cada banco</h2>

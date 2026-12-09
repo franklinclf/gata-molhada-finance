@@ -79,9 +79,11 @@ function Balances({ now, hidden, focusIncome, prefill }: { now: Date; hidden: bo
               </div>
             </section>
           )}
-          <IncomePanel hidden={hidden} focus={focusIncome} prefill={prefill} />
-          <LoansPanel hidden={hidden} now={now} />
-          <div class="inst-grid">
+          <div class="settings-pair even">
+            <IncomePanel hidden={hidden} focus={focusIncome} prefill={prefill} />
+            <LoansPanel hidden={hidden} now={now} />
+          </div>
+          <div class="inst-grid masonry">
           {data.institutions.map((inst, n) => (
             <section class="panel" key={inst.institution}>
               <div class="row-head">
@@ -108,14 +110,13 @@ function Balances({ now, hidden, focusIncome, prefill }: { now: Date; hidden: bo
               </ul>
             </section>
           ))}
-          </div>
           {data.accounts.some((a) => a.investment) && (
             <section class="panel">
               <div class="row-head">
                 <h2>Em corretora</h2>
                 <strong>{brl(data.investmentCash, hidden)}</strong>
               </div>
-              <div class="muted">Dinheiro esperando aplicação. Não entra no saldo acima nem na projeção do mês.</div>
+              <div class="asof">Dinheiro esperando aplicação. Fora do saldo e da projeção do mês.</div>
               <ul class="rows">
                 {data.accounts.filter((a) => a.investment).map((a) => (
                   <li key={a.id}>
@@ -128,6 +129,7 @@ function Balances({ now, hidden, focusIncome, prefill }: { now: Date; hidden: bo
               </ul>
             </section>
           )}
+          </div>
           <div class="note">
             Contas e cartões que você não usa podem ser ocultados em <Go page="settings">Ajustes</Go>.
           </div>

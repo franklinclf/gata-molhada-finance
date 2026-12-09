@@ -43,7 +43,8 @@ export function CashflowPage({ route, now, hidden, embedded = false }: { route: 
       {flow.error || (flow.loading && !flow.data) ? (
         <Loading error={flow.error} />
       ) : flow.data ? (
-        <>
+        <div class="cash-layout">
+          <div class="cash-side">
           <div class="summary">
             <div>
               <span class="muted">Saldo do período</span>
@@ -64,11 +65,11 @@ export function CashflowPage({ route, now, hidden, embedded = false }: { route: 
               </div>
             )}
           </div>
-          <div class="chart-grid cash-grid">
+          <div class="cash-charts">
           <div class="panel">
             <div class="panel-head">
               <h3>Dias do período</h3>
-              <Info label="Como ler os pontos" tip="Um ponto por dia do período: verde quando entrou mais do que saiu, vermelho quando saiu mais, cinza quando nada se moveu.\nPasse o mouse ou toque para ver os valores." />
+              <Info label="Como ler os pontos" tip={'Um ponto por dia do período: verde quando entrou mais do que saiu, vermelho quando saiu mais, cinza quando nada se moveu.\nPasse o mouse ou toque para ver os valores.'} />
             </div>
             <DayDots days={flow.data.days} from={flow.data.from} to={flow.data.to} hidden={hidden} onSelect={(day) => patchParams({ from: day, to: day })} />
             <div class="muted chart-range">
@@ -99,6 +100,8 @@ export function CashflowPage({ route, now, hidden, embedded = false }: { route: 
             )}
           </div>
           </div>
+          </div>
+          <div class="cash-main">
           <div class="tabs">
             {[['all', 'Tudo'], ['in', 'Entradas'], ['out', 'Saídas']].map(([id, label]) => (
               <button key={id} class={tab === id ? 'tab on' : 'tab'} onClick={() => patchParams({ tab: id === 'all' ? null : id })}>
@@ -122,7 +125,8 @@ export function CashflowPage({ route, now, hidden, embedded = false }: { route: 
               </>
             )}
           </div>
-        </>
+          </div>
+        </div>
       ) : null}
     </div>
   );
