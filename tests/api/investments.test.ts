@@ -294,3 +294,16 @@ test('a position with a cost and no purchase day counts from the first day the c
   assert.deepEqual(line, [{ day: '2026-12-02', total: 3500 }, { day: '2026-12-05', total: 4500 }, { day: '2026-12-08', total: 4500 }]);
   assert.deepEqual(investedByDay([row(null, null)], '2026-12-08', null), []);
 });
+
+test('the credit a piggy bank shows is money put in, not taken out, in the cash flow and in the monthly investing', () => {
+  const store = seeded();
+  const list = store.listCanonicalTransactions({ includeExcluded: true });
+  const extra = [tx('piggy', 'bank', '2026-12-05', 247157, 'Fintech Payment Optimization Piggybank'), tx('piggy-out', 'bank', '2026-12-06', -10000, 'Resgate Cofrinho')];
+  store.replaceCanonicalTransactions([...list, ...extra], [...list, ...extra].map((t) => ({ sourceId: 'pluggy', externalId: `e-${t.id}`, transactionId: t.id, matchPass: 0 })), T);
+  const before = cashFlow(seeded(), { from: '2026-12-01', to: '2026-12-31' }, NOW);
+  const flow = cashFlow(store, { from: '2026-12-01', to: '2026-12-31' }, NOW);
+  assert.deepEqual([flow.applied - before.applied, flow.redeemed - before.redeemed], [247157, 10000]);
+  const month = investmentsView(store, NOW).months.find((m) => m.month === '2026-12')!;
+  const monthBefore = investmentsView(seeded(), NOW).months.find((m) => m.month === '2026-12')!;
+  assert.deepEqual([month.applied - monthBefore.applied, month.redeemed - monthBefore.redeemed], [247157, 10000]);
+});

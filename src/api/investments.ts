@@ -1,7 +1,7 @@
 import { addMonths, dayNumber } from '../core/dates.ts';
 import { localDay } from '../core/time.ts';
 import type { Store, StoredSourceInvestment } from '../store/store.ts';
-import { isSweep, isYield } from './roles.ts';
+import { isApplication, isSweep, isYield } from './roles.ts';
 import { effectiveTransactions, visibleAccounts, type ViewOptions } from './scope.ts';
 
 /** A position's figures older than this are shown with their date: Meu Pluggy can lag by months, and the number may no longer be true. */
@@ -228,8 +228,8 @@ export function investmentsView(store: Store, now: Date, options: ViewOptions = 
     if (isYield(t.description, t.operation)) {
       if (t.amount > 0) row.yield += t.amount;
     } else if (t.role === 'investment' && !investmentIds.has(t.accountId) && !isSweep(t.description)) {
-      if (t.amount < 0) row.applied += -t.amount;
-      else row.redeemed += t.amount;
+      if (isApplication(t)) row.applied += Math.abs(t.amount);
+      else row.redeemed += Math.abs(t.amount);
     }
   }
 

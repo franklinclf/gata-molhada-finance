@@ -42,6 +42,16 @@ const DESCRIPTION: Array<[RegExp, Role]> = [
  */
 const INVESTMENT_TEXT = /tesouro direto|provisao de compra|(compra|venda) de renda (variavel|fixa)|(compra|venda) de cripto|valor recebido de investimentos|\bliq bolsa\b|\bcor (itaucor )?(liquidacao|operacoes b3)\b|conta remunerada|aplicacao automatica|\b(piggybank|cofrinhos?)\b/;
 
+/** A piggy bank (99Pay's cofrinho) sits inside the account's own balance, and the source lists the money going into it as a credit. */
+export function isPiggybank(description: string): boolean {
+  return /\b(piggybank|cofrinhos?)\b/.test(normalizeName(description));
+}
+
+/** True when an investment transaction is money put in, false when it is money taken out. Everywhere else a debit is the application; a piggy bank's credit is. */
+export function isApplication(t: { description: string; amount: number }): boolean {
+  return isPiggybank(t.description) ? t.amount > 0 : t.amount < 0;
+}
+
 /** What an investment pays out: a dividend, a share of profit, interest. It is income, unlike moving money in or out of the investment. */
 const YIELD_TEXT = /^(rendimentos?|lucro)\b|\bcor (rendimento|dividendos?|jscp|jcp|btc)\b|\b(dividendos?|proventos?|jscp|jcp|juros sobre capital)\b|\bpagamento de cupom\b|\bcupom (de )?juros\b/;
 /** What it costs to invest: exchange fees, income tax withheld, IOF, custody. Spending on investing, not a move of principal. */
