@@ -223,23 +223,39 @@ export function RulesTab({ hidden }: { hidden: boolean }) {
       setMessage(e instanceof Error ? e.message : 'Não foi possível concluir.');
     }
   };
-  const dnd = useDnd<number>((id, target) => {
+  // Which branches of the tree are open; null is the starting point, with the groups open and the categories closed.
+  const [opened, setOpened] = useState<Set<string> | null>(null);
+  const moveTo = (id: number, targetId: number) => {
     const ids = (rules.data?.items ?? []).map((r) => r.id);
     const from = ids.indexOf(id);
-    const to = ids.indexOf(Number(target));
+    const to = ids.indexOf(targetId);
     if (from < 0 || to < 0 || from === to) return;
     ids.splice(from, 1);
     ids.splice(to, 0, id);
     void run(() => api.reorderRules(ids));
-  });
+  };
+  const dnd = useDnd<number>((id, target) => moveTo(id, Number(target)));
   if (!rules.data) return <Loading error={rules.error} />;
   const items = rules.data.items;
-  const move = (i: number, by: number) => {
-    const ids = items.map((r) => r.id);
-    const [moved] = ids.splice(i, 1);
-    ids.splice(i + by, 0, moved!);
-    void run(() => api.reorderRules(ids));
+  const parentOf = new Map((categories.data?.items ?? []).map((c) => [c.name, c.parent] as const));
+  const groups = new Map<string, Map<string, RuleRow[]>>();
+  for (const r of items) {
+    const category = r.actions.category;
+    const group = parentOf.get(category) ?? 'Sem grupo';
+    const cats = groups.get(group) ?? new Map<string, RuleRow[]>();
+    cats.set(category, [...(cats.get(category) ?? []), r]);
+    groups.set(group, cats);
+  }
+  const tree = [...groups].map(([name, cats]) => ({ name, cats: [...cats].map(([category, list]) => ({ category, list })).sort((x, y) => x.category.localeCompare(y.category, 'pt-BR')), count: [...cats.values()].reduce((n, l) => n + l.length, 0) })).sort((x, y) => (x.name === 'Sem grupo' ? 1 : y.name === 'Sem grupo' ? -1 : x.name.localeCompare(y.name, 'pt-BR')));
+  const allKeys = tree.flatMap((g) => [`g:${g.name}`, ...g.cats.map((c) => `c:${c.category}`)]);
+  const isOpen = (key: string) => (opened === null ? key.startsWith('g:') : opened.has(key));
+  const toggle = (key: string) => {
+    const next = new Set(opened ?? allKeys.filter((k) => k.startsWith('g:')));
+    if (next.has(key)) next.delete(key);
+    else next.add(key);
+    setOpened(next);
   };
+  const position = new Map(items.map((r, i) => [r.id, i + 1] as const));
   const download = async () => {
     const file = await api.exportRules();
     const url = URL.createObjectURL(new Blob([JSON.stringify(file, null, 2)], { type: 'application/json' }));
@@ -325,43 +341,75 @@ export function RulesTab({ hidden }: { hidden: boolean }) {
         {items.length === 0 ? (
           <div class="empty">Nenhuma regra ainda. Crie uma, por exemplo “descrição contém uber” vai para Transporte por aplicativo.</div>
         ) : (
-          <ul class="rule-list">
-            {items.map((r: RuleRow, i) => (
-              <li key={r.id} class={`${r.active ? 'rule' : 'rule off'}${dnd.over === String(r.id) ? ' drop-over' : ''}`} {...dnd.drag(r.id)} {...dnd.drop(String(r.id))}>
-                <span class="cat-grip" aria-hidden="true">
-                  <GripIcon />
-                </span>
-                <span class="rule-n muted">{i + 1}</span>
-                <div class="grow">
-                  <div class="clip">
-                    <strong>{r.name}</strong> {!r.active && <span class="badge muted">desligada</span>}
-                  </div>
-                  <div class="muted rule-desc">
-                    {describe(r.conditions)} → <strong>{r.actions.category}</strong> · {r.matches} {r.matches === 1 ? 'transação' : 'transações'}
-                  </div>
-                </div>
-                <div class="icon-row" data-no-nav>
-                  <span class="rule-move">
-                    <IconButton label="Subir" onClick={() => move(i, -1)} disabled={i === 0}>
-                      <ChevronUpIcon />
-                    </IconButton>
-                    <IconButton label="Descer" onClick={() => move(i, 1)} disabled={i === items.length - 1}>
-                      <ChevronDownIcon />
-                    </IconButton>
-                  </span>
-                  <IconButton label={r.active ? 'Desligar' : 'Ligar'} onClick={() => void run(() => api.setRuleActive(r.id, !r.active))}>
-                    {r.active ? <EyeIcon /> : <EyeOffIcon />}
-                  </IconButton>
-                  <IconButton label="Editar" onClick={() => setDraft({ id: r.id, name: r.name, active: r.active, match: r.conditions.match, items: structuredClone(r.conditions.items) as Item[], category: r.actions.category })}>
-                    <PencilIcon />
-                  </IconButton>
-                  <IconButton label="Excluir" onClick={() => window.confirm(`Excluir a regra “${r.name}”?`) && void run(() => api.deleteRuleById(r.id))}>
-                    <TrashIcon />
-                  </IconButton>
-                </div>
-              </li>
-            ))}
-          </ul>
+          <>
+            <div class="icon-row tree-tools">
+              <button class="chip" onClick={() => setOpened(new Set(allKeys))}>Expandir tudo</button>
+              <button class="chip" onClick={() => setOpened(new Set())}>Recolher tudo</button>
+            </div>
+            <ul class="rule-tree">
+              {tree.map((g) => (
+                <li key={g.name} class="tree-node">
+                  <button class="tree-head" aria-expanded={isOpen(`g:${g.name}`)} onClick={() => toggle(`g:${g.name}`)}>
+                    <span class={isOpen(`g:${g.name}`) ? 'tree-caret' : 'tree-caret closed'}><ChevronDownIcon /></span>
+                    <strong class="grow clip">{g.name}</strong>
+                    <span class="muted">{g.count} {g.count === 1 ? 'regra' : 'regras'}</span>
+                  </button>
+                  {isOpen(`g:${g.name}`) && (
+                    <ul class="tree-children">
+                      {g.cats.map((c) => (
+                        <li key={c.category} class="tree-node">
+                          <button class="tree-head" aria-expanded={isOpen(`c:${c.category}`)} onClick={() => toggle(`c:${c.category}`)}>
+                            <span class={isOpen(`c:${c.category}`) ? 'tree-caret' : 'tree-caret closed'}><ChevronDownIcon /></span>
+                            <span class="grow clip">{c.category}</span>
+                            <span class="muted">{c.list.length} {c.list.length === 1 ? 'regra' : 'regras'} · {c.list.reduce((n, r) => n + r.matches, 0)} transações</span>
+                          </button>
+                          {isOpen(`c:${c.category}`) && (
+                            <ul class="rule-list">
+                              {c.list.map((r, k) => (
+                                <li key={r.id} class={`${r.active ? 'rule' : 'rule off'}${dnd.over === String(r.id) ? ' drop-over' : ''}`} {...dnd.drag(r.id)} {...dnd.drop(String(r.id))}>
+                                  <span class="cat-grip" aria-hidden="true">
+                                    <GripIcon />
+                                  </span>
+                                  <span class="rule-n muted" data-tip="Ordem entre todas as regras: a menor vale primeiro">{position.get(r.id)}</span>
+                                  <div class="grow">
+                                    <div class="clip">
+                                      <strong>{r.name}</strong> {!r.active && <span class="badge muted">desligada</span>}
+                                    </div>
+                                    <div class="muted rule-desc">
+                                      {describe(r.conditions)} · {r.matches} {r.matches === 1 ? 'transação' : 'transações'}
+                                    </div>
+                                  </div>
+                                  <div class="icon-row" data-no-nav>
+                                    <span class="rule-move">
+                                      <IconButton label="Subir" onClick={() => moveTo(r.id, c.list[k - 1]!.id)} disabled={k === 0}>
+                                        <ChevronUpIcon />
+                                      </IconButton>
+                                      <IconButton label="Descer" onClick={() => moveTo(r.id, c.list[k + 1]!.id)} disabled={k === c.list.length - 1}>
+                                        <ChevronDownIcon />
+                                      </IconButton>
+                                    </span>
+                                    <IconButton label={r.active ? 'Desligar' : 'Ligar'} onClick={() => void run(() => api.setRuleActive(r.id, !r.active))}>
+                                      {r.active ? <EyeIcon /> : <EyeOffIcon />}
+                                    </IconButton>
+                                    <IconButton label="Editar" onClick={() => setDraft({ id: r.id, name: r.name, active: r.active, match: r.conditions.match, items: structuredClone(r.conditions.items) as Item[], category: r.actions.category })}>
+                                      <PencilIcon />
+                                    </IconButton>
+                                    <IconButton label="Excluir" onClick={() => window.confirm(`Excluir a regra “${r.name}”?`) && void run(() => api.deleteRuleById(r.id))}>
+                                      <TrashIcon />
+                                    </IconButton>
+                                  </div>
+                                </li>
+                              ))}
+                            </ul>
+                          )}
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </li>
+              ))}
+            </ul>
+          </>
         )}
       </section>
       {categories.data && categories.data.rules.length > 0 && (

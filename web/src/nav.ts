@@ -84,6 +84,7 @@ export function useNavOrder() {
     move: (id: string, before: string) => write(moveNavItem(ids, id, before)),
     shift: (id: string, delta: -1 | 1) => write(shiftNavItem(ids, id, delta)),
     top: (id: string) => write(topNavItem(ids, id)),
+    set: (next: string[]) => write(next),
     reset: () => write([]),
   };
 }

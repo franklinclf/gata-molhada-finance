@@ -65,7 +65,7 @@ function Line({ line, month, hidden, onChanged, onError }: { line: BudgetLine; m
         </>
       )}
       {editing && (
-        <div class="recat">
+        <div class="recat budget-edit">
           <input inputMode="decimal" aria-label={`Limite de ${line.name}`} placeholder="Limite em reais" value={text} onInput={(e) => setText((e.currentTarget as HTMLInputElement).value)} />
           <label class="switch">
             <input type="checkbox" checked={recurring} onChange={(e) => setRecurring((e.currentTarget as HTMLInputElement).checked)} /> Repetir nos meses seguintes
