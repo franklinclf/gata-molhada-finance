@@ -14,7 +14,7 @@ import { AUVP_SOURCE, connectionIssuesKey } from '../core/sources.ts';
 import type { Store } from '../store/store.ts';
 import { readAlerts } from '../http/pluggy-hook.ts';
 import { investmentsView } from './investments.ts';
-import { isSweep } from './roles.ts';
+import { isApplication, isSweep } from './roles.ts';
 import { stamp, type Stamped } from './stamp.ts';
 import { effectiveTransactions, visibleAccounts, visibleLimitGroups, type EffectiveTransaction, type ViewOptions } from './scope.ts';
 
@@ -424,8 +424,8 @@ export function cashFlow(store: Store, range: DateRange, now: Date, opts: ViewOp
     if (t.role === 'investment') {
       // What happens inside an investment account (a bond bought with the cash waiting there) is not money put in: the move into the account already was. A bank's own sweep is not the owner's decision.
       if (investmentIds.has(t.accountId) || isSweep(t.description)) continue;
-      if (t.amount < 0) applied += -t.amount;
-      else redeemed += t.amount;
+      if (isApplication(t)) applied += Math.abs(t.amount);
+      else redeemed += Math.abs(t.amount);
       continue;
     }
     const day = localDay(t.occurredAt);
