@@ -679,7 +679,7 @@ const CONSENT_WARNING_DAYS = 30;
 export interface FreshnessView {
   generatedAt: string;
   health: HealthIssue[];
-  sources: Array<{ sourceId: string; institution: string; lastUpdatedAt: string; observedAt: string; quotaExhausted: boolean; consentExpiresAt: string | null; nextSyncAt: string | null; /** Hours between reads the source is expected to keep. */ expectedEveryHours: number; /** The last read is older than the expected rhythm allows: the sync is stuck, not just a day old. */ late: boolean; /** A change was seen and the app is still reading it. */ syncing: boolean; /** The page of this connection at Meu Pluggy, where the owner can update it. */ link: string; /** The owner gave this bank's own page, so the link opens its connection (otherwise it is the general list). */ hasLink: boolean }>;
+  sources: Array<{ sourceId: string; institution: string; lastUpdatedAt: string; observedAt: string; quotaExhausted: boolean; consentExpiresAt: string | null; nextSyncAt: string | null; /** Hours between reads the source is expected to keep. */ expectedEveryHours: number; /** The last read is older than the expected rhythm allows: the sync is stuck, not just a day old. */ late: boolean; /** A change was seen and the app is still reading it. */ syncing: boolean; /** The page of this connection at Meu Pluggy, where the owner can update it. */ link: string; /** The owner gave this bank's own page, so the link opens its connection (otherwise it is the general list). */ hasLink: boolean; /** Where the link comes from: the id of the Pluggy item the app reads, or one the owner saved. */ linkFrom: 'item' | 'saved' | null }>;
   /** Sources whose refresh the owner can ask for through the API (POST /api/sources/refresh). Empty when there is none. */
   refreshOnDemand: string[];
   /** Connections the provider said need the owner (login expired, consent to renew). */
@@ -689,6 +689,15 @@ export interface FreshnessView {
 
 export const MEU_PLUGGY_CONNECTIONS = 'https://meu.pluggy.ai/connections';
 export const MEU_PLUGGY_LINKS_KEY = 'meupluggy_links';
+
+const MEU_PLUGGY_PAGE = 'https://meu.pluggy.ai/connections/';
+
+/** The page of each connection at Meu Pluggy that the app knows from the id of the Pluggy item it reads (the same id), by institution. */
+export function pluggyItemLinks(store: Store): Record<string, string> {
+  const links: Record<string, string> = {};
+  for (const a of store.listSourceAccounts('pluggy')) if (a.externalItemId && links[a.institution] === undefined) links[a.institution] = `${MEU_PLUGGY_PAGE}${encodeURIComponent(a.externalItemId)}`;
+  return links;
+}
 
 /** The owner's page for each connection at Meu Pluggy, by institution. Only pages of meu.pluggy.ai are kept. */
 export function meuPluggyLinks(store: Store): Record<string, string> {
@@ -702,11 +711,14 @@ export function meuPluggyLinks(store: Store): Record<string, string> {
 }
 
 export function freshness(store: Store, now: Date, refreshOnDemand: string[] = []): FreshnessView {
+  // A bank the app reads through Pluggy has its page at the id of that item. A link the owner saved only serves a bank with no item (one only another source reads).
+  const itemLinks = pluggyItemLinks(store);
+  const savedLinks = meuPluggyLinks(store);
   return {
     generatedAt: now.toISOString(),
     refreshOnDemand,
     health: dataHealth(store, now),
-    sources: store.listFreshness().map((f) => ({ sourceId: f.sourceId, institution: f.institution, lastUpdatedAt: f.lastUpdatedAt, observedAt: f.observedAt, quotaExhausted: f.quotaExhausted === true, consentExpiresAt: f.consentExpiresAt ?? null, nextSyncAt: f.nextSyncAt ?? null, expectedEveryHours: EXPECTED_READ_HOURS, late: isLate(f.lastUpdatedAt, now), syncing: store.getSetting(pendingSyncKey(f.sourceId)) === '1', link: meuPluggyLinks(store)[f.institution] ?? MEU_PLUGGY_CONNECTIONS, hasLink: meuPluggyLinks(store)[f.institution] !== undefined })),
+    sources: store.listFreshness().map((f) => ({ sourceId: f.sourceId, institution: f.institution, lastUpdatedAt: f.lastUpdatedAt, observedAt: f.observedAt, quotaExhausted: f.quotaExhausted === true, consentExpiresAt: f.consentExpiresAt ?? null, nextSyncAt: f.nextSyncAt ?? null, expectedEveryHours: EXPECTED_READ_HOURS, late: isLate(f.lastUpdatedAt, now), syncing: store.getSetting(pendingSyncKey(f.sourceId)) === '1', link: itemLinks[f.institution] ?? savedLinks[f.institution] ?? MEU_PLUGGY_CONNECTIONS, hasLink: (itemLinks[f.institution] ?? savedLinks[f.institution]) !== undefined, linkFrom: itemLinks[f.institution] !== undefined ? 'item' : savedLinks[f.institution] !== undefined ? 'saved' : null })),
     connectionAlerts: Object.values(readAlerts(store)).sort((a, b) => a.institution.localeCompare(b.institution)),
     quota: quotaReport(store, now),
   };

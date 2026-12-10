@@ -140,3 +140,15 @@ test('a bank gets its own Meu Pluggy page, only pages of meu.pluggy.ai are kept,
   assert.equal(link('Banco Um', null), 200);
   assert.equal(views.freshness(store, NOW).sources.find((s) => s.institution === 'Banco Um')!.hasLink, false);
 });
+
+test('a bank read through Pluggy has its Meu Pluggy page at the id of that item, and that wins over a saved link', async () => {
+  const { account: sourceAccount } = await import('../support/builders.ts');
+  const store = seeded();
+  store.registerSource({ id: 'pluggy', kind: 'test', capabilities: {} }, NOW.toISOString());
+  store.upsertSourceAccounts('pluggy', [sourceAccount({ externalId: 'a1', externalItemId: 'item-uno', institution: 'Banco Um' })], NOW.toISOString());
+  for (const institution of ['Banco Um', 'Banco Dois']) store.upsertFreshness({ sourceId: 'pluggy', institution, lastUpdatedAt: NOW.toISOString(), observedAt: NOW.toISOString() });
+  apiRoute('PUT', '/api/connection-links', new URLSearchParams(), store, NOW, JSON.stringify({ institution: 'Banco Um', url: 'https://meu.pluggy.ai/connections/antigo' }));
+  const rows = new Map(views.freshness(store, NOW).sources.map((s) => [s.institution, s]));
+  assert.deepEqual([rows.get('Banco Um')!.link, rows.get('Banco Um')!.linkFrom], ['https://meu.pluggy.ai/connections/item-uno', 'item']);
+  assert.deepEqual([rows.get('Banco Dois')!.hasLink, rows.get('Banco Dois')!.linkFrom], [false, null]);
+});
