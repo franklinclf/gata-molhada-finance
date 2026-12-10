@@ -307,3 +307,19 @@ test('the credit a piggy bank shows is money put in, not taken out, in the cash 
   const monthBefore = investmentsView(seeded(), NOW).months.find((m) => m.month === '2026-12')!;
   assert.deepEqual([month.applied - monthBefore.applied, month.redeemed - monthBefore.redeemed], [247157, 10000]);
 });
+
+test('money a bank keeps outside the balance is a position of immediate liquidity, counts as free to spend unless turned off, and has no cost of its own', async () => {
+  const { outlook } = await import('../../src/api/outlook.ts');
+  const store = openSqliteStore(':memory:', MIGRATIONS);
+  store.registerSource({ id: 'pluggy', kind: 'test', capabilities: {} }, T);
+  store.replaceCanonicalAccounts([{ ...account('bank', 'Banco', 10000), investedBalance: 250000 }], [], T);
+  const view = investmentsView(store, NOW);
+  assert.deepEqual(view.positions.map((p) => [p.kind, p.value, p.liquid]), [['Liquidez imediata', 250000, true]]);
+  assert.deepEqual([view.total, view.liquid, view.withoutCost, view.withCost.positions], [250000, 250000, 0, 0]);
+  assert.equal(outlook(store, NOW).heldFree, 250000);
+  const base = outlook(store, NOW).free.value;
+  assert.equal(apiRoute('PUT', '/api/accounts/bank', new URLSearchParams(), store, NOW, JSON.stringify({ heldFree: false }))?.status, 200);
+  const off = outlook(store, NOW);
+  assert.deepEqual([off.heldFree, base - off.free.value], [0, 250000]);
+  assert.equal(apiRoute('PUT', '/api/accounts/bank', new URLSearchParams(), store, NOW, JSON.stringify({ heldFree: 'yes' }))?.status, 400);
+});

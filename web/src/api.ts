@@ -59,6 +59,10 @@ export interface AccountItem {
   hidden: boolean;
   /** The owner marked it as an investment account (a broker's cash account). */
   investment: boolean;
+  /** Money the bank keeps outside the balance (a piggy bank), in cents. */
+  held: number;
+  /** The held money also counts as free to spend. */
+  heldFree: boolean;
 }
 
 export interface CategoriesResponse {
@@ -186,6 +190,8 @@ export const api = {
   accounts: () => request<{ items: AccountItem[] }>('/api/accounts'),
   setInvestment: (id: string, investment: boolean) =>
     request<{ ok: true }>(`/api/accounts/${encodeURIComponent(id)}`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ investment }) }),
+  setHeldFree: (id: string, heldFree: boolean) =>
+    request<{ ok: true }>(`/api/accounts/${encodeURIComponent(id)}`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ heldFree }) }),
   setHidden: (id: string, hidden: boolean) =>
     request<{ ok: true }>(`/api/accounts/${encodeURIComponent(id)}`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ hidden }) }),
   /** Returns the encrypted file as a Blob. */

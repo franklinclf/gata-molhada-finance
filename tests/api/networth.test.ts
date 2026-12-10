@@ -167,3 +167,14 @@ test('an account is marked as an investment account through the accounts route, 
   assert.equal(call('PUT', '/api/accounts/chk', { investment: 'yes' })?.status, 400);
   assert.equal(call('PUT', '/api/accounts/chk', {})?.status, 400);
 });
+
+test('the credit a piggy bank shows moved money from the balance into the held part, so the total does not change on that day', () => {
+  const store = openSqliteStore(':memory:', MIGRATIONS);
+  store.registerSource({ id: 'pluggy', kind: 'test', capabilities: {} }, T);
+  store.replaceCanonicalAccounts([{ ...account('chk', 'checking', 0), investedBalance: 250000 }], [], T);
+  const list = [tx('dep', 'chk', '2026-09-20', 250000), { ...tx('piggy', 'chk', '2026-10-10', 250000), description: 'Fintech Payment Optimization Piggybank' }];
+  store.replaceCanonicalTransactions(list, list.map((t) => ({ sourceId: 'pluggy', externalId: `e-${t.id}`, transactionId: t.id, matchPass: 0 })), T);
+  const view = netWorth(store, NOW);
+  const totals = view.history.map((p) => p.assets);
+  assert.deepEqual([...new Set(totals)], [250000]);
+});

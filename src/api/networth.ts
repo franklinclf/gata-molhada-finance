@@ -3,6 +3,7 @@ import { DATA_START_MONTH, localDay } from '../core/time.ts';
 import type { Store } from '../store/store.ts';
 import { loansView } from './loans.ts';
 import { activeInvestments, STALE_POSITION_DAYS } from './investments.ts';
+import { isApplication, isPiggybank } from './roles.ts';
 import { cleanCategoryName } from './mutations.ts';
 import { effectiveTransactions, visibleAccounts, type ViewOptions } from './scope.ts';
 import { cards } from './views.ts';
@@ -106,7 +107,8 @@ export function netWorth(store: Store, now: Date, opts: ViewOptions = {}, months
   // Going back in time from today's balances: undo every posted transaction after the day.
   // A card's issuer balance already holds the purchases of the open statement, which Meu Pluggy keeps pending, so for cards they are undone too.
   // Only what is dated up to today is in today's balances: a charge dated ahead (a planned installment) was never added, so it is not undone.
-  const posted = effectiveTransactions(store, opts).filter((t) => !t.excluded && (t.status === 'posted' || cardIds.has(t.accountId)) && localDay(t.occurredAt) <= today).map((t) => ({ day: localDay(t.occurredAt), amount: t.amount, accountId: t.accountId, role: t.role }));
+  // A piggy bank's credit is listed as money in, but it left the account's balance for the piggy bank: its effect on the balance is a debit.
+  const posted = effectiveTransactions(store, opts).filter((t) => !t.excluded && (t.status === 'posted' || cardIds.has(t.accountId)) && localDay(t.occurredAt) <= today).map((t) => ({ day: localDay(t.occurredAt), amount: t.role === 'investment' && isPiggybank(t.description) ? (isApplication(t) ? -Math.abs(t.amount) : Math.abs(t.amount)) : t.amount, accountId: t.accountId, role: t.role }));
   const heldIds = new Set(held.map((a) => a.id));
   const heldNow = held.reduce((s, a) => s + a.investedBalance!, 0);
   const bankNow = bank.reduce((s, a) => s + a.balance, 0);

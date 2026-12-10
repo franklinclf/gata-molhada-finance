@@ -21,6 +21,12 @@ export function OutlookFacts({ data, hidden }: { data: OutlookView; hidden: bool
     <dl class="facts inline" title={data.free.explain}>
       <dt>Saldo nas contas hoje</dt>
       <dd>{brl(data.balance, hidden)}</dd>
+      {data.heldFree > 0 && (
+        <>
+          <dt title="Dinheiro que o banco guarda fora do saldo (cofrinho) e que você pode resgatar na hora. Dá para tirar do cálculo em Ajustes > Contas e cartões.">Cofrinhos de resgate imediato</dt>
+          <dd>+ {brl(data.heldFree, hidden)}</dd>
+        </>
+      )}
       <dt title={data.expectedIn.explain}>{data.expectedIn.source === 'none' ? 'Entradas esperadas (sem renda para estimar)' : 'Entradas que ainda chegam no mês'}</dt>
       <dd>{data.expectedIn.source === 'none' ? '—' : `+ ${brl(data.expectedIn.total, hidden)}`}</dd>
       <dt title={data.dueOut.explain}>Faturas que vencem até o fim do mês</dt>

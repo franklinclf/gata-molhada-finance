@@ -1,6 +1,7 @@
 import { addMonths, dayNumber } from '../core/dates.ts';
 import { localDay } from '../core/time.ts';
 import type { Store, StoredSourceInvestment } from '../store/store.ts';
+import { heldOf } from './held.ts';
 import { isApplication, isSweep, isYield } from './roles.ts';
 import { effectiveTransactions, visibleAccounts, type ViewOptions } from './scope.ts';
 
@@ -35,6 +36,8 @@ export interface PositionRow {
   referenceDay: string | null;
   /** The figures are older than STALE_POSITION_DAYS, so they may no longer be true. */
   stale: boolean;
+  /** Money a bank keeps outside the balance (a piggy bank), which can be taken back at once. It has no cost of its own and no maturity. */
+  liquid: boolean;
 }
 
 export interface InvestmentMonth {
@@ -57,6 +60,8 @@ export interface InvestmentsView {
   withCost: { cost: number; value: number; result: number; positions: number };
   /** Positions whose cost the source does not give (stocks and funds from some brokers). */
   withoutCost: number;
+  /** The part of `total` that is money held outside an account's balance, which can be taken back at once. */
+  liquid: number;
   stale: boolean;
   byKind: Array<{ kind: string; value: number }>;
   byInstitution: Array<{ institution: string; value: number }>;
@@ -154,6 +159,16 @@ function toRow(p: StoredSourceInvestment, today: string, costs: Map<string, { co
     dueDay: p.dueDate,
     referenceDay: p.referenceDate,
     stale: p.referenceDate !== null && dayNumber(today) - dayNumber(p.referenceDate) > STALE_POSITION_DAYS,
+    liquid: false,
+  };
+}
+
+/** What a bank keeps for the owner outside the available balance, shown as a position of immediate liquidity. Its cost is its value, so it adds no result of its own. */
+function heldRow(account: { id: string; institution: string; balanceAsOf: string | null }, value: number, today: string): PositionRow {
+  return {
+    id: `held:${account.id}`, institution: account.institution, name: 'Cofrinho', kind: 'Liquidez imediata', indexer: 'Liquidez diária', code: null, value,
+    cost: value, costFrom: 'source', costStale: false, costQuantity: null, result: 0, quantity: null, purchaseDay: null, dueDay: null,
+    referenceDay: account.balanceAsOf ? localDay(account.balanceAsOf) : today, stale: false, liquid: true,
   };
 }
 
@@ -177,7 +192,7 @@ export function setMonthlyGoal(store: Store, goal: unknown, now: Date): { ok: tr
  * the same sum as the cost shown beside it. Empty when no position has a cost.
  */
 export function investedByDay(positions: PositionRow[], today: string, firstHistoryDay: string | null): Array<{ day: string; total: number }> {
-  const withCost = positions.filter((p) => p.cost !== null && (p.purchaseDay === null || p.purchaseDay <= today));
+  const withCost = positions.filter((p) => !p.liquid && p.cost !== null && (p.purchaseDay === null || p.purchaseDay <= today));
   if (withCost.length === 0) return [];
   const dated = withCost.filter((p) => p.purchaseDay !== null).map((p) => p.purchaseDay!).sort();
   const fallback = [dated[0], firstHistoryDay].filter((d): d is string => d != null).sort()[0] ?? today;
@@ -203,7 +218,8 @@ export function investmentsView(store: Store, now: Date, options: ViewOptions = 
 
   const active = activeInvestments(store);
   const costs = store.listInvestmentCosts();
-  const positions = active.visible.map((p) => toRow(p, today, costs)).sort(byValue);
+  const held = heldOf(accounts, investmentIds).map(({ account, value }) => heldRow(account, value, today));
+  const positions = [...active.visible.map((p) => toRow(p, today, costs)), ...held].sort(byValue);
   const hiddenPositions = active.hidden.map((p) => toRow(p, today, costs)).sort(byValue);
 
   const sumBy = <K extends string>(key: (p: PositionRow) => string, label: K): Array<Record<K, string> & { value: number }> => {
@@ -212,7 +228,7 @@ export function investmentsView(store: Store, now: Date, options: ViewOptions = 
     return [...totals].map(([k, value]) => ({ [label]: k, value }) as Record<K, string> & { value: number }).sort((a, b) => b.value - a.value);
   };
 
-  const known = positions.filter((p) => p.cost !== null);
+  const known = positions.filter((p) => p.cost !== null && !p.liquid);
   const limit = dayNumber(today) + MATURITY_YEARS * 366;
 
   // Money that moved: only on accounts that are not investment accounts. A move to an investment account shows up as the application
@@ -238,7 +254,8 @@ export function investmentsView(store: Store, now: Date, options: ViewOptions = 
     total: positions.reduce((s, p) => s + p.value, 0),
     cash,
     withCost: { cost: known.reduce((s, p) => s + p.cost!, 0), value: known.reduce((s, p) => s + p.value, 0), result: known.reduce((s, p) => s + p.result!, 0), positions: known.length },
-    withoutCost: positions.length - known.length,
+    withoutCost: positions.filter((p) => !p.liquid && p.cost === null).length,
+    liquid: held.reduce((s, p) => s + p.value, 0),
     stale: positions.some((p) => p.stale),
     byKind: sumBy((p) => p.kind, 'kind'),
     byInstitution: sumBy((p) => p.institution, 'institution'),
