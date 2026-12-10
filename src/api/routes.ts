@@ -595,6 +595,13 @@ export function apiRoute(method: string, pathname: string, params: URLSearchPara
       }
       return null;
     }
+    case 'connection-links': {
+      if (parts.length !== 2) return null;
+      if (method !== 'PUT') return methodNotAllowed();
+      const input = parseBody(body);
+      if (!input) return badRequest('body must be { institution, url }');
+      return fromMutation(views.setMeuPluggyLink(store, input.institution, input.url ?? null, now));
+    }
     case 'category-groups': {
       // POST /api/category-groups creates; PUT and DELETE name the group in the path. Any other shape is not a route.
       if (parts.length !== (method === 'POST' ? 2 : 3)) return method === 'POST' || method === 'PUT' || method === 'DELETE' ? null : methodNotAllowed();

@@ -304,6 +304,8 @@ export const api = {
   cycles: (accountId: string) => request<{ accountId: string; cycles: Cycle[] }>(`/api/cycles${query({ accountId })}`),
   freshness: () => request<FreshnessView>('/api/freshness'),
   /** The owner opened Meu Pluggy to refresh: the server checks it every few seconds for a while. */
+  setConnectionLink: (institution: string, url: string | null) =>
+    request<{ ok: true }>('/api/connection-links', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ institution, url }) }),
   watchSources: () => request<{ until: string }>('/api/sources/watch', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' }),
   /** Asks the sources that take a refresh through their API (AUVP) to read their banks now. 202 when one accepted, 200 when every one is blocked by its quota. */
   refreshSources: () => request<RefreshReply>('/api/sources/refresh', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' }),

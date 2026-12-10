@@ -1,3 +1,4 @@
+import { CheckIcon, IconButton, LinkIcon, XIcon } from '../icons.tsx';
 import { Info } from '../Info.tsx';
 import { useEffect, useState } from 'preact/hooks';
 import { Button, ButtonLink } from '../ds.tsx';
@@ -16,7 +17,7 @@ type Source = FreshnessView['sources'][number];
 const WATCH_MS = 10 * 60_000;
 
 /** A refresh the owner started at Meu Pluggy: which banks, and when each was last read before it. */
-type Watch = { institutions: string[]; before: Record<string, string>; until: number; popups: Array<{ institutions: string[]; window: Window }> };
+type Watch = { institutions: string[]; before: Record<string, string>; until: number; popups: Array<{ institutions: string[]; window: Window }>; /** Connections still to open, one at a time, in the window that finishes first. */ queue: Target[] };
 
 /** A refresh asked through a source's API (AUVP): which rows to follow, and when each was last read before it. */
 type ApiWatch = { sources: string[]; before: Record<string, string>; until: number };
@@ -28,7 +29,11 @@ const rowKey = (src: Source): string => `${src.sourceId}|${src.institution}`;
  * have to move too); when only another source is, all of them, since the Meu Pluggy connections are what feeds them.
  */
 function meuPluggyRows(sources: Source[]): Source[] {
-  return sources.some((s) => s.sourceId === 'pluggy') ? sources.filter((s) => s.sourceId === 'pluggy') : sources;
+  const pluggy = sources.filter((s) => s.sourceId === 'pluggy');
+  if (pluggy.length === 0) return sources;
+  // A bank only another source reads (its connection still lives at Meu Pluggy) is refreshed there too, when its own page is known.
+  const covered = new Set(pluggy.map((s) => s.institution));
+  return [...pluggy, ...sources.filter((s) => s.sourceId !== 'pluggy' && !covered.has(s.institution) && s.hasLink)];
 }
 
 /** One connection to open: its link and the banks it covers. */
@@ -50,7 +55,8 @@ function openMeuPluggy(link: string, index: number): Window | null {
 /** The connections behind these sources, one entry per link (several banks can share one). */
 function targetsOf(sources: Source[]): Target[] {
   const byLink = new Map<string, string[]>();
-  for (const src of sources) byLink.set(src.link, [...(byLink.get(src.link) ?? []), src.institution]);
+  // The general list of connections is not a bank's page: a bank without its own link is asked for it instead of being opened there.
+  for (const src of sources.filter((x) => x.hasLink)) byLink.set(src.link, [...(byLink.get(src.link) ?? []), src.institution]);
   return [...byLink].map(([link, institutions]) => ({ link, institutions }));
 }
 
@@ -74,8 +80,8 @@ export function StatusPage({ now, hidden, embedded = false }: { now: Date; hidde
   const [apiBusy, setApiBusy] = useState(false);
   // When the owner can ask again, from the last answer or the quota read at load.
   const [blockedUntil, setBlockedUntil] = useState<string | null>(null);
-  // Windows the browser would not open together with the first one: each needs a click of its own.
-  const [blockedTargets, setBlockedTargets] = useState<Target[]>([]);
+  // Which bank's link is being typed, and the text.
+  const [linking, setLinking] = useState<{ institution: string; text: string } | null>(null);
   // While a refresh is followed, the read is checked every few seconds instead of every minute.
   const fresh = useLoad(() => api.freshness(), [], watch || apiWatch ? 4_000 : 60_000);
   const onDemand = fresh.data?.refreshOnDemand ?? [];
@@ -144,41 +150,57 @@ export function StatusPage({ now, hidden, embedded = false }: { now: Date; hidde
   }, [fresh.data, apiWatch]);
   /** Opens the connections at Meu Pluggy, where the owner taps Atualizar, and follows them until the new data is in. */
   const startRefresh = (event: MouseEvent, targets: Target[]) => {
-    const popups = targets.flatMap((t, i) => {
-      const w = openMeuPluggy(t.link, i);
-      return w ? [{ institutions: t.institutions, window: w }] : [];
-    });
+    if (targets.length === 0) {
+      event.preventDefault();
+      setRefreshNote('Nenhum banco tem o link do Meu Pluggy cadastrado. Use o lápis ao lado do banco para informar.');
+      return;
+    }
+    // One window for the first connection. The next ones open in the same window as each bank is read: several Meu Pluggy pages loading together fail with errors.
+    const [first, ...rest] = targets;
+    const opened = openMeuPluggy(first!.link, 0);
+    const popups = opened ? [{ institutions: first!.institutions, window: opened }] : [];
     // Without a window of its own, the link opens as a normal tab and the page still follows.
     if (popups.length > 0) event.preventDefault();
     const institutions = targets.flatMap((t) => t.institutions);
-    setWatch({ institutions, before: Object.fromEntries(meuPluggyRows(fresh.data?.sources ?? []).map((src) => [src.institution, src.lastUpdatedAt])), until: Date.now() + WATCH_MS, popups });
-    // A browser lets one click open one window; the others wait for their own click, in the buttons below the list.
-    const opened = new Set(popups.map((p) => p.institutions.join('|')));
-    const waiting = popups.length > 0 ? targets.filter((t) => !opened.has(t.institutions.join('|'))) : [];
-    setBlockedTargets(waiting);
-    setRefreshNote(waiting.length > 0 ? 'O navegador abre uma janela por clique. Abra as outras nos botões abaixo, ou permita pop-ups para este site.' : null);
+    setWatch({ institutions, before: Object.fromEntries(meuPluggyRows(fresh.data?.sources ?? []).map((src) => [src.institution, src.lastUpdatedAt])), until: Date.now() + WATCH_MS, popups, queue: popups.length > 0 ? rest : [] });
+    setRefreshNote(popups.length > 0 && rest.length > 0 ? 'Um banco por vez: assim que um é lido, o próximo abre na mesma janela. Também dá para abrir um deles agora, pelos botões abaixo.' : null);
     api.watchSources().catch(() => setRefreshNote('O app não conseguiu conferir com mais frequência agora. Os dados novos entram pelo aviso do Meu Pluggy ou na conferência seguinte.'));
   };
   /** Opens one of the windows the browser held back, and adds it to the ones that are followed and closed. */
   const openWaiting = (target: Target) => {
     const window = openMeuPluggy(target.link, watch?.popups.length ?? 0);
     if (!window) return;
-    setBlockedTargets((list) => list.filter((t) => t !== target));
-    setWatch((w) => (w ? { ...w, popups: [...w.popups, { institutions: target.institutions, window }] } : w));
+    setWatch((w) => (w ? { ...w, queue: w.queue.filter((t) => t !== target), popups: [...w.popups, { institutions: target.institutions, window }] } : w));
   };
   useEffect(() => {
     if (!watch || !fresh.data) return;
     const watched = meuPluggyRows(fresh.data.sources).filter((src) => watch.institutions.includes(src.institution));
     const done = watched.filter(refreshed).map((src) => src.institution);
     const finished = watched.length > 0 && done.length === watched.length;
-    // Each window closes as soon as the banks it covers are read; the rest close when all are, or when the time is up.
-    for (const p of watch.popups) if (finished || p.institutions.every((i) => done.includes(i))) p.window.close();
+    // A window whose banks are read goes on to the next connection in the queue, or closes when there is none.
+    let queue = watch.queue;
+    let moved = false;
+    const popups = watch.popups.map((p) => {
+      if (!finished && !p.institutions.every((i) => done.includes(i))) return p;
+      if (!finished && queue.length > 0 && !p.window.closed) {
+        const [next, ...rest] = queue;
+        queue = rest;
+        moved = true;
+        p.window.location.href = next!.link;
+        return { institutions: next!.institutions, window: p.window };
+      }
+      p.window.close();
+      return p;
+    });
+    if (moved) {
+      setWatch({ ...watch, popups, queue });
+      return;
+    }
     if (!finished && Date.now() < watch.until) return;
     for (const p of watch.popups) p.window.close();
     // A window the browser refuses to close from here (Meu Pluggy can cut the link between the two) stays for the owner to close.
     const stuck = watch.popups.some((p) => !p.window.closed);
     setWatch(null);
-    setBlockedTargets([]);
     if (done.length > 0) invalidateData();
     setRefreshNote(
       finished
@@ -186,6 +208,13 @@ export function StatusPage({ now, hidden, embedded = false }: { now: Date; hidde
         : `${done.length > 0 ? `Lido agora: ${done.join(', ')}. ` : ''}O Meu Pluggy não terminou ${done.length > 0 ? 'os outros ' : ''}em 10 minutos. Quando terminar, o aviso dele traz os dados, e o app confere de novo a cada 30 minutos.`,
     );
   }, [fresh.data, watch]);
+  const saveLink = () => {
+    if (!linking) return;
+    api.setConnectionLink(linking.institution, linking.text.trim() === '' ? null : linking.text.trim()).then(() => {
+      setLinking(null);
+      fresh.reload();
+    }).catch((err) => setRefreshNote(err instanceof Error ? err.message : 'Não foi possível salvar o link.'));
+  };
   const rowState = (src: Source): string | null => {
     if (apiWatch?.sources.includes(src.sourceId)) return src.syncing ? 'lendo os dados' : apiRefreshed(src) ? 'lido agora' : 'esperando o AUVP';
     if (!mpRows.includes(src) || !watch?.institutions.includes(src.institution)) return null;
@@ -251,9 +280,35 @@ export function StatusPage({ now, hidden, embedded = false }: { now: Date; hidde
                 {rowState(s) && <span class={rowState(s) === 'lido agora' ? 'badge good' : 'badge'}>{rowState(s)}</span>}
                 <span class={s.late ? 'bad-text' : 'muted'}>{ago(s.lastUpdatedAt, now)}</span>
                 {mpRows.includes(s) && (
-                <ButtonLink size="sm" href={s.link} target="_blank" rel="noreferrer noopener" title="Abre a conexão no Meu Pluggy numa janela pequena; toque em Atualizar lá e o app acompanha" onClick={(e) => startRefresh(e, [{ link: s.link, institutions: [s.institution] }])}>
-                  Atualizar
-                </ButtonLink>
+                  <>
+                    {s.hasLink ? (
+                      <ButtonLink size="sm" href={s.link} target="_blank" rel="noreferrer noopener" title="Abre a conexão no Meu Pluggy numa janela pequena; toque em Atualizar lá e o app acompanha" onClick={(e) => startRefresh(e, [{ link: s.link, institutions: [s.institution] }])}>
+                        Atualizar
+                      </ButtonLink>
+                    ) : (
+                      <span class="badge warn" data-tip="O app não sabe a página desta conexão no Meu Pluggy, então não abre a lista geral no lugar. Informe o link pelo ícone ao lado.">sem link</span>
+                    )}
+                    <IconButton label={s.hasLink ? 'Corrigir o link do Meu Pluggy' : 'Informar o link do Meu Pluggy'} onClick={() => setLinking(linking?.institution === s.institution ? null : { institution: s.institution, text: s.hasLink ? s.link : '' })}>
+                      <LinkIcon />
+                    </IconButton>
+                  </>
+                )}
+                {linking?.institution === s.institution && (
+                  <form
+                    class="recat link-form"
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      saveLink();
+                    }}
+                  >
+                    <input aria-label={`Link de ${s.institution} no Meu Pluggy`} placeholder="https://meu.pluggy.ai/connections/…" value={linking.text} onInput={(e) => setLinking({ institution: s.institution, text: (e.currentTarget as HTMLInputElement).value })} />
+                    <IconButton label="Salvar o link" onClick={saveLink}>
+                      <CheckIcon />
+                    </IconButton>
+                    <IconButton label="Cancelar" onClick={() => setLinking(null)}>
+                      <XIcon />
+                    </IconButton>
+                  </form>
                 )}
               </li>
             ))}
@@ -261,9 +316,9 @@ export function StatusPage({ now, hidden, embedded = false }: { now: Date; hidde
         )}
         {blocked && <div class="note" role="status">{availableAgain(blocked, now)}</div>}
         {refreshNote && <div class="note" role="status">{refreshNote}</div>}
-        {watch && blockedTargets.length > 0 && (
+        {watch && watch.queue.length > 0 && (
           <div class="actions">
-            {blockedTargets.map((t) => (
+            {watch.queue.map((t) => (
               <Button key={t.link + t.institutions.join()} size="sm" onClick={() => openWaiting(t)}>
                 Abrir {t.institutions.length > 2 ? `${t.institutions.slice(0, 2).join(', ')}…` : t.institutions.join(', ')}
               </Button>
