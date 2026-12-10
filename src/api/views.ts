@@ -733,16 +733,18 @@ function investmentIssues(store: Store, now: Date): Array<{ id: string; message:
 
 const MAX_LINK = 300;
 
-/** Saves (or, with null, removes) the page of one bank's connection at Meu Pluggy. Only pages of meu.pluggy.ai are accepted. */
+/** Saves (or, with null, removes) the page of one bank's connection at Meu Pluggy, given as the link or as the id of the connection. Only pages of meu.pluggy.ai are accepted. */
 export function setMeuPluggyLink(store: Store, institution: unknown, url: unknown, now: Date): { ok: true } | { ok: false; status: number; error: string } {
   if (typeof institution !== 'string' || !store.listFreshness().some((f) => f.institution === institution)) return { ok: false, status: 404, error: 'not_found' };
   const links = meuPluggyLinks(store);
   if (url === null) delete links[institution];
   else {
     if (typeof url !== 'string' || url.length > MAX_LINK) return { ok: false, status: 400, error: 'url must be text of up to 300 characters, or null' };
+    // The id of the connection alone is enough: its page is /connections/<id>.
+    const text = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(url.trim()) ? `https://meu.pluggy.ai/connections/${url.trim().toLowerCase()}` : url.trim();
     let parsed: URL;
     try {
-      parsed = new URL(url.trim());
+      parsed = new URL(text);
     } catch {
       return { ok: false, status: 400, error: 'url must be a link to a page of meu.pluggy.ai' };
     }
