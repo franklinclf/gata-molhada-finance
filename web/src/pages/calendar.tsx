@@ -114,7 +114,7 @@ export function CalendarPage({ route, now, hidden }: { route: Route; now: Date; 
       <Commitments hidden={hidden} onChanged={reload} />
       <section class="panel">
         <h2>Contas e entradas que se repetem</h2>
-        <div class="muted">Achadas nas suas transações: pelo menos três, em três meses diferentes, com cerca de um mês entre elas e valor parecido. As que você marcou como recorrentes ou assinatura aparecem desde a primeira cobrança, por isso algumas têm menos de três.</div>
+        <div class="muted">Achadas nas suas transações: pelo menos três, em três meses diferentes, com cerca de um mês entre elas e valor parecido. Cobranças a cada 2, 3, 6 ou 12 meses também entram (as de 6 e 12 meses com duas). Duas cobranças iguais, com um mês entre elas, aparecem como "parece recorrente" até você confirmar. As que você marcou como recorrentes ou assinatura aparecem desde a primeira cobrança.</div>
         <RecurringList items={data.recurring} today={data.today} hidden={hidden} onChanged={reload} />
       </section>
     </div>
@@ -126,6 +126,7 @@ function Selection({ from, to, days, hidden, onClear }: { from: string; to: stri
   const list = useLoad(() => api.explore(new URLSearchParams({ from, to, limit: '200', sort: 'date_desc', includeExcluded: 'false' })), [from, to]);
   const inside = days.filter((d) => d.day >= from && d.day <= to);
   const expected = inside.flatMap((d) => d.projected.map((p) => ({ ...p, day: d.day })));
+  const onCard = inside.flatMap((d) => d.onCard.map((c) => ({ ...c, day: d.day })));
   const maturing = inside.flatMap((d) => d.maturities.map((m) => ({ ...m, day: d.day })));
   const last = inside.at(-1);
   const title = from === to ? `${dayMonth(from)}/${from.slice(0, 4)}` : `${dayMonth(from)} a ${dayMonth(to)}/${to.slice(0, 4)}`;
@@ -174,6 +175,21 @@ function Selection({ from, to, days, hidden, onClear }: { from: string; to: stri
                   {p.direction === 'in' ? '+' : '−'}
                   {brl(p.amount, hidden)}
                 </strong>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+      {onCard.length > 0 && (
+        <>
+          <h3>No cartão</h3>
+          <ul class="rows">
+            {onCard.map((c, i) => (
+              <li key={i}>
+                <span class="muted">{dayMonth(c.day)}</span>
+                <span class="grow clip">{c.name}</span>
+                <span class="muted">já na fatura</span>
+                <strong>−{brl(c.amount, hidden)}</strong>
               </li>
             ))}
           </ul>

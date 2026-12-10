@@ -33,22 +33,28 @@ export function groupBill(store: Store, group: { institution: string; cardIds: s
  * Dates of a monthly item inside [from, until], starting from its next expected day. With a rule for days that are not a
  * business day, each one is moved the way a bank would; `natural` is the day of the month before the move.
  */
-export function scheduledDays(next: string, dayOfMonth: number, from: string, until: string, rule: NonBusinessRule = 'keep'): Array<{ day: string; natural: string }> {
+export function scheduledDays(next: string, dayOfMonth: number, from: string, until: string, rule: NonBusinessRule = 'keep', stepMonths = 1): Array<{ day: string; natural: string }> {
   const days: Array<{ day: string; natural: string }> = [];
-  // A moved day can fall in the month before the one it belongs to, so look from the month before `next`.
-  let month = rule === 'keep' ? next.slice(0, 7) : addMonths(next.slice(0, 7), -1);
+  // A moved day can fall in the month before the one it belongs to, so look from the month before `next` (for a monthly item: a longer period keeps its own months).
+  let month = rule === 'keep' || stepMonths > 1 ? next.slice(0, 7) : addMonths(next.slice(0, 7), -1);
   for (;;) {
     const natural = dayInMonth(month, dayOfMonth);
     const day = moveToBusinessDay(natural, rule);
     if (day > until) break;
     if (day >= next && day >= from) days.push({ day, natural });
-    month = addMonths(month, 1);
+    month = addMonths(month, stepMonths);
   }
   return days;
 }
 
-/** Dates of a monthly item inside [from, until], starting from its next expected day. */
-export const monthlyDays = (next: string, dayOfMonth: number, from: string, until: string): string[] => scheduledDays(next, dayOfMonth, from, until).map((d) => d.day);
+/**
+ * Dates of a recurring item inside [from, until], starting from its next expected day, every `stepMonths` months. A payment that
+ * has always gone out on a business day (`rule` 'next') falls on the next business day when its day is a weekend or holiday.
+ */
+export const monthlyDays = (next: string, dayOfMonth: number, from: string, until: string, rule: NonBusinessRule = 'keep', stepMonths = 1): string[] => scheduledDays(next, dayOfMonth, from, until, rule, stepMonths).map((d) => d.day);
+
+/** The projection rule of a recurring item: a debit that always went out on a business day waits for the next one. */
+export const ruleOf = (r: RecurringItem): NonBusinessRule => (r.direction === 'out' && r.businessDaysOnly ? 'next' : 'keep');
 
 export interface IncomeEvent {
   day: string;

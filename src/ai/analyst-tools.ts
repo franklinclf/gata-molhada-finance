@@ -328,8 +328,8 @@ export const TOOLS: Tool[] = [
   },
   {
     name: 'recurring',
-    help: 'recurring {} : cobranças e entradas que se repetem todo mês, com valor, dia e próxima data.',
-    run: (store, now) => ({ itens: detectRecurring(store, now).map((r) => ({ nome: r.name, tipo: r.direction === 'in' ? 'entrada' : 'saida', valor: reais(r.amount), valorVaria: r.kind === 'variable', noCartao: r.account === 'card', diaDoMes: r.dayOfMonth, proxima: r.nextDay, atrasado: r.late })) }),
+    help: 'recurring {} : cobranças e entradas que se repetem (todo mês, ou a cada 2, 3, 6 ou 12 meses), com valor, dia e próxima data. Os marcados como possível têm só duas cobranças e ainda não contam nas previsões.',
+    run: (store, now) => ({ itens: detectRecurring(store, now).map((r) => ({ nome: r.name, tipo: r.direction === 'in' ? 'entrada' : 'saida', valor: reais(r.amount), valorVaria: r.kind === 'variable', noCartao: r.account === 'card', aCadaMeses: r.periodMonths, possivel: r.possible, precoMudou: r.change ? { de: reais(r.change.from), para: reais(r.change.to), em: r.change.on } : null, diaDoMes: r.dayOfMonth, proxima: r.nextDay, atrasado: r.late })) }),
   },
   {
     name: 'net_worth',

@@ -7,13 +7,15 @@ import { useLoad } from './hooks.ts';
 import { invalidateData } from './invalidate.ts';
 import { draftOf, IncomeForm, readDraft, type Draft } from './IncomePanel.tsx';
 import { recurringWhen } from './pages/page-logic.ts';
+import { Select } from './Select.tsx';
 
 const rowId = (r: RecurringItem): string => `${r.key}|${r.dayOfMonth}`;
 const centsText = (cents: number): string => (cents / 100).toFixed(2).replace('.', ',');
 
 /** The registered income that stands for a detected credit: about the same amount, within 5 days of the same day (the rule the outlook uses). */
 function registeredFor(r: RecurringItem, items: Array<{ id: number; name: string; amount: number; dayOfMonth: number; nonBusinessRule: 'previous' | 'next' | 'keep' }>) {
-  return items.find((i) => Math.abs(i.amount - r.amount) <= r.amount * 0.1 && Math.abs(i.dayOfMonth - r.dayOfMonth) <= 5) ?? null;
+  const paired = r.registered ? items.find((i) => i.amount === r.registered!.amount && i.dayOfMonth === r.registered!.dayOfMonth) : undefined;
+  return paired ?? items.find((i) => Math.abs(i.amount - r.amount) <= r.amount * 0.1 && Math.abs(i.dayOfMonth - r.dayOfMonth) <= 5) ?? null;
 }
 
 interface Removed {
@@ -57,6 +59,8 @@ export function RecurringList({ items, today, hidden, onChanged }: { items: Recu
       else await api.ignoreRecurring(r.key, true);
       setRemoved({ key: r.key, name: r.name, label: r.manual ? (r.label === 'subscription' ? 'subscription' : 'recurring') : null });
     });
+  const confirm = (r: RecurringItem) => run(() => api.markRecurring(r.key, 'recurring'));
+  const merge = (from: RecurringItem, into: string | null) => run(() => api.mergeRecurring(from.key, into));
   const restore = async (key: string, label: 'subscription' | 'recurring' | null) => {
     await run(async () => {
       if (label) await api.markRecurring(key, label);
@@ -85,14 +89,26 @@ export function RecurringList({ items, today, hidden, onChanged }: { items: Recu
               <li key={id} class={open === id ? 'recurring-row editing' : 'recurring-row'}>
                 <div class="grow">
                   <div class="clip">
-                    {r.name} {loan && <span class="badge info">Empréstimo</span>} {r.label === 'subscription' && <span class="badge info">assinatura</span>} {r.manual && !loan && <span class="badge muted">marcada por você</span>} {r.edited && <span class="badge muted">ajustada por você</span>} {r.kind === 'variable' && <span class="badge muted">valor varia</span>} {r.account === 'card' && <span class="badge muted">no cartão</span>} {r.late && <span class="badge bad">atrasado</span>} {r.stale && <span class="badge muted">parou de cobrar</span>} {!r.regular && !r.stale && <span class="badge muted">sem periodicidade clara</span>}
+                    {r.name} {loan && <span class="badge info">Empréstimo</span>} {r.label === 'subscription' && <span class="badge info">assinatura</span>} {r.manual && !loan && <span class="badge muted">marcada por você</span>} {r.edited && <span class="badge muted">ajustada por você</span>} {r.kind === 'variable' && <span class="badge muted">valor varia</span>} {r.account === 'card' && <span class="badge muted">no cartão</span>} {r.late && <span class="badge bad">atrasado</span>} {r.stale && <span class="badge muted">parou de cobrar</span>} {r.possible && <span class="badge warn" data-tip="Duas cobranças iguais com um mês de intervalo. Só entra nas previsões depois que você confirmar.">parece recorrente</span>} {r.change && <span class="badge warn" data-tip={`O valor mudou em ${dayMonth(r.change.on)} e se manteve.`}>{r.change.to > r.change.from ? 'subiu' : 'baixou'} de {brl(r.change.from, hidden)}</span>} {!r.regular && !r.stale && !r.possible && <span class="badge muted">sem periodicidade clara</span>} {r.manual && !loan && r.occurrences === 1 && <span class="badge muted">só 1 cobrança até agora</span>}
                   </div>
-                  <div class="muted">{loan ? `${r.remaining?.length ?? 0} parcelas restantes · próxima ${dayMonth(r.nextDay)} · última ${dayMonth(r.endsOn ?? r.nextDay)}` : r.regular && !r.stale ? recurringWhen(r, today) : `${r.occurrences} ${r.occurrences === 1 ? 'vez' : 'vezes'} · última ${dayMonth(r.lastDay)}`}</div>
+                  <div class="muted">{loan ? `${r.remaining?.length ?? 0} parcelas restantes · próxima ${dayMonth(r.nextDay)} · última ${dayMonth(r.endsOn ?? r.nextDay)}` : r.regular && !r.stale ? recurringWhen(r, today) : r.possible ? `${r.occurrences} vezes · última ${dayMonth(r.lastDay)} · próxima ${dayMonth(r.nextDay)}` : `${r.occurrences} ${r.occurrences === 1 ? 'vez' : 'vezes'} · última ${dayMonth(r.lastDay)}`}</div>
+                  {r.registered && r.registered.amount !== r.amount && <div class="muted small">A previsão usa a renda cadastrada ({brl(r.registered.amount, hidden)}, dia {r.registered.dayOfMonth}), não este valor.</div>}
+                  {r.merged.length > 0 && (
+                    <div class="muted small">
+                      Inclui: {r.merged.map((n, i) => (
+                        <span key={n}>
+                          {i > 0 && ', '}
+                          {n} <button class="link" title="Separa este nome de novo" onClick={() => void merge({ ...r, key: `${r.direction}|${n.toLowerCase()}` }, null)}>desfazer</button>
+                        </span>
+                      ))}
+                    </div>
+                  )}
                 </div>
                 <strong class={r.direction === 'in' ? 'good-text' : ''}>
                   {r.direction === 'in' ? '+' : '−'}
                   {brl(r.amount, hidden)}
                 </strong>
+                {r.possible && <button class="primary small" onClick={() => void confirm(r)}>Confirmar</button>}
                 {!loan && (
                   <IconButton label={open === id ? 'Fechar a edição' : 'Editar'} onClick={() => setOpen(open === id ? null : id)}>
                     {open === id ? <XIcon /> : <PencilIcon />}
@@ -101,7 +117,7 @@ export function RecurringList({ items, today, hidden, onChanged }: { items: Recu
                 {open === id && !loan && (
                   <div class="recurring-edit">
                     {r.direction === 'out' ? (
-                      <ExpenseEditor item={r} onSave={(edit) => run(() => api.overrideRecurring(r.key, edit))} onRemove={() => remove(r)} onCancel={() => setOpen(null)} onError={setMessage} />
+                      <ExpenseEditor item={r} others={items.filter((o) => o.key !== r.key && o.direction === r.direction && !o.key.includes('#') && !o.key.startsWith('loan:'))} onMerge={(into) => merge(r, into)} onSave={(edit) => run(() => api.overrideRecurring(r.key, edit))} onRemove={() => remove(r)} onCancel={() => setOpen(null)} onError={setMessage} />
                     ) : (
                       <IncomeEditor item={r} registered={income.data ? registeredFor(r, income.data.items) : null} ready={income.data !== undefined} onRun={run} onRemove={() => remove(r)} onCancel={() => setOpen(null)} onError={setMessage} />
                     )}
@@ -121,7 +137,7 @@ export function RecurringList({ items, today, hidden, onChanged }: { items: Recu
 }
 
 /** Name shown, expected amount and day of an expense. A field left as the app detected it is not saved as a correction. */
-function ExpenseEditor({ item, onSave, onRemove, onCancel, onError }: { item: RecurringItem; onSave: (edit: { name: string | null; amount: number | null; dayOfMonth: number | null }) => void; onRemove: () => void; onCancel: () => void; onError: (m: string | null) => void }) {
+function ExpenseEditor({ item, others, onMerge, onSave, onRemove, onCancel, onError }: { item: RecurringItem; others: RecurringItem[]; onMerge: (into: string) => void; onSave: (edit: { name: string | null; amount: number | null; dayOfMonth: number | null }) => void; onRemove: () => void; onCancel: () => void; onError: (m: string | null) => void }) {
   const [name, setName] = useState(item.name);
   const [amount, setAmount] = useState(centsText(item.amount));
   const [day, setDay] = useState(String(item.dayOfMonth));
@@ -150,6 +166,9 @@ function ExpenseEditor({ item, onSave, onRemove, onCancel, onError }: { item: Re
         </button>
       )}
       <button type="button" class="link" title="Sai desta lista e do calendário" onClick={onRemove}>Não é recorrente</button>
+      {others.length > 0 && !item.key.includes('#') && (
+        <Select ariaLabel="Juntar com outro item" value="" placeholder="Juntar com…" searchable options={others.map((o) => ({ value: o.key, label: o.name }))} onChange={(into) => into !== '' && window.confirm(`Contar as cobranças de “${item.name}” como “${others.find((o) => o.key === into)?.name ?? ''}”?`) && onMerge(into)} />
+      )}
     </form>
   );
 }

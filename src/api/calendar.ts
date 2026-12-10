@@ -4,7 +4,7 @@ import type { Store } from '../store/store.ts';
 import { commitmentEvents } from './commitments.ts';
 import { cyclesFor } from './cycles.ts';
 import { heldTotals } from './held.ts';
-import { groupBill, incomeEvents, loanDays, monthlyDays } from './projection.ts';
+import { groupBill, incomeEvents, loanDays, monthlyDays, ruleOf } from './projection.ts';
 import { detectRecurring, isExpected, type RecurringItem } from './recurring.ts';
 import { effectiveTransactions, visibleAccounts, type EffectiveTransaction, type ViewOptions } from './scope.ts';
 import { activeInvestments } from './investments.ts';
@@ -38,6 +38,8 @@ export interface CalendarDay {
   projected: ProjectedItem[];
   /** Investments that fall due this day, whatever the distance (the bank projection stops at 100 days). */
   maturities: Maturity[];
+  /** Recurring charges expected on the card this day. They go in the card bill, so they are shown for information and are not in the projection or the balance. */
+  onCard: Array<{ name: string; amount: number }>;
   /** Bank balance at the end of the day: a projection from today on, null before today. */
   balance: number | null;
 }
@@ -79,7 +81,7 @@ function projectedByDay(store: Store, recurring: RecurringItem[], now: Date, opt
       add(r.nextDay, { name: r.name, amount, direction: 'out', kind: 'recurring', late: r.late });
       amount = r.amount;
     }
-    for (const day of monthlyDays(r.nextDay, r.dayOfMonth, today, until).filter((d) => r.endsOn === undefined || d <= r.endsOn)) {
+    for (const day of monthlyDays(r.nextDay, r.dayOfMonth, today, until, ruleOf(r), r.periodMonths).filter((d) => r.endsOn === undefined || d <= r.endsOn)) {
       add(day, { name: r.name, amount, direction: 'out', kind: 'recurring', late: false });
       amount = r.amount;
     }
@@ -135,6 +137,15 @@ export function calendar(store: Store, month: string, now: Date, opts: ViewOptio
     for (const item of projected.get(day) ?? []) balance += item.direction === 'in' ? item.amount : -item.amount;
     balanceAt.set(day, balance);
   }
+  // A recurring charge on a card is inside the card bill: shown on its day for information, never counted twice.
+  const onCard = new Map<string, Array<{ name: string; amount: number }>>();
+  const cardUntil = monthEnd < horizon ? monthEnd : horizon;
+  for (const r of recurring) {
+    if (r.account !== 'card' || r.direction !== 'out' || !isExpected(r) || r.remaining) continue;
+    for (const day of monthlyDays(r.nextDay, r.dayOfMonth, today, cardUntil, 'keep', r.periodMonths)) {
+      if (day >= today && day >= monthStart) onCard.set(day, [...(onCard.get(day) ?? []), { name: r.name, amount: r.amount }]);
+    }
+  }
   const due = new Map<string, Maturity[]>();
   for (const p of activeInvestments(store).visible) {
     if (!p.dueDate || p.dueDate < today || p.dueDate < monthStart || p.dueDate > monthEnd) continue;
@@ -143,7 +154,7 @@ export function calendar(store: Store, month: string, now: Date, opts: ViewOptio
   const days: CalendarDay[] = [];
   for (let day = monthStart; day <= monthEnd; day = addDays(day, 1)) {
     const real = actual.get(day);
-    days.push({ day, inflow: real?.inflow ?? 0, outflow: real?.outflow ?? 0, projected: projected.get(day) ?? [], maturities: due.get(day) ?? [], balance: balanceAt.get(day) ?? null });
+    days.push({ day, inflow: real?.inflow ?? 0, outflow: real?.outflow ?? 0, projected: projected.get(day) ?? [], maturities: due.get(day) ?? [], onCard: onCard.get(day) ?? [], balance: balanceAt.get(day) ?? null });
   }
   return { month, today, bankBalance, heldFree, days, recurring };
 }

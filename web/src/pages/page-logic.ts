@@ -48,8 +48,9 @@ export function billPaymentNote(internal: { count: number; income: number; expen
 export const BILL_TIP = 'O pagamento move dinheiro da conta para o cartão. Somado às compras, entradas e saídas se igualariam e o resultado ficaria em zero.';
 
 /** A recurring item whose expected day is already past is not "next" any more: say it was expected then and has not come. */
-export function recurringWhen(r: { dayOfMonth: number; occurrences: number; nextDay: string }, today: string): string {
-  const base = `todo dia ${r.dayOfMonth} · ${times(r.occurrences)}`;
+export function recurringWhen(r: { dayOfMonth: number; occurrences: number; nextDay: string; periodMonths?: number }, today: string): string {
+  const every = r.periodMonths === undefined || r.periodMonths === 1 ? `todo dia ${r.dayOfMonth}` : r.periodMonths === 12 ? `todo ano, dia ${r.dayOfMonth}` : `a cada ${r.periodMonths} meses, dia ${r.dayOfMonth}`;
+  const base = `${every} · ${times(r.occurrences)}`;
   return r.nextDay < today ? `${base} · esperada em ${dayMonth(r.nextDay)}, ainda não veio` : `${base} · próximo ${dayMonth(r.nextDay)}`;
 }
 

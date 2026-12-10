@@ -234,6 +234,9 @@ export const api = {
   /** Corrects the name, expected amount (cents) and day of a detected expense; null fields go back to the detected value. */
   overrideRecurring: (key: string, edit: { name: string | null; amount: number | null; dayOfMonth: number | null }) =>
     request<{ ok: true }>('/api/recurring/override', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ key, ...edit }) }),
+  /** Says one merchant name is the same item as another; `into` null separates them again. */
+  mergeRecurring: (from: string, into: string | null) =>
+    request<{ ok: true }>('/api/recurring/merge', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ from, into }) }),
   ignoreRecurring: (key: string, ignored: boolean) =>
     request<{ ok: true }>('/api/recurring/ignore', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ key, ignored }) }),
   spendingCompare: (month?: string) => request<CompareView>(`/api/spending/compare${query({ month })}`),

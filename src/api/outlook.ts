@@ -6,7 +6,7 @@ import { commitmentEvents } from './commitments.ts';
 import { cyclesFor } from './cycles.ts';
 import { heldTotals } from './held.ts';
 import { installments } from './installments.ts';
-import { groupBill, incomeEvents, loanDays, monthlyDays } from './projection.ts';
+import { groupBill, incomeEvents, loanDays, monthlyDays, ruleOf } from './projection.ts';
 import { detectRecurring, isExpected, type RecurringItem } from './recurring.ts';
 import { effectiveTransactions, visibleAccounts, type ViewOptions } from './scope.ts';
 import { stamp, type Stamped } from './stamp.ts';
@@ -94,6 +94,11 @@ type Raw = Omit<OutlookEvent, 'balanceBefore' | 'balanceAfter' | 'covered' | 'sh
  * a registered income or budget: income is the registered one when there is any, else the recurring credits found in
  * the bank accounts, else it is left unknown.
  */
+/** How often a recurring item comes, for the line that says where an event comes from. */
+function every(r: RecurringItem): string {
+  return r.periodMonths === 1 ? `repete todo mês, dia ${r.dayOfMonth}` : r.periodMonths === 12 ? `repete todo ano, dia ${r.dayOfMonth}` : `repete a cada ${r.periodMonths} meses, dia ${r.dayOfMonth}`;
+}
+
 export function outlook(store: Store, now: Date, opts: ViewOptions = {}): OutlookView {
   const today = localDay(now.toISOString());
   const month = today.slice(0, 7);
@@ -153,13 +158,13 @@ export function outlook(store: Store, now: Date, opts: ViewOptions = {}): Outloo
       for (const s of loanDays(r, today, until)) events.push({ day: s.day < today ? today : s.day, name: r.name, amount: s.amount, direction: 'out', kind: 'recurring', origin: `parcela do empréstimo, vence em ${shortDay(s.day)}`, late: s.day < today && r.late, estimate: false });
       continue;
     }
-    const days = monthlyDays(r.nextDay, r.dayOfMonth, today, until).filter((d) => r.endsOn === undefined || d <= r.endsOn);
+    const days = monthlyDays(r.nextDay, r.dayOfMonth, today, until, ruleOf(r), r.periodMonths).filter((d) => r.endsOn === undefined || d <= r.endsOn);
     if (r.nextDay < today) days.unshift(today);
     for (const day of days) {
       const isLate = r.nextDay < today && day === today;
       // Rent paid in parts: this month's event is what is still due, the ones after it are the whole.
       const first = day === days[0];
-      events.push({ day, name: r.name, amount: first && r.rest !== null ? r.rest : r.amount, direction: 'out', kind: 'recurring', origin: r.kind === 'fixed' ? `repete todo mês, dia ${r.dayOfMonth}` : `repete todo mês, dia ${r.dayOfMonth}, valor varia (usado o valor típico)`, late: isLate && r.late, estimate: r.kind === 'variable' });
+      events.push({ day, name: r.name, amount: first && r.rest !== null ? r.rest : r.amount, direction: 'out', kind: 'recurring', origin: `${every(r)}${r.kind === 'fixed' ? '' : ', valor varia (usado o último valor)'}`, late: isLate && r.late, estimate: r.kind === 'variable' });
     }
   }
 
@@ -202,7 +207,8 @@ export function outlook(store: Store, now: Date, opts: ViewOptions = {}): Outloo
   const outItems = recurring.filter((r) => r.direction === 'out');
   const subs = outItems.filter((r) => r.label === 'subscription');
   const fixed = outItems.filter((r) => r.label !== 'subscription' && (r.label === 'recurring' || r.kind === 'fixed'));
-  const total = (list: RecurringItem[]) => list.reduce((s, r) => s + r.amount, 0);
+  // What a yearly or quarterly item weighs in a month: its amount shared over its months.
+  const total = (list: RecurringItem[]) => list.reduce((s, r) => s + Math.round(r.amount / r.periodMonths), 0);
   const incomeAmount = incomeSource === 'registered' ? registered.filter((i) => (i.fromMonth === null || i.fromMonth <= month) && (i.untilMonth === null || i.untilMonth >= month)).reduce((s, i) => s + i.amount, 0) : incomeSource === 'recurring' ? total(recurring.filter((r) => r.direction === 'in' && r.account === 'bank')) : null;
   const committedTotal = installmentsMonth + total(subs) + total(fixed);
 

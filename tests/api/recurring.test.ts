@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 import type { CanonicalAccount, CanonicalTransaction } from '../../src/core/canonical.ts';
 import { calendar } from '../../src/api/calendar.ts';
 import { scheduledDays } from '../../src/api/projection.ts';
-import { dayInMonth, detectRecurring, ignoredRecurring, ignoreRecurring, markRecurring, overrideRecurring } from '../../src/api/recurring.ts';
+import { dayInMonth, detectRecurring, ignoredRecurring, ignoreRecurring, markRecurring, mergeRecurring, overrideRecurring } from '../../src/api/recurring.ts';
 import { apiRoute } from '../../src/api/routes.ts';
 import { openSqliteStore } from '../../src/store/sqlite-store.ts';
 
@@ -293,4 +293,102 @@ test('marking one charge of a merchant with charges of every size marks only the
   assert.deepEqual([near.recurrence.key, near.recurrence.label], ['out|ifood#3225', 'subscription']);
   const far = apiRoute('GET', '/api/transactions/n0', new URLSearchParams(), store, NOW, '')?.body as { recurrence: { key: string; label: string | null } };
   assert.deepEqual([far.recurrence.key, far.recurrence.label], ['out|ifood', null]);
+});
+
+const at = (name: string, amount: number, day: string, id = `${name}-${day}`) => tx(id, name, day, amount);
+
+test('a yearly charge with two occurrences a year apart is recurring and expected again a year later', () => {
+  const store = seeded([at('SEGURO CASA', -120000, '2025-11-12'), at('SEGURO CASA', -126000, '2026-11-12')]);
+  const later = new Date('2026-11-20T15:00:00Z');
+  const [item] = detectRecurring(store, later);
+  assert.deepEqual([item?.name, item?.periodMonths, item?.nextDay, item?.possible], ['Seguro Casa', 12, '2027-11-12', false]);
+  // Before the second one there is nothing yet, and a year with no charge is a stopped one.
+  assert.equal(detectRecurring(seeded([at('SEGURO CASA', -120000, '2025-11-12')]), later).length, 0);
+});
+
+test('a quarterly charge needs three occurrences and is expected every three months', () => {
+  const store = seeded([at('CONDOMINIO EXTRA', -30000, '2026-04-10'), at('CONDOMINIO EXTRA', -30000, '2026-07-10'), at('CONDOMINIO EXTRA', -30000, '2026-10-10')]);
+  const [item] = detectRecurring(store, NOW);
+  assert.deepEqual([item?.periodMonths, item?.nextDay, item?.late], [3, '2027-01-10', false]);
+  assert.equal(detectRecurring(seeded([at('CONDOMINIO EXTRA', -30000, '2026-07-10'), at('CONDOMINIO EXTRA', -30000, '2026-10-10')]), NOW).length, 0, 'two charges three months apart are not enough');
+});
+
+test('a quarterly item is projected every three months and weighs a third of its amount in a month', () => {
+  const store = seeded([at('CONDOMINIO EXTRA', -30000, '2026-04-10'), at('CONDOMINIO EXTRA', -30000, '2026-07-10'), at('CONDOMINIO EXTRA', -30000, '2026-10-10')]);
+  assert.deepEqual(scheduledDays('2027-01-10', 10, '2026-10-20', '2027-08-01', 'keep', 3).map((d) => d.day), ['2027-01-10', '2027-04-10', '2027-07-10']);
+  const day = (m: string) => calendar(store, m, NOW).days.some((d) => d.projected.some((p) => p.name === 'Condominio Extra'));
+  assert.deepEqual([day('2026-11'), day('2026-12')], [false, false], 'nothing in the months between');
+});
+
+test('two alike charges a month apart are listed as possible and are not counted on', () => {
+  const store = seeded([at('ACADEMIA NOVA', -9000, '2026-09-08'), at('ACADEMIA NOVA', -9000, '2026-10-08')]);
+  const [item] = detectRecurring(store, NOW);
+  assert.deepEqual([item?.possible, item?.regular, item?.occurrences], [true, false, 2]);
+  // Different amounts, or a different day of the month, are not a pattern.
+  assert.equal(detectRecurring(seeded([at('LOJA X', -9000, '2026-09-08'), at('LOJA X', -14000, '2026-10-08')]), NOW).length, 0);
+  assert.equal(detectRecurring(seeded([at('LOJA X', -9000, '2026-09-02'), at('LOJA X', -9000, '2026-10-20')]), NOW).length, 0);
+  // Confirming it (marking it) makes it a real item.
+  markRecurring(store, 'out|academia nova', 'subscription', NOW);
+  assert.equal(detectRecurring(store, NOW)[0]?.possible, false);
+});
+
+test('a price that changed and stayed is the new expected amount, with the change reported', () => {
+  const store = seeded([at('STREAMING X', -3990, '2026-05-05'), at('STREAMING X', -3990, '2026-06-05'), at('STREAMING X', -3990, '2026-07-05'), at('STREAMING X', -4990, '2026-08-05'), at('STREAMING X', -4990, '2026-09-05'), at('STREAMING X', -4990, '2026-10-05')]);
+  const [item] = detectRecurring(store, NOW);
+  assert.deepEqual([item?.amount, item?.kind], [4990, 'fixed']);
+  assert.deepEqual(item?.change, { from: 3990, to: 4990, on: '2026-09-05' });
+  // One charge at a new level is not a change yet.
+  const once = detectRecurring(seeded([at('STREAMING X', -3990, '2026-06-05'), at('STREAMING X', -3990, '2026-07-05'), at('STREAMING X', -3990, '2026-08-05'), at('STREAMING X', -3990, '2026-09-05'), at('STREAMING X', -4990, '2026-10-05')]), NOW);
+  assert.deepEqual([once[0]?.amount, once[0]?.change], [3990, null]);
+});
+
+test('a bill that moves is expected at about its latest level', () => {
+  const store = seeded(['100', '120', '200', '210', '220'].map((a, i) => at('ENERGISA', -Number(a) * 100, `2026-${String(6 + i).padStart(2, '0')}-12`)));
+  const [item] = detectRecurring(store, NOW);
+  assert.deepEqual([item?.kind, item?.amount], ['variable', 21000]);
+});
+
+test('names the owner merged are one item, and unmerging separates them', () => {
+  const list = [at('ASSINATURA ALFA', -4490, '2026-07-05'), at('ASSINATURA ALFA', -4490, '2026-08-05'), at('CLUBE BETA', -4490, '2026-09-05'), at('CLUBE BETA', -4490, '2026-10-05')];
+  const store = seeded(list);
+  assert.equal(detectRecurring(store, NOW).filter((i) => !i.possible).length, 0, 'two charges under each name are not enough');
+  assert.equal(mergeRecurring(store, 'out|clube beta', 'out|assinatura alfa', NOW).ok, true);
+  const [item] = detectRecurring(store, NOW);
+  assert.deepEqual([item?.occurrences, item?.possible, item?.merged.length], [4, false, 1]);
+  assert.equal(mergeRecurring(store, 'out|clube beta', null, NOW).ok, true);
+  assert.equal(detectRecurring(store, NOW).filter((i) => !i.possible).length, 0);
+  assert.equal(mergeRecurring(store, 'out|x', 'in|y', NOW).ok, false, 'an expense is not merged with an income');
+  assert.equal(mergeRecurring(store, 'out|x', 'out|x', NOW).ok, false);
+  assert.equal(mergeRecurring(store, 'out|x#100', 'out|y', NOW).ok, false, 'a scoped key is not merged');
+});
+
+test('a detected credit says which registered income stands for it', () => {
+  const salary = [6, 7, 8, 9, 10].map((m) => at('EMPRESA XYZ', 254114, `2026-${String(m).padStart(2, '0')}-25`));
+  const store = seeded(salary);
+  store.saveIncome({ name: 'Empresa Xyz', amount: 253000, dayOfMonth: 25, fromMonth: null, untilMonth: null, nonBusinessRule: 'previous' }, T);
+  const [item] = detectRecurring(store, NOW);
+  assert.deepEqual(item?.registered, { amount: 253000, dayOfMonth: 25 });
+  assert.equal(detectRecurring(seeded(salary), NOW)[0]?.registered, null);
+});
+
+test('a debit that always went out on a business day is projected on the next business day', () => {
+  // Paid on the 10th of each month, and the 10th of December 2026 is a Thursday: use a month where the day falls on a weekend instead.
+  const store = seeded(['2026-03-16', '2026-04-14', '2026-05-14', '2026-06-15', '2026-07-14', '2026-08-14', '2026-09-14', '2026-10-14'].map((d) => at('BOLETO INTERNET', -9990, d)));
+  const [item] = detectRecurring(store, NOW);
+  assert.equal(item?.businessDaysOnly, true);
+  // 14 Nov 2026 is a Saturday: the payment waits for Monday the 16th.
+  const day = calendar(store, '2026-11', NOW).days.find((d) => d.projected.some((p) => p.name === 'Boleto Internet'));
+  assert.equal(day?.day, '2026-11-16');
+  // A payment that has also gone out on weekends is not moved.
+  const weekend = seeded(['2026-07-04', '2026-08-04', '2026-09-04', '2026-10-04'].map((d) => at('PIX ALUGUEL', -150000, d)));
+  assert.equal(detectRecurring(weekend, NOW)[0]?.businessDaysOnly, false);
+});
+
+test('a recurring charge on a card is shown on its day in the calendar, but is not in the projection or the balance', () => {
+  const list = [5, 6, 7, 8, 9].map((m) => tx(`s-${m}`, 'SPOTIFY BR', `2026-${String(m).padStart(2, '0')}-23`, -2390, 'card'));
+  const store = seeded(list);
+  const day = calendar(store, '2026-10', NOW).days.find((d) => d.day === '2026-10-23');
+  assert.deepEqual(day?.onCard.map((c) => [c.name, c.amount]), [['Spotify', 2390]]);
+  assert.deepEqual(day?.projected, [], 'it is inside the card bill, so it is not an outflow of the account');
+  assert.equal(day?.balance, 500000, 'and it does not lower the projected balance');
 });
