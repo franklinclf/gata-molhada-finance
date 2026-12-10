@@ -17,7 +17,7 @@ type Source = FreshnessView['sources'][number];
 const WATCH_MS = 10 * 60_000;
 
 /** A refresh the owner started at Meu Pluggy: which banks, and when each was last read before it. */
-type Watch = { institutions: string[]; before: Record<string, string>; until: number; popups: Array<{ institutions: string[]; window: Window }>; /** Connections still to open, one at a time, in the window that finishes first. */ queue: Target[] };
+type Watch = { institutions: string[]; before: Record<string, string>; until: number; popups: Array<{ institutions: string[]; window: Window }>; /** Windows the browser would not open together with the first one: each needs a click of its own. */ queue: Target[] };
 
 /** A refresh asked through a source's API (AUVP): which rows to follow, and when each was last read before it. */
 type ApiWatch = { sources: string[]; before: Record<string, string>; until: number };
@@ -155,15 +155,18 @@ export function StatusPage({ now, hidden, embedded = false }: { now: Date; hidde
       setRefreshNote('Nenhum banco tem o link do Meu Pluggy cadastrado. Use o lápis ao lado do banco para informar.');
       return;
     }
-    // One window for the first connection. The next ones open in the same window as each bank is read: several Meu Pluggy pages loading together fail with errors.
-    const [first, ...rest] = targets;
-    const opened = openMeuPluggy(first!.link, 0);
-    const popups = opened ? [{ institutions: first!.institutions, window: opened }] : [];
+    // Every connection opens at once, in windows side by side. A browser that lets a click open only one window leaves the others as buttons below the list.
+    const popups = targets.flatMap((t, i) => {
+      const w = openMeuPluggy(t.link, i);
+      return w ? [{ institutions: t.institutions, window: w }] : [];
+    });
     // Without a window of its own, the link opens as a normal tab and the page still follows.
     if (popups.length > 0) event.preventDefault();
     const institutions = targets.flatMap((t) => t.institutions);
-    setWatch({ institutions, before: Object.fromEntries(meuPluggyRows(fresh.data?.sources ?? []).map((src) => [src.institution, src.lastUpdatedAt])), until: Date.now() + WATCH_MS, popups, queue: popups.length > 0 ? rest : [] });
-    setRefreshNote(popups.length > 0 && rest.length > 0 ? 'Um banco por vez: assim que um é lido, o próximo abre na mesma janela. Também dá para abrir um deles agora, pelos botões abaixo.' : null);
+    const opened = new Set(popups.map((p) => p.institutions.join('|')));
+    const waiting = popups.length > 0 ? targets.filter((t) => !opened.has(t.institutions.join('|'))) : [];
+    setWatch({ institutions, before: Object.fromEntries(meuPluggyRows(fresh.data?.sources ?? []).map((src) => [src.institution, src.lastUpdatedAt])), until: Date.now() + WATCH_MS, popups, queue: waiting });
+    setRefreshNote(waiting.length > 0 ? 'O navegador abre uma janela por clique. Abra as outras nos botões abaixo, ou permita pop-ups para este site.' : null);
     api.watchSources().catch(() => setRefreshNote('O app não conseguiu conferir com mais frequência agora. Os dados novos entram pelo aviso do Meu Pluggy ou na conferência seguinte.'));
   };
   /** Opens one of the windows the browser held back, and adds it to the ones that are followed and closed. */
@@ -177,25 +180,8 @@ export function StatusPage({ now, hidden, embedded = false }: { now: Date; hidde
     const watched = meuPluggyRows(fresh.data.sources).filter((src) => watch.institutions.includes(src.institution));
     const done = watched.filter(refreshed).map((src) => src.institution);
     const finished = watched.length > 0 && done.length === watched.length;
-    // A window whose banks are read goes on to the next connection in the queue, or closes when there is none.
-    let queue = watch.queue;
-    let moved = false;
-    const popups = watch.popups.map((p) => {
-      if (!finished && !p.institutions.every((i) => done.includes(i))) return p;
-      if (!finished && queue.length > 0 && !p.window.closed) {
-        const [next, ...rest] = queue;
-        queue = rest;
-        moved = true;
-        p.window.location.href = next!.link;
-        return { institutions: next!.institutions, window: p.window };
-      }
-      p.window.close();
-      return p;
-    });
-    if (moved) {
-      setWatch({ ...watch, popups, queue });
-      return;
-    }
+    // Each window closes as soon as the banks it covers are read; the rest close when all are, or when the time is up.
+    for (const p of watch.popups) if (finished || p.institutions.every((i) => done.includes(i))) p.window.close();
     if (!finished && Date.now() < watch.until) return;
     for (const p of watch.popups) p.window.close();
     // A window the browser refuses to close from here (Meu Pluggy can cut the link between the two) stays for the owner to close.
@@ -288,11 +274,9 @@ export function StatusPage({ now, hidden, embedded = false }: { now: Date; hidde
                     ) : (
                       <span class="badge warn" data-tip="O app não sabe a página desta conexão no Meu Pluggy, então não abre a lista geral no lugar. Informe o link pelo ícone ao lado.">sem link</span>
                     )}
-                    {s.linkFrom !== 'item' && (
-                      <IconButton label={s.hasLink ? 'Corrigir o link do Meu Pluggy' : 'Informar o link do Meu Pluggy'} onClick={() => setLinking(linking?.institution === s.institution ? null : { institution: s.institution, text: s.hasLink ? s.link : '' })}>
-                        <LinkIcon />
-                      </IconButton>
-                    )}
+                    <IconButton label={s.hasLink ? 'Corrigir o link do Meu Pluggy' : 'Informar o link do Meu Pluggy'} onClick={() => setLinking(linking?.institution === s.institution ? null : { institution: s.institution, text: s.hasLink ? s.link : '' })}>
+                      <LinkIcon />
+                    </IconButton>
                   </>
                 )}
                 {linking?.institution === s.institution && (
