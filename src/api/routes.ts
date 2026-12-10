@@ -122,6 +122,7 @@ export function parseExplorer(params: URLSearchParams): Parsed<ExplorerQuery> {
       spendingOnly: params.get('spendingOnly') === 'true',
       netSpending: params.get('netSpending') === 'true',
       hideOwnTransfers: params.get('hideOwnTransfers') === 'true',
+      hideInvestments: params.get('hideInvestments') === 'true',
       investmentsOnly: params.get('investmentsOnly') === 'true',
       recurrence: ['any', 'subscription', 'recurring'].includes(params.get('recurrence') ?? '') ? (params.get('recurrence') as 'any' | 'subscription' | 'recurring') : undefined,
       sort,
