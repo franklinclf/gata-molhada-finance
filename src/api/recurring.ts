@@ -1,6 +1,7 @@
-import { previousBusinessDay } from '../core/business-days.ts';
+import { isBusinessDay, previousBusinessDay } from '../core/business-days.ts';
 import { merchantOf } from '../core/merchant.ts';
-import { dayNumber, nextMonth } from '../core/dates.ts';
+import { addMonths, dayNumber, nextMonth } from '../core/dates.ts';
+import { normalizeName } from '../core/names.ts';
 import { localDay } from '../core/time.ts';
 import type { RecurringOverride, Store } from '../store/store.ts';
 import { cleanCategoryName } from './mutations.ts';
@@ -39,6 +40,18 @@ export interface RecurringItem {
   rest: number | null;
   /** A marked item that stopped: nothing came for more than two intervals. It stays listed so the owner sees it and can remove the mark, but is not expected any more. */
   stale: boolean;
+  /** Months between charges: 1 for a monthly bill, 12 for a yearly one (an insurance, a tax). */
+  periodMonths: 1 | 2 | 3 | 6 | 12;
+  /** Two charges so far that look monthly (same amount, same day). Listed for the owner to confirm, and not projected or counted until then. */
+  possible: boolean;
+  /** The amount changed and stayed: the last two charges are the new price, the ones before them were `from`. Null when the price held. */
+  change: { from: number; to: number; on: string } | null;
+  /** Every past charge fell on a business day, so a payment day on a weekend or holiday is expected on the next business day. */
+  businessDaysOnly: boolean;
+  /** An income the owner registered that stands for this credit. The calendar and the outlook use that one, not the detected amount. */
+  registered: { amount: number; dayOfMonth: number } | null;
+  /** The names of other items the owner merged into this one. */
+  merged: string[];
   /** The last expected day, for an item that ends (the last installment of a registered loan). Nothing is projected after it. */
   endsOn?: string;
   /** A loan's installments still to come, each with its own amount (the last one can differ by a cent). Projections use these instead of `amount` repeated. */
@@ -58,6 +71,32 @@ const median = (values: number[]): number => {
 
 const MIN_OCCURRENCES = 3;
 const INTERVAL = { low: 24, high: 38 };
+/** The rhythms recognised, with the gap in days that fits each. A yearly or half-yearly charge needs only two occurrences. */
+const PERIODS = [
+  { months: 1, low: 24, high: 38, min: 3 },
+  { months: 2, low: 54, high: 68, min: 3 },
+  { months: 3, low: 82, high: 100, min: 3 },
+  { months: 6, low: 165, high: 200, min: 2 },
+  { months: 12, low: 340, high: 390, min: 2 },
+] as const;
+type Period = (typeof PERIODS)[number];
+const MONTH_DAYS = 30.44;
+/** Two charges look monthly when they differ in amount by no more than this share and in day of the month by at most `POSSIBLE_DAY_SPREAD`. */
+const POSSIBLE_AMOUNT_BAND = 0.02;
+const POSSIBLE_DAY_SPREAD = 3;
+/** A possible item is listed only while its last charge is this recent. */
+const POSSIBLE_RECENT_DAYS = 45;
+/** The new price must differ from the old one by more than this to be called a change. */
+const PRICE_CHANGE_MIN = 0.03;
+
+function cadenceOf(gaps: number[]): Period | null {
+  if (gaps.length === 0) return null;
+  const middle = median(gaps);
+  for (const p of PERIODS) {
+    if (middle >= p.low && middle <= p.high && gaps.filter((g) => g >= p.low && g <= p.high).length / gaps.length >= 0.7) return p;
+  }
+  return null;
+}
 /** A late item is one the expected day passed by this many days. */
 const LATE_AFTER_DAYS = 5;
 /** Days of the month this close are the same day that moved (a weekend, a holiday). */
@@ -158,12 +197,21 @@ function detect(store: Store, now: Date, opts: ViewOptions, onlyIgnored: boolean
   const ignored = store.listRecurringIgnored();
   const overrides = store.listRecurringOverrides();
   const cardIds = new Set(store.listCanonicalAccounts().filter((a) => a.kind === 'credit_card').map((a) => a.id));
+  const aliases = recurringAliases(store);
+  /** The names that were merged into an item, by the key they were merged into. */
+  const mergedNames = new Map<string, Set<string>>();
+  /** The name the item the others were merged into is called by its own charges. */
+  const ownNames = new Map<string, string>();
   const groups = new Map<string, Occurrence[]>();
   for (const t of effectiveTransactions(store, opts)) {
     if (t.excluded || t.role !== null || t.installment || t.status === 'pending') continue;
     const name = merchantOf(t);
     if (name.length < 2) continue;
-    const key = `${t.amount < 0 ? 'out' : 'in'}|${name.toLowerCase()}`;
+    const own = `${t.amount < 0 ? 'out' : 'in'}|${name.toLowerCase()}`;
+    // Two names the owner said are one merchant share a key, the one it was merged into.
+    const key = aliases.get(own) ?? own;
+    if (key !== own) mergedNames.set(key, (mergedNames.get(key) ?? new Set()).add(name));
+    else ownNames.set(key, name);
     const day = localDay(t.occurredAt);
     // A charge dated ahead (scheduled debit, planned entry) has not happened: counting it as the last one would push the next
     // expected date a month ahead, and the calendar would show neither the real charge nor the expected one.
@@ -196,36 +244,61 @@ function detect(store: Store, now: Date, opts: ViewOptions, onlyIgnored: boolean
     const parts = mark === null || split.filter((c) => c.length >= 2).length >= 2 ? split : [merged];
     for (const sorted of parts) {
       const item = itemOf(key, sorted, gapsOf(sorted), mark, today, overrides.get(key) ?? null);
-      if (item) items.push(item);
+      if (item) {
+        const base = key.split('#')[0]!;
+        const name = item.edited || !mergedNames.has(base) ? item.name : (ownNames.get(base) ?? item.name);
+        items.push({ ...item, name, merged: [...(mergedNames.get(base) ?? [])].filter((n) => n !== name).sort() });
+      }
     }
   }
+  withRegisteredIncome(store, items);
   return items.sort((a, b) => a.nextDay.localeCompare(b.nextDay) || a.name.localeCompare(b.name));
 }
 
 function itemOf(key: string, sorted: Occurrence[], gaps: number[], mark: 'subscription' | 'recurring' | null, today: string, override: RecurringOverride | null): RecurringItem | null {
   const amounts = sorted.map((o) => o.amount);
-  let amount = median(amounts);
-  const near = (band: number) => amounts.filter((a) => Math.abs(a - amount) <= amount * band).length / amounts.length;
-  let interval = gaps.length > 0 ? median(gaps) : 30;
+  const cadence = cadenceOf(gaps);
+  // A price that changed and stayed: the last two charges agree with each other and differ from the ones before. The new price is the one to expect.
+  let change: RecurringItem['change'] = null;
+  let series = amounts;
+  if (amounts.length >= 3) {
+    const [a, b] = amounts.slice(-2) as [number, number];
+    const prior = amounts.slice(0, -2);
+    const before = median(prior);
+    if (Math.abs(a - b) <= b * 0.02 && Math.abs(b - before) > before * PRICE_CHANGE_MIN && prior.filter((x) => Math.abs(x - before) <= before * 0.1).length / prior.length >= 0.7) {
+      change = { from: before, to: b, on: dayString(sorted.at(-2)!.day) };
+      series = [a, b];
+    }
+  }
+  let amount = median(series);
+  const near = (band: number) => series.filter((a) => Math.abs(a - amount) <= amount * band).length / series.length;
+  let interval = cadence ? cadence.months * MONTH_DAYS : gaps.length > 0 ? median(gaps) : 30;
   let kind: 'fixed' | 'variable' | null = near(0.1) >= 0.7 ? 'fixed' : near(0.45) >= 0.8 ? 'variable' : null;
-  const monthly = gaps.length > 0 && gaps.filter((g) => g >= INTERVAL.low && g <= INTERVAL.high).length / gaps.length >= 0.7 && interval >= INTERVAL.low && interval <= INTERVAL.high;
+  // A bill that moves (a utility) is expected at about its latest level, not at the average of years ago.
+  if (kind === 'variable') amount = Math.round(series.slice(-3).reduce((sum, a) => sum + a, 0) / Math.min(3, series.length));
   let regular = true;
+  let possible = false;
   // The part of this month's rent still to pay: the typical day and the next date then come from the complete months.
   let rest: number | null = null;
   if (mark === null) {
     // Detected from the charges alone.
-    const enough = sorted.length >= MIN_OCCURRENCES && new Set(sorted.map((o) => o.month)).size >= MIN_OCCURRENCES;
+    const enough = cadence !== null && sorted.length >= cadence.min && (cadence.months !== 1 || new Set(sorted.map((o) => o.month)).size >= MIN_OCCURRENCES);
     const rent = key.startsWith('out|') ? rentAmount(sorted, today) : null;
-    if (!(enough && monthly && kind !== null)) {
-      if (rent === null) return null;
-      [amount, kind, interval, rest] = [rent.amount, 'fixed', 30, rent.rest];
+    if (!(enough && kind !== null)) {
+      if (rent !== null) {
+        [amount, kind, interval, rest] = [rent.amount, 'fixed', 30, rent.rest];
+      } else if (looksMonthly(sorted, gaps, today)) {
+        // Two charges alike, a month apart: worth showing for the owner to confirm, not worth counting on yet.
+        [amount, kind, interval, possible, regular] = [median(amounts), 'fixed', 30, true, false];
+      } else return null;
     }
   } else {
     // The owner said it is recurring: it is listed from the first charge, assumed monthly unless the gaps say otherwise.
-    regular = gaps.length === 0 || monthly;
-    if (!monthly) interval = 30;
+    regular = gaps.length === 0 || cadence !== null;
+    if (cadence === null) interval = 30;
     kind ??= 'variable';
   }
+  const periodMonths = (possible ? 1 : (cadence?.months ?? 1)) as RecurringItem['periodMonths'];
   const last = sorted.at(-1)!;
   const stale = dayNumber(today) - last.day > interval * 2.2;
   if (stale && mark === null) return null;
@@ -237,14 +310,15 @@ function itemOf(key: string, sorted: Occurrence[], gaps: number[], mark: 'subscr
   // The owner's corrections apply to expenses only; an income is corrected through the registered income.
   const edit = key.startsWith('out|') ? override : null;
   const dayOfMonth = edit?.dayOfMonth ?? detectedDay;
-  // The next one is the typical day in the month of the last one, moved a month ahead until it is a real interval after the last one.
+  // The next one is the typical day in the month of the last one, moved a period ahead until it is a real interval after the last one.
   // A credit (a salary, say) on a weekend or holiday comes on the business day before; a payment keeps its day.
   const incoming = key.startsWith('in|');
   const dayOf = (m: string): string => (incoming ? previousBusinessDay(dayInMonth(m, dayOfMonth)) : dayInMonth(m, dayOfMonth));
   let month = dayString(anchor.day).slice(0, 7);
   let next = dayOf(month);
-  while (dayNumber(next) - anchor.day < INTERVAL.low) {
-    month = nextMonth(month);
+  const minGap = cadence && !possible ? cadence.low : INTERVAL.low;
+  while (dayNumber(next) - anchor.day < minGap) {
+    month = addMonths(month, periodMonths);
     next = dayOf(month);
   }
   const category = [...sorted].reverse().find((o) => o.category !== null)?.category ?? null;
@@ -268,7 +342,21 @@ function itemOf(key: string, sorted: Occurrence[], gaps: number[], mark: 'subscr
     regular,
     rest,
     stale,
+    periodMonths,
+    possible,
+    change,
+    businessDaysOnly: key.startsWith('out|') && sorted.length >= 3 && sorted.slice(-6).every((o) => isBusinessDay(dayString(o.day))),
+    registered: null,
+    merged: [],
   };
+}
+
+/** Exactly two charges, a month apart, of the same amount on about the same day of the month, the last one recent. */
+function looksMonthly(sorted: Occurrence[], gaps: number[], today: string): boolean {
+  if (sorted.length !== 2 || gaps[0]! < INTERVAL.low || gaps[0]! > INTERVAL.high) return false;
+  const [a, b] = sorted as [Occurrence, Occurrence];
+  const spread = Math.abs(dayOfMonthOf(a) - dayOfMonthOf(b));
+  return Math.abs(a.amount - b.amount) <= Math.max(a.amount, b.amount) * POSSIBLE_AMOUNT_BAND && Math.min(spread, 31 - spread) <= POSSIBLE_DAY_SPREAD && dayNumber(today) - b.day <= POSSIBLE_RECENT_DAYS;
 }
 
 export type RecurringResult = { ok: true } | { ok: false; status: number; error: string };
@@ -314,9 +402,63 @@ export function recurringScopes(store: Store): Map<string, number[]> {
 
 const nearScope = (amount: number, cents: number): boolean => Math.abs(Math.abs(amount) - cents) <= cents * SCOPE_BAND;
 
+/** Setting that holds the names the owner merged (JSON: key of the merged name to the key it was merged into). */
+export const RECURRING_ALIASES_KEY = 'recurring_aliases';
+const KEY_SHAPE = /^(in|out)\|[^#]{1,120}$/;
+
+/** The merges the owner made: a merchant key to the merchant key it counts as. */
+export function recurringAliases(store: Store): Map<string, string> {
+  try {
+    const parsed: unknown = JSON.parse(store.getSetting(RECURRING_ALIASES_KEY) ?? '{}');
+    if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) return new Map();
+    return new Map(Object.entries(parsed).filter((e): e is [string, string] => typeof e[1] === 'string' && KEY_SHAPE.test(e[0]) && KEY_SHAPE.test(e[1])));
+  } catch {
+    return new Map();
+  }
+}
+
+/**
+ * Says that the charges of one merchant name are the same item as another's (a subscription whose text changes, a merchant with two
+ * spellings). `into` null undoes the merge. Merging into an item that was itself merged goes to the end of the chain, and what had been
+ * merged into `from` follows it.
+ */
+export function mergeRecurring(store: Store, from: unknown, into: unknown, now: Date): RecurringResult {
+  if (typeof from !== 'string' || !KEY_SHAPE.test(from)) return { ok: false, status: 400, error: 'from must be the key of a recurring item, without a scope' };
+  const aliases = recurringAliases(store);
+  if (into === null) {
+    aliases.delete(from);
+  } else {
+    if (typeof into !== 'string' || !KEY_SHAPE.test(into)) return { ok: false, status: 400, error: 'into must be the key of a recurring item, without a scope' };
+    if (from.slice(0, from.indexOf('|')) !== into.slice(0, into.indexOf('|'))) return { ok: false, status: 400, error: 'an expense cannot be merged with an income' };
+    const target = aliases.get(into) ?? into;
+    if (target === from) return { ok: false, status: 400, error: 'an item cannot be merged into itself' };
+    for (const [key, value] of aliases) if (value === from) aliases.set(key, target);
+    aliases.set(from, target);
+  }
+  store.setSetting(RECURRING_ALIASES_KEY, JSON.stringify(Object.fromEntries(aliases)), now.toISOString());
+  return { ok: true };
+}
+
+/** Marks the detected credits that the owner registered as an income: the nearest day among the registered ones that carry its name or its amount and day. */
+function withRegisteredIncome(store: Store, items: RecurringItem[]): void {
+  const registered = store.listIncome();
+  if (registered.length === 0) return;
+  for (const item of items) {
+    if (item.direction !== 'in') continue;
+    const name = normalizeName(item.name);
+    const matches = registered.filter((r) => {
+      const other = normalizeName(r.name);
+      return other === name || other.startsWith(name) || name.startsWith(other) || (Math.abs(r.dayOfMonth - item.dayOfMonth) <= 3 && Math.abs(r.amount - item.amount) <= r.amount * 0.1);
+    });
+    const best = [...matches].sort((a, b) => Math.abs(a.dayOfMonth - item.dayOfMonth) - Math.abs(b.dayOfMonth - item.dayOfMonth))[0];
+    if (best) item.registered = { amount: best.amount, dayOfMonth: best.dayOfMonth };
+  }
+}
+
 /** The key a charge has among recurring items: its merchant, or the scoped key of the owner's mark that its amount falls in. */
-export function recurringKeyOf(t: KeyInput, scopes?: Map<string, number[]>): string {
-  const base = baseRecurringKey(t);
+export function recurringKeyOf(t: KeyInput, scopes?: Map<string, number[]>, aliases?: Map<string, string>): string {
+  const own = baseRecurringKey(t);
+  const base = aliases?.get(own) ?? own;
   const cents = scopes?.get(base)?.find((c) => nearScope(t.amount, c));
   return cents === undefined ? base : `${base}#${cents}`;
 }

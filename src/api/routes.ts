@@ -13,7 +13,7 @@ import { calendar } from './calendar.ts';
 import { commitmentsView, createCommitment, deleteCommitment, updateCommitment, type CommitmentResult } from './commitments.ts';
 import { add as addConn, change as changeConn, connectionsView, remove as removeConn } from './connections.ts';
 import { outlook } from './outlook.ts';
-import { detectRecurring, ignoredRecurring, ignoreRecurring, markRecurring, overrideRecurring } from './recurring.ts';
+import { detectRecurring, ignoredRecurring, ignoreRecurring, markRecurring, mergeRecurring, overrideRecurring } from './recurring.ts';
 import { createLoan, deleteLoan, loansView, type LoanResult } from './loans.ts';
 import { createManual, deleteManual, updateManual, type ManualResult } from './manual.ts';
 import { compareMonths, isMonth } from './compare.ts';
@@ -257,6 +257,12 @@ export function apiRoute(method: string, pathname: string, params: URLSearchPara
         if (method !== 'PUT') return methodNotAllowed();
         const input = parseBody(body);
         return input ? fromMutation(overrideRecurring(store, input, now)) : badRequest('body must be { key, name?, amount?, dayOfMonth? }');
+      }
+      if (parts.length === 3 && id === 'merge') {
+        if (method !== 'PUT') return methodNotAllowed();
+        const input = parseBody(body);
+        if (!input || !('into' in input)) return badRequest('body must be { from, into } with into the key to merge into, or null to undo');
+        return fromMutation(mergeRecurring(store, input.from, input.into, now));
       }
       if (parts.length === 3 && id === 'ignore') {
         if (method !== 'POST') return methodNotAllowed();

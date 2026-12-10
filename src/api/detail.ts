@@ -2,7 +2,7 @@ import type { Cents } from '../core/money.ts';
 import { DATA_START, localDay } from '../core/time.ts';
 import type { Store, StoredFinding } from '../store/store.ts';
 import { cyclesFor } from './cycles.ts';
-import { baseRecurringKey, detectRecurring, recurringKeyOf, recurringScopes, scopedRecurringKey } from './recurring.ts';
+import { baseRecurringKey, detectRecurring, recurringAliases, recurringKeyOf, recurringScopes, scopedRecurringKey } from './recurring.ts';
 import { seriesDescription } from './installments.ts';
 import { effectiveTransactions, ruleKey, type EffectiveTransaction } from './scope.ts';
 
@@ -152,9 +152,11 @@ export function transactionDetail(store: Store, id: string, now: Date): Transact
 }
 
 function recurrenceOf(store: Store, t: Parameters<typeof recurringKeyOf>[0], now: Date): TransactionDetail['recurrence'] {
-  const key = recurringKeyOf(t, recurringScopes(store));
-  const base = baseRecurringKey(t);
-  const mine = effectiveTransactions(store, { includeHidden: true }).filter((o) => !o.excluded && baseRecurringKey(o) === base);
+  const aliases = recurringAliases(store);
+  const key = recurringKeyOf(t, recurringScopes(store), aliases);
+  const own = baseRecurringKey(t);
+  const base = aliases.get(own) ?? own;
+  const mine = effectiveTransactions(store, { includeHidden: true }).filter((o) => !o.excluded && (aliases.get(baseRecurringKey(o)) ?? baseRecurringKey(o)) === base);
   const similar = mine.filter((o) => Math.abs(Math.abs(o.amount) - Math.abs(t.amount)) <= Math.abs(t.amount) * 0.1).length;
   const mark = store.listRecurringMarks().get(key) ?? null;
   const ignored = store.listRecurringIgnored().has(key);

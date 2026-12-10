@@ -202,6 +202,12 @@ export function loanRecurring(store: Store, now: Date, opts: ViewOptions = {}): 
       regular: true,
       rest: null,
       stale: false,
+      periodMonths: 1,
+      possible: false,
+      change: null,
+      businessDaysOnly: false,
+      registered: null,
+      merged: [],
       endsOn: loan.schedule.at(-1)!.day,
       remaining: open.map((s) => ({ day: s.day, amount: s.amount })),
     });
