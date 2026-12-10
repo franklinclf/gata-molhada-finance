@@ -10,6 +10,7 @@ import { forecast } from './forecast.ts';
 import { ESTIMATED_PREFIX, estimatedDetail, installments } from './installments.ts';
 import { createGoal, deleteGoal, listGoals, updateGoal, type GoalResult } from './goals.ts';
 import { calendar } from './calendar.ts';
+import { add as addConn, change as changeConn, connectionsView, remove as removeConn } from './connections.ts';
 import { outlook } from './outlook.ts';
 import { detectRecurring, ignoredRecurring, ignoreRecurring, markRecurring, overrideRecurring } from './recurring.ts';
 import { createLoan, deleteLoan, loansView, type LoanResult } from './loans.ts';
@@ -452,6 +453,16 @@ export function apiRoute(method: string, pathname: string, params: URLSearchPara
     case 'installments':
       if (parts.length !== 2) return null;
       return method === 'GET' ? { status: 200, body: installments(store, now, opts) } : methodNotAllowed();
+    case 'connections': {
+      if (parts.length === 2 && method === 'GET') return { status: 200, body: connectionsView(store) };
+      if (method !== 'POST') return parts.length <= 3 ? methodNotAllowed() : null;
+      const input = parseBody(body);
+      if (!input) return badRequest('body must be a JSON object');
+      if (parts.length === 2) return fromMutation(addConn(store, input, now));
+      if (parts.length === 3 && id === 'update') return fromMutation(changeConn(store, input, now));
+      if (parts.length === 3 && id === 'remove') return fromMutation(removeConn(store, input, now));
+      return null;
+    }
     case 'freshness':
       if (parts.length !== 2) return null;
       return method === 'GET' ? { status: 200, body: views.freshness(store, now) } : methodNotAllowed();

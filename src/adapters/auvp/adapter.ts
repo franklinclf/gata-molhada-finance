@@ -19,7 +19,7 @@ export const AUVP_BASE_URL = 'https://financas-api.auvp.com.br';
 export interface AuvpConfig {
   apiKey: string;
   baseUrl: string;
-  /** Item id to institution label, from AUVP_LABELS. */
+  /** Item id to institution label, from the saved connections. */
   labels: Record<string, string>;
 }
 
@@ -53,6 +53,15 @@ export interface AuvpDeps {
   now?: () => Date;
   /** Receives the connection problems AUVP reports (reconnect needed, partial import), replacing the last list. Empty clears. */
   report?: (issues: string[]) => void;
+  /** Receives every item AUVP lists, with the label used and where it came from, replacing the last list. Used to show unlabeled and vanished connections. */
+  reportItems?: (items: AuvpItemSeen[]) => void;
+}
+
+/** One item AUVP lists. `origin` is `configured` when the owner named it, otherwise the label is a guess. */
+export interface AuvpItemSeen {
+  itemId: string;
+  label: string | null;
+  origin: string;
 }
 
 const MAX_PAGES = 200;
@@ -120,6 +129,9 @@ export class AuvpAdapter implements SourceAdapter, AuvpTagging {
   private readonly sink: SnapshotSink;
   private readonly now: () => Date;
   private readonly report: (issues: string[]) => void;
+  private readonly reportItems: (items: AuvpItemSeen[]) => void;
+  /** How each item's label was found, by item id. Rebuilt on every account read. */
+  private readonly itemOrigins = new Map<string, LabelOrigin>();
   private readonly baseUrl: string;
   /** Readable accounts by the Pluggy account id, which is the id the app stores. Rebuilt on every account read. */
   private readonly accounts = new Map<string, Known>();
@@ -136,6 +148,7 @@ export class AuvpAdapter implements SourceAdapter, AuvpTagging {
     this.sink = deps.sink;
     this.now = deps.now ?? (() => new Date());
     this.report = deps.report ?? (() => {});
+    this.reportItems = deps.reportItems ?? (() => {});
     this.baseUrl = config.baseUrl.replace(/\/+$/, '');
   }
 
@@ -170,6 +183,7 @@ export class AuvpAdapter implements SourceAdapter, AuvpTagging {
     // Rebuilt on every read, so an account AUVP dropped is not asked for again.
     this.accounts.clear();
     this.itemLabels.clear();
+    this.itemOrigins.clear();
     this.itemsSeen.clear();
     for (const raw of raws) {
       const itemId = optString(raw, 'item_id');
@@ -194,6 +208,7 @@ export class AuvpAdapter implements SourceAdapter, AuvpTagging {
       };
       const { label, origin } = labelFor(hint, this.config.labels);
       this.itemLabels.set(itemId, label);
+      this.itemOrigins.set(itemId, origin);
       this.noteUnmapped(hint, label, origin);
     }
 
@@ -211,13 +226,14 @@ export class AuvpAdapter implements SourceAdapter, AuvpTagging {
         this.warnings.push(`${label}: skipped an account (${error.message})`);
       }
     }
+    this.reportItems([...this.itemsSeen].filter((id) => id !== '').map((id) => ({ itemId: id, label: this.itemLabels.get(id) ?? null, origin: this.itemOrigins.get(id) ?? 'none' })));
     return out;
   }
 
   private noteUnmapped(hint: ItemHint, label: string, origin: LabelOrigin): void {
     if (origin === 'configured') return;
     const how = origin === 'unknown' ? 'nenhum dado do AUVP identifica o banco' : `o rótulo "${label}" veio de um palpite (${origin === 'bank_code' ? 'código do banco' : origin === 'name' ? 'nome da conta' : 'nome do conector'})`;
-    this.warnings.push(`AUVP: a conexão ${hint.itemId} não está em AUVP_LABELS, e ${how}. Para o cartão e a conta casarem com o Pluggy, use AUVP_LABELS=${hint.itemId}:<mesmo nome do PLUGGY_ITEMS>`);
+    this.warnings.push(`AUVP: a conexão ${hint.itemId} não tem nome em Fontes > Conexões, e ${how}. Para o cartão e a conta casarem com o Pluggy, dê a ela o mesmo nome da conexão do Pluggy`);
   }
 
   private async readItems(record: boolean): Promise<Item[]> {

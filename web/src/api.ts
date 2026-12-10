@@ -26,6 +26,8 @@ import type { BudgetsView, BudgetLine, SuggestionLine } from '../../src/api/budg
 import type { RuleSuggestion } from '../../src/api/rule-suggestions.ts';
 import type { RuleRow, RulePreview, ImportReport } from '../../src/api/rules.ts';
 import type { Rule, RuleConditions } from '../../src/api/rules-engine.ts';
+import type { ConnectionsView } from '../../src/api/connections.ts';
+import type { AiOptionsView } from '../../src/ai/settings.ts';
 import type { BalancesView, BillsView, CardsView, CashFlowView, FreshnessView, SpendingView } from '../../src/api/views.ts';
 import type { QuotaState, RefreshReply } from '../../src/scheduler/refresh-sources.ts';
 import type { AccountPreview, AccountPreviewLine } from '../../src/api/account-import.ts';
@@ -37,7 +39,7 @@ export type { AccountPreview, AccountPreviewLine, ApplyResult, BillImportView, B
 
 export type { InvestmentsView, PositionRow, InvestmentMonth } from '../../src/api/investments.ts';
 export type { LoansView, LoanView, LoanInstallment, InstallmentStatus } from '../../src/api/loans.ts';
-export type { BillCheckView, RuleSuggestion, AnalystReply, ChatConversation, ChatMessage, ChangeView, ChatMessageView, GoalView, CalendarView, CalendarDay, OutlookView, RecurringItem, TrendView, CompareView, NetWorthView, BudgetLine, BudgetsView, SuggestionLine, ImportReport, Rule, RuleConditions, RulePreview, RuleRow, AiView, Decision, DecisionStatus, ForecastView, Suggestion, InstallmentPurchase, InstallmentSlot, Candidate, BalancesView, BillsView, CardsView, CashFlowView, CategoryRow, Cycle, ExplorerResult, FreshnessView, InstallmentsView, Device, Layout, LayoutItem, SpendingView, TransactionDetail, WidgetId };
+export type { ConnectionsView, AiOptionsView, BillCheckView, RuleSuggestion, AnalystReply, ChatConversation, ChatMessage, ChangeView, ChatMessageView, GoalView, CalendarView, CalendarDay, OutlookView, RecurringItem, TrendView, CompareView, NetWorthView, BudgetLine, BudgetsView, SuggestionLine, ImportReport, Rule, RuleConditions, RulePreview, RuleRow, AiView, Decision, DecisionStatus, ForecastView, Suggestion, InstallmentPurchase, InstallmentSlot, Candidate, BalancesView, BillsView, CardsView, CashFlowView, CategoryRow, Cycle, ExplorerResult, FreshnessView, InstallmentsView, Device, Layout, LayoutItem, SpendingView, TransactionDetail, WidgetId };
 
 export interface SecurityView {
   strength: 'password' | 'passkey' | 'device';
@@ -303,6 +305,16 @@ export const api = {
     request<{ ok: true }>('/api/cycles/edit', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ accountId, cycleKey, ...edit }) }),
   cycles: (accountId: string) => request<{ accountId: string; cycles: Cycle[] }>(`/api/cycles${query({ accountId })}`),
   freshness: () => request<FreshnessView>('/api/freshness'),
+  connections: () => request<ConnectionsView>('/api/connections'),
+  addConnection: (sourceId: 'pluggy' | 'auvp', itemId: string, label: string) =>
+    request<{ ok: true }>('/api/connections', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sourceId, itemId, label }) }),
+  changeConnection: (sourceId: 'pluggy' | 'auvp', itemId: string, change: { label?: string; enabled?: boolean }) =>
+    request<{ ok: true }>('/api/connections/update', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sourceId, itemId, ...change }) }),
+  removeConnection: (sourceId: 'pluggy' | 'auvp', itemId: string) =>
+    request<{ ok: true }>('/api/connections/remove', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sourceId, itemId }) }),
+  aiOptions: () => request<AiOptionsView>('/api/ai/settings'),
+  saveAiOptions: (input: { enabled?: boolean | null; model?: string | null; fallbackModel?: string | null; matchModel?: string | null; monthlyBudgetUsd?: number | null }) =>
+    request<AiOptionsView>('/api/ai/settings', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(input) }),
   /** The owner opened Meu Pluggy to refresh: the server checks it every few seconds for a while. */
   setConnectionLink: (institution: string, url: string | null) =>
     request<{ ok: true }>('/api/connection-links', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ institution, url }) }),

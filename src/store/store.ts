@@ -159,6 +159,16 @@ export type StoredSourceInvestment = SourceInvestment & Seen;
 export type StoredSourceTransaction = SourceTransaction & Seen;
 export type StoredSourceBill = SourceBill & Seen;
 
+export type ConnectionSource = 'pluggy' | 'auvp';
+
+export interface ConnectionRow {
+  sourceId: ConnectionSource;
+  itemId: string;
+  label: string;
+  enabled: boolean;
+  createdAt: string;
+}
+
 export interface StoredFinding extends Finding {
   openedAt: string;
   lastSeenAt: string;
@@ -587,6 +597,12 @@ export interface Store {
   changeCount(): number;
   getSetting(key: string): string | null;
   setSetting(key: string, value: string, updatedAt: string): void;
+  /** The connections the owner registered (Pluggy items, AUVP items), oldest first. */
+  listConnections(): ConnectionRow[];
+  /** Adds a connection, or changes the label and the switch of the one with this source and item id. */
+  upsertConnection(row: { sourceId: ConnectionSource; itemId: string; label: string; enabled: boolean }, now: string): void;
+  /** True when a row was removed. */
+  deleteConnection(sourceId: ConnectionSource, itemId: string): boolean;
   /** Writes a consistent copy of the whole database to a new file (VACUUM INTO). */
   copyTo(path: string): void;
   close(): void;

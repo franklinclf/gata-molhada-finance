@@ -49,6 +49,10 @@ export interface AppDeps extends RouterDeps {
   /** Asks the categorizer now, for everything pending, everything again, or one transaction. Absent when the AI is off. */
   categorize?: (scope: AiRunScope) => Promise<AiRunReply>;
   analyst?: (input: { conversationId?: number; question: string }) => Promise<AnalystReply>;
+  /** Whether the owner has the AI switched on now. Absent means on, so `analyst` and `categorize` alone decide. */
+  aiEnabled?: () => boolean;
+  /** The AI options the owner can change on the screen (switch, models, monthly budget). Absent (and the routes answer 404) when not supported. */
+  aiOptions?: { view: () => unknown; save: (input: Record<string, unknown>) => { ok: true } | { ok: false; status: number; error: string } };
   /** Asks the host to look for a newer image now. Returns false when asked too recently. Absent when the app does not run under the deploy service. */
   deployNow?: () => boolean;
   /** When this process started, which is when the running version went up. */
@@ -295,9 +299,21 @@ export function handle(request: AppRequest, deps: AppDeps): RouteResult {
       if (!tagging) return done(json(404, { error: 'not_found' }));
       return done(auvpTagsRoute(request, deps, tagging));
     }
+    if (pathname === '/api/ai/settings') {
+      const options = deps.aiOptions;
+      if (!options) return done(json(404, { error: 'not_found' }));
+      if (method === 'GET') return done(json(200, options.view()));
+      if (method !== 'POST') return done(notAllowed('GET, POST'));
+      // Turning the AI on or raising the budget spends money, so it needs a recent sign-in.
+      if (!deps.auth.isFullSession(token)) return done(json(403, { error: 'reauth_required' }));
+      const input = parseJson(request);
+      if (!input) return done(json(400, { error: 'bad_request', message: 'body must be a JSON object' }));
+      const saved = options.save(input);
+      return done(saved.ok ? json(200, options.view()) : json(saved.status, { error: 'bad_request', message: saved.error }));
+    }
     if (pathname === '/api/ai/run') {
       if (method !== 'POST') return done(notAllowed('POST'));
-      if (!deps.categorize) return done(json(503, { error: 'unavailable' }));
+      if (!deps.categorize || deps.aiEnabled?.() === false) return done(json(503, { error: 'unavailable' }));
       const input = parseJson(request);
       const kind = input?.scope;
       const id = typeof input?.transactionId === 'string' ? input.transactionId : '';
@@ -322,10 +338,10 @@ export function handle(request: AppRequest, deps: AppDeps): RouteResult {
         },
       };
     }
-    if (pathname === '/api/chat/status') return method === 'GET' ? done(json(200, { available: deps.analyst !== undefined })) : done(notAllowed('GET'));
+    if (pathname === '/api/chat/status') return method === 'GET' ? done(json(200, { available: deps.analyst !== undefined && deps.aiEnabled?.() !== false })) : done(notAllowed('GET'));
     if (pathname === '/api/chat' && method !== 'POST') return done(notAllowed('POST'));
     if (pathname === '/api/chat' && method === 'POST') {
-      if (!deps.analyst) return done(json(503, { error: 'unavailable' }));
+      if (!deps.analyst || deps.aiEnabled?.() === false) return done(json(503, { error: 'unavailable' }));
       const input = parseJson(request);
       const question = typeof input?.question === 'string' ? input.question : '';
       const conversationId = typeof input?.conversationId === 'number' && Number.isInteger(input.conversationId) ? input.conversationId : undefined;
@@ -389,6 +405,8 @@ export function handle(request: AppRequest, deps: AppDeps): RouteResult {
     }
 
     const now = deps.now();
+    // Which items are read decides what the whole app shows, so changing a connection needs a recent sign-in.
+    if (pathname.startsWith('/api/connections') && method !== 'GET' && !deps.auth.isFullSession(token)) return done(json(403, { error: 'reauth_required' }));
     // Which sources can be refreshed is known to the process, not the database, so it is added to the freshness view here.
     const withRefreshable = (body: unknown): unknown => (pathname === '/api/freshness' && typeof body === 'object' && body !== null ? { ...body, refreshOnDemand: deps.refreshSources?.sources ?? [] } : body);
     // A view is computed from the whole database, so it is kept until the data changes or a minute passes (dates and "ago" texts move with the clock).

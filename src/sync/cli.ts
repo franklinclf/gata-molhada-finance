@@ -5,6 +5,7 @@ import { loadConfig } from '../config.ts';
 import { openSqliteStore } from '../store/sqlite-store.ts';
 import { buildAdapters } from './adapters.ts';
 import { parseSyncArgs, type SyncArgs } from './args.ts';
+import { liveAdapterEnv, seedConnections } from './connections.ts';
 import { loadAdapterEnv } from './config.ts';
 import { syncSource } from './sync.ts';
 
@@ -28,7 +29,8 @@ const store = openSqliteStore(config.dbPath, migrationsDir);
 try {
   let adapters: SourceAdapter[];
   try {
-    adapters = buildAdapters(loadAdapterEnv(process.env), { store, http: retryingClient(fetchHttpClient()) }).filter(
+    seedConnections(store, process.env, new Date());
+    adapters = buildAdapters(liveAdapterEnv(loadAdapterEnv(process.env), store), { store, http: retryingClient(fetchHttpClient()) }).filter(
       (adapter) => args.source === null || adapter.id === args.source,
     );
   } catch (error) {

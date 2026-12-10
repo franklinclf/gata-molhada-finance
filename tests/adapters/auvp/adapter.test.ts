@@ -214,7 +214,7 @@ test('connection health: a partial import and a reconnect become notes for the s
   ];
   const { adapter, reported } = build({ accounts: [auvpCard, auvpOtherCard], items: [auvpItem(ITEM_A), auvpItem(ITEM_B)], health });
   await adapter.fetchAccounts();
-  const notes = adapter.drainWarnings().filter((w) => !/AUVP_LABELS/.test(w));
+  const notes = adapter.drainWarnings().filter((w) => !/Fontes > Conexões/.test(w));
   assert.equal(notes.length, 2);
   assert.match(notes[0]!, /^Itaú: .*reconectar/);
   assert.match(notes[1]!, /^Itaú: .*TRANSACTIONS_IMPORT_FAILED/);
@@ -233,13 +233,13 @@ test('a healthy connection reports an empty list, and a failing health call is a
   assert.ok(broken.adapter.drainWarnings().some((w) => /saúde das conexões/.test(w)));
 });
 
-test('an item without a label is read under a guess and the note says which AUVP_LABELS entry to add', async () => {
+test('an item without a label is read under a guess and the note says to name it on the connections screen', async () => {
   const { adapter } = build({ accounts: [auvpOtherCard], items: [auvpItem(ITEM_B)] }, {});
   const { accounts } = await adapter.fetchAccounts();
   assert.equal(accounts[0]?.institution, 'Nubank', 'from the account name');
   const warnings = adapter.drainWarnings();
   assert.equal(warnings.length, 1);
-  assert.ok(warnings[0]!.includes(`AUVP_LABELS=${ITEM_B}:`));
+  assert.ok(warnings[0]!.includes(ITEM_B) && /Fontes > Conexões/.test(warnings[0]!));
 });
 
 test('the refresh request is accepted with 202', async () => {

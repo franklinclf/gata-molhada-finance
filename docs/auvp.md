@@ -8,22 +8,24 @@ O AUVP preenche lacunas e costuma ser mais novo, mas o Pluggy guarda campos mais
 
 - `AUVP_API_KEY`: a chave, enviada só no cabeçalho `x-api-key`. Nunca vai para URL, mensagem de erro, resposta bruta guardada nem para a tela.
 - `AUVP_BASE_URL` (opcional): o padrão é `https://financas-api.auvp.com.br`. O app recusa endereço que não seja https (só `http://localhost` e `http://127.0.0.1` passam, para teste), porque a chave viajaria aberta.
-- `AUVP_LABELS` (opcional, mas recomendada): `idDoItem:Rótulo,idDoItem:Rótulo`. O id do item é o `item_id` que o AUVP mostra em cada conta (o id do item no Pluggy). O corte é no primeiro `:`, então o rótulo pode ter dois pontos.
+- Os nomes dos itens (o rótulo de cada banco) ficam no banco de dados, em Ajustes > Dados > Conexões. O id do item é o `item_id` que o AUVP mostra em cada conta (o id do item no Pluggy). `AUVP_LABELS` (`idDoItem:Rótulo,idDoItem:Rótulo`) só é lida uma vez, na primeira inicialização depois da migração 046, para copiar os nomes que já existiam. Depois disso, mudar a variável não tem efeito.
 
 ## Rótulos: como a conta do AUVP casa com a do Pluggy
 
 O app junta a conta do AUVP e a do Pluggy numa conta só quando o banco é o mesmo (o rótulo, comparado sem maiúsculas, acentos e pontuação, `institutionKey`) e o tipo é o mesmo, e as duas têm transações em comum. Para um cartão sem transações em comum, vale o mesmo banco com os mesmos 4 últimos dígitos, desde que só um cartão do banco tenha esses dígitos.
 
-Os nomes que o AUVP dá são ruins (`bankName` "OUTROS", contas chamadas "itau" ou "gold"), por isso o rótulo vem de `AUVP_LABELS`. Para casar, use em `AUVP_LABELS` o mesmo nome que está em `PLUGGY_ITEMS`. Exemplo:
+Os nomes que o AUVP dá são ruins (`bankName` "OUTROS", contas chamadas "itau" ou "gold"), por isso o rótulo vem das conexões salvas. Para casar, dê ao item do AUVP o mesmo nome da conexão do Pluggy. Exemplo, como aparece na lista de conexões:
 
 ```
-PLUGGY_ITEMS=Itaú:3f2a...,Nubank:91bc...
-AUVP_LABELS=3f2a...:Itaú,91bc...:Nubank
+Pluggy  Itaú     3f2a...
+AUVP    Itaú     3f2a...
+Pluggy  Nubank   91bc...
+AUVP    Nubank   91bc...
 ```
 
 Maiúsculas e acentos podem diferir (`ITAU` casa com `Itaú`), mas não use outro nome. Se o mesmo item do Pluggy aparece em dois itens do AUVP, dê o mesmo rótulo aos dois: a leitura mostra uma linha por rótulo e, nessa linha, vale a leitura mais nova.
 
-Item que não está em `AUVP_LABELS` não é um erro. O app tenta um palpite, nesta ordem: `connector_name` do item (quando não é nulo), `bank_code` (por exemplo 341 vira Itaú, 260 vira Nubank), palavras do nome da conta (`itau`, `nubank`, `bradesco`...) e, sem nada disso, `AUVP <início do id>`. Cada item palpitado gera um aviso no relatório da leitura com a linha `AUVP_LABELS=<id>:<nome>` pronta para copiar.
+Item sem nome nas conexões não é um erro. O app tenta um palpite, nesta ordem: `connector_name` do item (quando não é nulo), `bank_code` (por exemplo 341 vira Itaú, 260 vira Nubank), palavras do nome da conta (`itau`, `nubank`, `bradesco`...) e, sem nada disso, `AUVP <início do id>`. Cada item palpitado gera um aviso no relatório da leitura e aparece em "Itens do AUVP sem nome", na lista de conexões, com o palpite já no campo de nome. Um item salvo que o AUVP deixou de listar aparece como "não existe mais no AUVP", com o botão "Remover daqui".
 
 ## Atualizar agora e a cota
 

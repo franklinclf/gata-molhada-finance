@@ -1,3 +1,4 @@
+import { AiOptionsCard } from './ai-options.tsx';
 import { useEffect, useState } from 'preact/hooks';
 import type { ComponentChildren } from 'preact';
 import { ArrowRightIcon, CheckIcon, ChevronDownIcon, ChevronUpIcon, GripIcon, IconButton, PencilIcon, TopIcon, TrashIcon, UndoIcon, XIcon } from '../icons.tsx';
@@ -620,7 +621,7 @@ function AiTab({ hidden }: { hidden: boolean }) {
           <div class="tile">
             <span class="muted">Situação</span>
             <strong>{job.enabled ? 'ligada' : 'desligada'}</strong>
-            <span class="muted clip">{job.enabled ? job.model : 'precisa de AI_ENABLED=on e da chave da OpenRouter no servidor'}</span>
+            <span class="muted clip">{job.enabled ? job.model : 'ligue em Opções da IA; precisa da chave da OpenRouter no servidor'}</span>
           </div>
           <div class="tile">
             <span class="muted">Última execução</span>
@@ -662,6 +663,7 @@ function AiTab({ hidden }: { hidden: boolean }) {
           </span>
         </div>
       </section>
+      <AiOptionsCard onSaved={reload} />
       <div class="settings-pair even">
       <section class="panel">
         <div class="row-head">

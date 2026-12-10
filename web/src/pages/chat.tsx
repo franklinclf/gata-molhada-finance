@@ -97,7 +97,7 @@ export function ChatPage({ route, hidden }: { route: Route; hidden: boolean }) {
     return (
       <div class="page-body">
         <h1 class="page-title">Analista</h1>
-        <div class="panel empty">O analista precisa da IA ligada no servidor (AI_ENABLED=on e a chave da OpenRouter).</div>
+        <div class="panel empty">O analista precisa da IA ligada (Ajustes, aba IA, Opções da IA) e da chave da OpenRouter no servidor.</div>
       </div>
     );
   }
