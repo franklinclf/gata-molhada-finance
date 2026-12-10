@@ -184,6 +184,15 @@ export function buildFixtures(now = new Date(), variant: FixtureVariant = 'defau
   createRule(store, { name: 'Uber', conditions: { match: 'all', items: [{ field: 'merchant', operator: 'equals', value: 'Uber' }] }, actions: { category: 'Transporte por aplicativo' } }, now);
   createRule(store, { name: 'Compras grandes no cartão', conditions: { match: 'all', items: [{ field: 'direction', operator: 'equals', value: 'out' }, { match: 'any', leaves: [{ field: 'description', operator: 'contains', value: 'amazon' }, { field: 'description', operator: 'contains', value: 'shopee' }] }, { field: 'amount', operator: 'lt', value: -10000 }] }, actions: { category: 'Compras online' } }, now);
   store.setCategoryRule('padaria bom pao', 'Supermercado', at);
+  // Invented commitments: a bill that is coming, one that is late and an expected receipt.
+  const checking = store.listCanonicalAccounts().find((a) => a.kind === 'checking')?.id ?? null;
+  const ahead = (n: number) => addDays(today, n);
+  for (const c of [
+    { day: ahead(6), amount: 18900, direction: 'out' as const, description: 'Conta de luz', category: 'Moradia', accountId: checking, matchText: 'energia' },
+    { day: ahead(12), amount: 12000, direction: 'out' as const, description: 'Boleto da escola', category: null, accountId: null, matchText: null },
+    { day: ahead(-2), amount: 9990, direction: 'out' as const, description: 'Internet', category: null, accountId: checking, matchText: null },
+    { day: ahead(9), amount: 45000, direction: 'in' as const, description: 'Restituição', category: null, accountId: null, matchText: null },
+  ]) store.saveCommitment({ ...c, cancelled: false }, at);
   // Invented connections: two at Pluggy (one paused), two at AUVP (one that AUVP no longer lists) and one AUVP item with no name.
   const conn = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
   store.upsertConnection({ sourceId: 'pluggy', itemId: conn(1), label: 'Banco Exemplo', enabled: true }, at);
@@ -277,6 +286,7 @@ function screenResponses(store: Store, now: Date, pick: { detailId: string | nul
     '/api/transactions': call('/api/transactions', 'limit=50'),
     '/api/freshness': call('/api/freshness'),
     '/api/connections': call('/api/connections'),
+    '/api/commitments': call('/api/commitments'),
     '/api/ai/settings': { keyConfigured: true, effective: { enabled: true, model: 'anthropic/claude-haiku-5.5', fallbackModel: 'openai/gpt-6-luna', matchModel: 'openai/gpt-6-luna', monthlyBudgetUsd: 2 }, saved: {} },
     '/api/bill-check': call('/api/bill-check'),
     '/api/rules': call('/api/rules'),
@@ -341,7 +351,7 @@ function emptyFixtures(now: Date): Fixtures {
   const range = monthRange(now);
   const before = previousMonth(range.from);
   const call = (path: string, query = '') => apiRoute('GET', path, new URLSearchParams(query), store, now, '')?.body;
-  const paths = ['/api/layout', '/api/balances', '/api/cards', '/api/cards/bills', '/api/cards/forecast', '/api/installments', '/api/freshness', '/api/connections', '/api/bill-check', '/api/rules', '/api/budgets', '/api/networth', '/api/investments', '/api/goals', '/api/chat/conversations', '/api/calendar', '/api/findings', '/api/categories', '/api/accounts', '/api/ai', '/api/income', '/api/rules/suggestions', '/api/budgets/suggestions'];
+  const paths = ['/api/layout', '/api/balances', '/api/cards', '/api/cards/bills', '/api/cards/forecast', '/api/installments', '/api/freshness', '/api/connections', '/api/commitments', '/api/bill-check', '/api/rules', '/api/budgets', '/api/networth', '/api/investments', '/api/goals', '/api/chat/conversations', '/api/calendar', '/api/findings', '/api/categories', '/api/accounts', '/api/ai', '/api/income', '/api/rules/suggestions', '/api/budgets/suggestions'];
   const responses: Record<string, unknown> = Object.fromEntries(paths.map((p) => [p, call(p)]));
   Object.assign(responses, {
     '/api/layout?device=desktop': call('/api/layout', 'device=desktop'),

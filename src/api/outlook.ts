@@ -2,6 +2,7 @@ import { addDays, lastDayOf } from '../core/dates.ts';
 import type { Cents } from '../core/money.ts';
 import { localDay } from '../core/time.ts';
 import type { Store } from '../store/store.ts';
+import { commitmentEvents } from './commitments.ts';
 import { cyclesFor } from './cycles.ts';
 import { heldTotals } from './held.ts';
 import { installments } from './installments.ts';
@@ -19,7 +20,7 @@ export interface OutlookEvent {
   /** Positive amount in cents. */
   amount: Cents;
   direction: 'in' | 'out';
-  kind: 'bill' | 'recurring' | 'income';
+  kind: 'bill' | 'recurring' | 'income' | 'commitment';
   origin: string;
   /** Why the day is not the plain day of the month, such as "antecipado: dia 10 cai no sábado" for a salary moved to the business day before. */
   note?: string;
@@ -52,7 +53,7 @@ export interface OutlookView extends Stamped {
   /** Money still expected to arrive until the end of the month. */
   expectedIn: { total: Cents; items: OutlookEvent[]; source: 'registered' | 'recurring' | 'none'; explain: string };
   /** Card bills and recurring bank payments that fall until the end of the month. */
-  dueOut: { total: Cents; bills: Cents; recurring: Cents; items: OutlookEvent[]; explain: string };
+  dueOut: { total: Cents; bills: Cents; recurring: Cents; /** One-off payments the owner typed in that no real transaction has replaced yet. */ commitments: Cents; items: OutlookEvent[]; explain: string };
   /** Bills due after the month ends, so they are not in `free`. */
   afterMonth: { total: Cents; count: number; firstDay: string | null; explain: string };
   /** What is left in the account at the end of the month after the money coming and going above. Not a promise: new purchases are not counted. */
@@ -162,6 +163,9 @@ export function outlook(store: Store, now: Date, opts: ViewOptions = {}): Outloo
     }
   }
 
+  // What the owner typed in as expected (a boleto, an automatic debit) and no real transaction has replaced yet.
+  for (const e of commitmentEvents(store, today, until, transactions, opts)) events.push({ day: e.day, name: e.name, amount: e.amount, direction: e.direction, kind: 'commitment', origin: e.origin, late: e.late, estimate: false });
+
   // Income: what the owner registered, else the credits that come back every month. A late credit is not counted.
   const registered = store.listIncome();
   const income = incomeEvents(store, recurring, today, until, transactions);
@@ -187,6 +191,7 @@ export function outlook(store: Store, now: Date, opts: ViewOptions = {}): Outloo
   const outgoing = inMonth.filter((e) => e.direction === 'out');
   const bills = outgoing.filter((e) => e.kind === 'bill');
   const fixedOut = outgoing.filter((e) => e.kind === 'recurring');
+  const commitmentsOut = outgoing.filter((e) => e.kind === 'commitment');
   const after = timeline.filter((e) => e.afterMonth && e.kind === 'bill');
   const freeValue = balance + heldFree + sum(incoming) - sum(outgoing);
   const daysLeft = Math.max(1, Math.round((Date.parse(`${monthEnd}T00:00:00Z`) - Date.parse(`${today}T00:00:00Z`)) / 86_400_000) + 1);
@@ -219,8 +224,9 @@ export function outlook(store: Store, now: Date, opts: ViewOptions = {}): Outloo
       total: sum(outgoing),
       bills: sum(bills),
       recurring: sum(fixedOut),
+      commitments: sum(commitmentsOut),
       items: outgoing,
-      explain: 'Faturas ainda não pagas (mesma conta da tela de Faturas) que vencem até o fim do mês, mais pagamentos recorrentes das contas. Fatura vencida entra hoje.',
+      explain: 'Faturas ainda não pagas (mesma conta da tela de Faturas) que vencem até o fim do mês, mais pagamentos recorrentes das contas e compromissos cadastrados que ainda não apareceram na conta. Fatura vencida entra hoje.',
     },
     afterMonth: {
       total: sum(after),

@@ -37,6 +37,12 @@ export function OutlookFacts({ data, hidden }: { data: OutlookView; hidden: bool
           <dd>− {brl(data.dueOut.recurring, hidden)}</dd>
         </>
       )}
+      {data.dueOut.commitments > 0 && (
+        <>
+          <dt title="Pagamentos que você cadastrou em Calendário > Compromissos e que ainda não apareceram na conta.">Compromissos que faltam no mês</dt>
+          <dd>− {brl(data.dueOut.commitments, hidden)}</dd>
+        </>
+      )}
       <dt>
         <strong>Livre para gastar</strong>
       </dt>
@@ -48,7 +54,7 @@ export function OutlookFacts({ data, hidden }: { data: OutlookView; hidden: bool
 }
 
 function rowLabel(e: Event): string {
-  return e.direction === 'in' ? 'entrada' : e.kind === 'bill' ? 'fatura' : 'conta';
+  return e.direction === 'in' ? 'entrada' : e.kind === 'bill' ? 'fatura' : e.kind === 'commitment' ? 'compromisso' : 'conta';
 }
 
 /** Dated list of what comes next, with the balance projected after each one. A payment the balance does not cover is marked. */

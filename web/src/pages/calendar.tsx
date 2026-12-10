@@ -8,6 +8,7 @@ import { navigate, patchParams, type Route } from '../router.ts';
 import { Loading } from '../ui.tsx';
 import { cellMoney } from './page-logic.ts';
 import { RecurringList } from '../RecurringList.tsx';
+import { Commitments } from '../Commitments.tsx';
 
 const WEEKDAYS = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'];
 const addMonths = (month: string, n: number): string => {
@@ -107,9 +108,10 @@ export function CalendarPage({ route, now, hidden }: { route: Route; now: Date; 
             Previsto de hoje até o fim do mês: saem {brl(ahead.out, hidden)} e entram {brl(ahead.in, hidden)}.
           </div>
         )}
-        <div class="note">Os números em cor forte são o que passou pela conta no dia. Em cinza claro e itálico, o que se espera a partir de hoje: contas que se repetem todo mês e as faturas de cartão no vencimento. Uma fatura vencida e ainda não paga aparece em hoje, marcada como atrasada, e pode somar vários cartões. Só entram cobranças que saem da conta; o que vai no cartão já está na fatura.</div>
+        <div class="note">Os números em cor forte são o que passou pela conta no dia. Em cinza claro e itálico, o que se espera a partir de hoje: contas que se repetem todo mês, os compromissos que você cadastrou e as faturas de cartão no vencimento. Uma fatura vencida e ainda não paga aparece em hoje, marcada como atrasada, e pode somar vários cartões. Só entram cobranças que saem da conta; o que vai no cartão já está na fatura.</div>
       </div>
       {picked && <Selection from={picked.from} to={picked.to} days={data.days} hidden={hidden} onClear={() => setPicked(null)} />}
+      <Commitments hidden={hidden} onChanged={reload} />
       <section class="panel">
         <h2>Contas e entradas que se repetem</h2>
         <div class="muted">Achadas nas suas transações: pelo menos três, em três meses diferentes, com cerca de um mês entre elas e valor parecido. As que você marcou como recorrentes ou assinatura aparecem desde a primeira cobrança, por isso algumas têm menos de três.</div>
@@ -167,7 +169,7 @@ function Selection({ from, to, days, hidden, onClear }: { from: string; to: stri
                   {p.name} {p.late && <span class="badge bad">atrasado</span>}
                   {p.note && <small class="muted"> · {p.note}</small>}
                 </span>
-                <span class="muted">{p.kind === 'bill' ? 'fatura' : 'esperado'}</span>
+                <span class="muted">{p.kind === 'bill' ? 'fatura' : p.kind === 'commitment' ? 'compromisso' : 'esperado'}</span>
                 <strong class={p.direction === 'in' ? 'good-text' : ''}>
                   {p.direction === 'in' ? '+' : '−'}
                   {brl(p.amount, hidden)}

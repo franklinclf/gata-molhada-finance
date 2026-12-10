@@ -6,7 +6,7 @@ import type { AccountRef, CanonicalAccount, CanonicalTransaction, Finding, Limit
 import type { AccountKind, Freshness, SourceAccount, SourceBill, SourceId, SourceInvestment, SourceTransaction, TransactionStatus } from '../core/types.ts';
 import type { Rule } from '../api/rules-engine.ts';
 import type { NonBusinessRule } from '../core/business-days.ts';
-import type { BillEdit, BillImport, BillImportAccount, IncomeItem, RecurringOverride, BudgetRow, BudgetScope, ChangeStatus, ChatChange, ChatConversation, ChatMessage, Goal, Loan, ManualAsset, ManualTransaction, AccountPruneResult, PruneResult, PurgeReport, TransactionOverride, TransactionName, RecordChoice, ReversalRow, ConnectionRow, ConnectionSource } from './store.ts';
+import type { BillEdit, BillImport, BillImportAccount, IncomeItem, RecurringOverride, BudgetRow, BudgetScope, ChangeStatus, ChatChange, ChatConversation, ChatMessage, Goal, Loan, ManualAsset, ManualTransaction, AccountPruneResult, PruneResult, PurgeReport, TransactionOverride, TransactionName, RecordChoice, ReversalRow, ConnectionRow, ConnectionSource, Commitment } from './store.ts';
 import type { Parties, Party } from '../core/parties.ts';
 import { institutionKey } from '../core/names.ts';
 import { localMonth } from '../core/time.ts';
@@ -1153,6 +1153,24 @@ export function openSqliteStore(path: string, migrationsDir: string): Store {
     setRecurringOverride(key: string, override: RecurringOverride | null, now: string): void {
       if (override === null) db.prepare('DELETE FROM recurring_overrides WHERE key = ?').run(key);
       else db.prepare('INSERT INTO recurring_overrides (key, name, amount, day_of_month, updated_at) VALUES (?, ?, ?, ?, ?) ON CONFLICT (key) DO UPDATE SET name = excluded.name, amount = excluded.amount, day_of_month = excluded.day_of_month, updated_at = excluded.updated_at').run(key, override.name, override.amount, override.dayOfMonth, now);
+    },
+
+    listCommitments(): Commitment[] {
+      const rows = db.prepare('SELECT id, day, amount, direction, description, category, account_id, match_text, cancelled FROM commitments ORDER BY day, id').all() as Array<{ id: number; day: string; amount: number; direction: 'in' | 'out'; description: string; category: string | null; account_id: string | null; match_text: string | null; cancelled: number }>;
+      return rows.map((r) => ({ id: r.id, day: r.day, amount: r.amount, direction: r.direction, description: r.description, category: r.category, accountId: r.account_id, matchText: r.match_text, cancelled: r.cancelled === 1 }));
+    },
+
+    saveCommitment(c, now): Commitment {
+      if (c.id === undefined) {
+        const info = db.prepare('INSERT INTO commitments (day, amount, direction, description, category, account_id, match_text, cancelled, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)').run(c.day, c.amount, c.direction, c.description, c.category, c.accountId, c.matchText, c.cancelled ? 1 : 0, now, now);
+        return { ...c, id: Number(info.lastInsertRowid) };
+      }
+      db.prepare('UPDATE commitments SET day = ?, amount = ?, direction = ?, description = ?, category = ?, account_id = ?, match_text = ?, cancelled = ?, updated_at = ? WHERE id = ?').run(c.day, c.amount, c.direction, c.description, c.category, c.accountId, c.matchText, c.cancelled ? 1 : 0, now, c.id);
+      return { ...c, id: c.id };
+    },
+
+    deleteCommitment(id): boolean {
+      return Number(db.prepare('DELETE FROM commitments WHERE id = ?').run(id).changes) > 0;
     },
 
     listManualTransactions(): ManualTransaction[] {

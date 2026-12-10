@@ -10,6 +10,7 @@ import { forecast } from './forecast.ts';
 import { ESTIMATED_PREFIX, estimatedDetail, installments } from './installments.ts';
 import { createGoal, deleteGoal, listGoals, updateGoal, type GoalResult } from './goals.ts';
 import { calendar } from './calendar.ts';
+import { commitmentsView, createCommitment, deleteCommitment, updateCommitment, type CommitmentResult } from './commitments.ts';
 import { add as addConn, change as changeConn, connectionsView, remove as removeConn } from './connections.ts';
 import { outlook } from './outlook.ts';
 import { detectRecurring, ignoredRecurring, ignoreRecurring, markRecurring, overrideRecurring } from './recurring.ts';
@@ -212,6 +213,21 @@ export function apiRoute(method: string, pathname: string, params: URLSearchPara
       if (method !== 'PUT') return methodNotAllowed();
       const input = parseBody(body);
       return input ? asResult(updateGoal(store, goalId, input, now)) : badRequest('body must be an object');
+    }
+    case 'commitments': {
+      const asResult = <T,>(r: CommitmentResult<T>): ApiResult => (r.ok ? { status: 200, body: r.value } : { status: r.status, body: { error: r.error } });
+      if (parts.length === 2) {
+        if (method === 'GET') return { status: 200, body: commitmentsView(store, now, opts) };
+        if (method !== 'POST') return methodNotAllowed();
+        const input = parseBody(body);
+        return input ? asResult(createCommitment(store, input, now)) : badRequest('body must be { day, amount, direction?, description, category?, accountId?, matchText? }');
+      }
+      const commitmentId = numericId(id);
+      if (parts.length !== 3 || !Number.isInteger(commitmentId)) return null;
+      if (method === 'DELETE') return asResult(deleteCommitment(store, commitmentId));
+      if (method !== 'PUT') return methodNotAllowed();
+      const input = parseBody(body);
+      return input ? asResult(updateCommitment(store, commitmentId, input, now)) : badRequest('body must be an object');
     }
     case 'income': {
       const asResult = <T,>(r: IncomeResult<T>): ApiResult => (r.ok ? { status: 200, body: r.value } : { status: r.status, body: { error: r.error } });
