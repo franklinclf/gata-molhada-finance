@@ -454,3 +454,16 @@ test('parseExplorer: uncategorized, named and refunded', () => {
   assert.ok(none.ok);
   assert.deepEqual([none.value.uncategorized, none.value.named, none.value.refunded], [false, false, false]);
 });
+
+test('explorer: hideInvestments leaves out applications, contributions and redemptions but keeps real income', () => {
+  const store = seeded();
+  store.replaceCanonicalTransactions([
+    txn('aporte', { description: 'Resgate RDB', category: null, amount: 64861 }),
+    txn('aplic', { description: 'Aplicação RDB', category: null, amount: -50000 }),
+    txn('pay', { description: 'Salary', category: 'Salário', amount: 500000 }),
+  ], [], NOW.toISOString());
+  assert.deepEqual(ids(explore(store, { ...base, hideInvestments: true }, NOW)).sort(), ['pay']);
+  assert.deepEqual(ids(explore(store, { ...base, kind: 'income' }, NOW)).sort(), ['aporte', 'pay']);
+  const parsed = parseExplorer(new URLSearchParams({ hideInvestments: 'true' }));
+  assert.equal(parsed.ok && parsed.value.hideInvestments, true);
+});

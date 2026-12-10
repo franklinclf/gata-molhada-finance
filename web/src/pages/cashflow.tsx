@@ -19,7 +19,7 @@ export function CashflowPage({ route, now, hidden, embedded = false }: { route: 
   const banks = useLoad(() => api.balances(), []);
   const ids = banks.data?.accounts.map((a) => a.id) ?? [];
 
-  const query = new URLSearchParams({ from, to, limit: '30', sort: 'amount_desc', hideOwnTransfers: 'true' });
+  const query = new URLSearchParams({ from, to, limit: '30', sort: 'amount_desc', hideOwnTransfers: 'true', hideInvestments: 'true' });
   for (const id of ids) query.append('accountId', id);
   if (tab !== 'all') query.set('kind', tab === 'in' ? 'income' : 'expense');
   const list = useLoad(() => (ids.length > 0 ? api.explore(query) : Promise.resolve(null)), [query.toString()]);

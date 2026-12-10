@@ -60,6 +60,8 @@ export interface ExplorerQuery {
   netSpending?: boolean;
   /** Leave out moves between the user's own accounts, as the cash flow view does. */
   hideOwnTransfers?: boolean;
+  /** Leaves out investment moves (applications, redemptions, contributions), which are money put away or taken back, not money in or out. */
+  hideInvestments?: boolean;
   /** Only the transactions that are a move into or out of investments, or a yield they paid. */
   investmentsOnly?: boolean;
   /** Only charges of merchants that are recurring (detected or marked by the owner): `subscription`, `recurring` (the other marked or detected ones) or `any`. */
@@ -159,6 +161,7 @@ export function explore(store: Store, query: ExplorerQuery, now: Date, opts: Vie
     if (query.spendingOnly && isNonSpending(t)) return false;
     if (query.netSpending && (isNonSpending(t) || (t.amount > 0 && account.kind !== 'credit_card' && !t.reversal))) return false;
     if (query.hideOwnTransfers && t.role === 'own_transfer') return false;
+    if (query.hideInvestments && t.role === 'investment') return false;
     if (query.investmentsOnly && t.role !== 'investment' && !isYield(t.description, t.operation)) return false;
     if (recurringKeys && query.recurrence) {
       const key = recurringKeyOf(t, scopes);
