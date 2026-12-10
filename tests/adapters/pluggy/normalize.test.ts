@@ -97,3 +97,16 @@ test('a bank account that holds money outside the balance reports it as the clos
   assert.equal(normalizeAccount({ ...held, bankData: { closingBalance: 50 } }, 'Bank A').investedBalance, null);
   assert.equal(normalizeAccount({ ...held, bankData: null }, 'Bank A').investedBalance, null);
 });
+
+test('money a bank lists as reserved for an investment counts as held outside when the closing balance shows none', () => {
+  const reserved = (name: string, amount: number, currencyCode = 'BRL') => ({ name, identification: 'x', availableAmounts: [{ amount, currencyCode }] });
+  const account = (reservedBalances: unknown) => ({ ...pluggyBankAccount, balance: 0, bankData: { closingBalance: 0, hasReservedBalance: true, reservedBalances } });
+  assert.equal(normalizeAccount(account([reserved('Investimento', 2473.54)]), 'Bank A').investedBalance, 247354);
+  assert.equal(normalizeAccount(account([reserved('Investimento', 100), reserved('Investimentos', 50.5)]), 'Bank A').investedBalance, 15050, 'every investment reserve is added');
+  assert.equal(normalizeAccount(account([reserved('Bloqueio judicial', 900)]), 'Bank A').investedBalance, null, 'a reserve for something else is not an investment');
+  assert.equal(normalizeAccount(account([reserved('Investimento', 10, 'USD')]), 'Bank A').investedBalance, null, 'only reais are added');
+  assert.equal(normalizeAccount(account('x'), 'Bank A').investedBalance, null);
+  // The closing balance, when it shows money held, is the figure used.
+  const both = { ...pluggyBankAccount, balance: 100, bankData: { closingBalance: 600, reservedBalances: [reserved('Investimento', 999)] } };
+  assert.equal(normalizeAccount(both, 'Bank A').investedBalance, 50000);
+});

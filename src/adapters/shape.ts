@@ -49,6 +49,31 @@ export function heldOutside(bankData: unknown, balance: number, closingKey: stri
   return held > 0 ? held : null;
 }
 
+/**
+ * Money a bank lists as reserved for an investment (Pluggy's `reservedBalances`, such as the 99Pay piggy bank, named "Investimento"),
+ * for banks whose closing balance equals the balance and so shows nothing held. Reserved amounts of any other kind (a card hold) are not counted.
+ */
+export function reservedInvestment(bankData: unknown): number | null {
+  if (typeof bankData !== 'object' || bankData === null || Array.isArray(bankData)) return null;
+  const reserved = (bankData as Json).reservedBalances;
+  if (!Array.isArray(reserved)) return null;
+  let total = 0;
+  for (const entry of reserved) {
+    if (typeof entry !== 'object' || entry === null || Array.isArray(entry)) continue;
+    const name = optString(entry as Json, 'name');
+    if (name === null || !/invest/i.test(name.normalize('NFD').replace(/[\u0300-\u036f]/g, ''))) continue;
+    const amounts = (entry as Json).availableAmounts;
+    if (!Array.isArray(amounts)) continue;
+    for (const amount of amounts) {
+      if (typeof amount !== 'object' || amount === null || Array.isArray(amount)) continue;
+      const currency = optString(amount as Json, 'currencyCode');
+      const value = optNumber(amount as Json, 'amount');
+      if ((currency === null || currency === 'BRL') && value !== null && value > 0) total += toCents(value);
+    }
+  }
+  return total > 0 ? total : null;
+}
+
 export function optNumber(record: Json, key: string): number | null {
   const value = record[key];
   const n = typeof value === 'string' && value.trim() !== '' ? Number(value) : value;
