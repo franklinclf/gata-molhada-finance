@@ -807,9 +807,6 @@ body.wide .main { max-width: none; }
   .rows li.recurring-row > .grow { flex-basis: 100%; }
   .recurring-row .clip { white-space: normal; }
   .rows li.recurring-row > button { margin-left: auto; }
-  .rows li.source-row { flex-wrap: wrap; row-gap: 4px; }
-  .rows li.source-row > .grow { flex-basis: 100%; }
-  .rows li.source-row .source-next { white-space: normal; }
   /* Names that tell things apart wrap to two lines instead of ending in an ellipsis; amounts keep their line. */
   .wrap-phone { white-space: normal; overflow-wrap: anywhere; }
   .budget-head > .wrap-phone { flex-basis: 100%; }
@@ -1265,8 +1262,11 @@ input[type='checkbox']:indeterminate::before { transform: scale(1); clip-path: p
 .tree-children > .tree-node > .rule-list { margin-left: 22px; margin-top: 2px; }
 .cash-side .summary > div:last-child:nth-child(odd) { grid-column: 1 / -1; }
 
-/* A reading row wraps inside a narrow card instead of running past its edge. */
-.rows li.source-row { flex-wrap: wrap; row-gap: 4px; }
-.rows li.source-row > .grow { flex: 1 1 180px; min-width: 0; }
-.rows li.source-row .source-next { white-space: normal; }
-.rows li.source-row .link-form { flex-basis: 100%; }
+/* A reading row: name, state and actions on one line, the next read below, so every row lines up the same way. */
+.rows li.source-row { display: grid; grid-template-columns: minmax(0, 1fr) auto 112px; grid-template-areas: 'name meta actions' 'next next next' 'form form form'; align-items: center; column-gap: 8px; row-gap: 2px; }
+.source-name { grid-area: name; min-width: 0; }
+.source-meta { grid-area: meta; display: flex; gap: 6px; align-items: center; justify-content: flex-end; white-space: nowrap; }
+.source-actions { grid-area: actions; display: flex; gap: 6px; align-items: center; justify-content: flex-end; }
+.rows li.source-row .source-next { grid-area: next; white-space: normal; margin: 0; }
+.rows li.source-row .link-form { grid-area: form; }
+@media (max-width: 420px) { .rows li.source-row { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: 'name meta' 'actions actions' 'next next' 'form form'; } .source-actions { justify-content: flex-start; } }

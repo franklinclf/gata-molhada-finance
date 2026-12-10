@@ -29,11 +29,7 @@ const rowKey = (src: Source): string => `${src.sourceId}|${src.institution}`;
  * have to move too); when only another source is, all of them, since the Meu Pluggy connections are what feeds them.
  */
 function meuPluggyRows(sources: Source[]): Source[] {
-  const pluggy = sources.filter((s) => s.sourceId === 'pluggy');
-  if (pluggy.length === 0) return sources;
-  // A bank only another source reads (its connection still lives at Meu Pluggy) is refreshed there too, when its own page is known.
-  const covered = new Set(pluggy.map((s) => s.institution));
-  return [...pluggy, ...sources.filter((s) => s.sourceId !== 'pluggy' && !covered.has(s.institution) && s.hasLink)];
+  return sources.some((s) => s.sourceId === 'pluggy') ? sources.filter((s) => s.sourceId === 'pluggy') : sources;
 }
 
 /** One connection to open: its link and the banks it covers. */
@@ -258,28 +254,36 @@ export function StatusPage({ now, hidden, embedded = false }: { now: Date; hidde
           <ul class="rows">
             {fresh.data.sources.map((s) => (
               <li key={`${s.sourceId}${s.institution}`} class="source-row">
-                <span class="grow">
-                  {s.institution} <span class="muted">({s.sourceId})</span>
-                  {s.nextSyncAt && <div class="muted small source-next">Próxima leitura automática: {whenAhead(s.nextSyncAt, now)}{s.consentExpiresAt ? ` · consentimento até ${localDay(s.consentExpiresAt).split('-').reverse().join('/')}` : ''}</div>}
-                </span>
-                {s.quotaExhausted && <span class="badge bad">limite do banco atingido</span>}
-                {rowState(s) && <span class={rowState(s) === 'lido agora' ? 'badge good' : 'badge'}>{rowState(s)}</span>}
-                <span class={s.late ? 'bad-text' : 'muted'}>{ago(s.lastUpdatedAt, now)}</span>
-                {mpRows.includes(s) && (
-                  <>
-                    {s.hasLink ? (
-                      <ButtonLink size="sm" href={s.link} target="_blank" rel="noreferrer noopener" title="Abre a conexão no Meu Pluggy numa janela pequena; toque em Atualizar lá e o app acompanha" onClick={(e) => startRefresh(e, [{ link: s.link, institutions: [s.institution] }])}>
-                        Atualizar
-                      </ButtonLink>
-                    ) : (
-                      <span class="badge warn" data-tip="O app não sabe a página desta conexão no Meu Pluggy, então não abre a lista geral no lugar. Informe o link pelo ícone ao lado.">sem link</span>
-                    )}
-                    <IconButton label={s.hasLink ? 'Corrigir o link do Meu Pluggy' : 'Informar o link do Meu Pluggy'} onClick={() => setLinking(linking?.institution === s.institution ? null : { institution: s.institution, text: s.hasLink ? s.link : '' })}>
-                      <LinkIcon />
-                    </IconButton>
-                  </>
+                <div class="source-name">
+                  <strong>{s.institution}</strong> <span class="muted">{s.sourceId}</span>
+                </div>
+                <div class="source-meta">
+                  {s.quotaExhausted && <span class="badge bad">limite do banco</span>}
+                  {rowState(s) && <span class={rowState(s) === 'lido agora' ? 'badge good' : 'badge'}>{rowState(s)}</span>}
+                  <span class={s.late ? 'bad-text' : 'muted'}>{ago(s.lastUpdatedAt, now)}</span>
+                </div>
+                <div class="source-actions">
+                  {mpRows.includes(s) && (
+                    <>
+                      {s.hasLink ? (
+                        <ButtonLink size="sm" href={s.link} target="_blank" rel="noreferrer noopener" title="Abre a conexão no Meu Pluggy numa janela pequena; toque em Atualizar lá e o app acompanha" onClick={(e) => startRefresh(e, [{ link: s.link, institutions: [s.institution] }])}>
+                          Atualizar
+                        </ButtonLink>
+                      ) : (
+                        <span class="badge warn" data-tip="O app não sabe a página desta conexão no Meu Pluggy, então não abre a lista geral no lugar. Informe o link pelo ícone ao lado.">sem link</span>
+                      )}
+                      <IconButton label={s.hasLink ? 'Corrigir o link do Meu Pluggy' : 'Informar o link do Meu Pluggy'} onClick={() => setLinking(linking?.institution === s.institution ? null : { institution: s.institution, text: s.hasLink ? s.link : '' })}>
+                        <LinkIcon />
+                      </IconButton>
+                    </>
+                  )}
+                </div>
+                {s.nextSyncAt && (
+                  <div class="muted small source-next" data-tip={s.consentExpiresAt ? `Consentimento até ${localDay(s.consentExpiresAt).split('-').reverse().join('/')}` : undefined}>
+                    Próxima leitura: {whenAhead(s.nextSyncAt, now)}
+                  </div>
                 )}
-                {linking?.institution === s.institution && (
+                {mpRows.includes(s) && linking?.institution === s.institution && (
                   <form
                     class="recat link-form"
                     onSubmit={(e) => {
