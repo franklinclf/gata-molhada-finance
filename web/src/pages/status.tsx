@@ -301,7 +301,7 @@ export function StatusPage({ now, hidden, embedded = false }: { now: Date; hidde
                       saveLink();
                     }}
                   >
-                    <input aria-label={`Link de ${s.institution} no Meu Pluggy`} placeholder="https://meu.pluggy.ai/connections/…" value={linking.text} onInput={(e) => setLinking({ institution: s.institution, text: (e.currentTarget as HTMLInputElement).value })} />
+                    <input aria-label={`Link de ${s.institution} no Meu Pluggy`} placeholder="Link ou id da conexão no Meu Pluggy" value={linking.text} onInput={(e) => setLinking({ institution: s.institution, text: (e.currentTarget as HTMLInputElement).value })} />
                     <IconButton label="Salvar o link" onClick={saveLink}>
                       <CheckIcon />
                     </IconButton>

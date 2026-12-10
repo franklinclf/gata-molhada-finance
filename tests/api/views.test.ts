@@ -128,6 +128,9 @@ test('a bank gets its own Meu Pluggy page, only pages of meu.pluggy.ai are kept,
   for (const institution of ['Banco Um', 'Banco Dois']) store.upsertFreshness({ sourceId: 'pluggy', institution, lastUpdatedAt: NOW.toISOString(), observedAt: NOW.toISOString() });
   const link = (institution: string, url: unknown) => apiRoute('PUT', '/api/connection-links', new URLSearchParams(), store, NOW, JSON.stringify({ institution, url }))?.status;
   assert.equal(link('Banco Um', 'https://meu.pluggy.ai/connections/abc'), 200);
+  assert.equal(link('Banco Dois', '0f8e7d6c-1a2b-4c3d-8e9f-a0b1c2d3e4f5'), 200);
+  assert.equal(views.freshness(store, NOW).sources.find((s) => s.institution === 'Banco Dois')!.link, 'https://meu.pluggy.ai/connections/0f8e7d6c-1a2b-4c3d-8e9f-a0b1c2d3e4f5');
+  assert.equal(link('Banco Dois', null), 200);
   assert.equal(link('Banco Um', 'https://evil.example/connections/abc'), 400);
   assert.equal(link('Banco Um', 'https://meu.pluggy.ai.evil.example/x'), 400);
   assert.equal(link('Banco Um', 'http://meu.pluggy.ai/x'), 400);
