@@ -4,6 +4,7 @@ import { fetchHttpClient, retryingClient } from '../core/http.ts';
 import { runReconciliation } from '../reconcile/run.ts';
 import { openSqliteStore } from '../store/sqlite-store.ts';
 import { buildAdapters } from '../sync/adapters.ts';
+import { liveAdapterEnv, seedConnections } from '../sync/connections.ts';
 import { loadAdapterEnv } from '../sync/config.ts';
 import { syncSource } from '../sync/sync.ts';
 import { quotaReport, formatQuotaReport } from './quota.ts';
@@ -22,7 +23,8 @@ try {
 
 const store = openSqliteStore(loadConfig(process.env).dbPath, migrationsDir);
 try {
-  const adapters = buildAdapters(loadAdapterEnv(process.env), { store, http: retryingClient(fetchHttpClient()) });
+  seedConnections(store, process.env, new Date());
+  const adapters = buildAdapters(liveAdapterEnv(loadAdapterEnv(process.env), store), { store, http: retryingClient(fetchHttpClient()) });
   const adapter = adapters.find((a) => a.capabilities.refreshOnDemand);
   if (!adapter) {
     console.error('No source can refresh on demand. Set the PLUGGY_* variables.');

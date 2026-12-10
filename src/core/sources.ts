@@ -9,3 +9,6 @@ export const AUVP_SOURCE = 'auvp';
 
 /** Setting that holds the notes a source gave about connections that need the owner (JSON array of texts). Replaced at every read. */
 export const connectionIssuesKey = (sourceId: string): string => `connection_issues:${sourceId}`;
+
+/** Setting that holds the items AUVP listed at the last account read (JSON), for the connections screen. */
+export const AUVP_ITEMS_KEY = 'auvp_items';

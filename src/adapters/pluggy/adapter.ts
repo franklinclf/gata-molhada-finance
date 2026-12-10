@@ -112,7 +112,7 @@ export class PluggyAdapter implements SourceAdapter {
       } catch (error) {
         // Meu Pluggy answers 404 for a connection that was deleted there. The other institutions are still read.
         if (!(error instanceof SourceHttpError) || error.status !== 404) throw error;
-        this.warnings.push(`${item.label}: a conexão não existe mais no Meu Pluggy (HTTP 404), então esta instituição não foi lida. Conecte de novo e troque o id em PLUGGY_ITEMS.`);
+        this.warnings.push(`${item.label}: a conexão não existe mais no Meu Pluggy (HTTP 404), então esta instituição não foi lida. Conecte de novo e troque o item em Ajustes > Dados > Conexões.`);
         incomplete = true;
         continue;
       }

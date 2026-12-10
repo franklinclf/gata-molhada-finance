@@ -107,7 +107,7 @@ export function recordAlert(store: AlertStore, itemId: string, alert: Connection
 }
 
 /**
- * Drops the alerts that the configuration already answers: a new connection that is now in PLUGGY_ITEMS, and a deleted connection that
+ * Drops the alerts that the configuration already answers: a new connection that is now in the saved connections, and a deleted connection that
  * is no longer in it. Alerts are kept until a later event clears them, so without this they outlive the change that fixed them.
  */
 export function pruneAlerts(store: AlertStore, configuredItemIds: Set<string>, now: Date): number {

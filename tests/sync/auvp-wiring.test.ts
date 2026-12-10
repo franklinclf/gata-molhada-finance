@@ -12,7 +12,8 @@ import { accountsBody, auvpBank, auvpBill, auvpCard, auvpItem, auvpTx, categorie
 
 const MIGRATIONS = fileURLToPath(new URL('../../migrations', import.meta.url));
 const NOW = new Date('2026-10-26T15:00:00.000Z');
-const env = loadAdapterEnv({ AUVP_API_KEY: 'test-key-not-real', AUVP_LABELS: `${ITEM_A}:Itaú` });
+const base = loadAdapterEnv({ AUVP_API_KEY: 'test-key-not-real' });
+const env = { auvp: { ...base.auvp!, labels: { [ITEM_A]: 'Itaú' } } };
 
 function routes(ids: number[], health: unknown = []): FakeRoute[] {
   const [first, second] = ids;

@@ -4,6 +4,7 @@ import { fetchHttpClient, retryingClient } from '../core/http.ts';
 import { openSqliteStore } from '../store/sqlite-store.ts';
 import { reconcileAfterSync } from './reconcile-after-sync.ts';
 import { buildAdapters } from '../sync/adapters.ts';
+import { liveAdapterEnv, seedConnections } from '../sync/connections.ts';
 import { loadAdapterEnv } from '../sync/config.ts';
 import { observedSources } from './defaults.ts';
 import { formatObserverEvent } from './events.ts';
@@ -21,7 +22,8 @@ if (unknown.length > 0) {
 const store = openSqliteStore(loadConfig(process.env).dbPath, migrationsDir);
 let exitCode = 0;
 try {
-  const adapters = buildAdapters(loadAdapterEnv(process.env), { store, http: retryingClient(fetchHttpClient()) });
+  seedConnections(store, process.env, new Date());
+  const adapters = buildAdapters(liveAdapterEnv(loadAdapterEnv(process.env), store), { store, http: retryingClient(fetchHttpClient()) });
   const sources = observedSources(adapters);
   if (sources.length === 0) {
     console.error('No source to watch. Set the PLUGGY_* variables.');

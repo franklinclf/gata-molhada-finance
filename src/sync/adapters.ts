@@ -2,7 +2,7 @@ import { AuvpAdapter } from '../adapters/auvp/adapter.ts';
 import { PluggyAdapter } from '../adapters/pluggy/adapter.ts';
 import type { SourceAdapter } from '../core/adapter.ts';
 import type { HttpClient } from '../core/http.ts';
-import { AUVP_SOURCE, connectionIssuesKey, MANUAL_IMPORT_SOURCES } from '../core/sources.ts';
+import { AUVP_ITEMS_KEY, AUVP_SOURCE, connectionIssuesKey, MANUAL_IMPORT_SOURCES } from '../core/sources.ts';
 import type { Store } from '../store/store.ts';
 import type { AdapterEnv } from './config.ts';
 import { createSnapshotSink, registerAdapter } from './sync.ts';
@@ -32,6 +32,10 @@ export function buildAdapters(env: AdapterEnv, deps: BuildDeps): SourceAdapter[]
           const key = connectionIssuesKey(AUVP_SOURCE);
           const value = JSON.stringify(issues);
           if (deps.store.getSetting(key) !== value) deps.store.setSetting(key, value, now().toISOString());
+        },
+        reportItems: (items) => {
+          const value = JSON.stringify(items);
+          if (deps.store.getSetting(AUVP_ITEMS_KEY) !== value) deps.store.setSetting(AUVP_ITEMS_KEY, value, now().toISOString());
         },
       }),
     );

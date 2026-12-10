@@ -10,6 +10,7 @@ import { invalidateData } from '../invalidate.ts';
 import { patchParams } from '../router.ts';
 import { Loading } from '../ui.tsx';
 import { availableAgain, whenAhead } from './page-logic.ts';
+import { AddItem, ConnectionsCard } from './connections.tsx';
 
 type Source = FreshnessView['sources'][number];
 
@@ -58,8 +59,8 @@ function targetsOf(sources: Source[]): Target[] {
 
 function alertText(event: string, code: string | null, message: string | null): string {
   // The message of this alert is the id of the new item.
-  if (event === 'item/created') return `há uma conexão nova, que o app não lê porque não está em PLUGGY_ITEMS. Inclua o id ${message ?? ''} lá.`;
-  if (event === 'item/deleted') return 'a conexão foi apagada no Meu Pluggy e os dados dela pararam de chegar. Conecte de novo e troque o id em PLUGGY_ITEMS.';
+  if (event === 'item/created') return 'há uma conexão nova no Meu Pluggy que o app ainda não lê. Dê um nome a ela para começar a ler.';
+  if (event === 'item/deleted') return 'a conexão foi apagada no Meu Pluggy e os dados dela pararam de chegar. Conecte de novo e adicione o novo item em Conexões.';
   if (event === 'item/waiting_user_input') return 'o banco pede um código ou uma confirmação.';
   if (event === 'item/waiting_user_action') return 'autorize o acesso no app do banco.';
   if (code === 'USER_AUTHORIZATION_PENDING' || code === 'USER_AUTHORIZATION_NOT_GRANTED') return 'a autorização no banco está pendente ou foi negada.';
@@ -224,9 +225,13 @@ export function StatusPage({ now, hidden, embedded = false }: { now: Date; hidde
                 <span class="grow">
                   {a.institution}: {alertText(a.event, a.code, a.message)} <span class="muted">({ago(a.at, now)})</span>
                 </span>
-                <ButtonLink size="sm" href="https://meu.pluggy.ai" target="_blank" rel="noreferrer noopener">
-                  Abrir o Meu Pluggy
-                </ButtonLink>
+                {a.event === 'item/created' && a.message ? (
+                  <AddItem source="pluggy" itemId={a.message} onDone={fresh.reload} />
+                ) : (
+                  <ButtonLink size="sm" href="https://meu.pluggy.ai" target="_blank" rel="noreferrer noopener">
+                    Abrir o Meu Pluggy
+                  </ButtonLink>
+                )}
               </li>
             ))}
           </ul>
@@ -317,6 +322,7 @@ export function StatusPage({ now, hidden, embedded = false }: { now: Date; hidde
         )}
         {onDemand.length > 0 && <div class="note">"Atualizar agora" pede ao AUVP que leia todos os bancos de uma vez, no máximo uma vez por dia. Para um banco que o AUVP não cobre, use "Atualizar" no Meu Pluggy.</div>}
       </section>
+      <ConnectionsCard />
       <section class="panel">
         <h2>Leituras do mês por banco</h2>
         {fresh.data && (

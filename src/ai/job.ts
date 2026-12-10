@@ -57,13 +57,24 @@ export async function runCategorizerOnce(store: Store, config: AiConfig, now: ()
   }
 }
 
-/** Runs the categorizer now and then every `intervalMs`, until the signal aborts. Cheap when nothing is new. */
-export function startAiLoop(store: Store, config: AiConfig, signal: AbortSignal, onLine: (line: string) => void, intervalMs = 10 * 60_000): void {
+/**
+ * Runs the categorizer now and then every `intervalMs`, until the signal aborts. Cheap when nothing is new.
+ * The configuration may be a function, read at every pass, so a change made on the screen applies without a restart.
+ */
+export function startAiLoop(store: Store, config: AiConfig | (() => AiConfig), signal: AbortSignal, onLine: (line: string) => void, intervalMs = 10 * 60_000): void {
+  const current = () => (typeof config === 'function' ? config() : config);
   const tick = async () => {
     if (signal.aborted) return;
+    const now = current();
+    if (!now.enabled || !now.apiKey) {
+      // Say once that it is off, so the screens stop showing the last run as active.
+      const saved = store.getSetting(AI_JOB_KEY);
+      if (saved !== null && (JSON.parse(saved) as { enabled?: boolean }).enabled !== false) await runCategorizerOnce(store, now, () => new Date());
+      return;
+    }
     // Read the key's real spend first, so the budget check in this pass sees calls made outside the app too.
-    if (config.enabled && config.apiKey) await refreshKeyUsage(store, config.apiKey, new Date());
-    const result = await runCategorizerOnce(store, config, () => new Date());
+    await refreshKeyUsage(store, now.apiKey, new Date());
+    const result = await runCategorizerOnce(store, current(), () => new Date());
     if (result && (result.asked > 0 || result.stoppedBy)) onLine(`ai: ${describe(result)}`);
   };
   setTimeout(() => void tick(), 30_000);

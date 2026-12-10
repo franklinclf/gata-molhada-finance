@@ -163,7 +163,7 @@ As respostas brutas (`raw_snapshots`) também são reduzidas ao fim de cada sinc
 
 ## 9. Limitações conhecidas
 
-- O id da conta canônica é um hash de tipo, instituição e nome, o que o mantém igual quando uma conexão é refeita (ids novos na fonte). Ao renomear uma conexão em `PLUGGY_ITEMS` o id muda, e as escolhas por conta (oculta, fatura quitada, lançamentos digitados, metas) acompanham os registros da fonte para o id novo no mesmo rebuild.
+- O id da conta canônica é um hash de tipo, instituição e nome, o que o mantém igual quando uma conexão é refeita (ids novos na fonte). Ao renomear uma conexão (em Ajustes > Dados > Conexões) o id muda, e as escolhas por conta (oculta, fatura quitada, lançamentos digitados, metas) acompanham os registros da fonte para o id novo no mesmo rebuild.
 - A ordem de precedência entre fontes ainda tem `pierre` em primeiro (`DEFAULT_SOURCE_PRIORITY`); só entra em jogo se registros dele voltarem (por exemplo, um backup restaurado). Qualquer fonte registrada que não esteja na lista entra depois dela.
 
 ## 10. Onde cada constante mora

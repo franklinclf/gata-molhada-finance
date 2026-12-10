@@ -271,3 +271,42 @@ test('the reset route needs a recent sign-in, takes soft or hard, and 409s while
   assert.deepEqual(calls, ['hard']);
   assert.equal(handle(post('/api/reset', { mode: 'soft' }), armed).status, 401);
 });
+
+test('the connections are listed, changed and removed only with a recent sign-in', () => {
+  const { deps, cookie } = signedIn();
+  const item = '44444444-4444-4444-8444-444444444444';
+  assert.equal(handle(get('/api/connections'), deps).status, 401);
+  assert.equal(handle(post('/api/connections', { sourceId: 'pluggy', itemId: item, label: 'Banco A' }), deps).status, 401);
+  assert.equal(handle(post('/api/connections', { sourceId: 'pluggy', itemId: 'x', label: 'Banco A' }, { cookie }), deps).status, 400);
+  assert.equal(handle(post('/api/connections', { sourceId: 'pluggy', itemId: item, label: 'Banco A' }, { cookie }), deps).status, 200);
+  assert.equal(handle(post('/api/connections', { sourceId: 'pluggy', itemId: item, label: 'Banco A' }, { cookie }), deps).status, 409);
+  assert.equal(handle(post('/api/connections/update', { sourceId: 'pluggy', itemId: item, label: 'Banco B', enabled: false }, { cookie }), deps).status, 200);
+  const list = JSON.parse(handle(get('/api/connections', { cookie }), deps).body as string);
+  assert.deepEqual(list.connections, [{ sourceId: 'pluggy', itemId: item, label: 'Banco B', enabled: false, listed: null }]);
+  assert.equal(handle(post('/api/connections/remove', { sourceId: 'pluggy', itemId: item }, { cookie }), deps).status, 200);
+  assert.equal(handle(post('/api/connections/remove', { sourceId: 'pluggy', itemId: item }, { cookie }), deps).status, 404);
+});
+
+test('the AI options route exists only when the process supports it, and saving needs a sign-in', () => {
+  const { deps, cookie } = signedIn();
+  assert.equal(handle(get('/api/ai/settings', { cookie }), deps).status, 404);
+  const saved: Array<Record<string, unknown>> = [];
+  const armed = { ...deps, aiOptions: { view: () => ({ saved: saved.length }), save: (input: Record<string, unknown>) => (input.model === 'bad' ? { ok: false as const, status: 400, error: 'model' } : (saved.push(input), { ok: true as const })) } };
+  assert.equal(handle(get('/api/ai/settings'), armed).status, 401);
+  assert.equal(handle(post('/api/ai/settings', { model: 'a/b' }), armed).status, 401);
+  assert.equal(handle(post('/api/ai/settings', { model: 'bad' }, { cookie }), armed).status, 400);
+  const out = handle(post('/api/ai/settings', { model: 'a/b' }, { cookie }), armed);
+  assert.equal(out.status, 200);
+  assert.deepEqual(JSON.parse(out.body as string), { saved: 1 });
+});
+
+test('the chat and the categorizer answer 503 while the owner has the AI switched off', () => {
+  const { deps, cookie } = signedIn();
+  let on = true;
+  const armed = { ...deps, aiEnabled: () => on, analyst: async () => ({ conversationId: 1, answer: 'x', changes: [] }) as never, categorize: async () => ({}) as never };
+  assert.deepEqual(JSON.parse(handle(get('/api/chat/status', { cookie }), armed).body as string), { available: true });
+  on = false;
+  assert.deepEqual(JSON.parse(handle(get('/api/chat/status', { cookie }), armed).body as string), { available: false });
+  assert.equal(handle(post('/api/chat', { question: 'oi' }, { cookie }), armed).status, 503);
+  assert.equal(handle(post('/api/ai/run', { scope: 'pending' }, { cookie }), armed).status, 503);
+});

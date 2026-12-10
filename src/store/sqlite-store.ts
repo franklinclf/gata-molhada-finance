@@ -6,7 +6,7 @@ import type { AccountRef, CanonicalAccount, CanonicalTransaction, Finding, Limit
 import type { AccountKind, Freshness, SourceAccount, SourceBill, SourceId, SourceInvestment, SourceTransaction, TransactionStatus } from '../core/types.ts';
 import type { Rule } from '../api/rules-engine.ts';
 import type { NonBusinessRule } from '../core/business-days.ts';
-import type { BillEdit, BillImport, BillImportAccount, IncomeItem, RecurringOverride, BudgetRow, BudgetScope, ChangeStatus, ChatChange, ChatConversation, ChatMessage, Goal, Loan, ManualAsset, ManualTransaction, AccountPruneResult, PruneResult, PurgeReport, TransactionOverride, TransactionName, RecordChoice, ReversalRow } from './store.ts';
+import type { BillEdit, BillImport, BillImportAccount, IncomeItem, RecurringOverride, BudgetRow, BudgetScope, ChangeStatus, ChatChange, ChatConversation, ChatMessage, Goal, Loan, ManualAsset, ManualTransaction, AccountPruneResult, PruneResult, PurgeReport, TransactionOverride, TransactionName, RecordChoice, ReversalRow, ConnectionRow, ConnectionSource } from './store.ts';
 import type { Parties, Party } from '../core/parties.ts';
 import { institutionKey } from '../core/names.ts';
 import { localMonth } from '../core/time.ts';
@@ -1528,6 +1528,19 @@ export function openSqliteStore(path: string, migrationsDir: string): Store {
 
     setSetting(key: string, value: string, updatedAt: string): void {
       db.prepare('INSERT INTO settings (key, value, updated_at) VALUES (?, ?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at').run(key, value, updatedAt);
+    },
+
+    listConnections(): ConnectionRow[] {
+      const rows = db.prepare('SELECT source_id, item_id, label, enabled, created_at FROM connections ORDER BY id').all() as Array<{ source_id: ConnectionSource; item_id: string; label: string; enabled: number; created_at: string }>;
+      return rows.map((r) => ({ sourceId: r.source_id, itemId: r.item_id, label: r.label, enabled: r.enabled === 1, createdAt: r.created_at }));
+    },
+
+    upsertConnection(row, now): void {
+      db.prepare('INSERT INTO connections (source_id, item_id, label, enabled, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(source_id, item_id) DO UPDATE SET label = excluded.label, enabled = excluded.enabled, updated_at = excluded.updated_at').run(row.sourceId, row.itemId, row.label, row.enabled ? 1 : 0, now, now);
+    },
+
+    deleteConnection(sourceId, itemId): boolean {
+      return Number(db.prepare('DELETE FROM connections WHERE source_id = ? AND item_id = ?').run(sourceId, itemId).changes) > 0;
     },
 
     purgeSource(sourceId: SourceId, apply: boolean): PurgeReport {

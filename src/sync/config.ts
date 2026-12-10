@@ -8,7 +8,7 @@ export interface AdapterEnv {
 }
 
 /** The key travels in a header, so the address must be https (plain http only for a local test server). */
-function auvpBaseUrl(value: string | undefined): string {
+export function auvpBaseUrl(value: string | undefined): string {
   const raw = value?.trim() || AUVP_BASE_URL;
   let url: URL;
   try {
@@ -46,22 +46,18 @@ export function parsePluggyItems(value: string): PluggyItemConfig[] {
   return items;
 }
 
+/**
+ * The credentials of each source, from the environment. The items to read and their labels live in the database
+ * (see connections.ts), so the adapters start with none and the live configuration fills them in.
+ */
 export function loadAdapterEnv(env: Record<string, string | undefined>): AdapterEnv {
   const out: AdapterEnv = {};
 
   const clientId = env.PLUGGY_CLIENT_ID?.trim();
   const clientSecret = env.PLUGGY_CLIENT_SECRET?.trim();
-  const items = env.PLUGGY_ITEMS?.trim();
-  const given = [clientId, clientSecret, items].filter((v) => v).length;
-  if (given === 3) {
-    out.pluggy = { clientId: clientId as string, clientSecret: clientSecret as string, items: parsePluggyItems(items as string) };
-  } else if (given > 0) {
-    throw new Error('Pluggy needs PLUGGY_CLIENT_ID, PLUGGY_CLIENT_SECRET and PLUGGY_ITEMS together');
-  }
+  if (clientId && clientSecret) out.pluggy = { clientId, clientSecret, items: [] };
+  else if (clientId || clientSecret) throw new Error('Pluggy needs PLUGGY_CLIENT_ID and PLUGGY_CLIENT_SECRET together');
   const auvpKey = env.AUVP_API_KEY?.trim();
-  if (auvpKey) {
-    const labels = env.AUVP_LABELS?.trim();
-    out.auvp = { apiKey: auvpKey, baseUrl: auvpBaseUrl(env.AUVP_BASE_URL), labels: labels ? parseAuvpLabels(labels) : {} };
-  }
+  if (auvpKey) out.auvp = { apiKey: auvpKey, baseUrl: auvpBaseUrl(env.AUVP_BASE_URL), labels: {} };
   return out;
 }

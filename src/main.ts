@@ -10,7 +10,8 @@ import { encryptBackupAsync } from './backup/backup.ts';
 import { assertCopyWritten, pruneCopies } from './backup/retention.ts';
 import { ask } from './ai/analyst.ts';
 import type { AiRunScope } from './ai/job.ts';
-import { loadAiConfig, runCategorizerNow, runCategorizerOnce, startAiLoop } from './ai/job.ts';
+import { loadAiConfig, runCategorizerNow, runCategorizerOnce, startAiLoop, type AiConfig } from './ai/job.ts';
+import { aiOptionsView, liveAiConfig, saveAiOptions } from './ai/settings.ts';
 import { openRouterClient } from './ai/openrouter.ts';
 import { refreshKeyUsage } from './ai/spend.ts';
 import { AuthService, loadAuthConfig } from './auth/service.ts';
@@ -31,6 +32,7 @@ import { openSqliteStore } from './store/sqlite-store.ts';
 import { activeSourceIds, auvpAdapterOf, buildAdapters } from './sync/adapters.ts';
 import { autoApplyAfterSync } from './api/auvp-tags.ts';
 import { loadAdapterEnv } from './sync/config.ts';
+import { liveAdapterEnv, pluggyLabelsOf, seedConnections } from './sync/connections.ts';
 
 const migrationsDir = fileURLToPath(new URL('../migrations', import.meta.url));
 const config = loadConfig(process.env);
@@ -61,7 +63,10 @@ if (!authConfig) console.warn('AUTH_PASSWORD_HASH or AUTH_TOTP_SECRET is not set
 const relyingParty = relyingPartyFor(process.env.PUBLIC_ORIGIN);
 if (authConfig && !relyingParty) console.warn('PUBLIC_ORIGIN is not set to an https address, so passkeys are off (password and code still work)');
 const auth = new AuthService(store, authConfig, () => new Date(), {}, relyingParty);
-const adapters = buildAdapters(loadAdapterEnv(process.env), { store, http: retryingClient(fetchHttpClient()) });
+// The items to read and their names live in the database (Fontes > Conexões). The environment fills it once, the first time.
+const seeded = seedConnections(store, process.env, new Date());
+if (seeded) console.log(`connections: imported ${seeded.pluggy} Pluggy and ${seeded.auvp} AUVP from the environment${seeded.problems.length > 0 ? ` (not read: ${seeded.problems.join('; ')})` : ''}`);
+const adapters = buildAdapters(liveAdapterEnv(loadAdapterEnv(process.env), store), { store, http: retryingClient(fetchHttpClient()) });
 // A source with no adapter any more (the Pierre integration was removed) keeps its saved records but stops reporting freshness.
 // PDF statements have no adapter either, and stay active (`activeSourceIds`).
 const retired = store.retireSourcesExcept(activeSourceIds(adapters));
@@ -69,7 +74,9 @@ if (retired.length > 0) console.log(`retired sources, kept as saved history: ${r
 /** How many before-reset copies stay in the backups folder. */
 const KEEP_RESET_COPIES = 3;
 const refreshAdapter = adapters.find((a) => a.capabilities.refreshOnDemand);
-const aiOn = (): boolean => aiConfig.enabled && aiConfig.apiKey !== null;
+/** The AI options in force now: the screen's choices over the environment's values, read at each use. */
+const liveAi = (): AiConfig => liveAiConfig(store, process.env);
+const aiOn = (): boolean => liveAi().enabled && liveAi().apiKey !== null;
 const resetter = refreshAdapter
   ? createResetter({
       store,
@@ -86,7 +93,7 @@ const resetter = refreshAdapter
       },
       categorize: async () => {
         if (!aiOn()) return null;
-        const result = await runCategorizerOnce(store, aiConfig, () => new Date());
+        const result = await runCategorizerOnce(store, liveAi(), () => new Date());
         return result ? `IA: ${result.asked} descrições perguntadas, ${result.applied} aplicadas, ${result.suggested} para você decidir` : null;
       },
     })
@@ -101,8 +108,8 @@ const backup = async (passphrase: string): Promise<Buffer> => {
     rmSync(copy, { force: true });
   }
 };
-const aiConfig = loadAiConfig(process.env);
-const analyst = aiConfig.enabled && aiConfig.apiKey ? (input: { conversationId?: number; question: string }) => ask(store, { client: openRouterClient(aiConfig.apiKey!), models: aiConfig.analystModels, now: () => new Date(), monthlyBudgetUsd: aiConfig.monthlyBudgetUsd }, input).finally(() => void refreshKeyUsage(store, aiConfig.apiKey!, new Date())) : undefined;
+const aiKey = loadAiConfig(process.env).apiKey;
+const analyst = aiKey ? (input: { conversationId?: number; question: string }) => { const ai = liveAi(); return ask(store, { client: openRouterClient(aiKey), models: ai.analystModels, now: () => new Date(), monthlyBudgetUsd: ai.monthlyBudgetUsd }, input).finally(() => void refreshKeyUsage(store, aiKey, new Date())); } : undefined;
 // The host watches this file (gmf-deploy.path): writing it starts a deploy. Without a secret the route does not exist.
 const deploySecret = process.env.DEPLOY_WEBHOOK_SECRET?.trim();
 const hookDebounce = new Debounce(10_000);
@@ -113,8 +120,7 @@ const deployDebounce = new Debounce(30_000);
 const deployNow = () => deployDebounce.allow() && (writeFileSync(deployFile, `${new Date().toISOString()}\n`), true);
 // Pluggy tells the app when an item changed. Its dashboard sends no headers, so the secret is the last part of the URL.
 const pluggySecret = process.env.PLUGGY_WEBHOOK_SECRET?.trim();
-const pluggyLabels = new Map((loadAdapterEnv(process.env).pluggy?.items ?? []).map((item) => [item.itemId, item.label]));
-pruneAlerts(store, new Set(pluggyLabels.keys()), new Date());
+pruneAlerts(store, new Set(pluggyLabelsOf(store).keys()), new Date());
 // The CDI, Ibovespa and S&P 500 the investments page compares the portfolio with: read at start and twice a day, never required.
 const readBenchmarks = () => void refreshBenchmarks(store, new Date(), async (url) => {
   const response = await fetch(url, { headers: { 'User-Agent': 'Mozilla/5.0' }, signal: AbortSignal.timeout(15_000) });
@@ -149,12 +155,12 @@ const pluggyHook = pluggySecret
   ? {
       secret: pluggySecret,
       onEvent: (event: PluggyEvent): void => {
-        const label = pluggyLabels.get(event.itemId);
+        const label = pluggyLabelsOf(store).get(event.itemId);
         const now = new Date();
         if (label === undefined) {
-          // A connection added or renewed at Meu Pluggy can arrive under a new item id, which is not read until PLUGGY_ITEMS has it.
+          // A connection added or renewed at Meu Pluggy can arrive under a new item id, which is not read until it is added in Fontes > Conexões.
           if (event.event === 'item/created') recordAlert(store, event.itemId, { institution: 'Meu Pluggy', event: event.event, code: null, message: event.itemId, at: now.toISOString() }, now);
-          console.log(`pluggy webhook: ${event.event} for an item not in PLUGGY_ITEMS`);
+          console.log(`pluggy webhook: ${event.event} for an item that is not in the connections`);
           return;
         }
         const effect = effectOf(event.event);
@@ -165,7 +171,7 @@ const pluggyHook = pluggySecret
       },
     }
   : undefined;
-const categorize = aiConfig.enabled && aiConfig.apiKey ? (scope: AiRunScope) => runCategorizerNow(store, aiConfig, () => new Date(), scope).finally(() => void refreshKeyUsage(store, aiConfig.apiKey!, new Date())) : undefined;
+const categorize = aiKey ? (scope: AiRunScope) => runCategorizerNow(store, liveAi(), () => new Date(), scope).finally(() => void refreshKeyUsage(store, aiKey, new Date())) : undefined;
 /** The owner asked for a refresh at Meu Pluggy: check its items often for a while, so the new data shows up even if a webhook is late. */
 const WATCH_MS = 10 * 60_000;
 const watchSources = (): { until: string } | null => {
@@ -180,7 +186,7 @@ const refreshSources = createSourceRefresher(adapters, (ids) => {
   for (const id of ids) observer?.boost(id, until);
 });
 const auvpTags = auvpAdapterOf(adapters);
-const server = createHttpServer({ store, version: config.version, auth, secureCookies: config.secureCookies, resetter, backup, deployHook, pluggyHook, watchSources, refreshSources, auvpTags, analyst, categorize, deployNow: config.version === 'dev' ? undefined : deployNow, startedAt: new Date().toISOString() }, config.webDir);
+const server = createHttpServer({ store, version: config.version, auth, secureCookies: config.secureCookies, resetter, backup, deployHook, pluggyHook, watchSources, refreshSources, auvpTags, analyst, categorize, aiEnabled: aiOn, aiOptions: { view: () => aiOptionsView(store, process.env), save: (input) => saveAiOptions(store, input, new Date()) }, deployNow: config.version === 'dev' ? undefined : deployNow, startedAt: new Date().toISOString() }, config.webDir);
 
 const observerStop = new AbortController();
 if (config.observer) {
@@ -204,11 +210,12 @@ if (config.observer) {
   }
 }
 
-if (aiConfig.enabled && aiConfig.apiKey) {
-  startAiLoop(store, aiConfig, observerStop.signal, (line) => console.log(line));
-  console.log(`ai on: ${aiConfig.models[0]} (fallback ${aiConfig.models[1]}), budget US$ ${aiConfig.monthlyBudgetUsd}/month`);
-} else if (aiConfig.enabled) {
-  console.warn('AI_ENABLED is on but OPENROUTER_API_KEY is not set, so the categorizer is off');
+if (aiKey) {
+  startAiLoop(store, liveAi, observerStop.signal, (line) => console.log(line));
+  const ai = liveAi();
+  console.log(`ai ${ai.enabled ? 'on' : 'off'}: ${ai.models[0]} (fallback ${ai.models[1]}), budget US$ ${ai.monthlyBudgetUsd}/month`);
+} else if (liveAi().enabled) {
+  console.warn('AI is on but OPENROUTER_API_KEY is not set, so the categorizer is off');
 }
 
 server.on('error', (error) => {
