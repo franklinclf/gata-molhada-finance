@@ -177,6 +177,7 @@ export const TOOLS: Tool[] = [
       return {
         mes: m,
         saldoNasContas: reais(views.balances(store, now).total),
+        guardadoEmCofrinhos: reais(views.balances(store, now).held),
         // Same number as the Cartões screen ("A pagar"): open bills plus closed bills still unpaid. Installments of later bills are not in it.
         aPagarNasFaturas: reais(bills.totals.toPay),
         // What the issuers report as owed: bills plus every installment still to come. Larger than aPagarNasFaturas.
@@ -383,6 +384,7 @@ export const TOOLS: Tool[] = [
         hoje: v.today,
         fimDoMes: v.monthEnd,
         saldoNasContas: reais(v.balance),
+        cofrinhosDeResgateImediato: reais(v.heldFree),
         entradasEsperadas: { total: reais(v.expectedIn.total), origem: v.expectedIn.source, explicacao: v.expectedIn.explain, itens: v.expectedIn.items.map(event) },
         aVencerAteOFimDoMes: { total: reais(v.dueOut.total), faturas: reais(v.dueOut.bills), recorrentesDasContas: reais(v.dueOut.recurring), explicacao: v.dueOut.explain, itens: v.dueOut.items.map(event) },
         faturasDepoisDoFimDoMes: { total: reais(v.afterMonth.total), quantidade: v.afterMonth.count, primeiroVencimento: v.afterMonth.firstDay },

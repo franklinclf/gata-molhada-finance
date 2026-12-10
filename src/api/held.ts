@@ -30,3 +30,10 @@ export function setHeldFree(store: Store, accountId: string, free: unknown, now:
 export function heldOf<A extends { id: string; kind: string; investedBalance?: number | null }>(accounts: readonly A[], investmentIds: Set<string>): Array<{ account: A; value: number }> {
   return accounts.filter((a) => a.kind !== 'credit_card' && !investmentIds.has(a.id) && (a.investedBalance ?? 0) > 0).map((account) => ({ account, value: account.investedBalance! }));
 }
+
+/** What the bank accounts hold outside their balance (`held`) and the part of it the owner counts as free to spend (`free`). Investment accounts are left out: their cash is already apart. */
+export function heldTotals<A extends { id: string; kind: string; investedBalance?: number | null }>(store: Store, accounts: readonly A[], investmentIds: Set<string>): { held: number; free: number } {
+  const notFree = heldNotFree(store);
+  const rows = heldOf(accounts, investmentIds);
+  return { held: rows.reduce((s, h) => s + h.value, 0), free: rows.filter(({ account }) => !notFree.has(account.id)).reduce((s, h) => s + h.value, 0) };
+}

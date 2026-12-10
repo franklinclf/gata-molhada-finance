@@ -14,6 +14,7 @@ import { AUVP_SOURCE, connectionIssuesKey } from '../core/sources.ts';
 import type { Store } from '../store/store.ts';
 import { readAlerts } from '../http/pluggy-hook.ts';
 import { investmentsView } from './investments.ts';
+import { heldTotals } from './held.ts';
 import { isApplication, isSweep } from './roles.ts';
 import { stamp, type Stamped } from './stamp.ts';
 import { effectiveTransactions, visibleAccounts, visibleLimitGroups, type EffectiveTransaction, type ViewOptions } from './scope.ts';
@@ -70,8 +71,12 @@ export interface BalancesView extends Stamped {
   total: Cents;
   /** Cash in the accounts marked as investment accounts. */
   investmentCash: Cents;
+  /** Money the banks keep outside the balance (piggy banks), apart from `total`. */
+  held: Cents;
+  /** The part of `held` the owner counts as free to spend. */
+  heldFree: Cents;
   institutions: Array<{ institution: string; balance: Cents; share: number; accounts: number; asOf: string | null }>;
-  accounts: Array<{ id: string; institution: string; name: string; kind: string; last4: string | null; balance: Cents; asOf: string | null; investment: boolean }>;
+  accounts: Array<{ id: string; institution: string; name: string; kind: string; last4: string | null; balance: Cents; asOf: string | null; investment: boolean; /** What this account keeps outside its balance. */ held: Cents }>;
 }
 
 export function balances(store: Store, now: Date, opts: ViewOptions = {}): BalancesView {
@@ -79,6 +84,7 @@ export function balances(store: Store, now: Date, opts: ViewOptions = {}): Balan
   const investmentIds = store.listInvestmentAccountIds();
   const accounts = all.filter((a) => !investmentIds.has(a.id));
   const total = accounts.reduce((sum, a) => sum + a.balance, 0);
+  const heldNow = heldTotals(store, accounts, investmentIds);
   const byInstitution = new Map<string, { institution: string; balance: Cents; accounts: number; times: string[] }>();
   for (const a of accounts) {
     const key = institutionKey(a.institution);
@@ -92,10 +98,12 @@ export function balances(store: Store, now: Date, opts: ViewOptions = {}): Balan
     ...stamp(all, now),
     total,
     investmentCash: all.filter((a) => investmentIds.has(a.id)).reduce((sum, a) => sum + Math.max(a.balance, 0), 0),
+    held: heldNow.held,
+    heldFree: heldNow.free,
     institutions: [...byInstitution.values()]
       .sort((a, b) => b.balance - a.balance)
       .map((r) => ({ institution: r.institution, balance: r.balance, share: total > 0 ? r.balance / total : 0, accounts: r.accounts, asOf: r.times.sort()[0] ?? null })),
-    accounts: all.map((a) => ({ id: a.id, institution: a.institution, name: a.name, kind: a.kind, last4: a.last4, balance: a.balance, asOf: a.balanceAsOf, investment: investmentIds.has(a.id) })),
+    accounts: all.map((a) => ({ id: a.id, institution: a.institution, name: a.name, kind: a.kind, last4: a.last4, balance: a.balance, asOf: a.balanceAsOf, investment: investmentIds.has(a.id), held: investmentIds.has(a.id) ? 0 : (a.investedBalance ?? 0) })),
   };
 }
 

@@ -2,6 +2,7 @@ import { addDays, lastDayOf } from '../core/dates.ts';
 import { localDay } from '../core/time.ts';
 import type { Store } from '../store/store.ts';
 import { cyclesFor } from './cycles.ts';
+import { heldTotals } from './held.ts';
 import { groupBill, incomeEvents, loanDays, monthlyDays } from './projection.ts';
 import { detectRecurring, isExpected, type RecurringItem } from './recurring.ts';
 import { effectiveTransactions, visibleAccounts, type EffectiveTransaction, type ViewOptions } from './scope.ts';
@@ -44,6 +45,8 @@ export interface CalendarView {
   month: string;
   today: string;
   bankBalance: number;
+  /** Money held outside the balance (a piggy bank) that counts as free to spend; the projected balances include it. */
+  heldFree: number;
   days: CalendarDay[];
   recurring: RecurringItem[];
 }
@@ -114,6 +117,8 @@ export function calendar(store: Store, month: string, now: Date, opts: ViewOptio
   const investmentIds = store.listInvestmentAccountIds();
   const accounts = visibleAccounts(store, opts).filter((a) => a.kind !== 'credit_card' && !investmentIds.has(a.id));
   const bankBalance = accounts.reduce((s, a) => s + a.balance, 0);
+  // Money held outside the balance that the owner counts as free (a piggy bank) is spendable too, so the projection starts from it as well.
+  const heldFree = heldTotals(store, accounts, investmentIds).free;
   const monthStart = `${month}-01`;
   const monthEnd = lastDayOf(month);
   const recurring = detectRecurring(store, now, opts);
@@ -122,7 +127,7 @@ export function calendar(store: Store, month: string, now: Date, opts: ViewOptio
   const actual = new Map(cashFlow(store, { from: monthStart, to: monthEnd < today ? monthEnd : today }, now, opts).days.map((d) => [d.day, d]));
 
   // The projected balance starts from today's balance and walks forward, through the days before the month if it is ahead.
-  let balance = bankBalance;
+  let balance = bankBalance + heldFree;
   const balanceAt = new Map<string, number>();
   for (let day = today; day <= monthEnd && day <= horizon; day = addDays(day, 1)) {
     for (const item of projected.get(day) ?? []) balance += item.direction === 'in' ? item.amount : -item.amount;
@@ -138,5 +143,5 @@ export function calendar(store: Store, month: string, now: Date, opts: ViewOptio
     const real = actual.get(day);
     days.push({ day, inflow: real?.inflow ?? 0, outflow: real?.outflow ?? 0, projected: projected.get(day) ?? [], maturities: due.get(day) ?? [], balance: balanceAt.get(day) ?? null });
   }
-  return { month, today, bankBalance, days, recurring };
+  return { month, today, bankBalance, heldFree, days, recurring };
 }

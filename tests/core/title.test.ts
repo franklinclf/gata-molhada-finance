@@ -50,3 +50,9 @@ test('a credit that is the money going into a piggy bank reads as an aporte', ()
   assert.equal(titleOf(t({ description: 'Fintech Payment Optimization Piggybank', role: 'investment', amount: 247157 })), 'Aporte no cofrinho');
   assert.equal(titleOf(t({ description: 'Resgate Cofrinho', role: 'investment', amount: -1000 })), 'Resgate do cofrinho');
 });
+
+test('what a piggy bank pays is named a yield, not an aporte', () => {
+  const credit = { description: 'Fintech_Payment_optimization_piggybank', amount: 102, counterparty: null };
+  assert.equal(titleOf({ ...credit, role: null, operation: 'RENDIMENTO_APLIC_FINANCEIRA' }), 'Rendimento do cofrinho');
+  assert.equal(titleOf({ ...credit, role: 'investment', operation: 'APLICACAO_FINANCEIRA' }), 'Aporte no cofrinho');
+});

@@ -78,6 +78,7 @@ export function BalancesWidget({ now, hidden, size, pixels }: WidgetProps) {
         data && (
           <>
             <div class="big">{brl(data.total, hidden)}</div>
+            {data.held > 0 && <div class="muted">+ {brl(data.held, hidden)} em cofrinhos</div>}
             <div class="muted">
               {size === 'sm' && !column
                 ? `${used.length} ${used.length === 1 ? 'conta' : 'contas'} com saldo`
