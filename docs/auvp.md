@@ -12,7 +12,7 @@ O AUVP preenche lacunas e costuma ser mais novo, mas o Pluggy guarda campos mais
 
 ## Rótulos: como a conta do AUVP casa com a do Pluggy
 
-O app junta a conta do AUVP e a do Pluggy numa conta só quando o banco é o mesmo (o rótulo, comparado sem maiúsculas, acentos e pontuação, `institutionKey`) e o tipo é o mesmo, e as duas têm transações em comum. Para um cartão sem transações em comum, vale o mesmo banco com os mesmos 4 últimos dígitos, desde que só um cartão do banco tenha esses dígitos.
+O app junta a conta do AUVP e a do Pluggy numa conta só quando o banco é o mesmo (o rótulo, comparado sem maiúsculas, acentos e pontuação, `institutionKey`) e o tipo é o mesmo, e as duas têm transações em comum. Para um cartão sem transações em comum, vale o mesmo banco com os mesmos 4 últimos dígitos, desde que só um cartão do banco tenha esses dígitos. Um cartão com nomes de banco diferentes (a fatura em PDF diz "Bradesco", a conexão se chama "Bradescard") também é juntado quando os 4 últimos dígitos são iguais e as duas contas têm pelo menos 3 dias e valores em comum, ou, sem transações em comum, o mesmo nome. Os cartões de uma mesma fatura que o dono ligou a um cartão do app (a escolha ao importar) vão juntos para o mesmo cartão, mesmo que o id do cartão escolhido tenha mudado depois.
 
 Os nomes que o AUVP dá são ruins (`bankName` "OUTROS", contas chamadas "itau" ou "gold"), por isso o rótulo vem das conexões salvas. Para casar, dê ao item do AUVP o mesmo nome da conexão do Pluggy. Exemplo, como aparece na lista de conexões:
 

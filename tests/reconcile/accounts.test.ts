@@ -249,3 +249,54 @@ test('a pinned account joins the card it names, before any overlap scoring, and 
   ]);
   assert.equal(unpinned.accounts.find((a) => a.refs.some((r) => r.externalId === 'pdf-1'))?.refs.some((r) => r.externalId === 'g-a'), true);
 });
+
+test('one card under two labels (a statement names the issuer, the connection the owner) is paired by its digits and shared transactions', () => {
+  const result = reconcileAccounts([
+    view('pluggy', 0, { accounts: [card({ externalId: 'g1', institution: 'Bank A Cards', name: 'Visa Gold', last4: '9747' })], transactions: history('g1', 'gt') }),
+    view('pdf', 1, { accounts: [card({ externalId: 'p1', institution: 'Bank A', name: 'Visa Gold', last4: '9747' })], transactions: history('p1', 'pt') }),
+  ]);
+  assert.equal(result.accounts.length, 1);
+  assert.deepEqual(result.accounts[0]?.refs.map((r) => r.sourceId), ['pluggy', 'pdf']);
+});
+
+test('cards of two labels with other digits, or with too little in common, stay apart', () => {
+  const other = (last4: string, count: number) =>
+    reconcileAccounts([
+      view('pluggy', 0, { accounts: [card({ externalId: 'g1', institution: 'Bank A Cards', name: 'Visa Gold', last4: '9747' })], transactions: history('g1', 'gt') }),
+      view('pdf', 1, { accounts: [card({ externalId: 'p1', institution: 'Bank A', name: 'Visa Platinum', last4 })], transactions: history('p1', 'pt', count) }),
+    ]);
+  assert.equal(other('1111', 4).accounts.length, 2, 'other digits');
+  assert.equal(other('9747', 2).accounts.length, 2, 'two shared days are a coincidence, not a card');
+});
+
+test('a card with no transactions in common joins the one of another label only with the same digits and name', () => {
+  const run = (name: string) =>
+    reconcileAccounts([
+      view('pluggy', 0, { accounts: [card({ externalId: 'g1', institution: 'Bank A Cards', name: 'Visa Gold', last4: '3432' })] }),
+      view('pdf', 1, { accounts: [card({ externalId: 'p1', institution: 'Bank A', name, last4: '3432' })] }),
+    ]);
+  assert.equal(run('VISA GOLD').accounts.length, 1);
+  assert.equal(run('Visa Black').accounts.length, 2);
+});
+
+test('cards of one statement tied to a card that no longer exists still end up together', () => {
+  const pdfCards = [
+    card({ externalId: 'p-main', institution: 'Bank A', name: 'Visa Gold', last4: '9747' }),
+    card({ externalId: 'p-extra', institution: 'Bank A', name: 'Visa Gold', last4: '2529' }),
+  ];
+  const run = (pins: Parameters<typeof reconcileAccounts>[1]) =>
+    reconcileAccounts(
+      [
+        view('pluggy', 0, { accounts: [card({ externalId: 'g1', institution: 'Bank A', name: 'Visa Gold', last4: '9747' })], transactions: history('g1', 'gt') }),
+        view('pdf', 1, { accounts: pdfCards, transactions: [...history('p-extra', 'pt'), ...history('p-main', 'pm', 0)] }),
+      ],
+      pins,
+    );
+  // Both were tied to an id that the source has since replaced: the one that matches by its transactions brings the other.
+  const gone = { sourceId: 'pdf', targetSourceId: 'pluggy', targetExternalId: 'old-id' };
+  const result = run([{ ...gone, externalId: 'p-main' }, { ...gone, externalId: 'p-extra' }]);
+  assert.equal(result.accounts.length, 1);
+  assert.deepEqual(result.accounts[0]?.refs.map((r) => r.externalId).sort(), ['g1', 'p-extra', 'p-main']);
+  // Without the pins the second card has nothing to follow.
+  assert.equal(run([]).accounts.length, 2);
+});
