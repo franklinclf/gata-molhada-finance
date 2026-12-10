@@ -26,6 +26,23 @@ export interface Loan {
   interestManualId: number | null;
 }
 
+/** A one-off payment or receipt the owner expects on a day (a bill, an automatic debit). */
+export interface Commitment {
+  id: number;
+  /** Local day it is expected, YYYY-MM-DD. */
+  day: string;
+  /** Positive cents. */
+  amount: number;
+  direction: 'in' | 'out';
+  description: string;
+  category: string | null;
+  /** The bank account it is expected in, or null for any. */
+  accountId: string | null;
+  /** Text the real transaction's description contains. With it, any amount matches. */
+  matchText: string | null;
+  cancelled: boolean;
+}
+
 export interface ManualTransaction {
   id: number;
   accountId: string;
@@ -478,6 +495,9 @@ export interface Store {
   listRecurringOverrides(): Map<string, RecurringOverride>;
   /** Saves the corrections of a key, or removes them when `override` is null. */
   setRecurringOverride(key: string, override: RecurringOverride | null, now: string): void;
+  listCommitments(): Commitment[];
+  saveCommitment(c: Omit<Commitment, 'id'> & { id?: number }, now: string): Commitment;
+  deleteCommitment(id: number): boolean;
   listManualTransactions(): ManualTransaction[];
   /** Saves a manual transaction: without an id it is created. Returns the saved one. */
   saveManualTransaction(t: Omit<ManualTransaction, 'id'> & { id?: number }, now: string): ManualTransaction;

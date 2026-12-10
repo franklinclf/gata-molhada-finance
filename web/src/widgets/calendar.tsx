@@ -47,7 +47,7 @@ function Selection({ picked, days, hidden, month, rows }: { picked: { from: stri
             <li key={i}>
               <span class="muted">{dayMonth(p.day)}</span>
               <span class="grow clip">{p.name}</span>
-              <span class="muted">esperado{p.kind === 'bill' ? ' · fatura' : ''}</span>
+              <span class="muted">esperado{p.kind === 'bill' ? ' · fatura' : p.kind === 'commitment' ? ' · compromisso' : ''}</span>
             </li>
           ))}
         </ul>

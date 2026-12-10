@@ -26,6 +26,7 @@ import type { BudgetsView, BudgetLine, SuggestionLine } from '../../src/api/budg
 import type { RuleSuggestion } from '../../src/api/rule-suggestions.ts';
 import type { RuleRow, RulePreview, ImportReport } from '../../src/api/rules.ts';
 import type { Rule, RuleConditions } from '../../src/api/rules-engine.ts';
+import type { CommitmentsView } from '../../src/api/commitments.ts';
 import type { ConnectionsView } from '../../src/api/connections.ts';
 import type { AiOptionsView } from '../../src/ai/settings.ts';
 import type { BalancesView, BillsView, CardsView, CashFlowView, FreshnessView, SpendingView } from '../../src/api/views.ts';
@@ -39,7 +40,7 @@ export type { AccountPreview, AccountPreviewLine, ApplyResult, BillImportView, B
 
 export type { InvestmentsView, PositionRow, InvestmentMonth } from '../../src/api/investments.ts';
 export type { LoansView, LoanView, LoanInstallment, InstallmentStatus } from '../../src/api/loans.ts';
-export type { ConnectionsView, AiOptionsView, BillCheckView, RuleSuggestion, AnalystReply, ChatConversation, ChatMessage, ChangeView, ChatMessageView, GoalView, CalendarView, CalendarDay, OutlookView, RecurringItem, TrendView, CompareView, NetWorthView, BudgetLine, BudgetsView, SuggestionLine, ImportReport, Rule, RuleConditions, RulePreview, RuleRow, AiView, Decision, DecisionStatus, ForecastView, Suggestion, InstallmentPurchase, InstallmentSlot, Candidate, BalancesView, BillsView, CardsView, CashFlowView, CategoryRow, Cycle, ExplorerResult, FreshnessView, InstallmentsView, Device, Layout, LayoutItem, SpendingView, TransactionDetail, WidgetId };
+export type { CommitmentsView, ConnectionsView, AiOptionsView, BillCheckView, RuleSuggestion, AnalystReply, ChatConversation, ChatMessage, ChangeView, ChatMessageView, GoalView, CalendarView, CalendarDay, OutlookView, RecurringItem, TrendView, CompareView, NetWorthView, BudgetLine, BudgetsView, SuggestionLine, ImportReport, Rule, RuleConditions, RulePreview, RuleRow, AiView, Decision, DecisionStatus, ForecastView, Suggestion, InstallmentPurchase, InstallmentSlot, Candidate, BalancesView, BillsView, CardsView, CashFlowView, CategoryRow, Cycle, ExplorerResult, FreshnessView, InstallmentsView, Device, Layout, LayoutItem, SpendingView, TransactionDetail, WidgetId };
 
 export interface SecurityView {
   strength: 'password' | 'passkey' | 'device';
@@ -305,6 +306,10 @@ export const api = {
     request<{ ok: true }>('/api/cycles/edit', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ accountId, cycleKey, ...edit }) }),
   cycles: (accountId: string) => request<{ accountId: string; cycles: Cycle[] }>(`/api/cycles${query({ accountId })}`),
   freshness: () => request<FreshnessView>('/api/freshness'),
+  commitments: () => request<CommitmentsView>('/api/commitments'),
+  saveCommitment: (id: number | null, input: { day?: string; amount?: number; direction?: 'in' | 'out'; description?: string; category?: string | null; accountId?: string | null; matchText?: string | null; cancelled?: boolean }) =>
+    request<Record<string, unknown>>(id === null ? '/api/commitments' : `/api/commitments/${id}`, { method: id === null ? 'POST' : 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(input) }),
+  deleteCommitment: (id: number) => request<Record<string, never>>(`/api/commitments/${id}`, { method: 'DELETE' }),
   connections: () => request<ConnectionsView>('/api/connections'),
   addConnection: (sourceId: 'pluggy' | 'auvp', itemId: string, label: string) =>
     request<{ ok: true }>('/api/connections', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sourceId, itemId, label }) }),

@@ -59,6 +59,7 @@ const ROUTES: Array<[string, string, number]> = [
   ['metas', 'goals', 1200],
   ['analista', 'chat?c=1', 1100],
   ['calendario', 'calendar', 1500],
+  ['calendario-compromisso', `calendar?__clickText=${encodeURIComponent('Novo compromisso')}`, 1800],
   ['contas', 'accounts', 1200],
   ['contas-emprestimo', `accounts?__clickText=${encodeURIComponent('+ Novo empréstimo')}`, 1500],
   ['fluxo', 'accounts?view=cashflow', 1500],

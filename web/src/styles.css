@@ -1280,3 +1280,10 @@ input[type='checkbox']:indeterminate::before { transform: scale(1); clip-path: p
 .ai-options { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 16px; margin: 8px 0; }
 .ai-options .switch { grid-column: 1 / -1; }
 @media (max-width: 700px) { .ai-options { grid-template-columns: 1fr; } }
+
+/* Compromissos (Calendário): the form is a grid of fields; a row has the day, the text, the amount and its actions. */
+.commitment-form { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px 14px; margin: 10px 0; align-items: end; }
+.commitment-form .tabs, .commitment-form .actions { grid-column: 1 / -1; }
+@media (max-width: 700px) { .commitment-form { grid-template-columns: 1fr; } }
+.commitment-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+.commitment-row .grow { flex: 1 1 200px; min-width: 0; }

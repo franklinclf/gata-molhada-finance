@@ -1,6 +1,7 @@
 import { addDays, lastDayOf } from '../core/dates.ts';
 import { localDay } from '../core/time.ts';
 import type { Store } from '../store/store.ts';
+import { commitmentEvents } from './commitments.ts';
 import { cyclesFor } from './cycles.ts';
 import { heldTotals } from './held.ts';
 import { groupBill, incomeEvents, loanDays, monthlyDays } from './projection.ts';
@@ -14,7 +15,7 @@ export interface ProjectedItem {
   /** Positive amount in cents. */
   amount: number;
   direction: 'in' | 'out';
-  kind: 'recurring' | 'bill';
+  kind: 'recurring' | 'bill' | 'commitment';
   /** The item was due before today and has not shown up. */
   late: boolean;
   /** Why an income day was moved off a weekend or holiday, when it was. */
@@ -85,6 +86,7 @@ function projectedByDay(store: Store, recurring: RecurringItem[], now: Date, opt
   }
   // Money in: the same rule as the outlook (the income the owner registered, else the credits that repeat every month).
   for (const e of incomeEvents(store, recurring, today, until, transactions).events) add(e.day, { name: e.name, amount: e.amount, direction: 'in', kind: 'recurring', late: e.late, ...(e.note ? { note: e.note } : {}) });
+  for (const e of commitmentEvents(store, today, until, transactions, opts)) add(e.day, { name: e.name, amount: e.amount, direction: e.direction, kind: 'commitment', late: e.late });
   const accounts = visibleAccounts(store, opts).filter((a) => a.kind === 'credit_card');
   const view = cards(store, now, opts, 'open');
   const openTotal = new Map(view.cards.map((c) => [c.id, c.total]));
