@@ -142,6 +142,8 @@ export interface BudgetRow {
   month: string;
   amount: number;
   recurring: boolean;
+  /** The budget stops at this month: no limit from here on, until a later row sets one. `amount` is only the one that stopped. */
+  ended: boolean;
 }
 import type { Parties } from '../core/parties.ts';
 import type { Freshness, SourceAccount, SourceBill, SourceId, SourceInvestment, SourceTransaction } from '../core/types.ts';
@@ -516,7 +518,7 @@ export interface Store {
   setAssetValue(id: number, day: string, value: number | null): void;
   listBudgets(): BudgetRow[];
   /** Sets the budget of a target for a month; a null amount removes the row of that month. */
-  setBudget(scope: BudgetScope, name: string, month: string, amount: number | null, recurring: boolean, now: string): void;
+  setBudget(scope: BudgetScope, name: string, month: string, amount: number | null, recurring: boolean, now: string, ended?: boolean): void;
   listRules(): Rule[];
   /** Creates the rule (id 0) or updates the one with that id. Returns the saved rule. Throws when the name is taken. */
   saveRule(rule: Omit<Rule, 'id'> & { id?: number }, now: string): Rule;

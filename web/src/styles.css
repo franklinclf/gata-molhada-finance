@@ -1287,3 +1287,8 @@ input[type='checkbox']:indeterminate::before { transform: scale(1); clip-path: p
 @media (max-width: 700px) { .commitment-form { grid-template-columns: 1fr; } }
 .commitment-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
 .commitment-row .grow { flex: 1 1 200px; min-width: 0; }
+
+/* Orçamento: a long category name wraps instead of being cut. */
+.budget-head .wrap-name { white-space: normal; overflow-wrap: break-word; min-width: 0; }
+.budget-grid .budget-head .wrap-name { flex: 1 1 100%; }
+.budget-grid .budget-head .grow + * { margin-left: 0; }

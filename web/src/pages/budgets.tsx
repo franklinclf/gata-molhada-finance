@@ -32,17 +32,26 @@ function Line({ line, month, hidden, onChanged, onError }: { line: BudgetLine; m
       onError(e instanceof Error ? e.message : 'Não foi possível salvar.');
     }
   };
+  const stop = async () => {
+    try {
+      await api.stopBudget(line.scope, line.name, month);
+      setEditing(false);
+      onChanged();
+    } catch (e) {
+      onError(e instanceof Error ? e.message : 'Não foi possível salvar.');
+    }
+  };
   const over = line.used !== null && line.used > 1;
   const params = line.scope === 'category' ? { category: line.name, from: `${month}-01`, netSpending: 'true' } : undefined;
   return (
     <li class="budget-line">
       <div class="budget-head">
         {params ? (
-          <Go class="grow clip wrap-phone" page="transactions" params={{ ...params, to: `${month}-${String(new Date(Date.UTC(Number(month.slice(0, 4)), Number(month.slice(5, 7)), 0)).getUTCDate()).padStart(2, '0')}` }}>
+          <Go class="grow wrap-name" page="transactions" params={{ ...params, to: `${month}-${String(new Date(Date.UTC(Number(month.slice(0, 4)), Number(month.slice(5, 7)), 0)).getUTCDate()).padStart(2, '0')}` }}>
             {line.name}
           </Go>
         ) : (
-          <span class="grow clip wrap-phone">
+          <span class="grow wrap-name">
             {line.name} <span class="badge muted">grupo</span>
           </span>
         )}
@@ -57,10 +66,10 @@ function Line({ line, month, hidden, onChanged, onError }: { line: BudgetLine; m
           <Meter fraction={line.used ?? 0} tip={`${percent(line.used ?? 0)} usado`} color={over ? 'var(--bad)' : line.pace > line.budget ? 'var(--warn)' : undefined} />
           <div class={`muted budget-note${!over && line.pace > line.budget ? ' warn-text' : ''}`}>
             {percent(line.used ?? 0)} usado
-            {line.pace > line.budget && line.actual <= line.budget ? ` · no ritmo de ${brl(line.pace, hidden)} até o fim do mês` : ''}
-            {over ? ` · ${brl(line.actual - line.budget, hidden)} acima do limite` : ''}
-            {line.source === 'recurring' ? ' · vale dos meses anteriores' : ''}
+            {line.expected > 0 ? ` · faltam ${brl(line.expected, hidden)} esperados` : ''}
+            {over ? ` · ${brl(line.actual - line.budget, hidden)} acima do limite` : line.pace > line.budget ? ` · previsto fechar em ${brl(line.pace, hidden)}` : ''}
             {line.previous > 0 ? ` · mês passado ${brl(line.previous, hidden)}` : ''}
+            {line.recurring && <span class="badge muted" data-tip={line.source === 'recurring' ? 'Vale dos meses anteriores e segue nos próximos' : 'Repete nos meses seguintes'}>repete</span>}
           </div>
         </>
       )}
@@ -76,6 +85,11 @@ function Line({ line, month, hidden, onChanged, onError }: { line: BudgetLine; m
           {line.budget !== null && line.source === 'month' && (
             <button class="icon small" onClick={() => void save(null)}>
               Remover
+            </button>
+          )}
+          {line.budget !== null && line.recurring && (
+            <button class="icon small" title="Sem limite neste mês e nos seguintes. Os meses anteriores ficam como estão." onClick={() => void stop()}>
+              Parar de repetir daqui
             </button>
           )}
         </div>
@@ -198,7 +212,7 @@ export function BudgetsPage({ route, now, hidden }: { route: Route; now: Date; h
   return (
     <div class="page-body">
       <h1 class="page-title">Orçamento</h1>
-      <div class="note">O orçamento é um teto de gasto por mês, para uma categoria ou um grupo. A barra mostra quanto já foi gasto e o ritmo até o fim do mês. A renda fixa e o que sobra depois das faturas ficam em Cartões, aba Futuras e parcelas.</div>
+      <div class="note">O orçamento é um teto de gasto por mês, para uma categoria ou um grupo. A barra mostra quanto já foi gasto. A previsão soma o que ainda falta (contas que se repetem e compromissos) ao ritmo do resto dos gastos. A renda fixa e o que sobra depois das faturas ficam em Cartões, aba Futuras e parcelas.</div>
       <div class="period">
         <button class="icon small" onClick={() => go(addMonths(month, -1))} aria-label="Mês anterior">
           ‹
@@ -229,7 +243,7 @@ export function BudgetsPage({ route, now, hidden }: { route: Route; now: Date; h
             {data.totals.budget > 0 && <Meter fraction={data.totals.budget > 0 ? data.totals.actual / data.totals.budget : 0} color={data.totals.actual > data.totals.budget ? 'var(--bad)' : data.totals.pace > data.totals.budget ? 'var(--warn)' : undefined} />}
             {data.elapsedDays > 0 && data.elapsedDays < data.totalDays && data.totals.budget > 0 && (
               <div class={data.totals.pace > data.totals.budget ? 'muted warn-text' : 'muted'}>
-                Dia {data.elapsedDays} de {data.totalDays}. No ritmo atual, o mês fecha em {brl(data.totals.pace, hidden)}.
+                Dia {data.elapsedDays} de {data.totalDays}. Previsão para o fim do mês: {brl(data.totals.pace, hidden)}{data.totals.expected > 0 ? `, com ${brl(data.totals.expected, hidden)} de contas e compromissos que ainda faltam` : ''}.
               </div>
             )}
             <div class="links">
@@ -264,7 +278,7 @@ export function BudgetsPage({ route, now, hidden }: { route: Route; now: Date; h
                 {withBudget.length > 0 && (
                   <ul class="budget-grid">
                     {withBudget.map((l) => (
-                      <Line key={`${l.scope}${l.name}${l.budget}`} line={l} month={month} hidden={hidden} onChanged={reload} onError={setMessage} />
+                      <Line key={`${month}|${l.scope}|${l.name}|${l.budget}|${l.source}|${l.recurring}`} line={l} month={month} hidden={hidden} onChanged={reload} onError={setMessage} />
                     ))}
                   </ul>
                 )}
@@ -273,7 +287,7 @@ export function BudgetsPage({ route, now, hidden }: { route: Route; now: Date; h
                     <h3>Gastos sem orçamento <span class="muted">(sem limite definido)</span></h3>
                     <ul class="budget-grid">
                       {withoutBudget.map((l) => (
-                        <Line key={`${l.scope}${l.name}${l.budget}`} line={l} month={month} hidden={hidden} onChanged={reload} onError={setMessage} />
+                        <Line key={`${month}|${l.scope}|${l.name}|${l.budget}|${l.source}|${l.recurring}`} line={l} month={month} hidden={hidden} onChanged={reload} onError={setMessage} />
                       ))}
                     </ul>
                   </>
