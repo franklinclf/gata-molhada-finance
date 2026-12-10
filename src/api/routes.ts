@@ -17,6 +17,7 @@ import { createManual, deleteManual, updateManual, type ManualResult } from './m
 import { compareMonths, isMonth } from './compare.ts';
 import { categoryTrend } from './trends.ts';
 import { benchmarkView } from './benchmarks.ts';
+import { heldNotFree, setHeldFree } from './held.ts';
 import { investmentsView, setMonthlyGoal } from './investments.ts';
 import { addAsset, deleteAsset, netWorth, setAssetValue, updateAsset, type AssetResult } from './networth.ts';
 import { budgetsFor, copyBudgets, createBudgets, setBudget, suggestBudgets, type BudgetResult } from './budgets.ts';
@@ -572,12 +573,13 @@ export function apiRoute(method: string, pathname: string, params: URLSearchPara
         if (method !== 'GET') return methodNotAllowed();
         const hidden = store.listHiddenAccountIds();
         const investment = store.listInvestmentAccountIds();
+        const notFree = heldNotFree(store);
         return {
           status: 200,
           body: {
             items: store.listCanonicalAccounts().map((a) => ({
               id: a.id, institution: a.institution, kind: a.kind, name: a.name, last4: a.last4, balance: a.balance, creditLimit: a.creditLimit,
-              limitGroupId: a.limitGroupId, asOf: a.balanceAsOf, hidden: hidden.has(a.id), investment: investment.has(a.id),
+              limitGroupId: a.limitGroupId, asOf: a.balanceAsOf, hidden: hidden.has(a.id), investment: investment.has(a.id), held: a.investedBalance ?? 0, heldFree: !notFree.has(a.id),
             })),
           },
         };
@@ -585,7 +587,8 @@ export function apiRoute(method: string, pathname: string, params: URLSearchPara
       if (parts.length === 3 && id !== undefined) {
         if (method !== 'PUT') return methodNotAllowed();
         const input = parseBody(body);
-        if (!input || (input.hidden === undefined && input.investment === undefined)) return badRequest('body must be { hidden } or { investment }');
+        if (!input || (input.hidden === undefined && input.investment === undefined && input.heldFree === undefined)) return badRequest('body must be { hidden }, { investment } or { heldFree }');
+        if (input.heldFree !== undefined) return fromMutation(setHeldFree(store, id, input.heldFree, now));
         if (input.investment !== undefined) return fromMutation(setAccountInvestment(store, id, input.investment, now));
         return fromMutation(setAccountHidden(store, id, input.hidden, now));
       }

@@ -60,8 +60,8 @@ export function InvTotalWidget({ now, hidden, config, setConfig, pixels }: Widge
   } else if (data && view === 'value') {
     const series: CompareSeries[] = [];
     if (data.invested.length > 0) series.push({ key: 'invested', label: 'Valor aplicado', color: PALETTE[2]!, step: true, points: data.invested.map((i) => ({ day: i.day, value: i.total })) });
-    const gross = data.history.length > 0 ? data.history.map((h) => ({ day: h.day, value: h.total })) : [{ day: today, value: data.total }];
-    series.push({ key: 'gross', label: 'Valor bruto', color: 'var(--accent)', points: gross.at(-1)?.day === today ? gross : [...gross, { day: today, value: data.total }] });
+    const gross = data.history.length > 0 ? data.history.map((h) => ({ day: h.day, value: h.total })) : [{ day: today, value: data.total - data.liquid }];
+    series.push({ key: 'gross', label: 'Valor bruto', color: 'var(--accent)', points: gross.at(-1)?.day === today ? gross : [...gross, { day: today, value: data.total - data.liquid }] });
     chart = <CompareChart series={series} height={height} format={(v) => brlShort(Math.round(v), hidden)} />;
   }
   if (data && view === 'return' && short && data.withCost.cost > 0 && bench.data) {
@@ -222,7 +222,7 @@ function GroupDetail({ title, value, total, positions, hidden }: { title: string
             <span class="clip">{p.name}</span>
             <span>
               {brl(p.value, hidden)}
-              {p.result !== null && p.cost !== null && p.cost > 0 && <span class={tone(p.result)}> {resultPercent(p.result, p.cost)}</span>}
+              {!p.liquid && p.result !== null && p.cost !== null && p.cost > 0 && <span class={tone(p.result)}> {resultPercent(p.result, p.cost)}</span>}
             </span>
           </li>
         ))}
@@ -403,14 +403,16 @@ function PositionCard({ p, hidden, busy, onHide, onCost }: { p: PositionRow; hid
         </div>
         {p.stale && <span class="badge warn" data-tip={`Dados de ${fullDay(p.referenceDay!)}`}>desatualizada</span>}
         <div class="pos-actions">
-          {p.costFrom !== 'source' && (
+          {!p.liquid && p.costFrom !== 'source' && (
             <IconButton label={p.costFrom === 'owner' ? 'Corrigir custo' : 'Informar custo'} disabled={busy} onClick={() => setEditing(!editing)}>
               <PencilIcon />
             </IconButton>
           )}
-          <IconButton label="Ocultar da carteira" disabled={busy} onClick={() => onHide(p.id, true)}>
-            <EyeOffIcon />
-          </IconButton>
+          {!p.liquid && (
+            <IconButton label="Ocultar da carteira" disabled={busy} onClick={() => onHide(p.id, true)}>
+              <EyeOffIcon />
+            </IconButton>
+          )}
         </div>
       </div>
       <div class="pos-stats">
@@ -418,6 +420,13 @@ function PositionCard({ p, hidden, busy, onHide, onCost }: { p: PositionRow; hid
           <span class="muted">Valor bruto</span>
           <span>{brl(p.value, hidden)}</span>
         </div>
+        {p.liquid ? (
+          <div>
+            <span class="muted">Liquidez</span>
+            <span>Resgate imediato</span>
+          </div>
+        ) : (
+          <>
         <div>
           <span class="muted">Aplicado</span>
           <span>{p.cost !== null ? brl(p.cost, hidden) : '—'}</span>
@@ -439,6 +448,8 @@ function PositionCard({ p, hidden, busy, onHide, onCost }: { p: PositionRow; hid
           <span class="muted">Preço médio</span>
           <span>{average !== null ? brl(average, hidden) : '—'}</span>
         </div>
+          </>
+        )}
         {quote !== null && (
           <div>
             <span class="muted">Cotação</span>
@@ -546,7 +557,7 @@ export function InvPositionsWidget({ now, hidden, config, setConfig }: WidgetPro
 export function InvResultWidget({ now, hidden }: WidgetProps) {
   const { data, error, loading } = useView();
   const [picked, setPicked] = useState<string | null>(null);
-  const ranked = (data?.positions ?? []).filter((p) => p.result !== null && p.cost !== null && p.cost > 0).sort((a, b) => b.result! / b.cost! - a.result! / a.cost!);
+  const ranked = (data?.positions ?? []).filter((p) => !p.liquid && p.result !== null && p.cost !== null && p.cost > 0).sort((a, b) => b.result! / b.cost! - a.result! / a.cost!);
   const current = ranked.find((p) => p.id === picked) ?? null;
   return (
     <Widget title="Resultado por posição" now={now} loading={loading && !data} error={error}>

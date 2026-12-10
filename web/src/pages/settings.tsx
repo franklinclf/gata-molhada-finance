@@ -31,6 +31,17 @@ function AccountsTab({ hidden }: { hidden: boolean }) {
   if (!data) return <Loading error={error} />;
   const byInstitution = new Map<string, typeof data.items>();
   for (const a of data.items) byInstitution.set(a.institution, [...(byInstitution.get(a.institution) ?? []), a]);
+  const markHeldFree = async (id: string, value: boolean, label: string) => {
+    setToggleError(null);
+    setToggled(null);
+    try {
+      await api.setHeldFree(id, value);
+      setToggled(`${label}: o dinheiro guardado ${value ? 'conta como saldo livre' : 'fica só como investimento'}.`);
+      reload();
+    } catch (e) {
+      setToggleError(e instanceof Error ? e.message : 'Não foi possível salvar.');
+    }
+  };
   const toggle = async (id: string, value: boolean, label: string) => {
     setToggleError(null);
     setToggled(null);
@@ -74,9 +85,15 @@ function AccountsTab({ hidden }: { hidden: boolean }) {
                     {a.last4 ? ` •••• ${a.last4}` : ''}
                   </div>
                   <div class="muted">
-                    {a.investment ? 'Conta de investimento' : (KIND[a.kind] ?? a.kind)} · {a.kind === 'credit_card' ? `limite ${brl(a.creditLimit ?? 0, hidden)}` : `saldo ${brl(a.balance, hidden)}`}
+                    {a.investment ? 'Conta de investimento' : (KIND[a.kind] ?? a.kind)} · {a.kind === 'credit_card' ? `limite ${brl(a.creditLimit ?? 0, hidden)}` : `saldo ${brl(a.balance, hidden)}`}{a.held > 0 && ` · guardado ${brl(a.held, hidden)}`}
                   </div>
                 </div>
+                {a.held > 0 && !a.investment && (
+                  <label class="switch" data-tip="O dinheiro que o banco guarda fora do saldo (cofrinho) conta como saldo livre além de investimento. Desligue se o resgate não for imediato.">
+                    <input type="checkbox" aria-label={`Cofrinho de ${institution} ${a.name} conta como saldo livre`} checked={a.heldFree} onChange={(e) => void markHeldFree(a.id, (e.currentTarget as HTMLInputElement).checked, `${a.name}`)} />
+                    <span>Cofrinho livre</span>
+                  </label>
+                )}
                 {a.kind !== 'credit_card' && (
                   <label class="switch">
                     <input type="checkbox" aria-label={`Conta de investimento ${institution} ${a.name}`} checked={a.investment} onChange={(e) => void markInvestment(a.id, (e.currentTarget as HTMLInputElement).checked, `${a.name}`)} />

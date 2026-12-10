@@ -3,6 +3,7 @@ import type { Cents } from '../core/money.ts';
 import { localDay } from '../core/time.ts';
 import type { Store } from '../store/store.ts';
 import { cyclesFor } from './cycles.ts';
+import { heldNotFree, heldOf } from './held.ts';
 import { installments } from './installments.ts';
 import { groupBill, incomeEvents, loanDays, monthlyDays } from './projection.ts';
 import { detectRecurring, isExpected, type RecurringItem } from './recurring.ts';
@@ -46,6 +47,8 @@ export interface OutlookView extends Stamped {
   daysLeft: number;
   /** Money in the bank accounts now. */
   balance: Cents;
+  /** Money held outside the balance (a piggy bank) that counts as free to spend. Already in `free` and in the projected balances, not in `balance`. */
+  heldFree: Cents;
   /** Money still expected to arrive until the end of the month. */
   expectedIn: { total: Cents; items: OutlookEvent[]; source: 'registered' | 'recurring' | 'none'; explain: string };
   /** Card bills and recurring bank payments that fall until the end of the month. */
@@ -99,6 +102,9 @@ export function outlook(store: Store, now: Date, opts: ViewOptions = {}): Outloo
   const bankAccounts = accounts.filter((a) => a.kind !== 'credit_card' && !investmentIds.has(a.id));
   const cardAccounts = accounts.filter((a) => a.kind === 'credit_card');
   const balance = bankAccounts.reduce((s, a) => s + a.balance, 0);
+  // Money held outside the balance that the owner counts as free (a piggy bank): it covers payments and adds to what is free to spend.
+  const notFree = heldNotFree(store);
+  const heldFree = heldOf(bankAccounts, investmentIds).filter(({ account }) => !notFree.has(account.id)).reduce((s, h) => s + h.value, 0);
   // A marked item with no monthly rhythm, or one that stopped, is listed on its screen but not expected here.
   const recurring = detectRecurring(store, now, opts).filter(isExpected);
 
@@ -165,7 +171,7 @@ export function outlook(store: Store, now: Date, opts: ViewOptions = {}): Outloo
 
   // Walk the days. On the same day the money that arrives is placed first, then the payments, larger ones first.
   events.sort((a, b) => a.day.localeCompare(b.day) || (a.direction === b.direction ? b.amount - a.amount : a.direction === 'in' ? -1 : 1) || a.name.localeCompare(b.name));
-  let running = balance;
+  let running = balance + heldFree;
   let outTotal = 0;
   const timeline: OutlookEvent[] = events.map((e) => {
     const balanceBefore = running;
@@ -183,7 +189,7 @@ export function outlook(store: Store, now: Date, opts: ViewOptions = {}): Outloo
   const bills = outgoing.filter((e) => e.kind === 'bill');
   const fixedOut = outgoing.filter((e) => e.kind === 'recurring');
   const after = timeline.filter((e) => e.afterMonth && e.kind === 'bill');
-  const freeValue = balance + sum(incoming) - sum(outgoing);
+  const freeValue = balance + heldFree + sum(incoming) - sum(outgoing);
   const daysLeft = Math.max(1, Math.round((Date.parse(`${monthEnd}T00:00:00Z`) - Date.parse(`${today}T00:00:00Z`)) / 86_400_000) + 1);
 
   // Committed share of the monthly income. Card recurring items count here (it is a monthly weight, not cash timing).
@@ -203,6 +209,7 @@ export function outlook(store: Store, now: Date, opts: ViewOptions = {}): Outloo
     monthEnd,
     daysLeft,
     balance,
+    heldFree,
     expectedIn: {
       total: sum(incoming),
       items: incoming,
@@ -225,7 +232,7 @@ export function outlook(store: Store, now: Date, opts: ViewOptions = {}): Outloo
     free: {
       value: freeValue,
       perDay: freeValue > 0 ? Math.floor(freeValue / daysLeft) : null,
-      explain: 'Saldo das contas, mais o que ainda deve entrar, menos o que vence até o fim do mês. Compras novas no cartão e gastos do dia a dia não estão descontados.',
+      explain: 'Saldo das contas, mais o dinheiro guardado de resgate imediato (cofrinho), mais o que ainda deve entrar, menos o que vence até o fim do mês. Compras novas no cartão e gastos do dia a dia não estão descontados.',
     },
     lowest,
     timeline,
