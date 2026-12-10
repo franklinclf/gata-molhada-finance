@@ -1264,3 +1264,9 @@ input[type='checkbox']:indeterminate::before { transform: scale(1); clip-path: p
 .tree-tools { margin-bottom: 6px; }
 .tree-children > .tree-node > .rule-list { margin-left: 22px; margin-top: 2px; }
 .cash-side .summary > div:last-child:nth-child(odd) { grid-column: 1 / -1; }
+
+/* A reading row wraps inside a narrow card instead of running past its edge. */
+.rows li.source-row { flex-wrap: wrap; row-gap: 4px; }
+.rows li.source-row > .grow { flex: 1 1 180px; min-width: 0; }
+.rows li.source-row .source-next { white-space: normal; }
+.rows li.source-row .link-form { flex-basis: 100%; }

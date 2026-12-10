@@ -121,3 +121,19 @@ test('freshness and findings answer from the store', () => {
   assert.deepEqual(views.freshness(store, NOW).sources, []);
   assert.deepEqual(views.findings(store, false), []);
 });
+
+test('a bank gets its own Meu Pluggy page, only pages of meu.pluggy.ai are kept, and a bank without one says so', () => {
+  const store = seeded();
+  store.registerSource({ id: 'pluggy', kind: 'test', capabilities: {} }, NOW.toISOString());
+  for (const institution of ['Banco Um', 'Banco Dois']) store.upsertFreshness({ sourceId: 'pluggy', institution, lastUpdatedAt: NOW.toISOString(), observedAt: NOW.toISOString() });
+  const link = (institution: string, url: unknown) => apiRoute('PUT', '/api/connection-links', new URLSearchParams(), store, NOW, JSON.stringify({ institution, url }))?.status;
+  assert.equal(link('Banco Um', 'https://meu.pluggy.ai/connections/abc'), 200);
+  assert.equal(link('Banco Um', 'https://evil.example/connections/abc'), 400);
+  assert.equal(link('Banco Um', 'https://meu.pluggy.ai.evil.example/x'), 400);
+  assert.equal(link('Banco Um', 'http://meu.pluggy.ai/x'), 400);
+  assert.equal(link('Nenhum', 'https://meu.pluggy.ai/connections/abc'), 404);
+  const rows = new Map(views.freshness(store, NOW).sources.map((s) => [s.institution, s]));
+  assert.deepEqual([rows.get('Banco Um')!.hasLink, rows.get('Banco Um')!.link, rows.get('Banco Dois')!.hasLink], [true, 'https://meu.pluggy.ai/connections/abc', false]);
+  assert.equal(link('Banco Um', null), 200);
+  assert.equal(views.freshness(store, NOW).sources.find((s) => s.institution === 'Banco Um')!.hasLink, false);
+});

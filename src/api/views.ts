@@ -679,7 +679,7 @@ const CONSENT_WARNING_DAYS = 30;
 export interface FreshnessView {
   generatedAt: string;
   health: HealthIssue[];
-  sources: Array<{ sourceId: string; institution: string; lastUpdatedAt: string; observedAt: string; quotaExhausted: boolean; consentExpiresAt: string | null; nextSyncAt: string | null; /** Hours between reads the source is expected to keep. */ expectedEveryHours: number; /** The last read is older than the expected rhythm allows: the sync is stuck, not just a day old. */ late: boolean; /** A change was seen and the app is still reading it. */ syncing: boolean; /** The page of this connection at Meu Pluggy, where the owner can update it. */ link: string }>;
+  sources: Array<{ sourceId: string; institution: string; lastUpdatedAt: string; observedAt: string; quotaExhausted: boolean; consentExpiresAt: string | null; nextSyncAt: string | null; /** Hours between reads the source is expected to keep. */ expectedEveryHours: number; /** The last read is older than the expected rhythm allows: the sync is stuck, not just a day old. */ late: boolean; /** A change was seen and the app is still reading it. */ syncing: boolean; /** The page of this connection at Meu Pluggy, where the owner can update it. */ link: string; /** The owner gave this bank's own page, so the link opens its connection (otherwise it is the general list). */ hasLink: boolean }>;
   /** Sources whose refresh the owner can ask for through the API (POST /api/sources/refresh). Empty when there is none. */
   refreshOnDemand: string[];
   /** Connections the provider said need the owner (login expired, consent to renew). */
@@ -706,7 +706,7 @@ export function freshness(store: Store, now: Date, refreshOnDemand: string[] = [
     generatedAt: now.toISOString(),
     refreshOnDemand,
     health: dataHealth(store, now),
-    sources: store.listFreshness().map((f) => ({ sourceId: f.sourceId, institution: f.institution, lastUpdatedAt: f.lastUpdatedAt, observedAt: f.observedAt, quotaExhausted: f.quotaExhausted === true, consentExpiresAt: f.consentExpiresAt ?? null, nextSyncAt: f.nextSyncAt ?? null, expectedEveryHours: EXPECTED_READ_HOURS, late: isLate(f.lastUpdatedAt, now), syncing: store.getSetting(pendingSyncKey(f.sourceId)) === '1', link: meuPluggyLinks(store)[f.institution] ?? MEU_PLUGGY_CONNECTIONS })),
+    sources: store.listFreshness().map((f) => ({ sourceId: f.sourceId, institution: f.institution, lastUpdatedAt: f.lastUpdatedAt, observedAt: f.observedAt, quotaExhausted: f.quotaExhausted === true, consentExpiresAt: f.consentExpiresAt ?? null, nextSyncAt: f.nextSyncAt ?? null, expectedEveryHours: EXPECTED_READ_HOURS, late: isLate(f.lastUpdatedAt, now), syncing: store.getSetting(pendingSyncKey(f.sourceId)) === '1', link: meuPluggyLinks(store)[f.institution] ?? MEU_PLUGGY_CONNECTIONS, hasLink: meuPluggyLinks(store)[f.institution] !== undefined })),
     connectionAlerts: Object.values(readAlerts(store)).sort((a, b) => a.institution.localeCompare(b.institution)),
     quota: quotaReport(store, now),
   };
@@ -730,3 +730,25 @@ function investmentIssues(store: Store, now: Date): Array<{ id: string; message:
   return issues;
 }
 
+
+const MAX_LINK = 300;
+
+/** Saves (or, with null, removes) the page of one bank's connection at Meu Pluggy. Only pages of meu.pluggy.ai are accepted. */
+export function setMeuPluggyLink(store: Store, institution: unknown, url: unknown, now: Date): { ok: true } | { ok: false; status: number; error: string } {
+  if (typeof institution !== 'string' || !store.listFreshness().some((f) => f.institution === institution)) return { ok: false, status: 404, error: 'not_found' };
+  const links = meuPluggyLinks(store);
+  if (url === null) delete links[institution];
+  else {
+    if (typeof url !== 'string' || url.length > MAX_LINK) return { ok: false, status: 400, error: 'url must be text of up to 300 characters, or null' };
+    let parsed: URL;
+    try {
+      parsed = new URL(url.trim());
+    } catch {
+      return { ok: false, status: 400, error: 'url must be a link to a page of meu.pluggy.ai' };
+    }
+    if (parsed.protocol !== 'https:' || parsed.hostname !== 'meu.pluggy.ai' || parsed.username !== '' || parsed.password !== '') return { ok: false, status: 400, error: 'url must be a link to a page of meu.pluggy.ai' };
+    links[institution] = parsed.href;
+  }
+  store.setSetting(MEU_PLUGGY_LINKS_KEY, JSON.stringify(links), now.toISOString());
+  return { ok: true };
+}
