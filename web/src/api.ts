@@ -257,6 +257,9 @@ export const api = {
   budgets: (month: string) => request<BudgetsView>(`/api/budgets${query({ month })}`),
   setBudget: (scope: 'category' | 'group', name: string, month: string, amount: number | null, recurring: boolean) =>
     request<Record<string, never>>('/api/budgets', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ scope, name, month, amount, recurring }) }),
+  /** No limit from this month on: ends a budget that repeats from an earlier month. */
+  stopBudget: (scope: 'category' | 'group', name: string, month: string) =>
+    request<Record<string, never>>('/api/budgets', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ scope, name, month, stop: true }) }),
   budgetSuggestions: (month: string, months: number) => request<{ items: SuggestionLine[] }>(`/api/budgets/suggestions${query({ month, months })}`),
   createBudgets: (month: string, items: Array<{ name: string; amount: number }>) =>
     request<{ created: number }>('/api/budgets/batch', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ month, items }) }),

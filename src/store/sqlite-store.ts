@@ -1240,13 +1240,13 @@ export function openSqliteStore(path: string, migrationsDir: string): Store {
     },
 
     listBudgets(): BudgetRow[] {
-      const rows = db.prepare('SELECT scope, name, month, amount, recurring FROM budgets ORDER BY scope, name, month').all() as Array<{ scope: BudgetScope; name: string; month: string; amount: number; recurring: number }>;
-      return rows.map((r) => ({ scope: r.scope, name: r.name, month: r.month, amount: r.amount, recurring: r.recurring === 1 }));
+      const rows = db.prepare('SELECT scope, name, month, amount, recurring, ended FROM budgets ORDER BY scope, name, month').all() as Array<{ scope: BudgetScope; name: string; month: string; amount: number; recurring: number; ended: number }>;
+      return rows.map((r) => ({ scope: r.scope, name: r.name, month: r.month, amount: r.amount, recurring: r.recurring === 1, ended: r.ended === 1 }));
     },
 
-    setBudget(scope: BudgetScope, name: string, month: string, amount: number | null, recurring: boolean, now: string): void {
+    setBudget(scope: BudgetScope, name: string, month: string, amount: number | null, recurring: boolean, now: string, ended = false): void {
       if (amount === null) db.prepare('DELETE FROM budgets WHERE scope = ? AND name = ? AND month = ?').run(scope, name, month);
-      else db.prepare('INSERT INTO budgets (scope, name, month, amount, recurring, updated_at) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(scope, name, month) DO UPDATE SET amount = excluded.amount, recurring = excluded.recurring, updated_at = excluded.updated_at').run(scope, name, month, amount, recurring ? 1 : 0, now);
+      else db.prepare('INSERT INTO budgets (scope, name, month, amount, recurring, ended, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT(scope, name, month) DO UPDATE SET amount = excluded.amount, recurring = excluded.recurring, ended = excluded.ended, updated_at = excluded.updated_at').run(scope, name, month, amount, recurring ? 1 : 0, ended ? 1 : 0, now);
     },
 
     listRules(): Rule[] {
