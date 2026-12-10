@@ -3,7 +3,7 @@ import type { Cents } from '../core/money.ts';
 import { localDay } from '../core/time.ts';
 import type { Store } from '../store/store.ts';
 import { cyclesFor } from './cycles.ts';
-import { heldNotFree, heldOf } from './held.ts';
+import { heldTotals } from './held.ts';
 import { installments } from './installments.ts';
 import { groupBill, incomeEvents, loanDays, monthlyDays } from './projection.ts';
 import { detectRecurring, isExpected, type RecurringItem } from './recurring.ts';
@@ -103,8 +103,7 @@ export function outlook(store: Store, now: Date, opts: ViewOptions = {}): Outloo
   const cardAccounts = accounts.filter((a) => a.kind === 'credit_card');
   const balance = bankAccounts.reduce((s, a) => s + a.balance, 0);
   // Money held outside the balance that the owner counts as free (a piggy bank): it covers payments and adds to what is free to spend.
-  const notFree = heldNotFree(store);
-  const heldFree = heldOf(bankAccounts, investmentIds).filter(({ account }) => !notFree.has(account.id)).reduce((s, h) => s + h.value, 0);
+  const heldFree = heldTotals(store, bankAccounts, investmentIds).free;
   // A marked item with no monthly rhythm, or one that stopped, is listed on its screen but not expected here.
   const recurring = detectRecurring(store, now, opts).filter(isExpected);
 

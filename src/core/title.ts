@@ -52,6 +52,8 @@ function operationOf(text: string): string | null {
  */
 export function titleOf(t: TitleInput): string {
   const out = t.amount < 0;
+  // What a piggy bank pays on its balance is a yield, not money put in.
+  if (t.role === null && !out && /^rendimento_aplic_financeira$/.test((t.operation ?? '').toLowerCase()) && /piggybank|cofrinho/.test(normalizeName(t.description))) return 'Rendimento do cofrinho';
   if (t.role === 'card_payment') return 'Pagamento de fatura';
   if (t.role === 'loan_payment') return t.amount > 0 ? 'Empréstimo recebido' : 'Pagamento de empréstimo';
   if (t.role === 'own_transfer') return out ? 'Transferência para suas contas' : 'Transferência de suas contas';

@@ -323,3 +323,20 @@ test('money a bank keeps outside the balance is a position of immediate liquidit
   assert.deepEqual([off.heldFree, base - off.free.value], [0, 250000]);
   assert.equal(apiRoute('PUT', '/api/accounts/bank', new URLSearchParams(), store, NOW, JSON.stringify({ heldFree: 'yes' }))?.status, 400);
 });
+
+test('a piggy bank credit that is tiny next to what it holds is its yield, and the held money shows in the balances and the calendar', async () => {
+  const { effectiveTransactions } = await import('../../src/api/scope.ts');
+  const { calendar } = await import('../../src/api/calendar.ts');
+  const store = openSqliteStore(':memory:', MIGRATIONS);
+  store.registerSource({ id: 'pluggy', kind: 'test', capabilities: {} }, T);
+  store.replaceCanonicalAccounts([{ ...account('bank', 'Banco', 10000), investedBalance: 250000 }], [], T);
+  const list = [tx('yield', 'bank', '2026-12-05', 95, 'Fintech_Payment_optimization_piggybank', 'Atividades de empreendedorismo'), tx('aporte', 'bank', '2026-12-04', 247157, 'Fintech_Payment_optimization_piggybank', 'Atividades de empreendedorismo')];
+  store.replaceCanonicalTransactions(list, list.map((t) => ({ sourceId: 'pluggy', externalId: `e-${t.id}`, transactionId: t.id, matchPass: 0 })), T);
+  const rows = new Map(effectiveTransactions(store, {}).map((t) => [t.id, t]));
+  assert.deepEqual([rows.get('yield')!.role, rows.get('yield')!.title], [null, 'Rendimento do cofrinho']);
+  assert.deepEqual([rows.get('aporte')!.role, rows.get('aporte')!.title], ['investment', 'Aporte no cofrinho']);
+  const view = balances(store, NOW);
+  assert.deepEqual([view.total, view.held, view.heldFree, view.accounts[0]!.held], [10000, 250000, 250000, 250000]);
+  assert.equal(calendar(store, '2026-12', NOW).heldFree, 250000);
+  assert.equal(investmentsView(store, NOW).months.find((m) => m.month === '2026-12')!.yield, 95);
+});

@@ -57,6 +57,7 @@ function Balances({ now, hidden, focusIncome, prefill }: { now: Date; hidden: bo
         <>
           <div class="panel">
             <div class="big">{brl(data.total, hidden)}</div>
+            {data.held > 0 && <div class="muted">+ {brl(data.held, hidden)} guardados em cofrinhos{data.heldFree < data.held ? `, ${brl(data.heldFree, hidden)} contam como saldo livre` : ', todos contam como saldo livre'}</div>}
             <StackBar parts={data.institutions.map((i, n) => ({ value: Math.max(i.balance, 0), color: PALETTE[n % PALETTE.length]!, label: i.institution }))} />
             {data.institutions.some((i) => i.balance < 0) && <div class="note">Saldo negativo fica fora da barra, mas entra no total: {data.institutions.filter((i) => i.balance < 0).map((i) => i.institution).join(', ')}.</div>}
           </div>
@@ -107,6 +108,12 @@ function Balances({ now, hidden, focusIncome, prefill }: { now: Date; hidden: bo
                       <strong>{brl(a.balance, hidden)}</strong>
                     </li>
                   ))}
+                {data.accounts.filter((a) => a.institution === inst.institution && a.held > 0).map((a) => (
+                  <li key={`held-${a.id}`}>
+                    <span class="grow muted">Cofrinho</span>
+                    <span class="muted">{brl(a.held, hidden)}</span>
+                  </li>
+                ))}
               </ul>
             </section>
           ))}

@@ -11,7 +11,7 @@ import { namedTitle, titleOf } from '../core/title.ts';
 import { namesWithSeries } from './series.ts';
 import { merchantOf } from '../core/merchant.ts';
 import { investmentMoves } from './investment-accounts.ts';
-import { counterpartyOf, evidenceRole, isInvestmentCost, isYield, ownerNames, roleOf, slipBillPayments, type Role } from './roles.ts';
+import { counterpartyOf, evidenceRole, isInvestmentCost, isPiggybank, isYield, ownerNames, roleOf, slipBillPayments, type Role } from './roles.ts';
 import { publishedSourceBills } from './cycles.ts';
 import { matchAllLoans, matchProceeds } from './loans.ts';
 import type { Store, StoredSourceBill } from '../store/store.ts';
@@ -146,6 +146,9 @@ function bankBillOf(parties: Parties | undefined, billMonth: Map<string, string>
   return (parties?.billId ? billMonth.get(parties.billId) : undefined) ?? parties?.billForecast ?? null;
 }
 
+/** A credit of up to 1/500 (0,2%) of what a piggy bank holds, with no operation named, is its daily yield. */
+const YIELD_SHARE_DENOMINATOR = 500;
+
 export function effectiveTransactions(
   store: Store,
   /** `withoutLoans` skips the pass that marks loan installments: the loan view needs the rows as they are before it. */
@@ -181,11 +184,15 @@ export function effectiveTransactions(
     store.listCanonicalTransactions({ includeExcluded: false }).filter((t) => !cardIds.has(t.accountId)).map((t) => ({ id: t.id, day: localDay(t.occurredAt), amount: t.amount, labels: mergeLabels(t.category, labelsOf.get(t.id)), description: t.description })),
     bills,
   );
+  const heldBalances = new Map(store.listCanonicalAccounts().filter((a) => (a.investedBalance ?? 0) > 0).map((a) => [a.id, a.investedBalance!] as const));
   // Rows are built for every account, so the other side of a move to a hidden account is found the same way on every screen.
   const built: EffectiveTransaction[] = all
     .map((t) => {
       const labels = mergeLabels(t.category, labelsOf.get(t.id));
       const parties = partiesOf.get(t.id);
+      // A piggy bank's daily yield comes from some sources with no operation, looking like money put in. A credit this small next to what the piggy bank holds is the yield.
+      const held = heldBalances.get(t.accountId);
+      const operationNamed = parties?.operation ?? (held !== undefined && t.amount > 0 && isPiggybank(t.description) && t.amount * YIELD_SHARE_DENOMINATOR <= held ? 'RENDIMENTO_APLIC_FINANCEIRA' : null);
       const counterparty = counterpartyFor(t.amount, parties, people);
       let category = t.category;
       let origin: CategoryOrigin = 'source';
@@ -195,7 +202,7 @@ export function effectiveTransactions(
       const suggested = ai.get(ruleKey(t.description));
       if (override !== undefined) [category, origin] = [override, 'override'];
       else if (rule !== undefined) [category, origin] = [rule, 'rule'];
-      else if (engineRules.length > 0 && (engineHit = categoryFromRules(ruleSubjectOf({ ...t, counterparty, sourceLabels: labels, operation: parties?.operation ?? null, mcc: parties?.mcc ?? null, role: evidenceRole(labels, t.description, parties?.operation ?? null) }, institutionOf.get(t.accountId) ?? ''), engineRules, regexes))) [category, origin] = [engineHit.category, 'rule'];
+      else if (engineRules.length > 0 && (engineHit = categoryFromRules(ruleSubjectOf({ ...t, counterparty, sourceLabels: labels, operation: operationNamed, mcc: parties?.mcc ?? null, role: evidenceRole(labels, t.description, operationNamed) }, institutionOf.get(t.accountId) ?? ''), engineRules, regexes))) [category, origin] = [engineHit.category, 'rule'];
       // A tax slip is a tax whatever the source called it (one source labels federal tax slips as fixed income).
       else if (TAX_SLIP.test(normalizeName(t.description))) category = 'Impostos e taxas';
       else if (labels.some((l) => mapSourceCategory(l) !== null)) category = labels.map((l) => mapSourceCategory(l)).find((c) => c !== null) ?? category;
@@ -208,13 +215,15 @@ export function effectiveTransactions(
       // A condition rule matches on text and amounts, so on its own it must not turn a card payment into spending. Only a rule that names a role category sets the role.
       const roleOrigin: CategoryOrigin = engineHit && !ROLE_CATEGORY_NAMES.has(category ?? '') ? 'ai' : origin;
       // The other side's document is the owner's on a Pix, a TED or anything the source calls a transfer (some come as "OUTROS"). A yield is income even when the source names the owner as payer.
-      const operation = parties?.operation ?? '';
+      const operation = operationNamed ?? '';
       const ownerDocument = counterparty?.isOwner === true && (/^(pix|ted|transferencia)/i.test(operation) || (!/^rendimento/i.test(operation) && /transfer/i.test(`${labels.join(' ')} ${t.description}`)));
-      const role = roleOf({ sourceCategory: t.category, labels, description: t.description, operation: parties?.operation ?? null, category, categoryOrigin: roleOrigin, owners, ownerDocument, card: cardIds.has(t.accountId) }) ?? (slipPayments.has(t.id) && (origin === 'source' || origin === 'ai') ? 'card_payment' : null);
+      const role = roleOf({ sourceCategory: t.category, labels, description: t.description, operation: operationNamed, category, categoryOrigin: roleOrigin, owners, ownerDocument, card: cardIds.has(t.accountId) }) ?? (slipPayments.has(t.id) && (origin === 'source' || origin === 'ai') ? 'card_payment' : null);
       // What the source or the AI called it must agree with what it is for the arithmetic.
       if (role && (origin === 'source' || origin === 'ai' || engineHit)) category = ROLE_CATEGORY[role];
       // A source label that names a role ("Fixed income" on a tax slip, "Investments" on a card purchase) without being one says nothing true: the owner picks.
-      else if (!role && origin === 'source' && category !== null && ROLE_CATEGORY_NAMES.has(category)) category = isYield(t.description, parties?.operation ?? null) ? 'Renda' : isInvestmentCost(t.description) ? 'Impostos e taxas' : null;
+      else if (!role && origin === 'source' && category !== null && ROLE_CATEGORY_NAMES.has(category)) category = isYield(t.description, operationNamed) ? 'Renda' : isInvestmentCost(t.description) ? 'Impostos e taxas' : null;
+      // A yield the app recognized by its size (no source named the operation) is income, whatever generic label the source gave it.
+      if (!role && origin === 'source' && operationNamed !== null && operationNamed !== (parties?.operation ?? null)) category = 'Renda';
       // The owner renamed or merged this category: the new name shows everywhere. A card payment, a move between your accounts and an investment keep their fixed names.
       if (category !== null && !ROLE_CATEGORY_NAMES.has(category)) category = resolveAlias(aliases, category);
       // The owner's word about the status wins over the source's. Calling a set-aside pending entry posted brings it back into the totals.
@@ -228,7 +237,7 @@ export function effectiveTransactions(
       const byBill = word?.status == null && t.status === 'pending' && role === null && bill !== undefined && (billCycle !== null ? bill.months.has(billCycle) : localDay(t.occurredAt) <= bill.lastClosing);
       const status = word?.status ?? (byBill ? 'posted' : t.status);
       const revived = word?.status === 'posted' && t.state === 'stale_pending';
-      return { ...t, status, state: revived ? 'single_source' : t.state, excluded: revived ? false : t.excluded, installment, category, categoryOrigin: origin, sourceCategory: t.category, sourceLabels: labels, role, counterparty, mcc: parties?.mcc ?? null, operation: parties?.operation ?? null, foreign: parties?.foreign ?? null, reversal: null, billCycle, billByBank: word?.cycleKey == null && bankBill !== null, statusByUser: word?.status != null, statusByBill: byBill, title: titleOf({ description: t.description, amount: t.amount, role, operation: parties?.operation ?? null, counterparty }), customName: null };
+      return { ...t, status, state: revived ? 'single_source' : t.state, excluded: revived ? false : t.excluded, installment, category, categoryOrigin: origin, sourceCategory: t.category, sourceLabels: labels, role, counterparty, mcc: parties?.mcc ?? null, operation: operationNamed, foreign: parties?.foreign ?? null, reversal: null, billCycle, billByBank: word?.cycleKey == null && bankBill !== null, statusByUser: word?.status != null, statusByBill: byBill, title: titleOf({ description: t.description, amount: t.amount, role, operation: operationNamed, counterparty }), customName: null };
     });
   const mirrored = ownMirrors(built, cardIds);
   // A move to or from an investment account is money put into or taken out of investments (the account's own side reads "Aporte" or "Resgate" from the account's point of view).
