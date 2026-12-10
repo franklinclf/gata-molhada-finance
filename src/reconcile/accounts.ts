@@ -26,6 +26,12 @@ interface Keys {
   loose: Set<string>;
 }
 
+/**
+ * How many days-and-amounts two cards must share to be one card under two labels. A PDF statement names the issuer
+ * ("Bradesco") where the connection is named by the owner ("Bradescard"), so the institutions differ for one card.
+ */
+const SAME_CARD_MIN_SHARED = 3;
+
 const KIND_ORDER: Record<AccountKind, number> = { checking: 0, savings: 1, credit_card: 2 };
 
 function hashId(prefix: string, text: string): string {
@@ -118,7 +124,9 @@ function bestPlacement(clusters: Cluster[], group: SourceAccount[], sourceId: So
       if (member.kind !== cluster.kind) continue;
       const sameInstitution = institutionKey(member.institution) === cluster.institutionKey;
       const s = score(cluster, keys.get(member.externalId));
-      if (!sameInstitution && !(twins && s > 0)) continue;
+      // Another label for the same card: the same last four digits and enough shared transactions that chance is out.
+      const sameCard = member.kind === 'credit_card' && member.last4 !== null && cluster.members.some((m) => m.account.last4 === member.last4) && overlap(cluster.loose, keys.get(member.externalId)?.loose ?? new Set()) >= SAME_CARD_MIN_SHARED;
+      if (!sameInstitution && !sameCard && !(twins && s > 0)) continue;
       if (s === 0) continue;
       const better =
         best === null || s > best.score || (s === best.score && sameInstitution && !best.sameInstitution);
@@ -143,8 +151,13 @@ function bestPlacement(clusters: Cluster[], group: SourceAccount[], sourceId: So
   // of a bank that share the digits are left apart, since the match would be a guess.
   for (const member of group) {
     if (member.kind !== 'credit_card' || !member.last4) continue;
+    // Under another label (a statement says "Bradesco", the connection "Bradescard") the card also needs the same name.
+    const sameName = (m: Member) => normalizeName(m.account.name) === normalizeName(member.name);
     const same = clusters.filter(
-      (c) => c.kind === member.kind && c.institutionKey === institutionKey(member.institution) && !c.members.some((m) => m.sourceId === sourceId) && c.members.some((m) => m.account.last4 === member.last4),
+      (c) =>
+        c.kind === member.kind &&
+        !c.members.some((m) => m.sourceId === sourceId) &&
+        c.members.some((m) => m.account.last4 === member.last4 && (c.institutionKey === institutionKey(member.institution) || sameName(m))),
     );
     if (same.length === 1) return { cluster: same[0] as Cluster, member };
   }
@@ -179,10 +192,21 @@ export function reconcileAccounts(views: SourceView[], pins: readonly AccountPin
 
   for (const view of ordered) {
     const keys = keysByAccount(view);
+    // Cards of one statement that the owner tied to one card go together, even when that card was renamed or reconnected
+    // (its id no longer exists): once one of them is placed, the others join the same cluster.
+    const byPinTarget = new Map<string, Cluster>();
     for (const group of groupDuplicates(view.accounts)) {
-      const placement = pinnedPlacement(clusters, group, view.sourceId, pins) ?? bestPlacement(clusters, group, view.sourceId, keys);
+      const pin = pins.find((p) => p.sourceId === view.sourceId && group.some((m) => m.externalId === p.externalId));
+      const pinKey = pin ? `${pin.targetSourceId}|${pin.targetExternalId}` : null;
+      const found = pinKey === null ? undefined : byPinTarget.get(pinKey);
+      const sibling = found && found.kind === group[0]?.kind ? found : undefined;
+      const placement =
+        pinnedPlacement(clusters, group, view.sourceId, pins) ??
+        (sibling ? { cluster: sibling, member: group.find((m) => m.externalId === pin?.externalId) ?? (group[0] as SourceAccount) } : null) ??
+        bestPlacement(clusters, group, view.sourceId, keys);
       if (placement) {
         addMember(placement.cluster, view, placement.member, group, keys);
+        if (pinKey !== null) byPinTarget.set(pinKey, placement.cluster);
         continue;
       }
       const representative = pickRepresentative(view, group);
@@ -196,6 +220,7 @@ export function reconcileAccounts(views: SourceView[], pins: readonly AccountPin
       };
       addMember(cluster, view, representative, group, keys);
       clusters.push(cluster);
+      if (pinKey !== null) byPinTarget.set(pinKey, cluster);
     }
   }
 
