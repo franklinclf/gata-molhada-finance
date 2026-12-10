@@ -288,9 +288,11 @@ export function StatusPage({ now, hidden, embedded = false }: { now: Date; hidde
                     ) : (
                       <span class="badge warn" data-tip="O app não sabe a página desta conexão no Meu Pluggy, então não abre a lista geral no lugar. Informe o link pelo ícone ao lado.">sem link</span>
                     )}
-                    <IconButton label={s.hasLink ? 'Corrigir o link do Meu Pluggy' : 'Informar o link do Meu Pluggy'} onClick={() => setLinking(linking?.institution === s.institution ? null : { institution: s.institution, text: s.hasLink ? s.link : '' })}>
-                      <LinkIcon />
-                    </IconButton>
+                    {s.linkFrom !== 'item' && (
+                      <IconButton label={s.hasLink ? 'Corrigir o link do Meu Pluggy' : 'Informar o link do Meu Pluggy'} onClick={() => setLinking(linking?.institution === s.institution ? null : { institution: s.institution, text: s.hasLink ? s.link : '' })}>
+                        <LinkIcon />
+                      </IconButton>
+                    )}
                   </>
                 )}
                 {linking?.institution === s.institution && (
