@@ -57,7 +57,16 @@ export interface OutlookView extends Stamped {
   /** Bills due after the month ends, so they are not in `free`. */
   afterMonth: { total: Cents; count: number; firstDay: string | null; explain: string };
   /** What is left in the account at the end of the month after the money coming and going above. Not a promise: new purchases are not counted. */
-  free: { value: Cents; perDay: Cents | null; explain: string };
+  free: {
+    value: Cents;
+    perDay: Cents | null;
+    explain: string;
+    /**
+     * What can be spent now without leaving any payment of the month uncovered: the lowest projected balance from today to the end of
+     * the month, day by day, so a credit that arrives later does not make up for a payment that comes first. Never above `value`.
+     */
+    safe: { value: Cents; day: string; explain: string };
+  };
   /** Lowest projected balance over the whole timeline. */
   lowest: { day: string; value: Cents } | null;
   /** Every event in date order with the projected balance. */
@@ -199,6 +208,8 @@ export function outlook(store: Store, now: Date, opts: ViewOptions = {}): Outloo
   const commitmentsOut = outgoing.filter((e) => e.kind === 'commitment');
   const after = timeline.filter((e) => e.afterMonth && e.kind === 'bill');
   const freeValue = balance + heldFree + sum(incoming) - sum(outgoing);
+  // The lowest point of the month: the balance now, or the balance after any event up to the end of the month.
+  const safe = inMonth.reduce((low, e) => (e.balanceAfter < low.value ? { value: e.balanceAfter, day: e.day } : low), { value: balance + heldFree, day: today });
   const daysLeft = Math.max(1, Math.round((Date.parse(`${monthEnd}T00:00:00Z`) - Date.parse(`${today}T00:00:00Z`)) / 86_400_000) + 1);
 
   // Committed share of the monthly income. Card recurring items count here (it is a monthly weight, not cash timing).
@@ -244,6 +255,11 @@ export function outlook(store: Store, now: Date, opts: ViewOptions = {}): Outloo
       value: freeValue,
       perDay: freeValue > 0 ? Math.floor(freeValue / daysLeft) : null,
       explain: 'Saldo das contas, mais o dinheiro guardado de resgate imediato (cofrinho), mais o que ainda deve entrar, menos o que vence até o fim do mês. Compras novas no cartão e gastos do dia a dia não estão descontados.',
+      safe: {
+        value: safe.value,
+        day: safe.day,
+        explain: 'O menor saldo projetado de hoje até o fim do mês, dia a dia: o que dá para gastar agora sem deixar nenhum vencimento sem cobertura. Um crédito que só chega depois não paga o que vence antes dele.',
+      },
     },
     lowest,
     timeline,

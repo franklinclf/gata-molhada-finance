@@ -43,6 +43,8 @@ export function SummaryWidget({ now, hidden, size }: WidgetProps) {
           <dd>{outlook.data ? brl(outlook.data.dueOut.bills, hidden) : '…'}</dd>
           <dt>Livre para gastar até o fim do mês</dt>
           <dd>{outlook.data ? <Go page="accounts">{brl(outlook.data.free.value, hidden)}</Go> : '…'}</dd>
+          <dt>Livre sem faltar em nenhum vencimento</dt>
+          <dd>{outlook.data ? <Go page="accounts">{brl(outlook.data.free.safe.value, hidden)}</Go> : '…'}</dd>
           <dt>Patrimônio</dt>
           <dd>{worth.data ? <Go page="networth">{brl(worth.data.net, hidden)}</Go> : '…'}</dd>
         </dl>

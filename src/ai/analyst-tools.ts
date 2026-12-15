@@ -388,7 +388,7 @@ export const TOOLS: Tool[] = [
         entradasEsperadas: { total: reais(v.expectedIn.total), origem: v.expectedIn.source, explicacao: v.expectedIn.explain, itens: v.expectedIn.items.map(event) },
         aVencerAteOFimDoMes: { total: reais(v.dueOut.total), faturas: reais(v.dueOut.bills), recorrentesDasContas: reais(v.dueOut.recurring), explicacao: v.dueOut.explain, itens: v.dueOut.items.map(event) },
         faturasDepoisDoFimDoMes: { total: reais(v.afterMonth.total), quantidade: v.afterMonth.count, primeiroVencimento: v.afterMonth.firstDay },
-        livreParaGastar: { valor: reais(v.free.value), porDia: v.free.perDay === null ? null : reais(v.free.perDay), diasRestantes: v.daysLeft, explicacao: v.free.explain },
+        livreParaGastar: { valor: reais(v.free.value), porDia: v.free.perDay === null ? null : reais(v.free.perDay), diasRestantes: v.daysLeft, explicacao: v.free.explain, livreSemFaltarEmVencimentos: { valor: reais(v.free.safe.value), menorSaldoEm: v.free.safe.day, explicacao: v.free.safe.explain } },
         menorSaldoProjetado: v.lowest === null ? null : { dia: v.lowest.day, valor: reais(v.lowest.value) },
         primeiroVencimentoSemCobertura: v.firstUncovered === null ? null : event(v.firstUncovered),
         linhaDoTempo: v.timeline.slice(0, 30).map(event),
