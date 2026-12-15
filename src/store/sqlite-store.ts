@@ -425,19 +425,19 @@ export function openSqliteStore(path: string, migrationsDir: string): Store {
     replaceSourceInvestments(sourceId: SourceId, readItemIds: string[], investments: SourceInvestment[], seenAt: string): void {
       const insert = db.prepare(
         `INSERT INTO source_investments (source_id, external_id, external_item_id, institution, type, subtype, name, code, balance,
-           amount_original, quantity, purchase_date, due_date, reference_date, status, rate_type, rate, first_seen_at, last_seen_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+           amount_original, quantity, purchase_date, due_date, reference_date, status, rate_type, rate, first_seen_at, last_seen_at, trade_cost)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT (source_id, external_id) DO UPDATE SET
            external_item_id = excluded.external_item_id, institution = excluded.institution, type = excluded.type, subtype = excluded.subtype,
            name = excluded.name, code = excluded.code, balance = excluded.balance, amount_original = excluded.amount_original,
            quantity = excluded.quantity, purchase_date = excluded.purchase_date, due_date = excluded.due_date,
            reference_date = excluded.reference_date, status = excluded.status, rate_type = excluded.rate_type, rate = excluded.rate,
-           last_seen_at = excluded.last_seen_at`,
+           trade_cost = CASE WHEN ? THEN source_investments.trade_cost ELSE excluded.trade_cost END, last_seen_at = excluded.last_seen_at`,
       );
       inTransaction(() => {
         for (const i of investments) {
           insert.run(sourceId, i.externalId, i.externalItemId, i.institution, i.type, i.subtype, i.name, i.code, i.balance,
-            i.amountOriginal, i.quantity, i.purchaseDate, i.dueDate, i.referenceDate, i.status, i.rateType, i.rate, seenAt, seenAt);
+            i.amountOriginal, i.quantity, i.purchaseDate, i.dueDate, i.referenceDate, i.status, i.rateType, i.rate, seenAt, seenAt, i.tradeCost ?? null, i.tradeCost === undefined ? 1 : 0);
         }
         // A position the institution no longer lists is gone, but only for institutions that were read this time.
         for (const itemId of readItemIds) db.prepare('DELETE FROM source_investments WHERE source_id = ? AND external_item_id = ? AND last_seen_at < ?').run(sourceId, itemId, seenAt);
@@ -556,6 +556,7 @@ export function openSqliteStore(path: string, migrationsDir: string): Store {
         code: r.code as string | null,
         balance: r.balance as number,
         amountOriginal: r.amount_original as number | null,
+        tradeCost: r.trade_cost as number | null,
         quantity: r.quantity as number | null,
         purchaseDate: r.purchase_date as string | null,
         dueDate: r.due_date as string | null,

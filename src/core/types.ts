@@ -52,6 +52,8 @@ export interface SourceInvestment {
   balance: Cents;
   /** What was put in. */
   amountOriginal: Cents | null;
+  /** What the quantity still held cost by its purchases and sales (average price), for positions the source gives no cost for. */
+  tradeCost?: Cents | null;
   quantity: number | null;
   purchaseDate: string | null;
   dueDate: string | null;

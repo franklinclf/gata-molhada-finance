@@ -296,22 +296,24 @@ test('a loan without a monthly term keeps the number of installments unknown', a
   assert.equal(loan!.productName, 'Empréstimo');
 });
 
-test('the transactions of a few open positions of an item are only recorded, one of each type', async () => {
+test('a position with no cost from the source gets one from its purchases and sales, and a failed call leaves it unknown', async () => {
+  const noCost = { ...pluggyPosition, amountOriginal: null };
+  const trade = (id: string, type: string, quantity: number, amount: number, tradeDate: string) => ({ id, type, quantity, value: amount / quantity, amount, netAmount: amount, tradeDate: `${tradeDate}T00:00:00.000Z`, expenses: { brokerageFee: 9 } });
   const routes = baseRoutes([
     { method: 'GET', match: /\/investments\?itemId=item-1&pageSize=500&page=1$/, respond: () => ok({ page: 1, totalPages: 1, results: [
-      pluggyPosition,
-      { ...pluggyPosition, id: 'inv-2' },
-      { ...pluggyPosition, id: 'inv-3', type: 'EQUITY', subtype: 'STOCK' },
-      { ...pluggyPosition, id: 'inv-4', balance: 0, status: 'TOTAL_WITHDRAWAL', type: 'ETF' },
+      { ...noCost, id: 'inv-a', quantity: 6 },
+      { ...noCost, id: 'inv-b', quantity: 5 },
+      { ...noCost, id: 'inv-c', quantity: 1 },
+      { ...pluggyPosition, id: 'inv-d' },
     ] }) },
-    { method: 'GET', match: /\/investments\/inv-1\/transactions/, respond: () => ok({ total: 1, results: [{ id: 't1', type: 'BUY', quantity: 1, value: 10 }] }) },
-    { method: 'GET', match: /\/investments\/inv-3\/transactions/, respond: () => ({ status: 404, body: null }) },
+    // 10 bought for 1000, 4 sold: 6 are left at the average price, 600. The fee does not count.
+    { method: 'GET', match: /\/investments\/inv-a\/transactions\?pageSize=500&page=1$/, respond: () => ok({ page: 1, totalPages: 1, results: [trade('t2', 'SELL', 4, 500, '2026-05-01'), trade('t1', 'BUY', 10, 1000, '2026-04-01'), { id: 't3', type: 'TRANSFER', quantity: 1, amount: 9 }] }) },
+    // Only 5 of the 8 bought are accounted for as held: the history does not add up.
+    { method: 'GET', match: /\/investments\/inv-b\/transactions/, respond: () => ok({ page: 1, totalPages: 1, results: [trade('t1', 'BUY', 8, 800, '2026-04-01')] }) },
+    { method: 'GET', match: /\/investments\/inv-c\/transactions/, respond: () => ({ status: 500, body: null }) },
   ]);
   const { adapter, snapshots } = build(routes);
   const read = await adapter.fetchInvestments();
-  assert.equal(read.investments.length, 4);
-  assert.deepEqual(snapshots.filter((s) => s.endpoint.includes('/transactions') && s.endpoint.startsWith('/investments/')).map((s) => [s.endpoint, s.httpStatus]), [
-    ['/investments/inv-1/transactions?pageSize=500', 200],
-    ['/investments/inv-3/transactions?pageSize=500', 404],
-  ]);
+  assert.deepEqual(read.investments.map((p) => [p.externalId, p.tradeCost]), [['inv-a', 60000], ['inv-b', null], ['inv-c', undefined], ['inv-d', undefined]]);
+  assert.equal(snapshots.some((x) => x.endpoint.includes('inv-d')), false, 'a position the source already gives a cost for is not asked about');
 });
