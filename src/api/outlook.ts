@@ -62,10 +62,12 @@ export interface OutlookView extends Stamped {
     perDay: Cents | null;
     explain: string;
     /**
-     * What can be spent now without leaving any payment of the month uncovered: the lowest projected balance from today to the end of
-     * the month, day by day, so a credit that arrives later does not make up for a payment that comes first. Never above `value`.
+     * What can be spent now without leaving any payment uncovered: the lowest projected balance, day by day, from today to `until`.
+     * `until` is the last day the balance stays at or above zero (the end of the month when it never goes below), so a credit that comes
+     * later does not make up for a payment that comes first. When the balance is already short today, `until` is today and the value is negative.
+     * Never above `value`.
      */
-    safe: { value: Cents; day: string; explain: string };
+    safe: { value: Cents; /** The day of the lowest balance. */ day: string; until: string; explain: string };
   };
   /** Lowest projected balance over the whole timeline. */
   lowest: { day: string; value: Cents } | null;
@@ -208,8 +210,11 @@ export function outlook(store: Store, now: Date, opts: ViewOptions = {}): Outloo
   const commitmentsOut = outgoing.filter((e) => e.kind === 'commitment');
   const after = timeline.filter((e) => e.afterMonth && e.kind === 'bill');
   const freeValue = balance + heldFree + sum(incoming) - sum(outgoing);
-  // The lowest point of the month: the balance now, or the balance after any event up to the end of the month.
-  const safe = inMonth.reduce((low, e) => (e.balanceAfter < low.value ? { value: e.balanceAfter, day: e.day } : low), { value: balance + heldFree, day: today });
+  // The window where the balance holds: up to the day before the first payment it cannot cover (the whole month when none fails).
+  // The lowest point of that window is what can be spent now. A payment that fails today leaves the window at today, with that payment in it.
+  const firstShort = inMonth.find((e) => e.balanceAfter < 0);
+  const safeUntil = firstShort === undefined ? monthEnd : firstShort.day <= today ? today : addDays(firstShort.day, -1);
+  const safe = inMonth.filter((e) => e.day <= safeUntil).reduce((low, e) => (e.balanceAfter < low.value ? { value: e.balanceAfter, day: e.day } : low), { value: balance + heldFree, day: today });
   const daysLeft = Math.max(1, Math.round((Date.parse(`${monthEnd}T00:00:00Z`) - Date.parse(`${today}T00:00:00Z`)) / 86_400_000) + 1);
 
   // Committed share of the monthly income. Card recurring items count here (it is a monthly weight, not cash timing).
@@ -258,7 +263,8 @@ export function outlook(store: Store, now: Date, opts: ViewOptions = {}): Outloo
       safe: {
         value: safe.value,
         day: safe.day,
-        explain: 'O menor saldo projetado de hoje até o fim do mês, dia a dia: o que dá para gastar agora sem deixar nenhum vencimento sem cobertura. Um crédito que só chega depois não paga o que vence antes dele.',
+        until: safeUntil,
+        explain: 'O menor saldo projetado de hoje até o último dia em que o saldo não fica negativo, dia a dia: o que dá para gastar agora sem deixar nenhum vencimento sem cobertura. Um crédito que só chega depois não paga o que vence antes dele.',
       },
     },
     lowest,

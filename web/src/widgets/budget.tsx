@@ -30,12 +30,16 @@ export function BudgetWidget({ now, hidden, size, pixels }: WidgetProps) {
           <div class="muted">Sem orçamento neste mês</div>
         ) : (
           <>
-            {over > 0 ? <div class="big bad-text">{brl(overAmount, hidden)}</div> : <div class="big">{brl(remaining, hidden)}</div>}
+            <div class="muted">Restam este mês</div>
+            <div class={remaining === 0 ? 'big bad-text' : 'big'}>{brl(remaining, hidden)}</div>
             <div class="muted">
-              {over > 0
-                ? `${over} ${over === 1 ? 'categoria acima' : 'categorias acima'} · restam ${brl(remaining, hidden)}`
-                : `de ${brl(data.totals.budget, hidden)} · nenhum acima`}
+              de {brl(data.totals.budget, hidden)} orçados · gasto {brl(data.totals.actual, hidden)} ({shareLabel(data.totals.budget > 0 ? data.totals.actual / data.totals.budget : 0)})
             </div>
+            {over > 0 && (
+              <div class="bad-text" data-tip="Soma do que passou do orçamento em cada categoria que estourou. O que ainda resta nas outras categorias não cobre esse valor.">
+                {over} {over === 1 ? 'categoria passou' : 'categorias passaram'} {brl(overAmount, hidden)} do orçado
+              </div>
+            )}
             <Meter fraction={data.totals.budget > 0 ? data.totals.actual / data.totals.budget : 0} />
           </>
         ))
@@ -55,10 +59,13 @@ export function BudgetWidget({ now, hidden, size, pixels }: WidgetProps) {
                   {figure}
                   <strong>{brl(l.actual, hidden)}</strong>
                 </div>
-                <Meter fraction={l.used ?? 0} />
+                <div class="budget-meter">
+                  <Meter fraction={l.used ?? 0} />
+                  <small class="muted">de {brl(l.budget ?? 0, hidden)}</small>
+                </div>
               </li>
             ) : (
-              <li key={`${l.scope}${l.name}`}>
+              <li key={`${l.scope}${l.name}`} data-tip={`${l.name}: ${hidden ? '••••' : brl(l.actual)} de ${hidden ? '••••' : brl(l.budget ?? 0)} orçados`}>
                 <Go class="grow clip" page="budgets" params={{ month }}>
                   {l.name}
                 </Go>

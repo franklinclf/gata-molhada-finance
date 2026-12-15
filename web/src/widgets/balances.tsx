@@ -24,13 +24,13 @@ export function BalancesWidget({ now, hidden, size, pixels }: WidgetProps) {
   const withAccounts = data !== null && wanted <= room;
   const rows = live.flatMap((i) => column ? [
     <li key={i.institution} class="stack">
+      <Go class="clip" page="transactions" params={{ institution: i.institution }}>
+        {i.institution}
+      </Go>
       <div class="row-line">
-        <Go class="grow clip" page="transactions" params={{ institution: i.institution }}>
-          {i.institution}
-        </Go>
+        <strong>{brl(i.balance, hidden)}</strong>
         <span class="muted">{shareLabel(i.share)}</span>
       </div>
-      <strong>{brl(i.balance, hidden)}</strong>
     </li>,
   ] : [
     <li key={i.institution}>

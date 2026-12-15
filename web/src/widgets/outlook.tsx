@@ -1,18 +1,105 @@
+import type { ComponentChildren } from 'preact';
 import { api, type OutlookView } from '../api.ts';
 import { brl, dayMonth } from '../format.ts';
 import { useLoad } from '../hooks.ts';
 import { hrefFor } from '../router.ts';
+import { Info } from '../Info.tsx';
 import { Go } from '../ui.tsx';
 import { Widget } from '../Widget.tsx';
 import type { WidgetProps } from './index.ts';
 
 type Event = OutlookView['timeline'][number];
 
-/** The headline: what is left in the account at the end of the month, and what it means. */
-function freeNote(data: OutlookView, hidden: boolean): string {
-  if (data.free.value < 0) return 'Não cobre o que vence no mês';
-  if (data.free.perDay !== null) return `${brl(data.free.perDay, hidden)} por dia, nos ${data.daysLeft} ${data.daysLeft === 1 ? 'dia' : 'dias'} que faltam`;
-  return 'Nada sobra depois do que vence';
+const SOURCE_LABEL = { registered: 'renda cadastrada', recurring: 'entradas que se repetem todo mês nas contas', none: 'sem renda cadastrada nem entrada recorrente' } as const;
+
+/** Items of a sum, one per line, the first few only: the rest is counted. */
+function itemLines(items: Event[], hidden: boolean, cap = 6): string[] {
+  const lines = items.slice(0, cap).map((e) => `    ${dayMonth(e.day)} ${e.name}: ${brl(e.amount, hidden)}`);
+  const rest = items.slice(cap);
+  if (rest.length > 0) lines.push(`    + ${rest.length} ${rest.length === 1 ? 'outro' : 'outros'}: ${brl(rest.reduce((sum, e) => sum + e.amount, 0), hidden)}`);
+  return lines;
+}
+
+/** The end-of-month balance in words: where each part comes from and what it adds up to. */
+export function finalBalanceTip(data: OutlookView, hidden: boolean): string {
+  const end = dayMonth(data.monthEnd);
+  const by = (kind: Event['kind']) => data.dueOut.items.filter((e) => e.kind === kind);
+  const lines = [
+    `Saldo em ${end}: o que sobra nas contas no fim do mês, depois de tudo que entra e de tudo que vence.`,
+    '',
+    `Saldo nas contas hoje: ${brl(data.balance, hidden)} (contas de banco visíveis, sem cartões)`,
+  ];
+  if (data.heldFree > 0) lines.push(`+ Cofrinhos de resgate imediato: ${brl(data.heldFree, hidden)} (dinheiro guardado no banco, fora do saldo)`);
+  lines.push(`+ Entradas que ainda chegam: ${brl(data.expectedIn.total, hidden)} (${SOURCE_LABEL[data.expectedIn.source]})`, ...itemLines(data.expectedIn.items, hidden));
+  lines.push(`− Faturas de cartão até ${end}: ${brl(data.dueOut.bills, hidden)} (as mesmas da tela Faturas, fechadas e abertas ainda não pagas)`, ...itemLines(by('bill'), hidden));
+  if (data.dueOut.recurring > 0) lines.push(`− Contas fixas que faltam no mês: ${brl(data.dueOut.recurring, hidden)} (pagamentos recorrentes e parcelas de empréstimo)`, ...itemLines(by('recurring'), hidden));
+  if (data.dueOut.commitments > 0) lines.push(`− Compromissos cadastrados: ${brl(data.dueOut.commitments, hidden)} (ainda não apareceram na conta)`, ...itemLines(by('commitment'), hidden));
+  lines.push('', `= Saldo em ${end}: ${brl(data.free.value, hidden)}`);
+  if (data.free.perDay !== null) lines.push(`Dá ${brl(data.free.perDay, hidden)} por dia nos ${data.daysLeft} ${data.daysLeft === 1 ? 'dia' : 'dias'} que faltam.`);
+  lines.push('Não desconta compras novas no cartão nem o gasto do dia a dia.');
+  return lines.join('\n');
+}
+
+/** The lowest balance along the way, in words: the day-by-day path that gives it and where it stops being positive. */
+export function safeBalanceTip(data: OutlookView, hidden: boolean): string {
+  const { safe } = data.free;
+  const until = dayMonth(safe.until);
+  const path = data.timeline.filter((e) => !e.afterMonth && e.day <= safe.until);
+  const lowestIndex = path.findIndex((e) => e.day === safe.day && e.balanceAfter === safe.value);
+  const line = (e: Event, i: number) => `${dayMonth(e.day)} ${e.direction === 'in' ? '+' : '−'} ${e.name} ${brl(e.amount, hidden)} → saldo ${brl(e.balanceAfter, hidden)}${i === lowestIndex ? '  ← menor saldo' : ''}`;
+  const shown = path.map((e, i) => ({ e, i })).filter(({ i }) => i < 6 || i === lowestIndex);
+  const lines = [
+    `Saldo livre até ${until}: o menor saldo projetado nas contas entre hoje e ${until}, dia a dia. É o que dá para gastar agora sem deixar nenhum vencimento sem cobertura, porque um crédito que chega depois não paga o que vence antes dele.`,
+    '',
+    `Saldo hoje: ${brl(data.balance + data.heldFree, hidden)} (contas${data.heldFree > 0 ? ' e cofrinhos de resgate imediato' : ''})`,
+  ];
+  shown.forEach(({ e, i }, n) => {
+    if (n > 0 && i - shown[n - 1]!.i > 1) lines.push('…');
+    lines.push(line(e, i));
+  });
+  if (path.length > shown.length) lines.push(`(${path.length - shown.length} outros lançamentos entre eles)`);
+  lines.push('', `= Menor saldo: ${brl(safe.value, hidden)}${lowestIndex === -1 ? ' (o saldo de hoje)' : ` em ${dayMonth(safe.day)}`}`);
+  const short = data.timeline.find((e) => !e.covered && !e.afterMonth);
+  if (short) lines.push(`${short.day <= data.today ? 'Hoje' : `Em ${dayMonth(short.day)}`} o saldo não cobre ${short.name}: faltam ${brl(short.shortfall, hidden)}.`);
+  else lines.push(`O saldo não fica negativo até ${dayMonth(data.monthEnd)}.`);
+  return lines.join('\n');
+}
+
+/** The two headline balances side by side, equal in size, each with the full account on hover. */
+export function OutlookTotals({ data, hidden }: { data: OutlookView; hidden: boolean }) {
+  const finalTip = finalBalanceTip(data, hidden);
+  const safeTip = safeBalanceTip(data, hidden);
+  const finalLabel = `Saldo em ${dayMonth(data.monthEnd)}`;
+  const safeLabel = `Saldo livre até ${dayMonth(data.free.safe.until)}`;
+  return (
+    <div class="outlook-totals big-pair">
+      <div class="outlook-total" data-tip={finalTip}>
+        <div class="muted outlook-total-label">
+          <span class="clip">{finalLabel}</span>
+          <Info tip={finalTip} label={`Como o ${finalLabel.toLowerCase()} é calculado`} />
+        </div>
+        <div class={data.free.value < 0 ? 'big bad-text' : 'big'}>{brl(data.free.value, hidden)}</div>
+      </div>
+      <div class="outlook-total" data-tip={safeTip}>
+        <div class="muted outlook-total-label">
+          <span class="clip">{safeLabel}</span>
+          <Info tip={safeTip} label={`Como o ${safeLabel.toLowerCase()} é calculado`} />
+        </div>
+        <div class={data.free.safe.value < 0 ? 'big bad-text' : 'big'}>{brl(data.free.safe.value, hidden)}</div>
+      </div>
+    </div>
+  );
+}
+
+const flagIcon = { width: 14, height: 14, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-width': 2, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'aria-hidden': true } as const;
+
+/** A small icon that says something about a line on hover, where a chip would take the room of the name. */
+function Flag({ tip, children }: { tip: string; children: ComponentChildren }) {
+  return (
+    <span class="flag" role="img" aria-label={tip} data-tip={tip} tabIndex={0}>
+      <svg {...flagIcon}>{children}</svg>
+    </span>
+  );
 }
 
 /** The sums behind the free amount, each one saying where it comes from. */
@@ -44,12 +131,12 @@ export function OutlookFacts({ data, hidden }: { data: OutlookView; hidden: bool
         </>
       )}
       <dt>
-        <strong>Livre para gastar no fim do mês</strong>
+        <strong>Saldo em {dayMonth(data.monthEnd)}</strong>
       </dt>
       <dd>
         <strong class={data.free.value < 0 ? 'bad-text' : ''}>{brl(data.free.value, hidden)}</strong>
       </dd>
-      <dt title={data.free.safe.explain}>Livre respeitando as datas (menor saldo do mês)</dt>
+      <dt title={data.free.safe.explain}>Saldo livre até {dayMonth(data.free.safe.until)}</dt>
       <dd class={data.free.safe.value < 0 ? 'bad-text' : ''}>{brl(data.free.safe.value, hidden)}</dd>
     </dl>
   );
@@ -76,9 +163,21 @@ export function OutlookTimeline({ data, hidden, limit, detail = false, linkMore 
               {e.name}
               {e.late && <span class="badge bad">{e.direction === 'out' ? 'vencida' : 'atrasada'}</span>}
               {!e.covered && <span class="badge bad">não cobre</span>}
-              {e.estimate && <span class="badge">estimado</span>}
-              {e.afterMonth && <span class="badge">próximo mês</span>}
-              {e.note && <small class="muted outlook-origin outlook-note">{e.note}</small>}
+              {e.estimate && (
+                <Flag tip="Valor estimado: a fatura ainda está aberta e compras novas somam, ou o valor da conta varia (usado o último)">
+                  <path d="M4 9c3-3 5 3 8 0s5 3 8 0M4 16c3-3 5 3 8 0s5 3 8 0" />
+                </Flag>
+              )}
+              {e.afterMonth && (
+                <Flag tip="Vence no mês seguinte: não entra nos saldos até o fim do mês">
+                  <path d="M3 5h18v16H3zM3 10h18M8 3v4M16 3v4M10 15h4M12 13l2 2-2 2" />
+                </Flag>
+              )}
+              {e.note && (
+                <Flag tip={e.note.charAt(0).toUpperCase() + e.note.slice(1)}>
+                  <path d="M12 7v5l3 2M21 12a9 9 0 1 1-3-6.7M21 4v5h-5" />
+                </Flag>
+              )}
               {detail && <small class="muted outlook-origin">{e.origin}</small>}
               {/* A detected income only knows the day the bank posted it; the owner can say the real payment day. */}
               {e.direction === 'in' && data.expectedIn.source === 'recurring' && (
@@ -150,14 +249,7 @@ export function OutlookWidget({ now, hidden, size }: WidgetProps) {
       head={
         data && (
           <>
-            <div class="muted">Livre para gastar até {dayMonth(data.monthEnd)}</div>
-            <div class={data.free.value < 0 ? 'big bad-text' : 'big'} data-tip={freeNote(data, hidden)}>
-              {brl(data.free.value, hidden)}
-            </div>
-            <div class="muted" data-tip={data.free.safe.explain}>
-              Sem faltar em nenhum vencimento: <strong class={data.free.safe.value < 0 ? 'bad-text' : ''}>{brl(data.free.safe.value, hidden)}</strong>
-              {data.free.safe.value < data.free.value && data.free.safe.day > data.today ? ` (mínimo em ${dayMonth(data.free.safe.day)})` : ''}
-            </div>
+            <OutlookTotals data={data} hidden={hidden} />
           </>
         )
       }
@@ -165,11 +257,6 @@ export function OutlookWidget({ now, hidden, size }: WidgetProps) {
       {data && size !== 'sm' && (
         <>
           {size === 'lg' && <OutlookFacts data={data} hidden={hidden} />}
-          {data.afterMonth.count > 0 && (
-            <div class="note">
-              Depois do mês: {brl(data.afterMonth.total, hidden)} em {data.afterMonth.count} {data.afterMonth.count === 1 ? 'fatura' : 'faturas'} (desde {dayMonth(data.afterMonth.firstDay ?? data.monthEnd)})
-            </div>
-          )}
           <h3 class="outlook-sub">Próximos vencimentos e entradas</h3>
           <OutlookTimeline data={{ ...data, timeline: data.timeline }} hidden={hidden} limit={40} detail={size === 'lg'} linkMore />
           {size === 'lg' && <OutlookCommitted data={data} hidden={hidden} />}
