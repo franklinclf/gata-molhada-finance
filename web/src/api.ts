@@ -39,7 +39,7 @@ export type { AuvpApplyResult, AuvpTagsState, TagPlanSummary };
 export type { AccountPreview, AccountPreviewLine, ApplyResult, BillImportView, BillPreview, ImageOnly, PreviewLine };
 
 export type { InvestmentsView, PositionRow, InvestmentMonth } from '../../src/api/investments.ts';
-export type { LoansView, LoanView, LoanInstallment, InstallmentStatus } from '../../src/api/loans.ts';
+export type { LoansView, LoanView, BankLoan, DetectedLoan, OverdraftView, LoanInstallment, InstallmentStatus } from '../../src/api/loans.ts';
 export type { CommitmentsView, ConnectionsView, AiOptionsView, BillCheckView, RuleSuggestion, AnalystReply, ChatConversation, ChatMessage, ChangeView, ChatMessageView, GoalView, CalendarView, CalendarDay, OutlookView, RecurringItem, TrendView, CompareView, NetWorthView, BudgetLine, BudgetsView, SuggestionLine, ImportReport, Rule, RuleConditions, RulePreview, RuleRow, AiView, Decision, DecisionStatus, ForecastView, Suggestion, InstallmentPurchase, InstallmentSlot, Candidate, BalancesView, BillsView, CardsView, CashFlowView, CategoryRow, Cycle, ExplorerResult, FreshnessView, InstallmentsView, Device, Layout, LayoutItem, SpendingView, TransactionDetail, WidgetId };
 
 export interface SecurityView {

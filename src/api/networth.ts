@@ -94,8 +94,8 @@ export function netWorth(store: Store, now: Date, opts: ViewOptions = {}, months
     ...positionItems,
     ...bank.filter((a) => a.balance < 0).map((a): NetWorthItem => ({ name: `${accountLabel(a, bank)} (saldo negativo)`, kind: 'bank', value: -a.balance, liability: true })),
     ...(debtNow > 0 ? [{ name: 'Dívida no cartão (saldo informado pelo banco)', kind: 'card' as const, value: debtNow, liability: true }] : []),
-    // No data about the loan comes from the bank: the debt is what is left of the registered installments.
-    ...loans.filter((l) => l.remaining > 0).map((l): NetWorthItem => ({ name: `Empréstimo ${l.name} (parcelas restantes)`, kind: 'manual', value: l.remaining, liability: true })),
+    // The debt is what the bank says it takes to settle the loan; without a matching contract it is what is left of the registered installments.
+    ...loans.filter((l) => l.debt > 0).map((l): NetWorthItem => ({ name: l.bank?.outstanding != null ? `Empréstimo ${l.name} (saldo devedor)` : `Empréstimo ${l.name} (parcelas restantes)`, kind: 'manual', value: l.debt, liability: true })),
     ...active.flatMap((a): NetWorthItem[] => {
       const value = valueOn(a.values, today);
       return value === null ? [] : [{ name: a.name, kind: 'manual', value, liability: a.kind === 'liability', assetId: a.id }];

@@ -1,7 +1,7 @@
 import { dayNumber } from '../core/dates.ts';
 import { localDay } from '../core/time.ts';
 import { DEFAULT_DATA_START } from '../reconcile/run.ts';
-import type { Loan, Store } from '../store/store.ts';
+import type { Loan, Store, StoredSourceLoan } from '../store/store.ts';
 import { addMonthsToDay } from './cycles.ts';
 import { deleteManual } from './manual.ts';
 import { cleanCategoryName } from './mutations.ts';
@@ -27,6 +27,44 @@ export interface LoanInstallment extends ScheduledInstallment {
   transactionId: string | null;
 }
 
+/** What the bank reports about the contract a loan is linked to. Cents, except `cet`. */
+export interface BankLoan {
+  institution: string;
+  productName: string;
+  /** What it takes to settle the debt today. */
+  outstanding: number | null;
+  /** The installments still to pay, interest included. */
+  remainingTotal: number | null;
+  nextAmount: number | null;
+  paid: number | null;
+  due: number | null;
+  pastDue: number | null;
+  /** Total effective cost per year, as a fraction. */
+  cet: number | null;
+  /** The day the bank's figures are from. */
+  updatedOn: string | null;
+}
+
+/** A contract the bank reports that the owner has not registered. `suggested` fills the form that registers it. */
+export interface DetectedLoan {
+  key: string;
+  institution: string;
+  productName: string;
+  outstanding: number;
+  nextAmount: number | null;
+  paid: number | null;
+  installments: number;
+  cet: number | null;
+  suggested: { name: string; accountId: string | null; principal: number; total: number; installments: number; firstDue: string; takenOn: string };
+}
+
+/** An overdraft in use: debt that costs a lot and is not an installment. */
+export interface OverdraftView {
+  institution: string;
+  productName: string;
+  outstanding: number;
+}
+
 export interface LoanView {
   id: number;
   name: string;
@@ -46,10 +84,17 @@ export interface LoanView {
   schedule: LoanInstallment[];
   /** The credit that was the loan, when the app found it. */
   proceeds: { transactionId: string; day: string } | null;
+  /** The bank's contract, when one matches this loan (same number of installments, first due day within 3 days). */
+  bank: BankLoan | null;
+  /** What is owed: the bank's settle value when it reports one, otherwise the installments not matched yet. */
+  debt: number;
 }
 
 export interface LoansView extends Stamped {
   items: LoanView[];
+  /** Contracts the bank reports that are not registered here. */
+  detected: DetectedLoan[];
+  overdrafts: OverdraftView[];
 }
 
 const MAX_LOANS = 20;
@@ -60,6 +105,8 @@ const LOAN_CATEGORY = 'Empréstimos e financiamentos';
 const WINDOW_BEFORE_DAYS = 3;
 const WINDOW_AFTER_DAYS = 7;
 const AMOUNT_TOLERANCE_CENTS = 2;
+/** A registered loan and a bank contract are the same when their first due days are this close. */
+const LINK_WINDOW_DAYS = 3;
 /** The cash can post a few days either side of the day the owner says it came in. */
 const PROCEEDS_WINDOW_DAYS = 3;
 /** An unmatched installment due more than this many days ago is late rather than just due. */
@@ -130,10 +177,43 @@ function statusOf(day: string, paid: boolean, today: string): InstallmentStatus 
   return dayNumber(today) - dayNumber(day) > LATE_AFTER_DAYS ? 'late' : 'due';
 }
 
-function viewOf(loan: Loan, matched: Map<number, string>, today: string, accountName: string, proceeds: LoanView['proceeds']): LoanView {
-  const schedule: LoanInstallment[] = scheduleOf(loan).map((s) => ({ ...s, status: statusOf(s.day, matched.has(s.number), today), transactionId: matched.get(s.number) ?? null }));
+const isOverdraft = (c: StoredSourceLoan): boolean => c.type === 'CHEQUE_ESPECIAL' || c.kind === 'UNARRANGED_ACCOUNT_OVERDRAFT';
+
+/** Each registered loan with the bank contract that has its number of installments and the same first due day (3 days apart at most). A contract links once. */
+export function linkContracts(loans: Loan[], contracts: StoredSourceLoan[]): Map<number, StoredSourceLoan> {
+  const links = new Map<number, StoredSourceLoan>();
+  const taken = new Set<string>();
+  for (const loan of loans) {
+    let best: { contract: StoredSourceLoan; gap: number } | null = null;
+    for (const c of contracts) {
+      if (isOverdraft(c) || taken.has(`${c.sourceId}:${c.externalId}`) || c.totalInstallments !== loan.installments || c.firstDue === null) continue;
+      const gap = Math.abs(dayNumber(c.firstDue) - dayNumber(loan.firstDue));
+      if (gap <= LINK_WINDOW_DAYS && (best === null || gap < best.gap)) best = { contract: c, gap };
+    }
+    if (!best) continue;
+    taken.add(`${best.contract.sourceId}:${best.contract.externalId}`);
+    links.set(loan.id, best.contract);
+  }
+  return links;
+}
+
+function bankOf(c: StoredSourceLoan): BankLoan {
+  return { institution: c.institution, productName: c.productName, outstanding: c.outstanding, remainingTotal: c.remainingTotal, nextAmount: c.nextInstallment, paid: c.paidInstallments, due: c.dueInstallments, pastDue: c.pastDueInstallments, cet: c.cet, updatedOn: c.referenceDate };
+}
+
+function viewOf(loan: Loan, matched: Map<number, string>, today: string, accountName: string, proceeds: LoanView['proceeds'], contract: StoredSourceLoan | null = null): LoanView {
+  const bank = contract === null ? null : bankOf(contract);
+  // The bank counts the installments it received. Those the debits did not show (another account, a payment by boleto) are the earliest ones.
+  let bankPaid = Math.max((bank?.paid ?? 0) - matched.size, 0);
+  const schedule: LoanInstallment[] = scheduleOf(loan).map((s) => {
+    const isMatched = matched.has(s.number);
+    const byBank = !isMatched && bankPaid > 0;
+    if (byBank) bankPaid--;
+    return { ...s, status: statusOf(s.day, isMatched || byBank, today), transactionId: matched.get(s.number) ?? null };
+  });
   const open = schedule.filter((s) => s.status !== 'paid');
   const first = open[0];
+  const remaining = open.reduce((s, i) => s + i.amount, 0);
   return {
     id: loan.id,
     name: loan.name,
@@ -146,19 +226,67 @@ function viewOf(loan: Loan, matched: Map<number, string>, today: string, account
     firstDue: loan.firstDue,
     takenOn: loan.takenOn,
     paidCount: schedule.length - open.length,
-    remaining: open.reduce((s, i) => s + i.amount, 0),
-    next: first ? { day: first.day, amount: first.amount, late: first.status === 'late' } : null,
+    remaining,
+    next: first ? { day: first.day, amount: bank?.nextAmount ?? first.amount, late: first.status === 'late' } : null,
     schedule,
     proceeds,
+    bank,
+    debt: bank?.outstanding ?? remaining,
   };
 }
 
-/** The loans with their schedule and what each installment is: paid (a debit matched), due, late or still ahead. */
+const MONTHS_BEFORE_FIRST_DUE = 1;
+
+/** The contracts the bank reports with installments still to pay that no registered loan matches, each with the values that would register it. */
+function detectedOf(store: Store, contracts: StoredSourceLoan[], linked: Set<string>, today: string): DetectedLoan[] {
+  const accounts = store.listCanonicalAccounts().filter((a) => a.kind !== 'credit_card');
+  const out: DetectedLoan[] = [];
+  for (const c of contracts) {
+    const key = `${c.sourceId}:${c.externalId}`;
+    if (isOverdraft(c) || linked.has(key) || !c.totalInstallments || !c.outstanding || c.outstanding <= 0 || !c.firstDue) continue;
+    const left = Math.max(c.totalInstallments - (c.paidInstallments ?? 0), 1);
+    const principal = c.contractAmount && c.contractAmount > 0 ? c.contractAmount : c.outstanding;
+    const installment = c.nextInstallment ?? Math.round((c.remainingTotal ?? c.outstanding) / left);
+    const total = Math.min(Math.max(installment * c.totalInstallments, principal), MAX_AMOUNT);
+    const taken = c.contractDate ?? addMonthsToDay(c.firstDue, -MONTHS_BEFORE_FIRST_DUE);
+    out.push({
+      key,
+      institution: c.institution,
+      productName: c.productName,
+      outstanding: c.outstanding,
+      nextAmount: c.nextInstallment,
+      paid: c.paidInstallments,
+      installments: c.totalInstallments,
+      cet: c.cet,
+      suggested: {
+        name: `${c.institution} ${c.productName}`.slice(0, 60),
+        accountId: accounts.find((a) => a.institution === c.institution)?.id ?? null,
+        principal,
+        total,
+        installments: c.totalInstallments,
+        firstDue: c.firstDue,
+        takenOn: taken > today ? today : taken,
+      },
+    });
+  }
+  return out;
+}
+
+/** The overdrafts the banks report as in use. */
+export function overdraftsOf(store: Store): OverdraftView[] {
+  return store.listSourceLoans().filter((c) => isOverdraft(c) && (c.outstanding ?? 0) > 0).map((c) => ({ institution: c.institution, productName: c.productName, outstanding: c.outstanding! }));
+}
+
+/** The loans with their schedule and what each installment is: paid (a debit matched, or the bank counted it), due, late or still ahead. */
 export function loansView(store: Store, now: Date): LoansView {
   const loans = store.listLoans();
   const today = localDay(now.toISOString());
   const accounts = store.listCanonicalAccounts();
-  if (loans.length === 0) return { ...stamp(accounts, now), items: [] };
+  const contracts = store.listSourceLoans();
+  const links = linkContracts(loans, contracts);
+  const detected = detectedOf(store, contracts, new Set([...links.values()].map((c) => `${c.sourceId}:${c.externalId}`)), today);
+  const overdrafts = overdraftsOf(store);
+  if (loans.length === 0) return { ...stamp(accounts, now), items: [], detected, overdrafts };
   const rows = effectiveTransactions(store, { includeHidden: true, withoutLoans: true });
   const matches = matchAllLoans(loans, rows);
   const taken = new Set([...matches.values()].flatMap((m) => [...m.values()]));
@@ -167,9 +295,9 @@ export function loansView(store: Store, now: Date): LoansView {
     const a = accounts.find((x) => x.id === id);
     return a ? `${a.institution} · ${a.name}` : id;
   };
-  return { ...stamp(accounts, now), items: loans.map((l) => {
+  return { ...stamp(accounts, now), detected, overdrafts, items: loans.map((l) => {
       const id = matchProceeds(l, rows, taken);
-      return viewOf(l, matches.get(l.id)!, today, label(l.accountId), id === null ? null : { transactionId: id, day: dayOf.get(id)! });
+      return viewOf(l, matches.get(l.id)!, today, label(l.accountId), id === null ? null : { transactionId: id, day: dayOf.get(id)! }, links.get(l.id) ?? null);
     }) };
 }
 
@@ -187,7 +315,7 @@ export function loanRecurring(store: Store, now: Date, opts: ViewOptions = {}): 
       key: `loan:${loan.id}`,
       name: `Empréstimo ${loan.name}`,
       direction: 'out',
-      amount: next.amount,
+      amount: loan.next?.amount ?? next.amount,
       kind: 'fixed',
       dayOfMonth: Number(next.day.slice(8, 10)),
       occurrences: paid.length,
@@ -209,7 +337,7 @@ export function loanRecurring(store: Store, now: Date, opts: ViewOptions = {}): 
       registered: null,
       merged: [],
       endsOn: loan.schedule.at(-1)!.day,
-      remaining: open.map((s) => ({ day: s.day, amount: s.amount })),
+      remaining: open.map((s, i) => ({ day: s.day, amount: i === 0 ? loan.next?.amount ?? s.amount : s.amount })),
     });
   }
   return items;

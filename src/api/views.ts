@@ -7,6 +7,7 @@ import { addDays } from '../core/dates.ts';
 import { DATA_START, DATA_START_MONTH, localDay } from '../core/time.ts';
 import { summarizeAccounts } from '../reconcile/accounts.ts';
 import { addMonthsToDay, cyclesFor, type Cycle } from './cycles.ts';
+import { overdraftsOf } from './loans.ts';
 import { estimatedTransactions, installments } from './installments.ts';
 import { quotaReport } from '../scheduler/quota.ts';
 import { pendingSyncKey } from '../scheduler/defaults.ts';
@@ -546,6 +547,7 @@ export function dataHealth(store: Store, now: Date): HealthIssue[] {
     if (days > CONSENT_WARNING_DAYS) continue;
     issues.push({ id: `consent-${f.sourceId === 'pluggy' ? '' : `${f.sourceId}-`}${f.institution}`, message: days < 0 ? `O consentimento de ${f.institution} venceu. Os dados dele deixaram de ser lidos até você renovar no Meu Pluggy.` : `O consentimento de ${f.institution} vence em ${days === 0 ? 'menos de 1 dia' : `${days} dia${days === 1 ? '' : 's'}`}. Renove no Meu Pluggy antes disso, senão os dados dele deixam de chegar.` });
   }
+  for (const o of overdraftsOf(store)) issues.push({ id: `overdraft-${o.institution}`, message: `O cheque especial de ${o.institution} está em uso, com ${formatBRL(o.outstanding)} devidos. Os juros costumam ser bem mais altos que os de um empréstimo.` });
   issues.push(...sourceConnectionIssues(store));
   return issues;
 }

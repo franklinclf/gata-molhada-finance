@@ -146,7 +146,7 @@ export interface BudgetRow {
   ended: boolean;
 }
 import type { Parties } from '../core/parties.ts';
-import type { Freshness, SourceAccount, SourceBill, SourceId, SourceInvestment, SourceTransaction } from '../core/types.ts';
+import type { Freshness, SourceAccount, SourceBill, SourceId, SourceInvestment, SourceLoan, SourceTransaction } from '../core/types.ts';
 
 export interface NewSnapshot {
   sourceId: SourceId;
@@ -175,6 +175,7 @@ export interface Seen {
 
 export type StoredSourceAccount = SourceAccount & Seen;
 export type StoredSourceInvestment = SourceInvestment & Seen;
+export type StoredSourceLoan = SourceLoan & Seen;
 export type StoredSourceTransaction = SourceTransaction & Seen;
 export type StoredSourceBill = SourceBill & Seen;
 
@@ -400,6 +401,11 @@ export interface Store {
   listPositionSnapshots(): Array<{ day: string; sourceId: string; externalId: string; balance: number; quantity: number | null }>;
   positionHistory(): Array<{ day: string; total: number; institutions: Record<string, number> }>;
   listSourceInvestments(): StoredSourceInvestment[];
+  /** Replaces the saved loan contracts of the given institutions (by the source's item id) with these. Other institutions are left as they were. */
+  replaceSourceLoans(sourceId: SourceId, readItemIds: string[], loans: SourceLoan[], seenAt: string): void;
+  /** Drops the contracts of institutions that are no longer set up in the source. Returns how many went. */
+  pruneSourceLoansExcept(sourceId: SourceId, itemIds: string[]): number;
+  listSourceLoans(): StoredSourceLoan[];
   listSourceAccounts(sourceId: SourceId): StoredSourceAccount[];
   listSourceTransactions(sourceId: SourceId): StoredSourceTransaction[];
   listSourceBills(sourceId: SourceId): StoredSourceBill[];

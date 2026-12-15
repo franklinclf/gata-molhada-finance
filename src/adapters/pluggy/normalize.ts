@@ -1,4 +1,4 @@
-import type { AccountKind, SourceAccount, SourceBill, SourceInvestment, SourceTransaction } from '../../core/types.ts';
+import type { AccountKind, SourceAccount, SourceBill, SourceInvestment, SourceLoan, SourceTransaction } from '../../core/types.ts';
 import { SourceFormatError } from '../../core/http.ts';
 import { toCents } from '../../core/money.ts';
 import { partiesFrom, partyFrom, type ForeignAmount, type Party } from '../../core/parties.ts';
@@ -69,6 +69,45 @@ export function normalizeInvestment(raw: unknown, institution: string): SourceIn
     status: optString(r, 'status'),
     rateType: optString(r, 'rateType'),
     rate: optNumber(r, 'rate'),
+  };
+}
+
+/** One credit contract. Figures the bank does not give stay null; the term counts only when it is in months. */
+export function normalizeLoan(raw: unknown, institution: string): SourceLoan {
+  const path = 'pluggy.loan';
+  const r = asRecord(raw, path);
+  const money = (key: string): number | null => {
+    const value = optNumber(r, key);
+    return value === null ? null : toCents(value);
+  };
+  const installments = typeof r.installments === 'object' && r.installments !== null ? (r.installments as Record<string, unknown>) : {};
+  const payments = typeof r.payments === 'object' && r.payments !== null ? (r.payments as Record<string, unknown>) : {};
+  const outstanding = optNumber(payments, 'contractOutstandingBalance');
+  const whole = (key: string): number | null => {
+    const value = optNumber(installments, key);
+    return value !== null && Number.isInteger(value) && value >= 0 ? value : null;
+  };
+  return {
+    externalId: reqString(r, 'id', path),
+    externalItemId: optString(r, 'itemId'),
+    institution,
+    productName: optString(r, 'productName') ?? 'Empréstimo',
+    kind: optString(r, 'kind') ?? 'LOAN',
+    type: optString(r, 'type'),
+    contractAmount: money('contractAmount'),
+    totalInstallments: optString(r, 'installmentPeriodicity') === 'MONTHLY' ? whole('totalNumberOfInstallments') : null,
+    paidInstallments: whole('paidInstallments'),
+    dueInstallments: whole('dueInstallments'),
+    pastDueInstallments: whole('pastDueInstallments'),
+    outstanding: outstanding === null ? null : toCents(outstanding),
+    remainingTotal: money('totalRemainingAmount'),
+    nextInstallment: money('nextInstallmentAmount'),
+    firstDue: optDay(r, 'firstInstallmentDueDate'),
+    dueDate: optDay(r, 'dueDate'),
+    contractDate: optDay(r, 'contractDate'),
+    cet: optNumber(r, 'CET'),
+    amortization: optString(r, 'amortizationScheduled'),
+    referenceDate: optDay(r, 'date'),
   };
 }
 

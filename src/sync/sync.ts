@@ -156,6 +156,17 @@ async function runSync(adapter: SourceAdapter, deps: SyncDeps, since: Date, opti
     }
   }
 
+  // Loan contracts are optional too: a failure here costs the loans view some freshness, never the sync.
+  if (adapter.fetchLoans) {
+    try {
+      const { loans, readItemIds, itemIds } = await adapter.fetchLoans();
+      store.replaceSourceLoans(adapter.id, readItemIds, loans, now().toISOString());
+      if (itemIds) store.pruneSourceLoansExcept(adapter.id, itemIds);
+    } catch (error) {
+      result.warnings.push(`empréstimos: ${describe(error)}`);
+    }
+  }
+
   result.warnings.push(...(adapter.drainWarnings?.() ?? []));
   trimStorage(store, adapter.id, now(), result);
   return result;

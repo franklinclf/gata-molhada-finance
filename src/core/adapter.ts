@@ -1,4 +1,4 @@
-import type { Freshness, SourceAccount, SourceBill, SourceId, SourceInvestment, SourceTransaction } from './types.ts';
+import type { Freshness, SourceAccount, SourceBill, SourceId, SourceInvestment, SourceLoan, SourceTransaction } from './types.ts';
 
 export interface AdapterCapabilities {
   refreshOnDemand: boolean;
@@ -61,6 +61,8 @@ export interface SourceAdapter {
    * positions are replaced, so one failing institution keeps what it had.
    */
   fetchInvestments?(): Promise<{ investments: SourceInvestment[]; readItemIds: string[]; /** Every institution the source is set up to read, whether or not this read worked. */ itemIds?: string[] }>;
+  /** The credit contracts the source reports. `readItemIds` work like those of `fetchInvestments`. */
+  fetchLoans?(): Promise<{ loans: SourceLoan[]; readItemIds: string[]; itemIds?: string[] }>;
   /** Present only when capabilities.refreshOnDemand is true. */
   requestRefresh?(): Promise<RefreshHandle>;
   /**
