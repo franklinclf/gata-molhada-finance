@@ -1,0 +1,28 @@
+-- The loan contracts a source reports (Pluggy: Open Finance credit operations), as the bank states them: what is left to settle,
+-- the installments paid and still to come, and the cost. The owner's own loans (table loans) can be linked to one of them.
+CREATE TABLE source_loans (
+  source_id            TEXT NOT NULL,
+  external_id          TEXT NOT NULL,
+  external_item_id     TEXT,
+  institution          TEXT NOT NULL,
+  product_name         TEXT NOT NULL,
+  kind                 TEXT NOT NULL,
+  type                 TEXT,
+  contract_amount      INTEGER,
+  total_installments   INTEGER,
+  paid_installments    INTEGER,
+  due_installments     INTEGER,
+  past_due_installments INTEGER,
+  outstanding          INTEGER,
+  remaining_total      INTEGER,
+  next_installment     INTEGER,
+  first_due            TEXT,
+  due_date             TEXT,
+  contract_date        TEXT,
+  cet                  REAL,
+  amortization         TEXT,
+  reference_date       TEXT,
+  first_seen_at        TEXT NOT NULL,
+  last_seen_at         TEXT NOT NULL,
+  PRIMARY KEY (source_id, external_id)
+);

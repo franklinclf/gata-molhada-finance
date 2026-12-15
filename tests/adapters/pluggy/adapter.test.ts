@@ -248,23 +248,52 @@ test('a connection deleted at Meu Pluggy (404) is reported and skipped, and the 
   await assert.rejects(broken.adapter.fetchAccounts(), SourceHttpError);
 });
 
-test('the loans of an item are only recorded, and a bank without them or a failed call never stops the sync', async () => {
-  const loans = { page: 1, totalPages: 1, results: [{ id: 'loan-1', itemId: 'item-1', productName: 'Consignado', contractAmount: 5000 }] };
+const pluggyLoan = {
+  id: 'loan-1',
+  itemId: 'item-1',
+  productName: 'Crédito pessoal',
+  type: 'CREDITO_PESSOAL_SEM_CONSIGNACAO',
+  kind: 'LOAN',
+  contractAmount: 5000,
+  totalRemainingAmount: 3600.5,
+  nextInstallmentAmount: 720.1,
+  date: '2026-10-20T00:00:00.000Z',
+  firstInstallmentDueDate: '2026-07-10T00:00:00.000Z',
+  contractDate: '2026-06-10T00:00:00.000Z',
+  installmentPeriodicity: 'MONTHLY',
+  CET: 0.45,
+  installments: { totalNumberOfInstallments: 10, paidInstallments: 4, dueInstallments: 5, pastDueInstallments: 1 },
+  payments: { contractOutstandingBalance: 3400.25 },
+};
+
+test('the loan contracts of every item are read, and an item that refuses them keeps what was saved', async () => {
   const withLoans = build(baseRoutes([
-    { method: 'GET', match: /\/investments\?itemId=item-1&pageSize=500&page=1$/, respond: () => ok({ page: 1, totalPages: 1, results: [pluggyPosition] }) },
-    { method: 'GET', match: /\/loans\?itemId=item-1/, respond: () => ok(loans) },
+    { method: 'GET', match: /\/loans\?itemId=item-1/, respond: () => ok({ page: 1, totalPages: 1, results: [pluggyLoan] }) },
   ]));
-  const read = await withLoans.adapter.fetchInvestments();
+  const read = await withLoans.adapter.fetchLoans();
   assert.deepEqual(read.readItemIds, ['item-1']);
-  assert.deepEqual(withLoans.snapshots.filter((s) => s.endpoint.startsWith('/loans')).map((s) => [s.endpoint, s.httpStatus]), [['/loans?itemId=item-1&pageSize=500', 200]]);
-  // An item that answers an error for loans keeps its positions, and the status is kept to see.
-  const refused = build(baseRoutes([
-    { method: 'GET', match: /\/investments\?itemId=item-1&pageSize=500&page=1$/, respond: () => ok({ page: 1, totalPages: 1, results: [pluggyPosition] }) },
-    { method: 'GET', match: /\/loans\?itemId=item-1/, respond: () => ({ status: 404, body: { message: 'unsupported' } }) },
-  ]));
-  assert.equal((await refused.adapter.fetchInvestments()).investments.length, 1);
-  assert.deepEqual(refused.snapshots.filter((s) => s.endpoint.startsWith('/loans')).map((s) => s.httpStatus), [404]);
-  assert.deepEqual(refused.adapter.drainWarnings(), ['Bank A: 1 posições de investimento, 1 com saldo']);
+  assert.equal(read.loans.length, 1);
+  assert.deepEqual(read.loans[0], {
+    externalId: 'loan-1', externalItemId: 'item-1', institution: 'Bank A', productName: 'Crédito pessoal', kind: 'LOAN', type: 'CREDITO_PESSOAL_SEM_CONSIGNACAO',
+    contractAmount: 500000, totalInstallments: 10, paidInstallments: 4, dueInstallments: 5, pastDueInstallments: 1, outstanding: 340025, remainingTotal: 360050,
+    nextInstallment: 72010, firstDue: '2026-07-10', dueDate: null, contractDate: '2026-06-10', cet: 0.45, amortization: null, referenceDate: '2026-10-20',
+  });
+  // A bank without loans may answer an error: the item is not read, so what was saved for it stays.
+  const refused = build(baseRoutes([{ method: 'GET', match: /\/loans\?itemId=item-1/, respond: () => ({ status: 404, body: { message: 'unsupported' } }) }]));
+  const none = await refused.adapter.fetchLoans();
+  assert.deepEqual(none.readItemIds, []);
+  assert.deepEqual(none.loans, []);
+  assert.deepEqual(none.itemIds, ['item-1']);
+  assert.deepEqual(refused.adapter.drainWarnings(), []);
+});
+
+test('a loan without a monthly term keeps the number of installments unknown', async () => {
+  const overdraft = { id: 'od-1', itemId: 'item-1', type: 'CHEQUE_ESPECIAL', kind: 'UNARRANGED_ACCOUNT_OVERDRAFT', installmentPeriodicity: 'WITHOUT_REGULAR_PERIODICITY', installments: { totalNumberOfInstallments: 1 }, payments: { contractOutstandingBalance: 120.5 } };
+  const { adapter } = build(baseRoutes([{ method: 'GET', match: /\/loans\?itemId=item-1/, respond: () => ok({ page: 1, totalPages: 1, results: [overdraft] }) }]));
+  const [loan] = (await adapter.fetchLoans()).loans;
+  assert.equal(loan!.totalInstallments, null);
+  assert.equal(loan!.outstanding, 12050);
+  assert.equal(loan!.productName, 'Empréstimo');
 });
 
 test('the transactions of a few open positions of an item are only recorded, one of each type', async () => {

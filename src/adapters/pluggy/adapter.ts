@@ -5,9 +5,9 @@ import {
   type HttpClient,
   type SnapshotSink,
 } from '../../core/http.ts';
-import type { AccountKind, Freshness, SourceAccount, SourceBill, SourceInvestment, SourceTransaction } from '../../core/types.ts';
+import type { AccountKind, Freshness, SourceAccount, SourceBill, SourceInvestment, SourceLoan, SourceTransaction } from '../../core/types.ts';
 import { asArray, asRecord, optString, reqIsoInstant, reqNumber, UnsupportedAccountError } from '../shape.ts';
-import { normalizeAccount, normalizeBill, normalizeInvestment, normalizeTransaction } from './normalize.ts';
+import { normalizeAccount, normalizeBill, normalizeInvestment, normalizeLoan, normalizeTransaction } from './normalize.ts';
 
 export interface PluggyItemConfig {
   /** Name the user gives the connection, for example the bank. MeuPluggy items hide the real name. */
@@ -153,7 +153,6 @@ export class PluggyAdapter implements SourceAdapter {
         }
         investments.push(...found);
         readItemIds.push(item.itemId);
-        await this.probeLoans(item.itemId);
         await this.probeInvestmentTransactions(found);
         const active = found.filter((p) => p.balance > 0).length;
         if (found.length > 0) this.warnings.push(`${item.label}: ${found.length} posições de investimento, ${active} com saldo`);
@@ -166,15 +165,29 @@ export class PluggyAdapter implements SourceAdapter {
   }
 
   /**
-   * Asks for the item's loans only to keep the raw answer (and its status), so what the bank returns can be seen before the app models
-   * it. Whatever happens here never changes the sync: a bank without loans answers an error or an empty list, and a network failure is ignored.
+   * The credit contracts of every item. An item that answers with an error (a bank without loans may do so) is left out of
+   * `readItemIds`, so what was saved for it stays as it was, and the report says what happened.
    */
-  private async probeLoans(itemId: string): Promise<void> {
-    try {
-      await this.call('GET', `/loans?itemId=${itemId}&pageSize=500`, undefined, true);
-    } catch {
-      // The positions are what the sync is for.
+  async fetchLoans(): Promise<{ loans: SourceLoan[]; readItemIds: string[]; itemIds: string[] }> {
+    const loans: SourceLoan[] = [];
+    const readItemIds: string[] = [];
+    for (const item of this.config.items) {
+      try {
+        const found: SourceLoan[] = [];
+        for (let page = 1; ; page++) {
+          const body = asRecord(await this.get(`/loans?itemId=${item.itemId}&pageSize=500&page=${page}`), 'pluggy.loans');
+          for (const raw of asArray(body.results, 'pluggy.loans.results')) found.push(normalizeLoan(raw, item.label));
+          const totalPages = typeof body.totalPages === 'number' ? body.totalPages : 1;
+          if (page >= totalPages) break;
+        }
+        loans.push(...found);
+        readItemIds.push(item.itemId);
+      } catch (error) {
+        if (!(error instanceof SourceHttpError) && !(error instanceof SourceFormatError)) throw error;
+        // Most banks have no loans, so a refusal is not worth a warning.
+      }
     }
+    return { loans, readItemIds, itemIds: this.config.items.map((i) => i.itemId) };
   }
 
   /**

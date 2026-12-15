@@ -1,8 +1,8 @@
 import { Info } from './Info.tsx';
 import { useState } from 'preact/hooks';
 import { api } from './api.ts';
-import type { InstallmentStatus, LoanView } from './api.ts';
-import { brl, dayMonth, localDay, parseBrl } from './format.ts';
+import type { DetectedLoan, InstallmentStatus, LoanView } from './api.ts';
+import { brl, dayMonth, localDay, parseBrl, percent } from './format.ts';
 import { useLoad } from './hooks.ts';
 import { invalidateData } from './invalidate.ts';
 import { accountLabel } from './names.ts';
@@ -27,6 +27,9 @@ interface Draft {
 
 const blank = (today: string): Draft => ({ name: '', accountId: '', principal: '', total: '', installments: '', firstDue: '', takenOn: today });
 
+/** Cents as the form takes them: 300000 -> "3000,00". */
+const plain = (cents: number): string => `${Math.floor(cents / 100)},${String(cents % 100).padStart(2, '0')}`;
+
 /** The installment the form shows as a hint: the total split in whole cents, the first ones taking the extra cent. */
 const installmentHint = (total: number, count: number): string => {
   const base = Math.floor(total / count);
@@ -34,9 +37,10 @@ const installmentHint = (total: number, count: number): string => {
 };
 
 /**
- * Personal loans paid in monthly debits. The bank gives no loan data, so the owner registers the loan and the app matches each
- * installment to a debit on the account and the cash to a credit. Neither counts as income or spending: the cash that was spent is
- * counted where it went, and the interest is inside the installments.
+ * Personal loans paid in monthly debits. The owner registers the loan and the app matches each installment to a debit on the account
+ * and the cash to a credit. Neither counts as income or spending: the cash that was spent is counted where it went, and the interest is
+ * inside the installments. When the bank reports the contract (Open Finance through Pluggy), its settle value and paid installments
+ * replace the app's own count, and contracts not registered yet are offered for registration.
  */
 export function LoansPanel({ hidden, now }: { hidden: boolean; now: Date }) {
   const loans = useLoad(() => api.loans(), []);
@@ -48,6 +52,7 @@ export function LoansPanel({ hidden, now }: { hidden: boolean; now: Date }) {
   const today = localDay(now.toISOString());
   const bank = (accounts.data?.items ?? []).filter((a) => a.kind !== 'credit_card');
   const items = loans.data?.items ?? [];
+  const detected = loans.data?.detected ?? [];
   const nameOf = (l: LoanView) => {
     const a = bank.find((x) => x.id === l.accountId);
     return a ? accountLabel(a) : l.accountName;
@@ -79,6 +84,11 @@ export function LoansPanel({ hidden, now }: { hidden: boolean; now: Date }) {
     if (!form || !ready) return;
     void run(() => api.createLoan({ name: form.name.trim(), accountId: chosen, principal: principal!, total: total!, installments: count, firstDue: form.firstDue, takenOn: form.takenOn }));
   };
+  const fill = (d: DetectedLoan) => {
+    const g = d.suggested;
+    setOpenId(null);
+    setForm({ name: g.name, accountId: g.accountId ?? '', principal: plain(g.principal), total: plain(g.total), installments: String(g.installments), firstDue: g.firstDue, takenOn: g.takenOn });
+  };
   const set = (patch: Partial<Draft>) => form && setForm({ ...form, ...patch });
   const input = (e: Event) => (e.currentTarget as HTMLInputElement).value;
 
@@ -87,11 +97,11 @@ export function LoansPanel({ hidden, now }: { hidden: boolean; now: Date }) {
       <div class="panel-head">
         <h3>Empréstimos</h3>
         <span class="icon-row">
-          <Info label="Sobre os empréstimos" tip={'Cadastre um empréstimo pago em débitos mensais na conta.\nO app reconhece o dinheiro que entrou e cada parcela debitada, e nenhum dos dois conta como receita ou gasto: o juros já está dentro das parcelas.\nAs parcelas que faltam aparecem no Mês em curso e no Calendário.'} />
+          <Info label="Sobre os empréstimos" tip={'Cadastre um empréstimo pago em débitos mensais na conta.\nQuando o banco informa o contrato (pelo Pluggy), o saldo para quitar e as parcelas pagas vêm dele.\nO app reconhece o dinheiro que entrou e cada parcela debitada, e nenhum dos dois conta como receita ou gasto: o juros já está dentro das parcelas.\nAs parcelas que faltam aparecem no Mês em curso e no Calendário.'} />
           <button class="chip" onClick={() => setForm(blank(today))}>+ Novo empréstimo</button>
         </span>
       </div>
-      {items.length === 0 && !form && <div class="empty">Nenhum empréstimo cadastrado.</div>}
+      {items.length === 0 && detected.length === 0 && !form && <div class="empty">Nenhum empréstimo cadastrado.</div>}
       {items.length > 0 && (
         <ul class="rows tall">
           {items.map((l) => (
@@ -101,8 +111,13 @@ export function LoansPanel({ hidden, now }: { hidden: boolean; now: Date }) {
                   {l.name} <span class="muted">{nameOf(l)}</span> {l.next?.late && <span class="badge bad">atrasado</span>}
                 </div>
                 <div class="muted">
-                  {l.paidCount} de {l.installments} pagas · {l.next ? `próxima ${dayMonth(l.next.day)}, ${brl(l.next.amount, hidden)}` : 'quitado'} · falta {brl(l.remaining, hidden)} · juros {brl(l.interest, hidden)}
+                  {l.paidCount} de {l.installments} pagas · {l.next ? `próxima ${dayMonth(l.next.day)}, ${brl(l.next.amount, hidden)}` : 'quitado'} · {l.bank?.outstanding != null ? `para quitar ${brl(l.bank.outstanding, hidden)}` : `falta ${brl(l.remaining, hidden)}`} · juros {brl(l.interest, hidden)}
                 </div>
+                {l.bank && (
+                  <div class="muted">
+                    Dados do banco{l.bank.updatedOn ? ` em ${dayMonth(l.bank.updatedOn)}` : ''}{l.bank.cet !== null ? ` · custo efetivo ${percent(l.bank.cet)} ao ano` : ''}{l.bank.pastDue ? ` · ${l.bank.pastDue} em atraso` : ''}
+                  </div>
+                )}
                 <div class="muted">{l.proceeds ? `Dinheiro recebido em ${dayMonth(l.proceeds.day)}` : 'Dinheiro recebido ainda não identificado na conta'}</div>
               </div>
               <button class="small" aria-expanded={openId === l.id} onClick={() => setOpenId(openId === l.id ? null : l.id)}>
@@ -124,6 +139,23 @@ export function LoansPanel({ hidden, now }: { hidden: boolean; now: Date }) {
                   ))}
                 </ul>
               )}
+            </li>
+          ))}
+        </ul>
+      )}
+      {detected.length > 0 && !form && (
+        <ul class="rows tall">
+          {detected.map((d) => (
+            <li key={d.key} class="recurring-row">
+              <div class="grow">
+                <div class="clip">
+                  {d.institution} <span class="muted">{d.productName}</span> <span class="badge muted">não cadastrado</span>
+                </div>
+                <div class="muted">
+                  O banco informa {d.paid ?? 0} de {d.installments} parcelas pagas · para quitar {brl(d.outstanding, hidden)}{d.nextAmount !== null ? ` · parcela de ${brl(d.nextAmount, hidden)}` : ''}
+                </div>
+              </div>
+              <button class="small" onClick={() => fill(d)}>Cadastrar</button>
             </li>
           ))}
         </ul>

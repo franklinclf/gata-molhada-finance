@@ -3,7 +3,7 @@ import { mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import type { AccountRef, CanonicalAccount, CanonicalTransaction, Finding, LimitGroup, ManualMapping, RecordRef, TransactionLink, TransactionState } from '../core/canonical.ts';
-import type { AccountKind, Freshness, SourceAccount, SourceBill, SourceId, SourceInvestment, SourceTransaction, TransactionStatus } from '../core/types.ts';
+import type { AccountKind, Freshness, SourceAccount, SourceBill, SourceId, SourceInvestment, SourceLoan, SourceTransaction, TransactionStatus } from '../core/types.ts';
 import type { Rule } from '../api/rules-engine.ts';
 import type { NonBusinessRule } from '../core/business-days.ts';
 import type { BillEdit, BillImport, BillImportAccount, IncomeItem, RecurringOverride, BudgetRow, BudgetScope, ChangeStatus, ChatChange, ChatConversation, ChatMessage, Goal, Loan, ManualAsset, ManualTransaction, AccountPruneResult, PruneResult, PurgeReport, TransactionOverride, TransactionName, RecordChoice, ReversalRow, ConnectionRow, ConnectionSource, Commitment } from './store.ts';
@@ -26,6 +26,7 @@ import type {
   StoredSourceAccount,
   StoredSourceBill,
   StoredSourceInvestment,
+  StoredSourceLoan,
   RefreshLogEntry,
   RefreshStatus,
   StoredFinding,
@@ -447,6 +448,67 @@ export function openSqliteStore(path: string, migrationsDir: string): Store {
       if (itemIds.length === 0) return 0;
       const marks = itemIds.map(() => '?').join(', ');
       return Number(db.prepare(`DELETE FROM source_investments WHERE source_id = ? AND (external_item_id IS NULL OR external_item_id NOT IN (${marks}))`).run(sourceId, ...itemIds).changes);
+    },
+
+    replaceSourceLoans(sourceId: SourceId, readItemIds: string[], loans: SourceLoan[], seenAt: string): void {
+      const insert = db.prepare(
+        `INSERT INTO source_loans (source_id, external_id, external_item_id, institution, product_name, kind, type, contract_amount,
+           total_installments, paid_installments, due_installments, past_due_installments, outstanding, remaining_total, next_installment,
+           first_due, due_date, contract_date, cet, amortization, reference_date, first_seen_at, last_seen_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT (source_id, external_id) DO UPDATE SET
+           external_item_id = excluded.external_item_id, institution = excluded.institution, product_name = excluded.product_name,
+           kind = excluded.kind, type = excluded.type, contract_amount = excluded.contract_amount, total_installments = excluded.total_installments,
+           paid_installments = excluded.paid_installments, due_installments = excluded.due_installments,
+           past_due_installments = excluded.past_due_installments, outstanding = excluded.outstanding, remaining_total = excluded.remaining_total,
+           next_installment = excluded.next_installment, first_due = excluded.first_due, due_date = excluded.due_date,
+           contract_date = excluded.contract_date, cet = excluded.cet, amortization = excluded.amortization,
+           reference_date = excluded.reference_date, last_seen_at = excluded.last_seen_at`,
+      );
+      inTransaction(() => {
+        for (const l of loans) {
+          insert.run(sourceId, l.externalId, l.externalItemId, l.institution, l.productName, l.kind, l.type, l.contractAmount,
+            l.totalInstallments, l.paidInstallments, l.dueInstallments, l.pastDueInstallments, l.outstanding, l.remainingTotal,
+            l.nextInstallment, l.firstDue, l.dueDate, l.contractDate, l.cet, l.amortization, l.referenceDate, seenAt, seenAt);
+        }
+        // A contract the institution no longer lists is settled, but only for institutions that were read this time.
+        for (const itemId of readItemIds) db.prepare('DELETE FROM source_loans WHERE source_id = ? AND external_item_id = ? AND last_seen_at < ?').run(sourceId, itemId, seenAt);
+      });
+    },
+
+    pruneSourceLoansExcept(sourceId: SourceId, itemIds: string[]): number {
+      if (itemIds.length === 0) return 0;
+      const marks = itemIds.map(() => '?').join(', ');
+      return Number(db.prepare(`DELETE FROM source_loans WHERE source_id = ? AND (external_item_id IS NULL OR external_item_id NOT IN (${marks}))`).run(sourceId, ...itemIds).changes);
+    },
+
+    listSourceLoans(): StoredSourceLoan[] {
+      const rows = db.prepare('SELECT * FROM source_loans ORDER BY institution, product_name, external_id').all() as unknown as Array<Record<string, string | number | null>>;
+      return rows.map((r) => ({
+        sourceId: r.source_id as SourceId,
+        externalId: r.external_id as string,
+        externalItemId: r.external_item_id as string | null,
+        institution: r.institution as string,
+        productName: r.product_name as string,
+        kind: r.kind as string,
+        type: r.type as string | null,
+        contractAmount: r.contract_amount as number | null,
+        totalInstallments: r.total_installments as number | null,
+        paidInstallments: r.paid_installments as number | null,
+        dueInstallments: r.due_installments as number | null,
+        pastDueInstallments: r.past_due_installments as number | null,
+        outstanding: r.outstanding as number | null,
+        remainingTotal: r.remaining_total as number | null,
+        nextInstallment: r.next_installment as number | null,
+        firstDue: r.first_due as string | null,
+        dueDate: r.due_date as string | null,
+        contractDate: r.contract_date as string | null,
+        cet: r.cet as number | null,
+        amortization: r.amortization as string | null,
+        referenceDate: r.reference_date as string | null,
+        firstSeenAt: r.first_seen_at as string,
+        lastSeenAt: r.last_seen_at as string,
+      }));
     },
 
     savePositionSnapshot(day: string): number {
@@ -1577,6 +1639,7 @@ export function openSqliteStore(path: string, migrationsDir: string): Store {
         { table: 'source_accounts', where: 'source_id = ?', args: [sourceId] },
         { table: 'source_bills', where: 'source_id = ?', args: [sourceId] },
         { table: 'source_investments', where: 'source_id = ?', args: [sourceId] },
+        { table: 'source_loans', where: 'source_id = ?', args: [sourceId] },
         { table: 'position_snapshots', where: 'source_id = ?', args: [sourceId] },
         { table: 'investment_prefs', where: 'source_id = ?', args: [sourceId] },
         { table: 'raw_snapshots', where: 'source_id = ?', args: [sourceId] },

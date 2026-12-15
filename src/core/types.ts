@@ -63,6 +63,37 @@ export interface SourceInvestment {
   rate: number | null;
 }
 
+/** One credit contract the source reports (a personal loan, a financing, an overdraft). Amounts in cents. */
+export interface SourceLoan {
+  externalId: string;
+  externalItemId: string | null;
+  institution: string;
+  productName: string;
+  /** The source's own family: LOAN, FINANCING, INVOICE_FINANCING or UNARRANGED_ACCOUNT_OVERDRAFT. */
+  kind: string;
+  /** The source's finer kind (CREDITO_PESSOAL_SEM_CONSIGNACAO, CHEQUE_ESPECIAL ...). */
+  type: string | null;
+  contractAmount: Cents | null;
+  /** Monthly installments in all, when the term is counted in months. */
+  totalInstallments: number | null;
+  paidInstallments: number | null;
+  dueInstallments: number | null;
+  pastDueInstallments: number | null;
+  /** What it takes to settle the debt today. */
+  outstanding: Cents | null;
+  /** The sum of the installments still to pay, interest included. */
+  remainingTotal: Cents | null;
+  nextInstallment: Cents | null;
+  firstDue: string | null;
+  dueDate: string | null;
+  contractDate: string | null;
+  /** Total effective cost per year, as a fraction (0.45 is 45%). */
+  cet: number | null;
+  amortization: string | null;
+  /** The day the source's figures are from. */
+  referenceDate: string | null;
+}
+
 export interface SourceTransaction {
   externalId: string;
   accountExternalId: string;
