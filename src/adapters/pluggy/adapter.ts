@@ -153,6 +153,7 @@ export class PluggyAdapter implements SourceAdapter {
         }
         investments.push(...found);
         readItemIds.push(item.itemId);
+        await this.probeLoans(item.itemId);
         const active = found.filter((p) => p.balance > 0).length;
         if (found.length > 0) this.warnings.push(`${item.label}: ${found.length} posições de investimento, ${active} com saldo`);
       } catch (error) {
@@ -161,6 +162,18 @@ export class PluggyAdapter implements SourceAdapter {
       }
     }
     return { investments, readItemIds, itemIds: this.config.items.map((i) => i.itemId) };
+  }
+
+  /**
+   * Asks for the item's loans only to keep the raw answer (and its status), so what the bank returns can be seen before the app models
+   * it. Whatever happens here never changes the sync: a bank without loans answers an error or an empty list, and a network failure is ignored.
+   */
+  private async probeLoans(itemId: string): Promise<void> {
+    try {
+      await this.call('GET', `/loans?itemId=${itemId}&pageSize=500`, undefined, true);
+    } catch {
+      // The positions are what the sync is for.
+    }
   }
 
   /** Reads only the items, which is cheap and does not touch the banks. */

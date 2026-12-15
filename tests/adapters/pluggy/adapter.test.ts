@@ -247,3 +247,22 @@ test('a connection deleted at Meu Pluggy (404) is reported and skipped, and the 
   const broken = build(baseRoutes([{ method: 'GET', match: '/items/item-1', respond: () => ({ status: 500, body: null }) }]));
   await assert.rejects(broken.adapter.fetchAccounts(), SourceHttpError);
 });
+
+test('the loans of an item are only recorded, and a bank without them or a failed call never stops the sync', async () => {
+  const loans = { page: 1, totalPages: 1, results: [{ id: 'loan-1', itemId: 'item-1', productName: 'Consignado', contractAmount: 5000 }] };
+  const withLoans = build(baseRoutes([
+    { method: 'GET', match: /\/investments\?itemId=item-1&pageSize=500&page=1$/, respond: () => ok({ page: 1, totalPages: 1, results: [pluggyPosition] }) },
+    { method: 'GET', match: /\/loans\?itemId=item-1/, respond: () => ok(loans) },
+  ]));
+  const read = await withLoans.adapter.fetchInvestments();
+  assert.deepEqual(read.readItemIds, ['item-1']);
+  assert.deepEqual(withLoans.snapshots.filter((s) => s.endpoint.startsWith('/loans')).map((s) => [s.endpoint, s.httpStatus]), [['/loans?itemId=item-1&pageSize=500', 200]]);
+  // An item that answers an error for loans keeps its positions, and the status is kept to see.
+  const refused = build(baseRoutes([
+    { method: 'GET', match: /\/investments\?itemId=item-1&pageSize=500&page=1$/, respond: () => ok({ page: 1, totalPages: 1, results: [pluggyPosition] }) },
+    { method: 'GET', match: /\/loans\?itemId=item-1/, respond: () => ({ status: 404, body: { message: 'unsupported' } }) },
+  ]));
+  assert.equal((await refused.adapter.fetchInvestments()).investments.length, 1);
+  assert.deepEqual(refused.snapshots.filter((s) => s.endpoint.startsWith('/loans')).map((s) => s.httpStatus), [404]);
+  assert.deepEqual(refused.adapter.drainWarnings(), ['Bank A: 1 posições de investimento, 1 com saldo']);
+});
