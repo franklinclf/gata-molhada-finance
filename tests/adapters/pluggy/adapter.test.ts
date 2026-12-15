@@ -266,3 +266,23 @@ test('the loans of an item are only recorded, and a bank without them or a faile
   assert.deepEqual(refused.snapshots.filter((s) => s.endpoint.startsWith('/loans')).map((s) => s.httpStatus), [404]);
   assert.deepEqual(refused.adapter.drainWarnings(), ['Bank A: 1 posições de investimento, 1 com saldo']);
 });
+
+test('the transactions of a few open positions of an item are only recorded, one of each type', async () => {
+  const routes = baseRoutes([
+    { method: 'GET', match: /\/investments\?itemId=item-1&pageSize=500&page=1$/, respond: () => ok({ page: 1, totalPages: 1, results: [
+      pluggyPosition,
+      { ...pluggyPosition, id: 'inv-2' },
+      { ...pluggyPosition, id: 'inv-3', type: 'EQUITY', subtype: 'STOCK' },
+      { ...pluggyPosition, id: 'inv-4', balance: 0, status: 'TOTAL_WITHDRAWAL', type: 'ETF' },
+    ] }) },
+    { method: 'GET', match: /\/investments\/inv-1\/transactions/, respond: () => ok({ total: 1, results: [{ id: 't1', type: 'BUY', quantity: 1, value: 10 }] }) },
+    { method: 'GET', match: /\/investments\/inv-3\/transactions/, respond: () => ({ status: 404, body: null }) },
+  ]);
+  const { adapter, snapshots } = build(routes);
+  const read = await adapter.fetchInvestments();
+  assert.equal(read.investments.length, 4);
+  assert.deepEqual(snapshots.filter((s) => s.endpoint.includes('/transactions') && s.endpoint.startsWith('/investments/')).map((s) => [s.endpoint, s.httpStatus]), [
+    ['/investments/inv-1/transactions?pageSize=500', 200],
+    ['/investments/inv-3/transactions?pageSize=500', 404],
+  ]);
+});

@@ -154,6 +154,7 @@ export class PluggyAdapter implements SourceAdapter {
         investments.push(...found);
         readItemIds.push(item.itemId);
         await this.probeLoans(item.itemId);
+        await this.probeInvestmentTransactions(found);
         const active = found.filter((p) => p.balance > 0).length;
         if (found.length > 0) this.warnings.push(`${item.label}: ${found.length} posições de investimento, ${active} com saldo`);
       } catch (error) {
@@ -173,6 +174,23 @@ export class PluggyAdapter implements SourceAdapter {
       await this.call('GET', `/loans?itemId=${itemId}&pageSize=500`, undefined, true);
     } catch {
       // The positions are what the sync is for.
+    }
+  }
+
+  /**
+   * Asks for the transactions of a few open positions of an item (one of each type, three at most), only to keep the raw answer and its
+   * status. They tell what the bank reports about purchases, sales and income, which could give the cost of a position. Like the loans
+   * probe, it never changes the sync.
+   */
+  private async probeInvestmentTransactions(found: SourceInvestment[]): Promise<void> {
+    const seen = new Set<string>();
+    const picked = found.filter((p) => p.status === 'ACTIVE' && p.balance > 0 && !seen.has(p.type) && seen.add(p.type)).slice(0, 3);
+    for (const position of picked) {
+      try {
+        await this.call('GET', `/investments/${position.externalId}/transactions?pageSize=500`, undefined, true);
+      } catch {
+        // The positions are what the sync is for.
+      }
     }
   }
 
