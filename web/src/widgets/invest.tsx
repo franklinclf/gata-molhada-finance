@@ -30,13 +30,18 @@ const share = (value: number, total: number): string => percent(total > 0 ? valu
 
 const pct = (value: number): string => `${value >= 0 ? '+' : '−'}${Math.abs(value).toFixed(1).replace('.', ',')}%`;
 
+/** Days of prices needed before the return is drawn from them (it needs a few changes to show a line). */
+const QUOTA_MIN_DAYS = 5;
+
 /** The portfolio: its value, what was put in, the result, and a chart that compares the value with what was put in, or the return with the CDI and the indexes. */
 export function InvTotalWidget({ now, hidden, config, setConfig, pixels }: WidgetProps) {
   const { data, error, loading } = useView();
   const view = config.view === 'return' ? 'return' : 'value';
   const yieldYear = data?.months.reduce((s, m) => s + m.yield, 0) ?? 0;
   const today = now.toISOString().slice(0, 10);
-  const first = data ? ([data.invested[0]?.day, data.history[0]?.day].filter(Boolean) as string[]).sort()[0] ?? null : null;
+  // With enough days of prices, the portfolio line is the change in the price of what is held, compared with the indexes from the same first day.
+  const byPrice = data !== null && data.quotaReturn.length >= QUOTA_MIN_DAYS;
+  const first = data ? (byPrice ? data.quotaReturn[0]!.day : (([data.invested[0]?.day, data.history[0]?.day].filter(Boolean) as string[]).sort()[0] ?? null)) : null;
   const bench = useLoad(() => (first ? api.investmentBenchmarks(first) : Promise.resolve(null)), [first, view], 3_600_000, `benchmarks-${first}`);
   const height = chartHeight(pixels, 250, 90, 260, 140);
   let chart: preact.ComponentChildren = null;
@@ -64,7 +69,7 @@ export function InvTotalWidget({ now, hidden, config, setConfig, pixels }: Widge
     series.push({ key: 'gross', label: 'Valor bruto', color: 'var(--accent)', points: gross.at(-1)?.day === today ? gross : [...gross, { day: today, value: data.total - data.liquid }] });
     chart = <CompareChart series={series} height={height} format={(v) => brlShort(Math.round(v), hidden)} />;
   }
-  if (data && view === 'return' && short && data.withCost.cost > 0 && bench.data) {
+  if (data && view === 'return' && short && !byPrice && data.withCost.cost > 0 && bench.data) {
     const mine = (data.withCost.result / data.withCost.cost) * 100;
     const rows: RankRow[] = [
       { key: 'portfolio', label: 'Carteira', value: mine, display: pct(mine), color: 'var(--accent)' },
@@ -83,7 +88,8 @@ export function InvTotalWidget({ now, hidden, config, setConfig, pixels }: Widge
   } else if (data && view === 'return') {
     const lines: CompareSeries[] = (bench.data?.series ?? []).map((b, i) => ({ key: b.key, label: b.label, color: PALETTE[(i + 1) % PALETTE.length]!, points: b.points.map((p) => ({ day: p.day, value: p.index - 100 })) }));
     const mine = data.withCost.cost > 0 ? (data.withCost.result / data.withCost.cost) * 100 : null;
-    if (mine !== null) lines.push({ key: 'portfolio', label: 'Carteira', color: 'var(--accent)', points: first && first < today ? [{ day: first, value: 0 }, { day: today, value: mine }] : [{ day: today, value: mine }] });
+    if (byPrice) lines.push({ key: 'portfolio', label: 'Carteira (variação das cotas)', color: 'var(--accent)', points: data.quotaReturn.map((p) => ({ day: p.day, value: p.index - 100 })) });
+    else if (mine !== null) lines.push({ key: 'portfolio', label: 'Carteira', color: 'var(--accent)', points: first && first < today ? [{ day: first, value: 0 }, { day: today, value: mine }] : [{ day: today, value: mine }] });
     chart = lines.length > 0 ? <CompareChart series={lines} height={height} format={(v) => pct(v)} /> : <div class="muted">{bench.loading ? 'Carregando índices…' : 'Os índices ainda não foram lidos. O app os busca ao iniciar e duas vezes por dia.'}</div>;
   }
   return (
@@ -108,9 +114,14 @@ export function InvTotalWidget({ now, hidden, config, setConfig, pixels }: Widge
       {data && (
         <>
           {chart}
-          {view === 'return' && data.withCost.cost > 0 && (
+          {view === 'return' && byPrice && (
             <div class="muted">
-              Carteira: <span class={tone(data.withCost.result)}>{pct((data.withCost.result / data.withCost.cost) * 100)}</span> sobre o custo, nas posições com custo informado. Os índices contam desde {first ? fullDay(first) : 'o início'}.
+              A linha da carteira é a variação do preço do que você tem, desde {fullDay(first!)}: comprar ou vender não a move. Ela mostra <span class={tone(data.quotaReturn.at(-1)!.index - 100)}>{pct(data.quotaReturn.at(-1)!.index - 100)}</span> no período, e os índices contam do mesmo dia.
+            </div>
+          )}
+          {view === 'return' && !byPrice && data.withCost.cost > 0 && (
+            <div class="muted">
+              Carteira: <span class={tone(data.withCost.result)}>{pct((data.withCost.result / data.withCost.cost) * 100)}</span> sobre o custo, nas posições com custo informado. Os índices contam desde {first ? fullDay(first) : 'o início'}. Com {QUOTA_MIN_DAYS} dias de preços lidos, a linha passa a mostrar a variação das cotas.
             </div>
           )}
           <div class="stat-grid">

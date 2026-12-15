@@ -458,6 +458,11 @@ export function openSqliteStore(path: string, migrationsDir: string): Store {
       ).run(day).changes);
     },
 
+    listPositionSnapshots(): Array<{ day: string; sourceId: string; externalId: string; balance: number; quantity: number | null }> {
+      const rows = db.prepare('SELECT day, source_id, external_id, balance, quantity FROM position_snapshots ORDER BY day, source_id, external_id').all() as unknown as Array<{ day: string; source_id: string; external_id: string; balance: number; quantity: number | null }>;
+      return rows.map((r) => ({ day: r.day, sourceId: r.source_id, externalId: r.external_id, balance: r.balance, quantity: r.quantity }));
+    },
+
     positionHistory(): Array<{ day: string; total: number; institutions: Record<string, number> }> {
       const rows = db.prepare('SELECT day, institution, SUM(balance) AS balance FROM position_snapshots GROUP BY day, institution ORDER BY day').all() as unknown as Array<{ day: string; institution: string; balance: number }>;
       const byDay = new Map<string, { day: string; total: number; institutions: Record<string, number> }>();

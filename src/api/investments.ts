@@ -81,6 +81,11 @@ export interface InvestmentsView {
   monthlyGoal: number | null;
   /** The total on each day the app read the positions, oldest first. Only from the day the app started saving them. */
   history: Array<{ day: string; total: number }>;
+  /**
+   * The return of the portfolio from the change in the price of what is held, as an index that starts at 100 on the first day the app
+   * read the positions. A purchase or a sale does not move it: each day counts only what the units held the day before gained or lost.
+   */
+  quotaReturn: Array<{ day: string; index: number }>;
   /** What was put into the positions with a known cost and a purchase day, added up by day: the line the value is compared with. */
   invested: Array<{ day: string; total: number }>;
 }
@@ -210,6 +215,40 @@ export function investedByDay(positions: PositionRow[], today: string, firstHist
 const byValue = (a: PositionRow, b: PositionRow) => b.value - a.value || a.name.localeCompare(b.name, 'pt-BR');
 
 /** What the owner holds in investments (as the sources report it) and the money that moved in and out of them. */
+/**
+ * Chains the daily return of the positions held on two days in a row. For each position seen on both days, what its units of the
+ * first day gain is `balance2 * quantity1 / quantity2 - balance1` (the same units at the new price), so more units bought or some sold
+ * between the days change nothing. The day's return is that gain over what those positions were worth the day before. A day with
+ * nothing in common with the one before it (a position that appeared, or the first day) adds no return and keeps the index.
+ */
+export function quotaReturn(rows: Array<{ day: string; sourceId: string; externalId: string; balance: number; quantity: number | null }>): Array<{ day: string; index: number }> {
+  const byDay = new Map<string, Map<string, { balance: number; quantity: number | null }>>();
+  for (const r of rows) {
+    const day = byDay.get(r.day) ?? new Map();
+    day.set(`${r.sourceId}|${r.externalId}`, { balance: r.balance, quantity: r.quantity });
+    byDay.set(r.day, day);
+  }
+  const days = [...byDay.keys()].sort();
+  if (days.length === 0) return [];
+  const out: Array<{ day: string; index: number }> = [{ day: days[0]!, index: 100 }];
+  let index = 100;
+  for (let i = 1; i < days.length; i++) {
+    const before = byDay.get(days[i - 1]!)!;
+    const now = byDay.get(days[i]!)!;
+    let gain = 0;
+    let base = 0;
+    for (const [key, a] of before) {
+      const b = now.get(key);
+      if (!b || a.quantity === null || b.quantity === null || a.quantity <= 0 || b.quantity <= 0) continue;
+      gain += (b.balance * a.quantity) / b.quantity - a.balance;
+      base += a.balance;
+    }
+    if (base > 0) index *= 1 + gain / base;
+    out.push({ day: days[i]!, index });
+  }
+  return out;
+}
+
 export function investmentsView(store: Store, now: Date, options: ViewOptions = {}): InvestmentsView {
   const today = localDay(now.toISOString());
   const accounts = visibleAccounts(store, options);
@@ -277,6 +316,7 @@ export function investmentsView(store: Store, now: Date, options: ViewOptions = 
     months: [...months.values()],
     monthlyGoal: monthlyGoalOf(store),
     history: store.positionHistory().map((h) => ({ day: h.day, total: h.total })),
+    quotaReturn: quotaReturn(store.listPositionSnapshots()),
     invested: investedByDay(positions, today, store.positionHistory()[0]?.day ?? null),
   };
 }
