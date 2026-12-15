@@ -269,3 +269,26 @@ test('a detected monthly credit lands on the business day before a weekend, and 
   const other = seeded({ list: [...salary, tx('folha', 'FOLHA ACME', '2026-11-09', 500001)] });
   assert.deepEqual(incomes(other, later).map((e) => e[0]), ['2026-11-13']);
 });
+
+test('the safe amount is the lowest balance of the month, so a credit that comes after a payment does not make up for it', () => {
+  // 400,00 in the account, the 300,00 bill is due today, the salary comes on the 20th and the 120,00 bill on the 28th.
+  const list = [...base(), ...monthly('SALARIO ACME', 500000, '20', ['05', '06', '07', '08', '09'])];
+  const v = outlook(seeded({ balance: 40000, bills: BILLS, list }), NOW);
+  assert.equal(v.free.value, 40000 + 500000 - 42000);
+  assert.deepEqual([v.free.safe.value, v.free.safe.day], [10000, '2026-10-14']);
+  // Short before the salary: the final balance is positive but the account goes negative first.
+  const short = outlook(seeded({ balance: 20000, bills: BILLS, list }), NOW);
+  assert.ok(short.free.value > 0);
+  assert.deepEqual([short.free.safe.value, short.free.safe.day], [-10000, '2026-10-14']);
+});
+
+test('with nothing coming or going the safe amount is the balance, and it is never above the final one', () => {
+  const idle = outlook(seeded({ balance: 70000 }), NOW);
+  assert.deepEqual([idle.free.value, idle.free.safe.value, idle.free.safe.day], [70000, 70000, '2026-10-14']);
+  // A payment late in the month lowers it to the final balance when no credit follows.
+  const store = seeded({ bills: BILLS, list: base() });
+  const v = outlook(store, NOW);
+  assert.ok(v.free.safe.value <= v.free.value);
+  assert.equal(v.free.safe.value, v.free.value);
+  assert.equal(v.free.safe.day, '2026-10-28');
+});

@@ -44,11 +44,13 @@ export function OutlookFacts({ data, hidden }: { data: OutlookView; hidden: bool
         </>
       )}
       <dt>
-        <strong>Livre para gastar</strong>
+        <strong>Livre para gastar no fim do mês</strong>
       </dt>
       <dd>
         <strong class={data.free.value < 0 ? 'bad-text' : ''}>{brl(data.free.value, hidden)}</strong>
       </dd>
+      <dt title={data.free.safe.explain}>Livre respeitando as datas (menor saldo do mês)</dt>
+      <dd class={data.free.safe.value < 0 ? 'bad-text' : ''}>{brl(data.free.safe.value, hidden)}</dd>
     </dl>
   );
 }
@@ -137,7 +139,6 @@ export function OutlookCommitted({ data, hidden }: { data: OutlookView; hidden: 
 /** The month so far: how much can be spent until it ends, what falls due next, and the balance along the way. */
 export function OutlookWidget({ now, hidden, size }: WidgetProps) {
   const { data, error, loading } = useLoad(() => api.outlook(), [], 120_000);
-  const upcoming = data?.timeline.filter((e) => e.direction === 'out') ?? [];
   return (
     <Widget
       title="Mês em curso"
@@ -153,6 +154,10 @@ export function OutlookWidget({ now, hidden, size }: WidgetProps) {
             <div class={data.free.value < 0 ? 'big bad-text' : 'big'} data-tip={freeNote(data, hidden)}>
               {brl(data.free.value, hidden)}
             </div>
+            <div class="muted" data-tip={data.free.safe.explain}>
+              Sem faltar em nenhum vencimento: <strong class={data.free.safe.value < 0 ? 'bad-text' : ''}>{brl(data.free.safe.value, hidden)}</strong>
+              {data.free.safe.value < data.free.value && data.free.safe.day > data.today ? ` (mínimo em ${dayMonth(data.free.safe.day)})` : ''}
+            </div>
           </>
         )
       }
@@ -165,8 +170,8 @@ export function OutlookWidget({ now, hidden, size }: WidgetProps) {
               Depois do mês: {brl(data.afterMonth.total, hidden)} em {data.afterMonth.count} {data.afterMonth.count === 1 ? 'fatura' : 'faturas'} (desde {dayMonth(data.afterMonth.firstDay ?? data.monthEnd)})
             </div>
           )}
-          <h3 class="outlook-sub">Próximos vencimentos</h3>
-          <OutlookTimeline data={{ ...data, timeline: size === 'lg' ? data.timeline : upcoming }} hidden={hidden} limit={40} detail={size === 'lg'} linkMore />
+          <h3 class="outlook-sub">Próximos vencimentos e entradas</h3>
+          <OutlookTimeline data={{ ...data, timeline: data.timeline }} hidden={hidden} limit={40} detail={size === 'lg'} linkMore />
           {size === 'lg' && <OutlookCommitted data={data} hidden={hidden} />}
         </>
       )}
