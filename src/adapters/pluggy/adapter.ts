@@ -7,6 +7,7 @@ import {
 } from '../../core/http.ts';
 import type { AccountKind, Freshness, SourceAccount, SourceBill, SourceInvestment, SourceLoan, SourceTransaction } from '../../core/types.ts';
 import { asArray, asRecord, optString, reqIsoInstant, reqNumber, UnsupportedAccountError } from '../shape.ts';
+import { costFromTrades, normalizeTrade, type Trade } from './trades.ts';
 import { normalizeAccount, normalizeBill, normalizeInvestment, normalizeLoan, normalizeTransaction } from './normalize.ts';
 
 export interface PluggyItemConfig {
@@ -153,7 +154,7 @@ export class PluggyAdapter implements SourceAdapter {
         }
         investments.push(...found);
         readItemIds.push(item.itemId);
-        await this.probeInvestmentTransactions(found);
+        await this.withTradeCosts(found);
         const active = found.filter((p) => p.balance > 0).length;
         if (found.length > 0) this.warnings.push(`${item.label}: ${found.length} posições de investimento, ${active} com saldo`);
       } catch (error) {
@@ -191,18 +192,26 @@ export class PluggyAdapter implements SourceAdapter {
   }
 
   /**
-   * Asks for the transactions of a few open positions of an item (one of each type, three at most), only to keep the raw answer and its
-   * status. They tell what the bank reports about purchases, sales and income, which could give the cost of a position. Like the loans
-   * probe, it never changes the sync.
+   * Gives the positions that have a quantity and no cost from the source a cost worked out from their purchases and sales. A broker that
+   * lists them (BTG does; Itaú reports only transfers, which never add up) makes the result and one that does not leaves it unknown. A failed call
+   * leaves that position as it was: the positions are what the sync is for.
    */
-  private async probeInvestmentTransactions(found: SourceInvestment[]): Promise<void> {
-    const seen = new Set<string>();
-    const picked = found.filter((p) => p.status === 'ACTIVE' && p.balance > 0 && !seen.has(p.type) && seen.add(p.type)).slice(0, 3);
-    for (const position of picked) {
+  private async withTradeCosts(found: SourceInvestment[]): Promise<void> {
+    for (const position of found) {
+      if (position.balance <= 0 || position.status !== 'ACTIVE' || position.quantity === null || (position.amountOriginal ?? 0) > 0) continue;
       try {
-        await this.call('GET', `/investments/${position.externalId}/transactions?pageSize=500`, undefined, true);
-      } catch {
-        // The positions are what the sync is for.
+        const trades: Trade[] = [];
+        for (let page = 1; ; page++) {
+          const body = asRecord(await this.get(`/investments/${position.externalId}/transactions?pageSize=500&page=${page}`), 'pluggy.investment.transactions');
+          for (const raw of asArray(body.results, 'pluggy.investment.transactions.results')) {
+            const trade = normalizeTrade(raw);
+            if (trade) trades.push(trade);
+          }
+          if (page >= (typeof body.totalPages === 'number' ? body.totalPages : 1)) break;
+        }
+        position.tradeCost = costFromTrades(trades, position.quantity);
+      } catch (error) {
+        if (!(error instanceof SourceHttpError) && !(error instanceof SourceFormatError)) throw error;
       }
     }
   }

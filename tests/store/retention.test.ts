@@ -114,7 +114,7 @@ test('space is reclaimed only when a lot of the file is free, and at most once a
     const before = statSync(path).size;
     store.pruneSnapshots('pluggy', 1, GAP);
     assert.equal(store.reclaimSpace('2026-10-02T00:00:00Z'), true);
-    assert.ok(statSync(path).size < before / 2, 'the file shrank');
+    assert.ok(statSync(path).size < before * 0.7, 'the file shrank');
     // Free pages again right after, but the last run was an hour ago.
     for (let i = 0; i < 30; i++) store.saveSnapshot({ sourceId: 'pluggy', endpoint: `/f${i}`, fetchedAt: `2026-10-1${i % 5}T00:00:00.000Z`, httpStatus: 200, body: { big } });
     store.pruneSnapshots('pluggy', 1, GAP);

@@ -220,6 +220,25 @@ test('a cost the owner types is used when the source gives none, can be correcte
   assert.equal(apiRoute('PUT', '/api/investments/pluggy%3Anope', new URLSearchParams(), store, NOW, JSON.stringify({ cost: 100 }))?.status, 404);
 });
 
+test('the cost from purchases and sales fills in when the source gives none, loses to the source and to the owner, and survives a failed read', () => {
+  const store = seeded();
+  const costOf = () => investmentsView(store, NOW).positions.find((p) => p.name === 'FII X')!;
+  assert.equal(costOf().costFrom, null);
+  const fii = (extra: Record<string, unknown>) => position('fii', { name: 'FII X', type: 'EQUITY', subtype: 'REAL_ESTATE_FUND', balance: 40000, amountOriginal: null, dueDate: null, purchaseDate: null, ...extra });
+  store.replaceSourceInvestments('pluggy', ['item'], [fii({ tradeCost: 33000 })], T);
+  assert.deepEqual([costOf().cost, costOf().costFrom, costOf().result], [33000, 'source', 7000]);
+  // A read where the trades could not be fetched keeps the last cost; one where they do not add up clears it.
+  store.replaceSourceInvestments('pluggy', ['item'], [fii({})], T);
+  assert.equal(costOf().cost, 33000);
+  store.replaceSourceInvestments('pluggy', ['item'], [fii({ tradeCost: null })], T);
+  assert.equal(costOf().cost, null);
+  // What the source says was put in comes before the trades, and the owner's figure before both.
+  store.replaceSourceInvestments('pluggy', ['item'], [fii({ tradeCost: 33000, amountOriginal: 31000 })], T);
+  assert.equal(costOf().cost, 31000);
+  apiRoute('PUT', `/api/investments/${encodeURIComponent('pluggy:fii')}`, new URLSearchParams(), store, NOW, JSON.stringify({ cost: 35000 }));
+  assert.deepEqual([costOf().cost, costOf().costFrom], [35000, 'owner']);
+});
+
 test('the investments-only filter keeps moves of principal and yields, and drops everything else', async () => {
   const { explore } = await import('../../src/api/explorer.ts');
   const store = seeded();

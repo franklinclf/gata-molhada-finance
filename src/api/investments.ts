@@ -145,7 +145,8 @@ function toRow(p: StoredSourceInvestment, today: string, costs: Map<string, { co
   const id = `${p.sourceId}:${p.externalId}`;
   const typed = costs.get(id);
   const own = typed?.cost;
-  const cost = own ?? (p.amountOriginal !== null && p.amountOriginal > 0 ? p.amountOriginal : null);
+  // The owner's figure wins, then what the source says was put in, then what the purchases and sales add up to.
+  const cost = own ?? (p.amountOriginal !== null && p.amountOriginal > 0 ? p.amountOriginal : null) ?? (p.tradeCost !== null && p.tradeCost !== undefined && p.tradeCost > 0 ? p.tradeCost : null);
   return {
     id: `${p.sourceId}:${p.externalId}`,
     institution: p.institution,
