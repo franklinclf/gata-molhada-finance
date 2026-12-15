@@ -396,6 +396,8 @@ export interface Store {
   /** Saves what the positions with a balance are worth, for the given day (YYYY-MM-DD). A second save the same day replaces the first. */
   savePositionSnapshot(day: string): number;
   /** Total value of the positions per saved day, oldest first, with the institutions that make it up. */
+  /** What each position was worth on each day the app read it, with its quantity: the base for a return that does not move with purchases and sales. */
+  listPositionSnapshots(): Array<{ day: string; sourceId: string; externalId: string; balance: number; quantity: number | null }>;
   positionHistory(): Array<{ day: string; total: number; institutions: Record<string, number> }>;
   listSourceInvestments(): StoredSourceInvestment[];
   listSourceAccounts(sourceId: SourceId): StoredSourceAccount[];

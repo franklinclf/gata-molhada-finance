@@ -340,3 +340,20 @@ test('a piggy bank credit that is tiny next to what it holds is its yield, and t
   assert.equal(calendar(store, '2026-12', NOW).heldFree, 250000);
   assert.equal(investmentsView(store, NOW).months.find((m) => m.month === '2026-12')!.yield, 95);
 });
+
+test('the quota return follows the price of what is held and ignores purchases, sales and new positions', async () => {
+  const { quotaReturn } = await import('../../src/api/investments.ts');
+  const row = (day: string, externalId: string, balance: number, quantity: number | null) => ({ day, sourceId: 'pluggy', externalId, balance, quantity });
+  // Ten units worth 10,00 each go to 11,00 and then 10,50; on the second day five units are bought, which must not look like a gain.
+  const rows = [row('2026-12-01', 'a', 10000, 10), row('2026-12-02', 'a', 11000, 10), row('2026-12-03', 'a', 15750, 15)];
+  const index = quotaReturn(rows).map((p) => [p.day, Number(p.index.toFixed(3))]);
+  assert.deepEqual(index, [['2026-12-01', 100], ['2026-12-02', 110], ['2026-12-03', 105]]);
+  // A sale leaves the return as it was, a new position adds nothing the day it appears, and a missing quantity is left out.
+  const mixed = [row('2026-12-01', 'a', 10000, 10), row('2026-12-01', 'x', 5000, null), row('2026-12-02', 'a', 5500, 5), row('2026-12-02', 'x', 9000, null), row('2026-12-02', 'n', 2000, 2)];
+  assert.deepEqual(quotaReturn(mixed).map((p) => Number(p.index.toFixed(3))), [100, 110]);
+  // Two positions are weighted by what they were worth the day before.
+  const two = [row('2026-12-01', 'a', 30000, 3), row('2026-12-01', 'b', 10000, 1), row('2026-12-02', 'a', 33000, 3), row('2026-12-02', 'b', 10000, 1)];
+  assert.equal(Number(quotaReturn(two)[1]!.index.toFixed(3)), 107.5);
+  assert.deepEqual(quotaReturn([]), []);
+  assert.deepEqual(quotaReturn([row('2026-12-01', 'a', 100, 1)]), [{ day: '2026-12-01', index: 100 }]);
+});
