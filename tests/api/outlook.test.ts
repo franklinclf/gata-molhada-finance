@@ -275,11 +275,11 @@ test('the safe amount is the lowest balance of the month, so a credit that comes
   const list = [...base(), ...monthly('SALARIO ACME', 500000, '20', ['05', '06', '07', '08', '09'])];
   const v = outlook(seeded({ balance: 40000, bills: BILLS, list }), NOW);
   assert.equal(v.free.value, 40000 + 500000 - 42000);
-  assert.deepEqual([v.free.safe.value, v.free.safe.day], [10000, '2026-10-14']);
+  assert.deepEqual([v.free.safe.value, v.free.safe.day, v.free.safe.until], [10000, '2026-10-14', '2026-10-31']);
   // Short before the salary: the final balance is positive but the account goes negative first.
   const short = outlook(seeded({ balance: 20000, bills: BILLS, list }), NOW);
   assert.ok(short.free.value > 0);
-  assert.deepEqual([short.free.safe.value, short.free.safe.day], [-10000, '2026-10-14']);
+  assert.deepEqual([short.free.safe.value, short.free.safe.day, short.free.safe.until], [-10000, '2026-10-14', '2026-10-14']);
 });
 
 test('with nothing coming or going the safe amount is the balance, and it is never above the final one', () => {
@@ -291,4 +291,12 @@ test('with nothing coming or going the safe amount is the balance, and it is nev
   assert.ok(v.free.safe.value <= v.free.value);
   assert.equal(v.free.safe.value, v.free.value);
   assert.equal(v.free.safe.day, '2026-10-28');
+});
+
+test('the safe amount holds until the day before the first payment the balance cannot cover', () => {
+  // 400,00 now, the 300,00 bill today leaves 100,00, and the 120,00 bill on the 28th would take the account below zero.
+  const v = outlook(seeded({ balance: 40000, bills: BILLS, list: base() }), NOW);
+  assert.equal(v.timeline.find((e) => !e.covered)?.day, '2026-10-28');
+  assert.deepEqual([v.free.safe.value, v.free.safe.day, v.free.safe.until], [10000, '2026-10-14', '2026-10-27']);
+  assert.equal(v.free.value, 40000 - 42000);
 });

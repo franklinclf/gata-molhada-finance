@@ -7,14 +7,23 @@ export function fitFontSize(fontPx: number, contentWidth: number, boxWidth: numb
   return Math.max(min, Math.floor(((fontPx * boxWidth) / contentWidth) * 10) / 10);
 }
 
-/** Shrinks each key figure (`.big`) under `root` until it shows whole. The size set by the stylesheet is the starting point, so a wider widget grows the figure back. */
+/**
+ * Shrinks each key figure (`.big`) under `root` until it shows whole. The size set by the stylesheet is the starting point, so a wider widget grows the figure back.
+ * Figures that sit side by side in a `.big-pair` share the smallest size any of them needs, so they read as equals.
+ */
 export function fitBigFigures(root: HTMLElement): void {
+  const sizes = new Map<HTMLElement, number>();
   for (const el of root.querySelectorAll<HTMLElement>('.big')) {
     el.style.fontSize = '';
     const box = el.clientWidth;
     const content = el.scrollWidth;
-    if (content <= box) continue;
-    const size = fitFontSize(parseFloat(getComputedStyle(el).fontSize), content, box);
-    el.style.fontSize = `${size}px`;
+    const start = parseFloat(getComputedStyle(el).fontSize);
+    sizes.set(el, content <= box ? start : fitFontSize(start, content, box));
   }
+  for (const group of root.querySelectorAll<HTMLElement>('.big-pair')) {
+    const members = [...group.querySelectorAll<HTMLElement>('.big')];
+    const smallest = Math.min(...members.map((el) => sizes.get(el)!));
+    for (const el of members) sizes.set(el, smallest);
+  }
+  for (const [el, size] of sizes) if (el.style.fontSize === '' && size !== parseFloat(getComputedStyle(el).fontSize)) el.style.fontSize = `${size}px`;
 }

@@ -888,10 +888,11 @@ body.wide .main { max-width: none; }
 .widget.sm.col .expand { display: inline-flex; }
 .widget.sm.col .rows { gap: 6px; font-size: 12px; }
 .widget.sm.col .rows li, .widget.sm.col .rows li strong, .widget.sm.col .rows li small { font-size: 12px; }
-.widget.sm.col .rows .clip { white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: anywhere; }
+.widget.sm.col .rows .clip { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .widget.sm.col .rows li.stack small, .widget.sm.col .rows li.stack .muted, .widget.sm.col .rows li.stack .bad-text { font-size: 11px; }
 .rows li.stack { flex-direction: column; align-items: stretch; gap: 0; }
-.rows li.stack > .row-line { display: flex; align-items: baseline; justify-content: space-between; gap: 6px; min-width: 0; }
+.rows li.stack > .row-line { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0 6px; min-width: 0; }
+.rows li.stack > .clip, .rows li.stack > .row-line > .clip { min-width: 0; max-width: 100%; }
 .rows li.stack small { font-size: 11px; color: var(--muted); }
 /* "+N itens" opens the whole list in place. */
 /* Calendar: the summary of what is coming under the month grid. */
@@ -1292,3 +1293,29 @@ input[type='checkbox']:indeterminate::before { transform: scale(1); clip-path: p
 .budget-head .wrap-name { white-space: normal; overflow-wrap: break-word; min-width: 0; }
 .budget-grid .budget-head .wrap-name { flex: 1 1 100%; }
 .budget-grid .budget-head .grow + * { margin-left: 0; }
+
+/* Mês em curso: the two balances side by side, equal in size, each labelled with its date. */
+.outlook-totals { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 16px; min-width: 0; }
+.outlook-total { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.outlook-total-label { display: flex; align-items: center; gap: 4px; min-width: 0; font-size: 13px; white-space: nowrap; }
+.outlook-total-label .clip { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.outlook-total-label .info-btn { flex: none; }
+@container (max-width: 230px) { .outlook-totals { grid-template-columns: 1fr; } }
+.flag { display: inline-flex; align-items: center; color: var(--muted); cursor: help; border-radius: 4px; }
+.flag:hover, .flag:focus-visible { color: var(--text); }
+
+/* A narrow, tall box (a one-column rail): tighter padding, names kept whole on one line (cut with an ellipsis, full name on hover),
+   the amount under the name, and the expand button on its own line when the title needs the room. */
+.widget.sm.col { padding: 10px 9px; }
+.widget.sm.col .rows li, .widget.sm.col .rows li strong { font-size: 11.5px; }
+.widget.sm.col .rows li.stack { padding: 1px 0; }
+@container (max-width: 130px) {
+  .widget.sm.col header { flex-wrap: wrap; row-gap: 0; }
+  .widget.sm.col h2 { flex: 1 1 64px; overflow-wrap: break-word; }
+  .widget.sm.col .widget-actions { margin-left: auto; }
+}
+
+/* Orçamento: the meter of a line with what it is measured against. */
+.budget-meter { display: flex; align-items: center; gap: 8px; }
+.budget-meter > :first-child { flex: 1; min-width: 0; }
+.budget-meter small { flex: none; white-space: nowrap; }

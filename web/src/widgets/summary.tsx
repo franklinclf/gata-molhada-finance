@@ -41,9 +41,9 @@ export function SummaryWidget({ now, hidden, size }: WidgetProps) {
           <dd>{spend.data ? brl(spend.data.total, hidden) : '…'}</dd>
           <dt>Faturas que vencem até {outlook.data ? dayMonth(outlook.data.monthEnd) : 'o fim do mês'}</dt>
           <dd>{outlook.data ? brl(outlook.data.dueOut.bills, hidden) : '…'}</dd>
-          <dt>Livre para gastar até o fim do mês</dt>
+          <dt>{outlook.data ? `Saldo em ${dayMonth(outlook.data.monthEnd)}` : 'Saldo no fim do mês'}</dt>
           <dd>{outlook.data ? <Go page="accounts">{brl(outlook.data.free.value, hidden)}</Go> : '…'}</dd>
-          <dt>Livre sem faltar em nenhum vencimento</dt>
+          <dt>{outlook.data ? `Saldo livre até ${dayMonth(outlook.data.free.safe.until)}` : 'Saldo livre'}</dt>
           <dd>{outlook.data ? <Go page="accounts">{brl(outlook.data.free.safe.value, hidden)}</Go> : '…'}</dd>
           <dt>Patrimônio</dt>
           <dd>{worth.data ? <Go page="networth">{brl(worth.data.net, hidden)}</Go> : '…'}</dd>
