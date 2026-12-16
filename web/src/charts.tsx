@@ -93,7 +93,7 @@ export interface BarDatum {
  * Vertical bars. Hover shows the exact figure; when onSelect is given a bar can be clicked to choose that period,
  * and the selected bar stays highlighted while the others dim.
  */
-export function Bars({ data, hidden, selected, onSelect, height = 130, valueOnSelected = false }: { data: BarDatum[]; hidden: boolean; selected?: string | null; onSelect?: (key: string) => void; height?: number; /** On narrow screens only the selected bar keeps its value, because twelve columns are too thin for twelve values. */ valueOnSelected?: boolean }) {
+export function Bars({ data, hidden, selected, onSelect, height = 130, valueOnSelected = false, compact = false }: { data: BarDatum[]; hidden: boolean; selected?: string | null; onSelect?: (key: string) => void; height?: number; /** On narrow screens only the selected bar keeps its value, because twelve columns are too thin for twelve values. */ valueOnSelected?: boolean; /** Bars stay slim and sit at the left instead of spreading over the whole width, so the chart can share a row with other panels. */ compact?: boolean }) {
   const max = Math.max(1, ...data.map((d) => d.value));
   const Tag = onSelect ? 'button' : 'div';
   // The labels that fit depend on the width the chart really has, so it is measured and follows the widget when it is resized.
@@ -119,7 +119,7 @@ export function Bars({ data, hidden, selected, onSelect, height = 130, valueOnSe
   const gap = window.innerWidth < 600 ? 4 : 6;
   const shownLabel = width > 0 ? labelPlan(columns.length, width, longest * 6.5 + 6, gap) : columns.map(() => true);
   return (
-    <div ref={box} class={valueOnSelected ? 'bars sel-values' : 'bars'} style={{ height: `${height}px` }} role="group">
+    <div ref={box} class={`${valueOnSelected ? 'bars sel-values' : 'bars'}${compact ? ' compact' : ''}`} style={{ height: `${height}px` }} role="group">
       {columns.map((column, index) => {
         const first = column[0]!;
         const id = first.group ?? first.key;
@@ -231,11 +231,11 @@ export interface StackDatum {
 }
 
 /** Bars made of stacked parts, for a total whose makeup matters (installments, repeating charges, the usual spending). */
-export function StackedBars({ data, hidden, height = 150, selected, onSelect, valueOnSelected = false }: { data: StackDatum[]; hidden: boolean; height?: number; selected?: string | null; onSelect?: (key: string) => void; /** On narrow screens only the selected bar keeps its value (see `Bars`). */ valueOnSelected?: boolean }) {
+export function StackedBars({ data, hidden, height = 150, selected, onSelect, valueOnSelected = false, compact = false }: { data: StackDatum[]; hidden: boolean; height?: number; selected?: string | null; onSelect?: (key: string) => void; /** On narrow screens only the selected bar keeps its value (see `Bars`). */ valueOnSelected?: boolean; /** Slim bars at the left (see `Bars`). */ compact?: boolean }) {
   const max = Math.max(1, ...data.map((d) => d.parts.reduce((s, p) => s + p.value, 0)));
   const Tag = onSelect ? 'button' : 'div';
   return (
-    <div class={valueOnSelected ? 'bars sel-values' : 'bars'} style={{ height: `${height}px` }} role="group">
+    <div class={`${valueOnSelected ? 'bars sel-values' : 'bars'}${compact ? ' compact' : ''}`} style={{ height: `${height}px` }} role="group">
       {data.map((d) => {
         const total = d.parts.reduce((s, p) => s + p.value, 0);
         const on = selected === undefined || selected === null || selected === d.key;

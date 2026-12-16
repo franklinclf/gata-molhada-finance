@@ -252,6 +252,7 @@ export function SpendingPage({ route, now, hidden }: { route: Route; now: Date; 
       ) : data ? (
         <>
           <Changes month={selectedMonth ?? today.slice(0, 7)} today={today} hidden={hidden} />
+          <div class="chart-grid">
           <div class="panel">
             <div class="big">{brl(data.total, hidden)}</div>
             <div class="muted">
@@ -260,10 +261,13 @@ export function SpendingPage({ route, now, hidden }: { route: Route; now: Date; 
             </div>
             <LineChart points={cumulative(data.daily, data.from, data.to)} hidden={hidden} days={daysBetween(data.from, data.to)} />
             <div class="muted chart-caption">Gasto acumulado de {dayMonth(data.from)} a {dayMonth(data.to)}: de {brl(0, hidden)} até {brl(data.total, hidden)}.</div>
+          </div>
+          <div class="panel">
             <h3>Últimos 12 meses (clique em um mês)</h3>
             {/* Until the year is back, bars would draw zero months as if they were facts. */}
             {year.data ? (
               <Bars
+                compact
                 hidden={hidden}
                 height={140}
                 valueOnSelected
@@ -274,6 +278,7 @@ export function SpendingPage({ route, now, hidden }: { route: Route; now: Date; 
             ) : (
               <Loading error={year.error} />
             )}
+          </div>
           </div>
           <div class="panel split top">
             <Ring size={170} selected={open} onSelect={(k) => setOpen(open === k ? null : k)} segments={rows.slice(0, 8).map((g, i) => ({ key: g.name, value: g.amount, color: PALETTE[i % PALETTE.length]!, tip: `${g.name}\n${hidden ? '••••' : brl(g.amount)} · ${percent(g.share)}` }))}>
