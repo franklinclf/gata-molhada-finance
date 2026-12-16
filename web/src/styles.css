@@ -1319,3 +1319,15 @@ input[type='checkbox']:indeterminate::before { transform: scale(1); clip-path: p
 .budget-meter { display: flex; align-items: center; gap: 8px; }
 .budget-meter > :first-child { flex: 1; min-width: 0; }
 .budget-meter small { flex: none; white-space: nowrap; }
+
+/* Slim bars: a chart of a handful of columns keeps a column about 44 px wide, at the left, so it can share a row with another panel. */
+.bars.compact { justify-content: flex-start; }
+.bars.compact .bar { flex: 0 1 44px; }
+.chart-row { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-start; }
+.chart-row > .panel, .chart-row > .summary { flex: 1 1 340px; min-width: 0; }
+/* A chart panel as wide as its columns need (a column and its gap are about 50 px), never wider than the row. */
+.chart-row > .panel.chart-fit { flex: 0 1 auto; width: min(100%, max(280px, calc(var(--cols, 6) * 50px + 40px))); }
+.summary.pair { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+/* The "repeat" checkbox of a budget line keeps the size of a checkbox: the full-width rule is for the limit field. */
+.budget-edit input[type='checkbox'] { flex: none; min-width: 0; }
+.budget-edit .switch { flex: 1 1 auto; min-width: 0; }

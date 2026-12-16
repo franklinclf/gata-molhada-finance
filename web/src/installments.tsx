@@ -137,9 +137,10 @@ export function PurchaseRow({ p, hidden, detailed = false }: { p: InstallmentPur
 }
 
 /** What the installments weigh on each bill, month by month. The colour is the least settled status in the month. */
-export function MonthBars({ months, hidden, selected, onSelect, height = 110, valueOnSelected = false }: { months: Array<{ cycle: string; paid: number; billed: number; open: number; future: number; count: number }>; hidden: boolean; selected?: string | null; onSelect?: (cycle: string) => void; height?: number; /** On narrow screens only the selected bar keeps its value (see `Bars`). */ valueOnSelected?: boolean }) {
+export function MonthBars({ months, hidden, selected, onSelect, height = 110, valueOnSelected = false, compact = false }: { months: Array<{ cycle: string; paid: number; billed: number; open: number; future: number; count: number }>; hidden: boolean; selected?: string | null; onSelect?: (cycle: string) => void; height?: number; /** On narrow screens only the selected bar keeps its value (see `Bars`). */ valueOnSelected?: boolean; /** Slim bars at the left (see `Bars`). */ compact?: boolean }) {
   return (
     <Bars
+      compact={compact}
       hidden={hidden}
       height={height}
       selected={selected ?? undefined}

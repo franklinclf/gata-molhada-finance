@@ -617,9 +617,11 @@ function ForecastTab({ hidden, installments, route }: { hidden: boolean; install
         <input type="checkbox" checked={guess} onChange={(e) => setGuess((e.currentTarget as HTMLInputElement).checked)} />
         Incluir estimativa pela média do gasto de costume (um chute, fora do que já é certo ou se repete)
       </label>
-      <div class="panel">
+      <div class="chart-row">
+      <div class="panel chart-fit" style={{ '--cols': data.months.length }}>
         <h3>Faturas estimadas, por mês de vencimento (clique em um mês para ver por cartão)</h3>
         <StackedBars
+          compact
           hidden={hidden}
           height={170}
           valueOnSelected
@@ -696,6 +698,7 @@ function ForecastTab({ hidden, installments, route }: { hidden: boolean; install
           </ul>
         )}
       </div>
+      </div>
       <IncomePanel months={data.months.map((m) => ({ key: m.key, income: m.income, bills: totalOf(m) }))} hidden={hidden} />
       <h2 class="section-title">Parcelas em andamento</h2>
       <InstallmentsTab installments={installments} hidden={hidden} route={route} />
@@ -747,7 +750,8 @@ function InstallmentsTab({ installments, hidden, route }: { installments: Return
   const months = v.months.filter((m) => card === '' || v.purchases.some((p) => p.accountId === card && p.slots.some((s) => s.cycle === m.cycle)));
   return (
     <>
-      <div class="summary">
+      <div class="chart-row">
+      <div class="summary pair">
         <div>
           <span class="muted">Nesta fatura</span>
           <strong>{brl(v.thisCycle, hidden)}</strong>
@@ -765,15 +769,16 @@ function InstallmentsTab({ installments, hidden, route }: { installments: Return
           <strong>{v.purchases.filter((p) => !p.finished).length}</strong>
         </div>
       </div>
-      <div class="panel">
+      <div class="panel chart-fit" style={{ '--cols': months.length }}>
         <h3>Parcelas por fatura (clique em um mês para ver só as compras dele)</h3>
-        <MonthBars months={months} hidden={hidden} height={150} valueOnSelected selected={month} onSelect={(m) => patchParams({ month: month === m ? null : m })} />
+        <MonthBars compact months={months} hidden={hidden} height={150} valueOnSelected selected={month} onSelect={(m) => patchParams({ month: month === m ? null : m })} />
         <div class="legend">
           <span><i style={{ background: 'var(--good)' }} /> paga</span>
           <span><i style={{ background: 'var(--warn)' }} /> fatura fechada, a pagar</span>
           <span><i style={{ background: 'var(--accent)' }} /> fatura em aberto</span>
           <span><i style={{ background: 'var(--muted)' }} /> ainda não cobrada</span>
         </div>
+      </div>
       </div>
       <div class="filters">
         <Select ariaLabel="Cartão" value={card} onChange={(value) => patchParams({ card: value || null })} options={[{ value: '', label: 'Todos os cartões' }, ...cards.map(([id, label]) => ({ value: id, label }))]} />
