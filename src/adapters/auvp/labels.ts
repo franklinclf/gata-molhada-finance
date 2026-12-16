@@ -39,6 +39,7 @@ const BANK_CODES: Record<string, string> = {
   '380': 'PicPay',
   '422': 'Safra',
   '623': 'Banco Pan',
+  '769': '99Pay',
   '748': 'Sicredi',
   '756': 'Sicoob',
 };
@@ -62,7 +63,7 @@ const NAME_WORDS: Array<[string[], string]> = [
   [['mercadopago'], 'Mercado Pago'],
 ];
 
-export type LabelOrigin = 'configured' | 'connector' | 'bank_code' | 'name' | 'unknown';
+export type LabelOrigin = 'configured' | 'connector' | 'bank_code' | 'name' | 'sibling' | 'unknown';
 
 export interface ItemHint {
   itemId: string;
@@ -72,6 +73,10 @@ export interface ItemHint {
   bankCodes: string[];
   /** Account names and external names of the item's visible accounts. */
   names: string[];
+  /** Names of its bank accounts only (not cards): a card is named after the product, a bank account after the institution. */
+  bankNames?: string[];
+  /** The number in the connector's icon address (`.../603.svg`). A card connector (Bradescard) borrows the icon of its bank's connector (Bradesco, id 603). */
+  iconId?: string | null;
 }
 
 function fromNames(names: string[]): string | null {
@@ -101,5 +106,38 @@ export function labelFor(hint: ItemHint, configured: Record<string, string>): { 
   }
   const byName = fromNames(hint.names);
   if (byName) return { label: byName, origin: 'name' };
+  // A payment institution is named after itself ("99PAY INSTITUICAO DE PAGAMENTO S.A."): its name without the legal words is the label.
+  for (const name of hint.bankNames ?? []) {
+    const short = withoutLegalWords(name);
+    if (short !== null) return { label: short, origin: 'name' };
+  }
   return { label: `AUVP ${hint.itemId.slice(0, 8)}`, origin: 'unknown' };
+}
+
+/** Words that only say what kind of company it is. */
+const LEGAL_WORDS = new Set(['instituicao', 'instituicoes', 'de', 'do', 'da', 'pagamento', 'pagamentos', 'sa', 's', 'a', 'ltda', 'banco', 'sociedade', 'credito', 'financiamento', 'investimento', 'eireli', 'me', 'epp', 'conta', 'corrente', 'poupanca', 'pre', 'paga']);
+
+/** The name of an institution without its legal words and punctuation, or null when nothing is left or it is too short to mean anything. */
+export function withoutLegalWords(name: string): string | null {
+  const kept = name
+    .split(/[\s.\-–/,()]+/)
+    .filter((word) => word !== '' && !LEGAL_WORDS.has(normalizeName(word)));
+  const label = kept.join(' ').trim();
+  return /\p{L}{2,}|\d.*\p{L}/u.test(label) ? label : null;
+}
+
+/**
+ * The label of an item nothing identified, taken from another item of the same institution. A card connector shows the icon of its
+ * bank's connector, so an item whose icon number is the connector number of an identified item (or that shares a connector or an icon
+ * with one) belongs to that institution. Only items identified by something other than a guess at the owner's name count.
+ */
+export function siblingLabel(hint: ItemHint, others: Array<{ hint: ItemHint; label: string }>): string | null {
+  for (const other of others) {
+    if (other.hint.itemId === hint.itemId) continue;
+    const sameConnector = hint.connectorId !== null && other.hint.connectorId === hint.connectorId;
+    const iconIsConnector = hint.iconId != null && other.hint.connectorId === hint.iconId;
+    const sameIcon = hint.iconId != null && other.hint.iconId === hint.iconId;
+    if (sameConnector || iconIsConnector || sameIcon) return other.label;
+  }
+  return null;
 }
