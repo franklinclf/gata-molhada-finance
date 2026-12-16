@@ -288,3 +288,16 @@ test('the raw answers of the account and transaction reads are saved, and the po
   const endpoints = snapshots.map((s) => s.endpoint.split('?')[0]);
   assert.ok(endpoints.includes('/accounts') && endpoints.includes('/transactions') && endpoints.includes('/accounts/connection-health'));
 });
+
+test('a connection that has only cards is labelled from the bank connection whose connector its icon points to, with no note asking for a name', async () => {
+  const bank = { ...auvpBank, item_id: ITEM_A, connector_id: 603, connector_image_url: 'https://cdn.test/icons/203.svg', bank_code: '237' };
+  const card = { ...auvpCard, id: 601, external_id: 'ext-card-only', item_id: ITEM_B, connector_id: 775, connector_image_url: 'https://cdn.test/icons/603.svg', bank_code: null, name: 'CARTAO ALFA PLATINUM', external_name: 'OUTROS' };
+  const { adapter } = build({ accounts: [bank, card], items: [auvpItem(ITEM_A), auvpItem(ITEM_B)] }, {});
+  const { accounts } = await adapter.fetchAccounts();
+  assert.deepEqual(accounts.map((a) => [a.kind, a.institution]), [['checking', 'Bradesco'], ['credit_card', 'Bradesco']]);
+  // Both are still guesses, so both say to name the connection; the card item says how it was guessed and is not "unknown".
+  const notes = adapter.drainWarnings();
+  assert.equal(notes.length, 2);
+  const cardNote = notes.find((n) => n.includes(ITEM_B))!;
+  assert.ok(/outra conexão do mesmo banco/.test(cardNote) && !/nenhum dado/.test(cardNote));
+});

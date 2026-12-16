@@ -11,7 +11,7 @@ import { institutionKey } from '../../core/names.ts';
 import { AUVP_SOURCE } from '../../core/sources.ts';
 import type { AccountKind, Freshness, SourceAccount, SourceBill, SourceTransaction } from '../../core/types.ts';
 import { asArray, asRecord, optString, UnsupportedAccountError } from '../shape.ts';
-import { labelFor, type ItemHint, type LabelOrigin } from './labels.ts';
+import { labelFor, siblingLabel, type ItemHint, type LabelOrigin } from './labels.ts';
 import { isReadable, normalizeAccount, normalizeBill, normalizeTransactions, taggableRecords, type TaggableRecord } from './normalize.ts';
 
 export const AUVP_BASE_URL = 'https://financas-api.auvp.com.br';
@@ -198,15 +198,31 @@ export class AuvpAdapter implements SourceAdapter, AuvpTagging {
       const itemId = optString(raw, 'item_id') ?? '';
       byItem.set(itemId, [...(byItem.get(itemId) ?? []), raw]);
     }
+    const hints = new Map<string, ItemHint>();
     for (const [itemId, list] of byItem) {
-      const hint: ItemHint = {
+      const isBank = (a: Record<string, unknown>) => a.type === 'BANK';
+      hints.set(itemId, {
         itemId,
         connectorId: list.map((a) => (a.connector_id === null || a.connector_id === undefined ? null : String(a.connector_id))).find((v) => v !== null) ?? null,
         connectorName: connectors.get(itemId) ?? null,
         bankCodes: list.map((a) => (a.bank_code === null || a.bank_code === undefined ? '' : String(a.bank_code))).filter((c) => /^\d+$/.test(c)),
-        names: list.flatMap((a) => [optString(a, 'name'), optString(a, 'external_name')]).filter((n): n is string => n !== null),
-      };
-      const { label, origin } = labelFor(hint, this.config.labels);
+        // The bank accounts come first: a card is named after its product, which says little about the institution.
+        names: [...list.filter(isBank), ...list.filter((a) => !isBank(a))].flatMap((a) => [optString(a, 'name'), optString(a, 'external_name')]).filter((n): n is string => n !== null),
+        bankNames: list.filter(isBank).flatMap((a) => [optString(a, 'name'), optString(a, 'external_name')]).filter((n): n is string => n !== null),
+        iconId: list.map((a) => /\/(\d+)\.(?:svg|png)(?:$|\?)/.exec(optString(a, 'connector_image_url') ?? '')?.[1] ?? null).find((v) => v !== null) ?? null,
+      });
+    }
+    const resolved = new Map<string, { label: string; origin: LabelOrigin }>();
+    for (const [itemId, hint] of hints) resolved.set(itemId, labelFor(hint, this.config.labels));
+    // An item nothing identified (a card-only connection) takes the label of the item of the same institution that was identified.
+    const identified = [...hints].flatMap(([itemId, hint]) => (resolved.get(itemId)!.origin === 'unknown' ? [] : [{ hint, label: resolved.get(itemId)!.label }]));
+    for (const [itemId, hint] of hints) {
+      if (resolved.get(itemId)!.origin !== 'unknown') continue;
+      const sibling = siblingLabel(hint, identified);
+      if (sibling !== null) resolved.set(itemId, { label: sibling, origin: 'sibling' });
+    }
+    for (const [itemId, hint] of hints) {
+      const { label, origin } = resolved.get(itemId)!;
       this.itemLabels.set(itemId, label);
       this.itemOrigins.set(itemId, origin);
       this.noteUnmapped(hint, label, origin);
@@ -232,7 +248,7 @@ export class AuvpAdapter implements SourceAdapter, AuvpTagging {
 
   private noteUnmapped(hint: ItemHint, label: string, origin: LabelOrigin): void {
     if (origin === 'configured') return;
-    const how = origin === 'unknown' ? 'nenhum dado do AUVP identifica o banco' : `o rótulo "${label}" veio de um palpite (${origin === 'bank_code' ? 'código do banco' : origin === 'name' ? 'nome da conta' : 'nome do conector'})`;
+    const how = origin === 'unknown' ? 'nenhum dado do AUVP identifica o banco' : `o rótulo "${label}" veio de um palpite (${origin === 'bank_code' ? 'código do banco' : origin === 'name' ? 'nome da conta' : origin === 'sibling' ? 'outra conexão do mesmo banco, pelo ícone do conector' : 'nome do conector'})`;
     this.warnings.push(`AUVP: a conexão ${hint.itemId} não tem nome em Fontes > Conexões, e ${how}. Para o cartão e a conta casarem com o Pluggy, dê a ela o mesmo nome da conexão do Pluggy`);
   }
 
