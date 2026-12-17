@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
-import { applyReport, compareReports, readReportFile, reportTimeline, reviewReport, reviewSaved } from '../../src/api/allocation-report.ts';
+import { MAX_REPORT_BYTES, applyReport, compareReports, readReportFile, reportTimeline, reviewReport, reviewSaved } from '../../src/api/allocation-report.ts';
 import { readPlan, savePlan, type Plan } from '../../src/api/allocation.ts';
 import { apiRoute } from '../../src/api/routes.ts';
 import { parsePortfolioReportLines } from '../../src/pdf/portfolio-report.ts';
@@ -199,4 +199,9 @@ test('two reports are compared by class and by asset, and the timeline lists the
   const call = apiRoute('GET', '/api/allocation/reports/compare', new URLSearchParams({ from: first, to: later.value.id }), s, NOW, '');
   assert.equal(call?.status, 200);
   assert.equal(apiRoute('GET', '/api/allocation/reports/timeline', new URLSearchParams(), s, NOW, '')?.status, 200);
+});
+
+test('a report over the size limit is refused before it is read', () => {
+  const big = readReportFile(store(), new Uint8Array(MAX_REPORT_BYTES + 1), NOW);
+  assert.deepEqual(big.ok ? null : [big.status, big.error, big.message], [413, 'payload_too_large', 'O arquivo passa de 20 MB.']);
 });

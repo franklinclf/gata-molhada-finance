@@ -206,8 +206,8 @@ function checksOf(report: ParsedReport, classes: ReviewClass[], assets: ReviewAs
   return checks;
 }
 
-/** Largest report the upload route reads. The adviser's PDFs are a few hundred KB. */
-export const MAX_REPORT_BYTES = 6 * 1024 * 1024;
+/** Largest report the upload route reads. The adviser's PDFs are a few hundred KB, but an export with charts and images can be much larger. */
+export const MAX_REPORT_BYTES = 20 * 1024 * 1024;
 
 export type ReportFileResult = { ok: true; value: { id: string; review: ReportReview } } | { ok: false; status: number; error: string; message: string };
 
@@ -218,7 +218,7 @@ export type ReportFileResult = { ok: true; value: { id: string; review: ReportRe
 export function readReportFile(store: Store, bytes: Uint8Array, now: Date): ReportFileResult {
   const fail = (status: number, error: string, message: string): ReportFileResult => ({ ok: false, status, error, message });
   if (bytes.length === 0) return fail(400, 'bad_request', 'O arquivo está vazio.');
-  if (bytes.length > MAX_REPORT_BYTES) return fail(413, 'payload_too_large', 'O arquivo passa de 6 MB.');
+  if (bytes.length > MAX_REPORT_BYTES) return fail(413, 'payload_too_large', 'O arquivo passa de 20 MB.');
   let parsed: ParsedReport;
   try {
     const doc = readPdf(bytes, { maxBytes: MAX_REPORT_BYTES });
