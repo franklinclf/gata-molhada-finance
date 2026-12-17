@@ -16,6 +16,14 @@
 		}
 		reverse_proxy app:8080
 	}
+	# The adviser's portfolio analysis is a PDF too; the app keeps its own cap (20 MiB).
+	@reports path /api/allocation/reports
+	handle @reports {
+		request_body {
+			max_size 20MiB
+		}
+		reverse_proxy app:8080
+	}
 	handle {
 		request_body {
 			max_size 1MB
