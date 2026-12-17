@@ -7,6 +7,7 @@ import { useLoad } from '../hooks.ts';
 import { invalidateData } from '../invalidate.ts';
 import { Select } from '../Select.tsx';
 import { Loading } from '../ui.tsx';
+import { ReportPanel } from './allocation-report.tsx';
 
 const ORIENTATION: Record<Orientation, { label: string; badge: string }> = {
   continue: { label: 'Continuar aportando', badge: 'badge good' },
@@ -687,6 +688,7 @@ export function AllocationPage({ hidden, now }: { hidden: boolean; now: Date }) 
           <PositionsPanel view={view} config={view.config} hidden={hidden} onSave={save} />
         </>
       )}
+      <ReportPanel hidden={hidden} onError={setMessage} onApplied={(text) => { setNotice(text); loaded.reload(); invalidateData(); }} />
     </div>
   );
 }

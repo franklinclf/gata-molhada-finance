@@ -12,6 +12,7 @@ import { createGoal, deleteGoal, listGoals, updateGoal, type GoalResult } from '
 import { calendar } from './calendar.ts';
 import { parseRebalanceParams, rebalanceView } from './rebalance.ts';
 import { allocationView, applyFill, importAssets, MAX_PLAN_AMOUNT, readPlan, savePlan, starterPlan, type AllocationResult } from './allocation.ts';
+import { applyReport, deleteReport, listReports, reviewSaved } from './allocation-report.ts';
 import { commitmentsView, createCommitment, deleteCommitment, updateCommitment, type CommitmentResult } from './commitments.ts';
 import { add as addConn, change as changeConn, connectionsView, remove as removeConn } from './connections.ts';
 import { outlook } from './outlook.ts';
@@ -336,6 +337,18 @@ export function apiRoute(method: string, pathname: string, params: URLSearchPara
         if (method !== 'POST') return methodNotAllowed();
         const input = parseBody(body);
         return input ? asResult(importAssets(store, input, now)) : badRequest('body must be { classId, text, dimensionId? }');
+      }
+      if (id === 'reports' && parts.length >= 3 && parts.length <= 5) {
+        const reportId = parts[3];
+        if (parts.length === 3) return method === 'GET' ? { status: 200, body: { reports: listReports(store) } } : methodNotAllowed();
+        if (parts.length === 4) {
+          if (method === 'GET') return asResult(reviewSaved(store, reportId!));
+          return method === 'DELETE' ? asResult(deleteReport(store, reportId!)) : methodNotAllowed();
+        }
+        if (parts[4] !== 'apply') return null;
+        if (method !== 'POST') return methodNotAllowed();
+        const input = parseBody(body);
+        return input ? asResult(applyReport(store, reportId!, input, now)) : badRequest('body must be { sections, removeAssetIds? }');
       }
       if (parts.length === 3 && id === 'starter') {
         if (method !== 'POST') return methodNotAllowed();

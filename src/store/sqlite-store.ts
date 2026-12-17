@@ -27,6 +27,7 @@ import type {
   StoredSourceBill,
   StoredSourceInvestment,
   StoredSourceLoan,
+  StoredAllocationReport,
   RefreshLogEntry,
   RefreshStatus,
   StoredFinding,
@@ -208,6 +209,22 @@ const changeOf = (r: ChangeRow): ChatChange => ({
   id: r.id, conversationId: r.conversation_id, messageId: r.message_id, tool: r.tool, label: r.label, count: r.count,
   args: JSON.parse(r.args_json) as unknown, before: r.before_json === null ? null : (JSON.parse(r.before_json) as unknown), after: r.after_json === null ? null : (JSON.parse(r.after_json) as unknown),
   status: r.status, destructive: r.destructive === 1, undoable: r.undoable === 1, createdAt: r.created_at, resolvedAt: r.resolved_at,
+});
+
+interface AllocationReportRow {
+  id: string;
+  imported_at: string;
+  report_month: string | null;
+  base_day: string | null;
+  profile: string | null;
+  wealth: number | null;
+  data: string;
+  applied_at: string | null;
+  applied_sections: string | null;
+}
+
+const toAllocationReport = (r: AllocationReportRow): StoredAllocationReport => ({
+  id: r.id, importedAt: r.imported_at, month: r.report_month, baseDay: r.base_day, profile: r.profile, wealth: r.wealth, data: r.data, appliedAt: r.applied_at, appliedSections: r.applied_sections === null ? [] : (JSON.parse(r.applied_sections) as string[]),
 });
 
 export function openSqliteStore(path: string, migrationsDir: string): Store {
@@ -1571,6 +1588,31 @@ export function openSqliteStore(path: string, migrationsDir: string): Store {
     deleteAiCategoriesByStatus(statuses: AiStatus[]): number {
       if (statuses.length === 0) return 0;
       return Number(db.prepare(`DELETE FROM ai_categories WHERE status IN (${statuses.map(() => '?').join(',')})`).run(...statuses).changes);
+    },
+
+    saveAllocationReport(report: Omit<StoredAllocationReport, 'appliedAt' | 'appliedSections'>): void {
+      db.prepare('INSERT INTO allocation_reports (id, imported_at, report_month, base_day, profile, wealth, data) VALUES (?, ?, ?, ?, ?, ?, ?)').run(report.id, report.importedAt, report.month, report.baseDay, report.profile, report.wealth, report.data);
+    },
+
+    listAllocationReports(): StoredAllocationReport[] {
+      return (db.prepare('SELECT * FROM allocation_reports ORDER BY imported_at DESC, id').all() as unknown as AllocationReportRow[]).map(toAllocationReport);
+    },
+
+    getAllocationReport(id: string): StoredAllocationReport | null {
+      const row = db.prepare('SELECT * FROM allocation_reports WHERE id = ?').get(id) as AllocationReportRow | undefined;
+      return row ? toAllocationReport(row) : null;
+    },
+
+    markAllocationReportApplied(id: string, at: string, sections: string[]): void {
+      const row = db.prepare('SELECT applied_sections FROM allocation_reports WHERE id = ?').get(id) as { applied_sections: string | null } | undefined;
+      if (!row) return;
+      const before = row.applied_sections === null ? [] : (JSON.parse(row.applied_sections) as string[]);
+      const all = [...new Set([...before, ...sections])];
+      db.prepare('UPDATE allocation_reports SET applied_at = ?, applied_sections = ? WHERE id = ?').run(at, JSON.stringify(all), id);
+    },
+
+    deleteAllocationReport(id: string): boolean {
+      return Number(db.prepare('DELETE FROM allocation_reports WHERE id = ?').run(id).changes) > 0;
     },
 
     recordAiUsage(entry: { kind: string; model: string; items: number; costUsd: number; at: string }): void {

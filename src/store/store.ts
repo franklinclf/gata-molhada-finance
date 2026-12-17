@@ -176,6 +176,19 @@ export interface Seen {
 export type StoredSourceAccount = SourceAccount & Seen;
 export type StoredSourceInvestment = SourceInvestment & Seen;
 export type StoredSourceLoan = SourceLoan & Seen;
+
+/** One portfolio analysis the owner uploaded: what was read from it (`data` is JSON), when, and what was applied to the plan. */
+export interface StoredAllocationReport {
+  id: string;
+  importedAt: string;
+  month: string | null;
+  baseDay: string | null;
+  profile: string | null;
+  wealth: number | null;
+  data: string;
+  appliedAt: string | null;
+  appliedSections: string[];
+}
 export type StoredSourceTransaction = SourceTransaction & Seen;
 export type StoredSourceBill = SourceBill & Seen;
 
@@ -406,6 +419,14 @@ export interface Store {
   /** Drops the contracts of institutions that are no longer set up in the source. Returns how many went. */
   pruneSourceLoansExcept(sourceId: SourceId, itemIds: string[]): number;
   listSourceLoans(): StoredSourceLoan[];
+  /** Saves a portfolio analysis read from a PDF. */
+  saveAllocationReport(report: Omit<StoredAllocationReport, 'appliedAt' | 'appliedSections'>): void;
+  /** The saved analyses, newest first. */
+  listAllocationReports(): StoredAllocationReport[];
+  getAllocationReport(id: string): StoredAllocationReport | null;
+  /** Records that the owner applied these sections of an analysis to the plan. Sections applied before stay in the list. */
+  markAllocationReportApplied(id: string, at: string, sections: string[]): void;
+  deleteAllocationReport(id: string): boolean;
   listSourceAccounts(sourceId: SourceId): StoredSourceAccount[];
   listSourceTransactions(sourceId: SourceId): StoredSourceTransaction[];
   listSourceBills(sourceId: SourceId): StoredSourceBill[];

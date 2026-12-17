@@ -2,8 +2,9 @@ import { normalizeName } from '../core/names.ts';
 import { PdfError, readPdf } from '../pdf/reader.ts';
 import { isPortfolioReport, parsePortfolioReport, type ParsedReport, type ReportAsset } from '../pdf/portfolio-report.ts';
 import { PDF_MESSAGES } from './bill-import.ts';
-import { adjustedTargets, readPlan, type Plan, type PlanAsset, type PlanClass, type PlanDimension } from './allocation.ts';
-import type { Store } from '../store/store.ts';
+import { randomUUID } from 'node:crypto';
+import { adjustedTargets, readPlan, savePlan, type AllocationResult, type Plan, type PlanAsset, type PlanClass, type PlanDimension } from './allocation.ts';
+import type { Store, StoredAllocationReport } from '../store/store.ts';
 
 /**
  * What the adviser's report would change in the owner's plan, and whether the report adds up. Nothing here is saved: the owner reads it, and
@@ -208,22 +209,193 @@ function checksOf(report: ParsedReport, classes: ReviewClass[], assets: ReviewAs
 /** Largest report the upload route reads. The adviser's PDFs are a few hundred KB. */
 export const MAX_REPORT_BYTES = 6 * 1024 * 1024;
 
-export type ReportFileResult = { ok: true; value: ReportReview } | { ok: false; status: number; error: string; message: string };
+export type ReportFileResult = { ok: true; value: { id: string; review: ReportReview } } | { ok: false; status: number; error: string; message: string };
 
 /**
- * Reads an uploaded report and answers what it would change in the plan. Nothing is saved, not the file and not the client's name: the
- * parser never reads the name, and only the extracted figures leave this function.
+ * Reads an uploaded report, keeps what was read from it (never the file, never the client's name: the parser does not read the name) and
+ * answers what it would change in the plan. The plan itself is only changed by `applyReport`.
  */
-export function readReportFile(store: Store, bytes: Uint8Array): ReportFileResult {
+export function readReportFile(store: Store, bytes: Uint8Array, now: Date): ReportFileResult {
   const fail = (status: number, error: string, message: string): ReportFileResult => ({ ok: false, status, error, message });
   if (bytes.length === 0) return fail(400, 'bad_request', 'O arquivo está vazio.');
   if (bytes.length > MAX_REPORT_BYTES) return fail(413, 'payload_too_large', 'O arquivo passa de 6 MB.');
+  let parsed: ParsedReport;
   try {
     const doc = readPdf(bytes, { maxBytes: MAX_REPORT_BYTES });
     if (!isPortfolioReport(doc)) return fail(422, 'unknown_layout', 'Este PDF não parece uma análise de carteira com a tabela "Alocação por classe de ativo".');
-    return { ok: true, value: reviewReport(store, parsePortfolioReport(doc)) };
+    parsed = parsePortfolioReport(doc);
   } catch (error) {
     if (error instanceof PdfError) return fail(422, 'unreadable_pdf', PDF_MESSAGES[error.code]);
     return fail(422, 'unreadable_pdf', 'Não foi possível ler este PDF.');
   }
+  const id = randomUUID().replace(/-/g, '').slice(0, 12);
+  store.saveAllocationReport({ id, importedAt: now.toISOString(), month: parsed.month, baseDay: parsed.baseDay, profile: parsed.profile, wealth: parsed.wealth, data: JSON.stringify(parsed) });
+  return { ok: true, value: { id, review: reviewReport(store, parsed) } };
+}
+
+export interface ReportSummary {
+  id: string;
+  importedAt: string;
+  month: string | null;
+  baseDay: string | null;
+  profile: string | null;
+  wealth: number | null;
+  appliedAt: string | null;
+  appliedSections: string[];
+  classes: number;
+  assets: number;
+}
+
+const summaryOf = (r: StoredAllocationReport): ReportSummary => {
+  const parsed = JSON.parse(r.data) as ParsedReport;
+  return { id: r.id, importedAt: r.importedAt, month: r.month, baseDay: r.baseDay, profile: r.profile, wealth: r.wealth, appliedAt: r.appliedAt, appliedSections: r.appliedSections, classes: parsed.classes.length, assets: parsed.assets.length };
+};
+
+export const listReports = (store: Store): ReportSummary[] => store.listAllocationReports().map(summaryOf);
+
+/** A saved report seen against the plan as it is now. */
+export function reviewSaved(store: Store, id: string): AllocationResult<{ summary: ReportSummary; review: ReportReview }> {
+  const saved = store.getAllocationReport(id);
+  if (!saved) return { ok: false, status: 404, error: 'report not found' };
+  return { ok: true, value: { summary: summaryOf(saved), review: reviewReport(store, JSON.parse(saved.data) as ParsedReport) } };
+}
+
+export function deleteReport(store: Store, id: string): AllocationResult {
+  return store.deleteAllocationReport(id) ? { ok: true, value: {} } : { ok: false, status: 404, error: 'report not found' };
+}
+
+export const SECTIONS = ['classes', 'values', 'assets'] as const;
+export type Section = (typeof SECTIONS)[number];
+
+const newId = (): string => randomUUID().replace(/-/g, '').slice(0, 8);
+
+/** The default way a position of a class is recognised, from the class name the adviser used. */
+function autoKindOf(name: string): string | null {
+  const t = normalizeName(name);
+  if (t === 'renda fixa') return 'Renda fixa';
+  if (/^acoes/.test(t)) return 'Ações';
+  if (/imobiliario/.test(t)) return 'Fundos imobiliários';
+  return null;
+}
+
+function ensureClass(plan: Plan, review: ReportReview, name: string, updateSettings: boolean): PlanClass {
+  const proposed = review.classes.find((c) => c.name === name)?.proposed;
+  let cls = findClass(plan, name);
+  if (!cls) {
+    cls = { id: newId(), name, targetPct: proposed?.targetPct ?? 0, capPct: proposed?.capPct ?? null, minWealth: proposed?.minWealth ?? null, outside: false, autoKind: autoKindOf(name), dimensions: [] };
+    plan.classes.push(cls);
+  } else if (updateSettings && proposed) {
+    cls.targetPct = proposed.targetPct;
+    cls.capPct = proposed.capPct;
+    cls.minWealth = proposed.minWealth;
+  }
+  return cls;
+}
+
+function ensureDimension(cls: PlanClass, kind: ReviewValue['kind']): PlanDimension {
+  const found = kind === 'segment' ? segmentDimension(cls) : cls.dimensions.find((d) => d.auto === kind);
+  if (found) return found;
+  const name = kind === 'indexer' ? 'Indexador' : kind === 'issuer' ? 'Emissor' : /^acoes/.test(normalizeName(cls.name)) ? 'Setor' : 'Segmento';
+  const dimension: PlanDimension = { id: newId(), name, auto: kind === 'segment' ? null : kind, values: [] };
+  cls.dimensions.push(dimension);
+  return dimension;
+}
+
+function ensureValue(dimension: PlanDimension, name: string) {
+  let value = valueNamed(dimension, name);
+  if (!value) {
+    value = { id: newId(), name, targetPct: null, aliases: [] };
+    dimension.values.push(value);
+  }
+  return value;
+}
+
+export interface ApplyOutcome {
+  plan: Plan;
+  applied: { classes: number; values: number; assets: number; removed: number };
+}
+
+/**
+ * Applies the chosen sections of a saved report to the plan: `classes` (targets, cap and minimum value of each class), `values` (targets of
+ * each indexer, issuer, sector and segment) and `assets` (status, weight and sector or segment of each asset). `removeAssetIds` takes out the
+ * plan's assets the report no longer mentions, only the ones the owner marked. What the report does not say is left as it is.
+ */
+export function applyReport(store: Store, id: string, body: unknown, now: Date): AllocationResult<ApplyOutcome> {
+  const bad = (error: string): AllocationResult<ApplyOutcome> => ({ ok: false, status: 400, error });
+  const saved = store.getAllocationReport(id);
+  if (!saved) return { ok: false, status: 404, error: 'report not found' };
+  if (typeof body !== 'object' || body === null || !Array.isArray((body as { sections?: unknown }).sections)) return bad('body must be { sections, removeAssetIds? }');
+  const input = body as { sections: unknown[]; removeAssetIds?: unknown };
+  const sections = new Set<Section>();
+  for (const name of input.sections) {
+    if (!SECTIONS.includes(name as Section)) return bad(`sections must be among ${SECTIONS.join(', ')}`);
+    sections.add(name as Section);
+  }
+  if (sections.size === 0) return bad('choose at least one section');
+  const removeIds = input.removeAssetIds === undefined ? [] : input.removeAssetIds;
+  if (!Array.isArray(removeIds) || removeIds.some((v) => typeof v !== 'string')) return bad('removeAssetIds must be a list of asset ids');
+
+  const report = JSON.parse(saved.data) as ParsedReport;
+  const review = reviewReport(store, report);
+  const plan = structuredClone(readPlan(store));
+  plan.assets = plan.assets ?? [];
+  const applied = { classes: 0, values: 0, assets: 0, removed: 0 };
+
+  if (sections.has('classes')) {
+    for (const c of review.classes) {
+      if (c.change === 'same') continue;
+      ensureClass(plan, review, c.name, true);
+      applied.classes += 1;
+    }
+  }
+  if (sections.has('values')) {
+    for (const v of review.values) {
+      if (v.change === 'same' || v.proposed === null) continue;
+      const cls = ensureClass(plan, review, v.className, false);
+      ensureValue(ensureDimension(cls, v.kind), v.name).targetPct = v.proposed;
+      applied.values += 1;
+    }
+    for (const cls of plan.classes) for (const dimension of cls.dimensions) trimOver100(dimension);
+  }
+  if (sections.has('assets')) {
+    for (const a of review.assets) {
+      if (a.change === 'same') continue;
+      const cls = ensureClass(plan, review, a.className, false);
+      const values: Record<string, string> = {};
+      if (a.segment !== null) {
+        const dimension = ensureDimension(cls, 'segment');
+        values[dimension.id] = ensureValue(dimension, a.segment).id;
+      }
+      const existing = plan.assets.find((p) => p.classId === cls.id && p.code === a.code);
+      if (existing) {
+        existing.status = a.status;
+        existing.weightPct = a.weightPct;
+        existing.values = { ...existing.values, ...values };
+      } else {
+        plan.assets.push({ id: newId(), classId: cls.id, code: a.code, name: null, status: a.status, weightPct: a.weightPct, values });
+      }
+      applied.assets += 1;
+    }
+    const allowed = new Set(review.missing.map((m) => m.assetId));
+    for (const assetId of removeIds as string[]) {
+      if (!allowed.has(assetId)) return bad('removeAssetIds has an asset the report does not leave out');
+      plan.assets = plan.assets.filter((p) => p.id !== assetId);
+      applied.removed += 1;
+    }
+  } else if (removeIds.length > 0) {
+    return bad('removeAssetIds needs the assets section');
+  }
+
+  const result = savePlan(store, plan, now);
+  if (!result.ok) return result;
+  store.markAllocationReportApplied(id, now.toISOString(), [...sections]);
+  return { ok: true, value: { plan: result.value.plan, applied } };
+}
+
+/** Targets that come from rounded weights can add to a hair over 100; the excess comes off the largest one. */
+function trimOver100(dimension: PlanDimension): void {
+  const sum = dimension.values.reduce((s, v) => s + (v.targetPct ?? 0), 0);
+  if (sum <= 100 || sum > 100.5) return;
+  const largest = dimension.values.reduce((a, b) => ((b.targetPct ?? 0) > (a.targetPct ?? 0) ? b : a));
+  largest.targetPct = Math.round(((largest.targetPct ?? 0) - (sum - 100)) * 100) / 100;
 }

@@ -243,7 +243,7 @@ export function handle(request: AppRequest, deps: AppDeps): RouteResult {
       return done(json(415, { error: 'unsupported_media_type' }));
     }
     if (reportUpload) {
-      const result = readReportFile(deps.store, request.bytes ?? new Uint8Array());
+      const result = readReportFile(deps.store, request.bytes ?? new Uint8Array(), deps.now());
       return done(result.ok ? json(200, result.value) : json(result.status, { error: result.error, message: result.message }));
     }
     if (upload) {
