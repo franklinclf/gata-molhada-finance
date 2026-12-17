@@ -7,6 +7,7 @@ import type { IncomeItem } from '../../src/store/store.ts';
 import type { LoansView } from '../../src/api/loans.ts';
 import type { AllocationView, Plan } from '../../src/api/allocation.ts';
 import type { RebalanceView } from '../../src/api/rebalance.ts';
+import type { Suggestion as FillSuggestion } from '../../src/ai/classify-positions.ts';
 import type { ForecastView } from '../../src/api/forecast.ts';
 import type { Candidate, CategoryRow } from '../../src/api/mutations.ts';
 import type { Cycle } from '../../src/api/cycles.ts';
@@ -42,6 +43,7 @@ export type { AccountPreview, AccountPreviewLine, ApplyResult, BillImportView, B
 
 export type { InvestmentsView, PositionRow, InvestmentMonth } from '../../src/api/investments.ts';
 export type { AllocationView, Plan, PlanClass, PlanDimension, PlanValue, ClassView, DimensionView, ValueView, PositionAssignment, ContributionPlan, ClassPlan, Orientation, PositionChoice, PlanAsset, AssetView, AttentionItem, AssetStatus } from '../../src/api/allocation.ts';
+export type { FillSuggestion };
 export type { RebalanceView, ClassTrade, TradeLine, Projection, ProjectionPoint } from '../../src/api/rebalance.ts';
 export type { LoansView, LoanView, BankLoan, DetectedLoan, OverdraftView, LoanInstallment, InstallmentStatus } from '../../src/api/loans.ts';
 export type { CommitmentsView, ConnectionsView, AiOptionsView, BillCheckView, RuleSuggestion, AnalystReply, ChatConversation, ChatMessage, ChangeView, ChatMessageView, GoalView, CalendarView, CalendarDay, OutlookView, RecurringItem, TrendView, CompareView, NetWorthView, BudgetLine, BudgetsView, SuggestionLine, ImportReport, Rule, RuleConditions, RulePreview, RuleRow, AiView, Decision, DecisionStatus, ForecastView, Suggestion, InstallmentPurchase, InstallmentSlot, Candidate, BalancesView, BillsView, CardsView, CashFlowView, CategoryRow, Cycle, ExplorerResult, FreshnessView, InstallmentsView, Device, Layout, LayoutItem, SpendingView, TransactionDetail, WidgetId };
@@ -251,6 +253,9 @@ export const api = {
   saveAllocation: (plan: Plan) => request<{ plan: Plan }>('/api/allocation', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(plan) }),
   importAllocationAssets: (input: { classId: string; text: string; dimensionId?: string }) => request<{ plan: Plan; report: { added: number; updated: number; skipped: string[]; createdValues: string[] } }>('/api/allocation/import', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(input) }),
   rebalance: (query: string) => request<RebalanceView>(`/api/allocation/rebalance${query}`),
+  suggestAllocationFill: () => request<{ asked: number; suggestions: FillSuggestion[]; costUsd: number; stoppedBy: 'budget' | 'error' | null }>('/api/allocation/suggest', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' }),
+  applyAllocationFill: (choices: Array<{ key: string; classId?: string; values?: Array<{ dimensionId: string; valueId?: string; valueName?: string }> }>) =>
+    request<{ plan: Plan; applied: number; created: string[] }>('/api/allocation/apply', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ choices }) }),
   allocationStarter: () => request<{ plan: Plan }>('/api/allocation/starter', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' }),
   setInvestmentHidden: (id: string, hidden: boolean) =>
     request<{ ok: true }>(`/api/investments/${encodeURIComponent(id)}`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ hidden }) }),

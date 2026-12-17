@@ -329,6 +329,101 @@ export function importAssets(store: Store, body: unknown, now: Date): Allocation
   return saved.ok ? { ok: true, value: { plan: saved.value.plan, report } } : saved;
 }
 
+/** Something a position lacks: a class, or the value of one division of its class. */
+export interface Gap {
+  key: string;
+  name: string;
+  code: string | null;
+  family: string;
+  value: number;
+  /** The class it is in, or null when it has none (then `needsClass`). */
+  classId: string | null;
+  needsClass: boolean;
+  /** The divisions of its class it has no value in. */
+  dimensions: Array<{ id: string; name: string; values: string[] }>;
+}
+
+/**
+ * What the portfolio still lacks to be fully divided: positions with no class (and no choice by the owner to leave them out) and
+ * positions with no value in a division of their class (unless the owner said "none"). The reserve is left alone.
+ */
+export function gapsOf(store: Store, now: Date): Gap[] {
+  return gapsIn(allocationView(store, now).positions, readPlan(store));
+}
+
+function gapsIn(positions: PositionAssignment[], plan: Plan): Gap[] {
+  const classById = new Map(plan.classes.map((c) => [c.id, c]));
+  const out: Gap[] = [];
+  for (const a of positions) {
+    const choice = plan.positions[a.key];
+    const cls = a.classId === null ? null : classById.get(a.classId)!;
+    if (cls?.outside) continue;
+    const needsClass = a.classId === null && choice?.classId === undefined;
+    const dimensions = (cls?.dimensions ?? [])
+      .filter((d) => a.values.find((v) => v.dimensionId === d.id)?.valueId === null && choice?.values?.[d.id] === undefined)
+      .map((d) => ({ id: d.id, name: d.name, values: d.values.map((v) => v.name) }));
+    if (needsClass || dimensions.length > 0) out.push({ key: a.key, name: a.name, code: a.code, family: a.family, value: a.value, classId: a.classId, needsClass, dimensions });
+  }
+  return out;
+}
+
+export interface FillChoice {
+  key: string;
+  /** Put the position in this class. Absent: leave it where it is. */
+  classId?: string;
+  /** The value of each division: an existing value, or a name for a new one. */
+  values?: Array<{ dimensionId: string; valueId?: string; valueName?: string }>;
+}
+
+/** Applies what the owner accepted: the class, and the values of the divisions, creating the values that are new. Everything is checked again here. */
+export function applyFill(store: Store, body: unknown, now: Date): AllocationResult<{ plan: Plan; applied: number; created: string[] }> {
+  const bad = (error: string): AllocationResult<{ plan: Plan; applied: number; created: string[] }> => ({ ok: false, status: 400, error });
+  if (!isRecord(body) || !Array.isArray(body.choices)) return bad('body must be { choices: [{ key, classId?, values? }] }');
+  if (body.choices.length > 500) return bad('at most 500 choices');
+  const plan = structuredClone(readPlan(store));
+  const current = new Map(allocationView(store, now).positions.map((a) => [a.key, a.classId]));
+  const known = new Set(current.keys());
+  const created: string[] = [];
+  let applied = 0;
+  for (const raw of body.choices) {
+    if (!isRecord(raw) || typeof raw.key !== 'string' || !known.has(raw.key)) continue;
+    const choice: PositionChoice = { ...(plan.positions[raw.key] ?? {}) };
+    if (typeof raw.classId === 'string' && plan.classes.some((c) => c.id === raw.classId)) {
+      if (choice.classId !== raw.classId) choice.values = {};
+      choice.classId = raw.classId;
+    }
+    const classId = choice.classId ?? current.get(raw.key) ?? null;
+    const cls = classId ? plan.classes.find((c) => c.id === classId) : undefined;
+    if (cls && Array.isArray(raw.values)) {
+      for (const entry of raw.values) {
+        if (!isRecord(entry) || typeof entry.dimensionId !== 'string') continue;
+        const dimension = cls.dimensions.find((d) => d.id === entry.dimensionId);
+        if (!dimension) continue;
+        let value = typeof entry.valueId === 'string' ? dimension.values.find((v) => v.id === entry.valueId) : undefined;
+        if (!value && typeof entry.valueName === 'string') {
+          const name = cleanName(entry.valueName);
+          if (name === null) continue;
+          const wanted = normalizeName(name);
+          value = dimension.values.find((v) => normalizeName(v.name) === wanted || v.aliases.some((a) => normalizeName(a) === wanted));
+          if (!value) {
+            if (dimension.values.length >= MAX_VALUES) continue;
+            value = { id: randomUUID().replace(/-/g, '').slice(0, 8), name, targetPct: null, aliases: [] };
+            dimension.values.push(value);
+            created.push(`${dimension.name}: ${name}`);
+          }
+        }
+        if (value) choice.values = { ...(choice.values ?? {}), [dimension.id]: value.id };
+      }
+    }
+    if (choice.classId !== undefined || (choice.values !== undefined && Object.keys(choice.values).length > 0)) {
+      plan.positions[raw.key] = choice;
+      applied += 1;
+    }
+  }
+  const saved = savePlan(store, plan, now);
+  return saved.ok ? { ok: true, value: { plan: saved.value.plan, applied, created } } : saved;
+}
+
 /** The classes most portfolios start from, with no targets: the owner fills them in. */
 export function starterPlan(): Plan {
   const make = (name: string, autoKind: string | null, outside = false, dimensions: PlanDimension[] = []): PlanClass => ({ id: randomUUID().replace(/-/g, '').slice(0, 8), name, targetPct: 0, capPct: null, minWealth: null, outside, autoKind, dimensions });
@@ -460,6 +555,10 @@ export interface ClassView {
 export interface PositionAssignment {
   key: string;
   name: string;
+  /** The ticker or code the source gives. */
+  code: string | null;
+  /** The family of position (`familyOf`). */
+  family: string;
   institution: string;
   value: number;
   classId: string | null;
@@ -544,6 +643,8 @@ export interface AllocationView extends Stamped {
   classes: ClassView[];
   /** Positions the adviser does not recommend, and positions on no list of a class that has one. */
   attention: AttentionItem[];
+  /** Positions that lack a class or the value of a division. */
+  gaps: Array<{ key: string; name: string; needsClass: boolean; dimensions: string[] }>;
   positions: PositionAssignment[];
   /** The kinds of position the classes can take by default. */
   kinds: string[];
@@ -624,7 +725,7 @@ export function allocationView(store: Store, now: Date, amount: number | null = 
       }
       return { dimensionId: d.id, valueId: null, from: null };
     });
-    return { key, name: p.name, institution: p.institution, value: p.balance, classId, classFrom, values, asset: asset ? { id: asset.id, code: asset.code, status: asset.status, weightPct: asset.weightPct } : null };
+    return { key, name: p.name, code: p.code, family: familyOf(p), institution: p.institution, value: p.balance, classId, classFrom, values, asset: asset ? { id: asset.id, code: asset.code, status: asset.status, weightPct: asset.weightPct } : null };
   });
 
   const inAnalysis = assignments.filter((a) => a.classId !== null && !classById.get(a.classId)!.outside);
@@ -721,6 +822,7 @@ export function allocationView(store: Store, now: Date, amount: number | null = 
     targetSum: Math.round(plan.classes.filter((c) => !c.outside).reduce((s, c) => s + c.targetPct, 0) * 100) / 100,
     classes,
     attention,
+    gaps: gapsIn(assignments, plan).map((g) => ({ key: g.key, name: g.name, needsClass: g.needsClass, dimensions: g.dimensions.map((d) => d.name) })),
     positions: assignments.sort((a, b) => b.value - a.value),
     kinds: [...FAMILIES],
     plan: contribution,

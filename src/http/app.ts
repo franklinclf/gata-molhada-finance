@@ -48,6 +48,8 @@ export interface AppDeps extends RouterDeps {
   /** Answers a question to the analyst. Absent when the AI is off. */
   /** Asks the categorizer now, for everything pending, everything again, or one transaction. Absent when the AI is off. */
   categorize?: (scope: AiRunScope) => Promise<AiRunReply>;
+  /** Asks the model what the positions of the allocation lack (a class, a sector, a segment). Saves nothing. */
+  classifyPositions?: () => Promise<unknown>;
   analyst?: (input: { conversationId?: number; question: string }) => Promise<AnalystReply>;
   /** Whether the owner has the AI switched on now. Absent means on, so `analyst` and `categorize` alone decide. */
   aiEnabled?: () => boolean;
@@ -310,6 +312,26 @@ export function handle(request: AppRequest, deps: AppDeps): RouteResult {
       if (!input) return done(json(400, { error: 'bad_request', message: 'body must be a JSON object' }));
       const saved = options.save(input);
       return done(saved.ok ? json(200, options.view()) : json(saved.status, { error: 'bad_request', message: saved.error }));
+    }
+    if (pathname === '/api/allocation/suggest') {
+      if (method !== 'POST') return done(notAllowed('POST'));
+      if (!deps.classifyPositions || deps.aiEnabled?.() === false) return done(json(503, { error: 'unavailable' }));
+      if (categorizeBusy) return done(json(429, { error: 'busy', message: 'a IA já está trabalhando' }));
+      const classify = deps.classifyPositions;
+      const base = done(json(200, {}));
+      return {
+        ...base,
+        deferred: async () => {
+          categorizeBusy = true;
+          try {
+            return json(200, await classify());
+          } catch {
+            return json(500, { error: 'internal_error' });
+          } finally {
+            categorizeBusy = false;
+          }
+        },
+      };
     }
     if (pathname === '/api/ai/run') {
       if (method !== 'POST') return done(notAllowed('POST'));

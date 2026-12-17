@@ -11,7 +11,7 @@ import { ESTIMATED_PREFIX, estimatedDetail, installments } from './installments.
 import { createGoal, deleteGoal, listGoals, updateGoal, type GoalResult } from './goals.ts';
 import { calendar } from './calendar.ts';
 import { parseRebalanceParams, rebalanceView } from './rebalance.ts';
-import { allocationView, importAssets, MAX_PLAN_AMOUNT, readPlan, savePlan, starterPlan, type AllocationResult } from './allocation.ts';
+import { allocationView, applyFill, importAssets, MAX_PLAN_AMOUNT, readPlan, savePlan, starterPlan, type AllocationResult } from './allocation.ts';
 import { commitmentsView, createCommitment, deleteCommitment, updateCommitment, type CommitmentResult } from './commitments.ts';
 import { add as addConn, change as changeConn, connectionsView, remove as removeConn } from './connections.ts';
 import { outlook } from './outlook.ts';
@@ -326,6 +326,11 @@ export function apiRoute(method: string, pathname: string, params: URLSearchPara
         if (method !== 'GET') return methodNotAllowed();
         const parsed = parseRebalanceParams((name) => params.get(name));
         return parsed.ok ? { status: 200, body: rebalanceView(store, now, parsed.value) } : { status: parsed.status, body: { error: parsed.error } };
+      }
+      if (parts.length === 3 && id === 'apply') {
+        if (method !== 'POST') return methodNotAllowed();
+        const input = parseBody(body);
+        return input ? asResult(applyFill(store, input, now)) : badRequest('body must be { choices }');
       }
       if (parts.length === 3 && id === 'import') {
         if (method !== 'POST') return methodNotAllowed();
