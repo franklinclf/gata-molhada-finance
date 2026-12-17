@@ -90,6 +90,11 @@ test('the upload route answers before reading the body when there is no session 
   // Under the cap the bytes reach the route intact, not decoded as text (this is not a PDF, so the route says so).
   const small = await exchange(server, 'POST', '/api/bill-files', { ...pdf, cookie }, [Buffer.from([0xff, 0xfe, 0x00, 0x80])]);
   assert.deepEqual([small.status, (JSON.parse(small.body) as { error: string }).error], [422, 'unreadable_pdf']);
+  // The adviser's report route takes a PDF the same way, and answers what it is when the file is not a report.
+  const report = await exchange(server, 'POST', '/api/allocation/reports', { ...pdf, cookie }, [Buffer.from([0xff, 0xfe, 0x00, 0x80])]);
+  assert.deepEqual([report.status, (JSON.parse(report.body) as { error: string }).error], [422, 'unreadable_pdf']);
+  const reportAsJson = await exchange(server, 'POST', '/api/allocation/reports', { 'content-type': 'application/json', cookie }, [Buffer.from('{}')]);
+  assert.equal(reportAsJson.status, 415);
   // The AI reading route takes a page image of up to 1.5 MB as JSON, also only from a session.
   const page = JSON.stringify({ fileHash: 'a'.repeat(64), image: 'A'.repeat(1024 * 1024) });
   const vision = await exchange(server, 'POST', '/api/bill-files/vision', { 'content-type': 'application/json', cookie }, [Buffer.from(page)]);
