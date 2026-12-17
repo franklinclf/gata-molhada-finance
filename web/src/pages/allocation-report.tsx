@@ -22,6 +22,54 @@ const SECTIONS = [
 ] as const;
 type Section = (typeof SECTIONS)[number][0];
 
+const PRIORITY = { high: ['Prioridade alta', 'badge bad'], medium: ['Prioridade média', 'badge warn'], low: ['Prioridade baixa', 'badge'] } as const;
+
+function Notes({ title, items }: { title: string; items: Array<{ title: string; text: string }> }) {
+  if (items.length === 0) return null;
+  return (
+    <details>
+      <summary><strong>{title}</strong> <span class="muted">{items.length}</span></summary>
+      <ul class="rows tall">
+        {items.map((n) => (
+          <li key={n.title + n.text}><span class="grow"><strong>{n.title}</strong><div class="muted">{n.text}</div></span></li>
+        ))}
+      </ul>
+    </details>
+  );
+}
+
+/** What the adviser says, read by the model from the text of the report. */
+function Qualitative({ q }: { q: NonNullable<ReportReview['qualitative']> }) {
+  return (
+    <div class="alloc-says">
+      <h4>O que o consultor diz</h4>
+      {q.summary !== '' && <div>{q.summary}</div>}
+      <Notes title="Metas" items={q.goals.map((g) => ({ title: g.targetPct !== null ? `${g.title} (${pct(g.targetPct)})` : g.title, text: `${g.className ? `${g.className}. ` : ''}${g.text}` }))} />
+      {q.recommendations.length > 0 && (
+        <details open>
+          <summary><strong>Recomendações</strong> <span class="muted">{q.recommendations.length}</span></summary>
+          <ul class="rows tall">
+            {q.recommendations.map((r) => (
+              <li key={r.title + r.text}>
+                <span class="grow">
+                  <strong>{r.title}</strong>
+                  <div class="muted">{[r.className, r.assets.length > 0 ? r.assets.join(', ') : null].filter(Boolean).join(' · ')}</div>
+                  <div class="muted">{r.text}</div>
+                </span>
+                {r.priority && <span class={PRIORITY[r.priority][1]}>{PRIORITY[r.priority][0]}</span>}
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
+      <Notes title="Insights" items={q.insights} />
+      <Notes title="Dicas" items={q.tips} />
+      <Notes title="Riscos e atenção" items={q.risks} />
+      <Notes title="Por classe" items={q.classes.map((c) => ({ title: `${c.name}${c.orientation === 'continue' ? ' · continuar aportando' : c.orientation === 'stop' ? ' · parar de aportar' : ''}`, text: c.analysis }))} />
+    </div>
+  );
+}
+
 function ReviewView({ review, hidden, busy, onApply }: { review: ReportReview; hidden: boolean; busy: boolean; onApply: (sections: Section[], removeAssetIds: string[]) => void }) {
   const changed = {
     classes: review.classes.filter((c) => c.change !== 'same'),
@@ -44,6 +92,7 @@ function ReviewView({ review, hidden, busy, onApply }: { review: ReportReview; h
         {[review.profile, monthOf(review.month), review.baseDay ? `posição de ${dayOf(review.baseDay)}` : null, review.wealth !== null ? `patrimônio analisado ${brl(review.wealth, hidden)}` : null].filter(Boolean).join(' · ')}
       </div>
       {review.warnings.length > 0 && <div class="note">{review.warnings.join(' ')}</div>}
+      {review.qualitative && <Qualitative q={review.qualitative} />}
       <ul class="rows">
         {review.checks.map((c) => (
           <li key={c.label}>
@@ -204,6 +253,7 @@ export function ReportPanel({ hidden, onApplied, onError }: { hidden: boolean; o
   const history = useLoad(() => api.allocationReports(), []);
   const [current, setCurrent] = useState<{ id: string; review: ReportReview } | null>(null);
   const [busy, setBusy] = useState(false);
+  const [aiNote, setAiNote] = useState<string | null>(null);
   const reports: ReportSummary[] = history.data?.reports ?? [];
 
   const guard = async (work: () => Promise<void>, fallback: string) => {
@@ -219,11 +269,13 @@ export function ReportPanel({ hidden, onApplied, onError }: { hidden: boolean; o
   const upload = (file: File | undefined) => {
     if (!file) return;
     void guard(async () => {
-      setCurrent(await api.uploadAllocationReport(file));
+      const read = await api.uploadAllocationReport(file);
+      setCurrent(read);
+      setAiNote(read.ai.asked ? read.ai.note : 'A IA não está ligada, então só as tabelas foram lidas, sem as recomendações e os comentários do consultor.');
       history.reload();
     }, 'Não foi possível ler o PDF.');
   };
-  const open = (id: string) => guard(async () => setCurrent({ id, review: (await api.allocationReport(id)).review }), 'Não foi possível abrir o relatório.');
+  const open = (id: string) => guard(async () => { setAiNote(null); setCurrent({ id, review: (await api.allocationReport(id)).review }); }, 'Não foi possível abrir o relatório.');
   const apply = (sections: Section[], removeAssetIds: string[]) =>
     guard(async () => {
       if (!current) return;
@@ -245,7 +297,7 @@ export function ReportPanel({ hidden, onApplied, onError }: { hidden: boolean; o
     <div class="panel">
       <div class="panel-head">
         <h3>Análise do consultor</h3>
-        <Info label="Sobre a análise do consultor" tip={'Envie o PDF da análise de carteira. O app lê as tabelas sem IA e mostra o que mudaria no plano, com conferências (as metas somam 100%, a meta ajustada recalculada bate com a coluna Meta do relatório). Nada muda no plano até você aplicar, seção por seção.\nSó os números lidos ficam guardados: o PDF e o nome do cliente não.'} />
+        <Info label="Sobre a análise do consultor" tip={'Envie o PDF da análise de carteira. O app lê as tabelas que conhece e mostra o que mudaria no plano, com conferências (as metas somam 100%, a meta ajustada recalculada bate com a coluna Meta do relatório). Nada muda no plano até você aplicar, seção por seção.\nA IA lê o que o consultor diz (metas, recomendações, dicas, insights, riscos) e, se as tabelas não fecharem ou o formato for outro, lê as tabelas também. O texto vai ao modelo sem o nome do cliente, CPF, e-mail e telefone.\nSó o que foi lido fica guardado: o PDF e o nome do cliente não.'} />
       </div>
       <div class="links">
         <label class="primary small file-pick">
@@ -253,6 +305,7 @@ export function ReportPanel({ hidden, onApplied, onError }: { hidden: boolean; o
           <input type="file" accept="application/pdf" hidden disabled={busy} onChange={(e) => { const input = e.currentTarget as HTMLInputElement; upload(input.files?.[0]); input.value = ''; }} />
         </label>
       </div>
+      {current && aiNote && <div class="note">{aiNote}</div>}
       {current && (
         <>
           <ReviewView key={current.id + current.review.checks.length + current.review.assets.map((a) => a.change).join('')} review={current.review} hidden={hidden} busy={busy} onApply={(sections, removeAssetIds) => void apply(sections, removeAssetIds)} />

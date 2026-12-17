@@ -6,7 +6,7 @@ import type { AiView, Decision, DecisionStatus, Suggestion } from '../../src/api
 import type { IncomeItem } from '../../src/store/store.ts';
 import type { LoansView } from '../../src/api/loans.ts';
 import type { AllocationView, Plan } from '../../src/api/allocation.ts';
-import type { ApplyOutcome, ReportComparison, ReportReview, ReportSummary, TimelinePoint } from '../../src/api/allocation-report.ts';
+import type { AiOutcome, ApplyOutcome, ReportComparison, ReportReview, ReportSummary, TimelinePoint } from '../../src/api/allocation-report.ts';
 import type { RebalanceView } from '../../src/api/rebalance.ts';
 import type { Suggestion as FillSuggestion } from '../../src/ai/classify-positions.ts';
 import type { ForecastView } from '../../src/api/forecast.ts';
@@ -43,7 +43,7 @@ export type { AuvpApplyResult, AuvpTagsState, TagPlanSummary };
 export type { AccountPreview, AccountPreviewLine, ApplyResult, BillImportView, BillPreview, ImageOnly, PreviewLine };
 
 export type { InvestmentsView, PositionRow, InvestmentMonth } from '../../src/api/investments.ts';
-export type { ApplyOutcome, ReportComparison, TimelinePoint, ReportReview, ReportSummary, ReviewAsset, ReviewClass, ReviewValue } from '../../src/api/allocation-report.ts';
+export type { AiOutcome, ApplyOutcome, ReportComparison, TimelinePoint, ReportReview, ReportSummary, ReviewAsset, ReviewClass, ReviewValue } from '../../src/api/allocation-report.ts';
 export type { AllocationView, Plan, PlanClass, PlanDimension, PlanValue, ClassView, DimensionView, ValueView, PositionAssignment, ContributionPlan, ClassPlan, Orientation, PositionChoice, PlanAsset, AssetView, AttentionItem, AssetStatus } from '../../src/api/allocation.ts';
 export type { FillSuggestion };
 export type { RebalanceView, ClassTrade, TradeLine, Projection, ProjectionPoint } from '../../src/api/rebalance.ts';
@@ -258,7 +258,7 @@ export const api = {
   suggestAllocationFill: () => request<{ asked: number; suggestions: FillSuggestion[]; costUsd: number; stoppedBy: 'budget' | 'error' | null }>('/api/allocation/suggest', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' }),
   applyAllocationFill: (choices: Array<{ key: string; classId?: string; values?: Array<{ dimensionId: string; valueId?: string; valueName?: string }> }>) =>
     request<{ plan: Plan; applied: number; created: string[] }>('/api/allocation/apply', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ choices }) }),
-  uploadAllocationReport: (file: Blob) => request<{ id: string; review: ReportReview }>('/api/allocation/reports', { method: 'POST', headers: { 'Content-Type': 'application/pdf' }, body: file }),
+  uploadAllocationReport: (file: Blob) => request<{ id: string; review: ReportReview; ai: AiOutcome }>('/api/allocation/reports', { method: 'POST', headers: { 'Content-Type': 'application/pdf' }, body: file }),
   allocationReports: () => request<{ reports: ReportSummary[] }>('/api/allocation/reports'),
   allocationReport: (id: string) => request<{ summary: ReportSummary; review: ReportReview }>(`/api/allocation/reports/${encodeURIComponent(id)}`),
   applyAllocationReport: (id: string, input: { sections: string[]; removeAssetIds?: string[] }) => request<ApplyOutcome>(`/api/allocation/reports/${encodeURIComponent(id)}/apply`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(input) }),

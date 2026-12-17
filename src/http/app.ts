@@ -3,6 +3,7 @@ import type { AssertionInput, RegistrationInput } from '../auth/webauthn.ts';
 import { transactionsCsv, type CsvStyle } from '../api/export.ts';
 import { explore } from '../api/explorer.ts';
 import { apiRoute, parseExplorer } from '../api/routes.ts';
+import type { ReportAi } from '../ai/report-reading.ts';
 import { readReportFile } from '../api/allocation-report.ts';
 import { readBillFile } from '../api/bill-import.ts';
 import { SourceHttpError } from '../core/http.ts';
@@ -51,6 +52,8 @@ export interface AppDeps extends RouterDeps {
   categorize?: (scope: AiRunScope) => Promise<AiRunReply>;
   /** Asks the model what the positions of the allocation lack (a class, a sector, a segment). Saves nothing. */
   classifyPositions?: () => Promise<unknown>;
+  /** What the model needs to read an adviser's report, or nothing when the AI is not set up. */
+  reportAi?: () => ReportAi | undefined;
   analyst?: (input: { conversationId?: number; question: string }) => Promise<AnalystReply>;
   /** Whether the owner has the AI switched on now. Absent means on, so `analyst` and `categorize` alone decide. */
   aiEnabled?: () => boolean;
@@ -243,8 +246,11 @@ export function handle(request: AppRequest, deps: AppDeps): RouteResult {
       return done(json(415, { error: 'unsupported_media_type' }));
     }
     if (reportUpload) {
-      const result = readReportFile(deps.store, request.bytes ?? new Uint8Array(), deps.now());
-      return done(result.ok ? json(200, result.value) : json(result.status, { error: result.error, message: result.message }));
+      // The model reads the adviser's comments, so the answer is awaited like the other AI routes. The text it gets has the client's name taken out.
+      const bytes = request.bytes ?? new Uint8Array();
+      const ai = deps.reportAi && deps.aiEnabled?.() !== false ? deps.reportAi() : undefined;
+      const answer = (result: Awaited<ReturnType<typeof readReportFile>>) => (result.ok ? json(200, result.value) : json(result.status, { error: result.error, message: result.message }));
+      return { ...done(json(200, {})), deferred: async () => answer(await readReportFile(deps.store, bytes, deps.now(), ai)) };
     }
     if (upload) {
       // The file name in ?name= is for display in the browser only: it is not read, stored or logged here. The body arrives as bytes (see LARGE_BODIES in server.ts).
