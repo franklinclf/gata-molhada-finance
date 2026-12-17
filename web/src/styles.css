@@ -1370,3 +1370,7 @@ input[type='checkbox']:indeterminate::before { transform: scale(1); clip-path: p
 .rows li.alloc-class { display: flex; flex-direction: column; align-items: stretch; gap: 0; }
 .alloc-class .alloc-head { width: 100%; }
 .alloc-class .alloc-row .grow { min-width: 90px; }
+
+.alloc-params { display: flex; flex-wrap: wrap; gap: 10px; }
+.alloc-params .field { flex: 1 1 130px; min-width: 110px; }
+.alloc-sub { margin: 14px 0 4px; font-size: 13px; color: var(--muted); }

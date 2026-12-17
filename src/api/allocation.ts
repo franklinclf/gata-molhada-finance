@@ -551,7 +551,7 @@ export interface AllocationView extends Stamped {
 }
 
 /** Spreads `amount` over the lines in proportion to what each lacks. Nothing lacking: in proportion to `fallback`. */
-function spread(amount: number, lacks: number[], fallback: number[]): number[] {
+export function spread(amount: number, lacks: number[], fallback: number[]): number[] {
   const positive = lacks.map((l) => Math.max(0, l));
   const total = positive.reduce((s, v) => s + v, 0);
   const base = total > 0 ? positive : fallback;

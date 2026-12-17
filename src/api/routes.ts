@@ -10,6 +10,7 @@ import { forecast } from './forecast.ts';
 import { ESTIMATED_PREFIX, estimatedDetail, installments } from './installments.ts';
 import { createGoal, deleteGoal, listGoals, updateGoal, type GoalResult } from './goals.ts';
 import { calendar } from './calendar.ts';
+import { parseRebalanceParams, rebalanceView } from './rebalance.ts';
 import { allocationView, importAssets, MAX_PLAN_AMOUNT, readPlan, savePlan, starterPlan, type AllocationResult } from './allocation.ts';
 import { commitmentsView, createCommitment, deleteCommitment, updateCommitment, type CommitmentResult } from './commitments.ts';
 import { add as addConn, change as changeConn, connectionsView, remove as removeConn } from './connections.ts';
@@ -320,6 +321,11 @@ export function apiRoute(method: string, pathname: string, params: URLSearchPara
         if (method !== 'PUT') return methodNotAllowed();
         const input = parseBody(body);
         return input ? asResult(savePlan(store, input, now)) : badRequest('body must be { classes, positions }');
+      }
+      if (parts.length === 3 && id === 'rebalance') {
+        if (method !== 'GET') return methodNotAllowed();
+        const parsed = parseRebalanceParams((name) => params.get(name));
+        return parsed.ok ? { status: 200, body: rebalanceView(store, now, parsed.value) } : { status: parsed.status, body: { error: parsed.error } };
       }
       if (parts.length === 3 && id === 'import') {
         if (method !== 'POST') return methodNotAllowed();

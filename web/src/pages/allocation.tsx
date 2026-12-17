@@ -1,6 +1,6 @@
 import { useState } from 'preact/hooks';
 import { api } from '../api.ts';
-import type { AllocationView, AssetStatus, AssetView, ClassView, DimensionView, Orientation, Plan, PlanClass, PlanDimension, PlanValue, PositionAssignment } from '../api.ts';
+import type { RebalanceView, AllocationView, AssetStatus, AssetView, ClassView, DimensionView, Orientation, Plan, PlanClass, PlanDimension, PlanValue, PositionAssignment } from '../api.ts';
 import { Info } from '../Info.tsx';
 import { brl, parseBrl } from '../format.ts';
 import { useLoad } from '../hooks.ts';
@@ -287,6 +287,152 @@ function PositionsPanel({ view, config, hidden, onSave }: { view: AllocationView
   );
 }
 
+const monthLabel = (months: number, now: Date): string => {
+  const d = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + months, 1));
+  return `${String(d.getUTCMonth() + 1).padStart(2, '0')}/${d.getUTCFullYear()}`;
+};
+
+const cents = (text: string): number | null => (text.trim() === '' ? null : parseBrl(text, { allowZero: true }));
+
+/** Rebalancing: the trades that bring each class to its target, what it takes to get there by buying only, and how the weights move month by month. */
+function RebalancePanel({ hidden, now }: { hidden: boolean; now: Date }) {
+  const [amountText, setAmountText] = useState('');
+  const [monthlyText, setMonthlyText] = useState('');
+  const [months, setMonths] = useState('36');
+  const [returnText, setReturnText] = useState('0');
+  const [toleranceText, setToleranceText] = useState('2');
+  const [wealthText, setWealthText] = useState('');
+  const [open, setOpen] = useState<string | null>(null);
+  const query = new URLSearchParams();
+  const put = (name: string, value: number | null) => value !== null && query.set(name, String(value));
+  put('amount', cents(amountText));
+  put('monthly', cents(monthlyText));
+  put('wealth', cents(wealthText));
+  const monthsNumber = Number(months);
+  if (Number.isInteger(monthsNumber) && monthsNumber > 0 && monthsNumber <= 240) query.set('months', String(monthsNumber));
+  const returnNumber = Number(returnText.replace(',', '.'));
+  if (Number.isFinite(returnNumber) && returnNumber !== 0) query.set('return', String(returnNumber));
+  const toleranceNumber = Number(toleranceText.replace(',', '.'));
+  if (Number.isFinite(toleranceNumber) && toleranceNumber >= 0) query.set('tolerance', String(toleranceNumber));
+  const qs = query.toString();
+  const loaded = useLoad(() => api.rebalance(qs === '' ? '' : `?${qs}`), [qs]);
+  const v: RebalanceView | null = loaded.data;
+  if (!v) return <div class="panel"><Loading error={loaded.error} /></div>;
+  const projection = v.projection;
+  const shown = projection ? projection.points.filter((p) => p.month === 1 || p.month % (projection.points.length > 48 ? 12 : 6) === 0 || p.month === projection.reachedAt || p.month === projection.points.length) : [];
+  const pctOf = (id: string, point: { pct: Record<string, number> }) => num(point.pct[id] ?? 0);
+  const field = (label: string, value: string, set: (t: string) => void, placeholder: string, aria: string) => (
+    <label class="field">
+      <span class="muted">{label}</span>
+      <input aria-label={aria} inputMode="decimal" placeholder={placeholder} value={value} onInput={(e) => set((e.currentTarget as HTMLInputElement).value)} />
+    </label>
+  );
+  return (
+    <div class="panel">
+      <div class="panel-head">
+        <h3>Rebalancear e projetar</h3>
+        <Info label="Sobre o rebalanceamento" tip={'Rebalancear traz cada classe para a meta, vendendo o que passou e comprando o que falta. A meta usa o tamanho do patrimônio depois do aporte de agora.\n"Só comprando" mostra quanto o patrimônio precisa crescer para nenhuma classe ficar acima da meta, sem vender nada.\nA projeção soma o aporte mensal a cada mês, dividido pelo que falta a cada classe, e refaz as metas para o novo tamanho do patrimônio. Todas as posições rendem o mesmo: ela mostra como os pesos se movem, não quanto você vai ganhar.'} />
+      </div>
+      <div class="alloc-params">
+        {field('Aporte agora (R$)', amountText, setAmountText, '0,00', 'Aporte agora')}
+        {field('Aporte por mês (R$)', monthlyText, setMonthlyText, v.params.monthly ? String(v.params.monthly / 100).replace('.', ',') : 'meta mensal', 'Aporte por mês')}
+        {field('Meses', months, setMonths, '36', 'Meses de projeção')}
+        {field('Retorno ao ano (%)', returnText, setReturnText, '0', 'Retorno ao ano')}
+        {field('Tolerância (p.p.)', toleranceText, setToleranceText, '2', 'Tolerância')}
+      </div>
+
+      <h4 class="alloc-sub">Para chegar nas metas vendendo e comprando</h4>
+      <div class="muted">Patrimônio analisado {brl(v.afterWealth, hidden)} depois do aporte · comprar {brl(v.buyTotal, hidden)} · vender {brl(v.sellTotal, hidden)}</div>
+      <ul class="rows tall">
+        {v.trades.map((t) => (
+          <li key={t.classId} class="expandable">
+            <button class="row-btn" onClick={() => setOpen(open === t.classId ? null : t.classId)} aria-expanded={open === t.classId}>
+              <span class="grow clip">{t.name}</span>
+              <span class="muted">{num(t.pct)}% → {num(t.adjustedPct)}%</span>
+              <strong class={t.delta > 0 ? 'good-text' : t.delta < 0 ? 'bad-text' : ''}>{t.onTarget ? 'na meta' : t.delta === 0 ? '—' : `${t.delta > 0 ? 'Comprar' : 'Vender'} ${brl(Math.abs(t.delta), hidden)}`}</strong>
+              <span aria-hidden="true">{open === t.classId ? '▾' : '▸'}</span>
+            </button>
+            {open === t.classId && (t.values.length > 0 || t.assets.length > 0) && (
+              <ul class="rows sub-rows">
+                {t.values.map((l) => (
+                  <li key={`${l.dimension}${l.id}`}>
+                    <span class="grow clip muted">{l.dimension}: {l.name}</span>
+                    <span>{l.delta > 0 ? 'Comprar' : 'Vender'} {brl(Math.abs(l.delta), hidden)}</span>
+                  </li>
+                ))}
+                {t.assets.map((l) => (
+                  <li key={l.id}>
+                    <span class="grow clip muted">Ativo: {l.name}</span>
+                    <span>{l.delta > 0 ? 'Comprar' : 'Vender'} {brl(Math.abs(l.delta), hidden)}</span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </li>
+        ))}
+      </ul>
+
+      <h4 class="alloc-sub">Só comprando, sem vender nada</h4>
+      {v.buyOnly.blockers.length > 0 ? (
+        <div class="note">Só vendendo dá para zerar {v.buyOnly.blockers.map((b) => `${b.name} (${brl(b.value, hidden)})`).join(', ')}: a meta {v.buyOnly.blockers.length === 1 ? 'dela é' : 'delas é'} 0%. Em aportes, o peso só cai com o patrimônio crescendo.</div>
+      ) : v.buyOnly.contribution === 0 ? (
+        <div class="muted">Nenhuma classe está acima da meta.</div>
+      ) : (
+        <div class="muted">
+          É preciso aportar {brl(v.buyOnly.contribution ?? 0, hidden)} para nenhuma classe ficar acima da meta
+          {v.buyOnly.months !== null && v.params.monthly ? `, ou ${v.buyOnly.months} ${v.buyOnly.months === 1 ? 'mês' : 'meses'} de ${brl(v.params.monthly, hidden)}` : ''}.
+        </div>
+      )}
+
+      {projection && (
+        <>
+          <h4 class="alloc-sub">Projeção mês a mês</h4>
+          <div class="muted">
+            {projection.reachedAt !== null ? `Todas as classes ficam a até ${num(v.params.tolerancePp)} p.p. da meta em ${projection.reachedAt} ${projection.reachedAt === 1 ? 'mês' : 'meses'} (${monthLabel(projection.reachedAt, now)}).` : `As classes não chegam a ${num(v.params.tolerancePp)} p.p. da meta em ${projection.points.length} meses.`}
+            {projection.activations.map((a) => ` ${a.name} passa a valer em ${monthLabel(a.month, now)} (mês ${a.month}).`).join('')}
+            {projection.monthly <= 0 ? ' Sem aporte mensal: os pesos só mudam pelo retorno.' : ''}
+          </div>
+          <div class="table-scroll">
+            <table class="table">
+              <thead>
+                <tr>
+                  <th>Mês</th>
+                  <th>Patrimônio</th>
+                  {projection.classes.map((c) => <th key={c.id}>{c.name}</th>)}
+                  <th>Maior desvio</th>
+                </tr>
+              </thead>
+              <tbody>
+                {shown.map((p) => (
+                  <tr key={p.month}>
+                    <td class="num">{monthLabel(p.month, now)}</td>
+                    <td class="num">{brl(p.wealth, hidden)}</td>
+                    {projection.classes.map((c) => <td key={c.id} class="num">{pctOf(c.id, p)}%</td>)}
+                    <td class={p.worst <= v.params.tolerancePp ? 'num good-text' : 'num'}>{num(p.worst)} p.p.</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </>
+      )}
+
+      <h4 class="alloc-sub">As metas em outro patrimônio</h4>
+      <div class="alloc-params">{field('Patrimônio (R$)', wealthText, setWealthText, 'o de hoje', 'Patrimônio para as metas')}</div>
+      <ul class="rows">
+        {v.scenario.classes.map((c) => (
+          <li key={c.classId}>
+            <span class="grow clip">{c.name}</span>
+            <span class="muted">{c.inactive ? 'ainda não vale' : c.capped ? 'no limite' : ''}</span>
+            <span>{num(c.adjustedPct)}%{c.adjustedPct !== c.targetPct && <span class="muted"> (meta {num(c.targetPct)}%)</span>}</span>
+          </li>
+        ))}
+      </ul>
+      <div class="muted">Metas para um patrimônio de {brl(v.scenario.wealth, hidden)}.</div>
+    </div>
+  );
+}
+
 function ContributionPanel({ view, amountText, setAmountText, hidden }: { view: AllocationView; amountText: string; setAmountText: (v: string) => void; hidden: boolean }) {
   const plan = view.plan;
   return (
@@ -341,7 +487,7 @@ function ContributionPanel({ view, amountText, setAmountText, hidden }: { view: 
 }
 
 /** How the owner divides the portfolio (classes, targets, sectors, indexers...), how it stands against those targets, and what a contribution would do. */
-export function AllocationPage({ hidden }: { hidden: boolean; now: Date }) {
+export function AllocationPage({ hidden, now }: { hidden: boolean; now: Date }) {
   const [amountText, setAmountText] = useState('');
   const amount = amountText.trim() === '' ? null : parseBrl(amountText);
   const loaded = useLoad(() => api.allocation(amount ?? undefined), [amount]);
@@ -454,6 +600,7 @@ export function AllocationPage({ hidden }: { hidden: boolean; now: Date }) {
             </div>
           )}
           <ContributionPanel view={view} amountText={amountText} setAmountText={setAmountText} hidden={hidden} />
+          <RebalancePanel hidden={hidden} now={now} />
           <PositionsPanel view={view} config={view.config} hidden={hidden} onSave={save} />
         </>
       )}
