@@ -40,7 +40,7 @@ export type { AuvpApplyResult, AuvpTagsState, TagPlanSummary };
 export type { AccountPreview, AccountPreviewLine, ApplyResult, BillImportView, BillPreview, ImageOnly, PreviewLine };
 
 export type { InvestmentsView, PositionRow, InvestmentMonth } from '../../src/api/investments.ts';
-export type { AllocationView, Plan, PlanClass, PlanDimension, PlanValue, ClassView, DimensionView, ValueView, PositionAssignment, ContributionPlan, ClassPlan, Orientation, PositionChoice } from '../../src/api/allocation.ts';
+export type { AllocationView, Plan, PlanClass, PlanDimension, PlanValue, ClassView, DimensionView, ValueView, PositionAssignment, ContributionPlan, ClassPlan, Orientation, PositionChoice, PlanAsset, AssetView, AttentionItem, AssetStatus } from '../../src/api/allocation.ts';
 export type { LoansView, LoanView, BankLoan, DetectedLoan, OverdraftView, LoanInstallment, InstallmentStatus } from '../../src/api/loans.ts';
 export type { CommitmentsView, ConnectionsView, AiOptionsView, BillCheckView, RuleSuggestion, AnalystReply, ChatConversation, ChatMessage, ChangeView, ChatMessageView, GoalView, CalendarView, CalendarDay, OutlookView, RecurringItem, TrendView, CompareView, NetWorthView, BudgetLine, BudgetsView, SuggestionLine, ImportReport, Rule, RuleConditions, RulePreview, RuleRow, AiView, Decision, DecisionStatus, ForecastView, Suggestion, InstallmentPurchase, InstallmentSlot, Candidate, BalancesView, BillsView, CardsView, CashFlowView, CategoryRow, Cycle, ExplorerResult, FreshnessView, InstallmentsView, Device, Layout, LayoutItem, SpendingView, TransactionDetail, WidgetId };
 
@@ -247,6 +247,7 @@ export const api = {
   investments: () => request<InvestmentsView>('/api/investments'),
   allocation: (amount?: number) => request<AllocationView & { config: Plan }>(`/api/allocation${amount ? `?amount=${amount}` : ''}`),
   saveAllocation: (plan: Plan) => request<{ plan: Plan }>('/api/allocation', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(plan) }),
+  importAllocationAssets: (input: { classId: string; text: string; dimensionId?: string }) => request<{ plan: Plan; report: { added: number; updated: number; skipped: string[]; createdValues: string[] } }>('/api/allocation/import', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(input) }),
   allocationStarter: () => request<{ plan: Plan }>('/api/allocation/starter', { method: 'POST' }),
   setInvestmentHidden: (id: string, hidden: boolean) =>
     request<{ ok: true }>(`/api/investments/${encodeURIComponent(id)}`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ hidden }) }),

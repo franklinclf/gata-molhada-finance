@@ -53,9 +53,26 @@ export interface PositionChoice {
   values?: Record<string, string | null>;
 }
 
+export type AssetStatus = 'recommended' | 'approved' | 'avoid';
+
+/** One security the owner's adviser has an opinion on: part of the recommended portfolio with a target weight, on the approved list, or not recommended. */
+export interface PlanAsset {
+  id: string;
+  classId: string;
+  /** Ticker or code, upper case without spaces. A position matches when its code is this or its name has it as a word. */
+  code: string;
+  name: string | null;
+  status: AssetStatus;
+  /** Share of the class the recommended portfolio gives it, 0 to 100. Null: none. */
+  weightPct: number | null;
+  /** The value of each dimension of its class (a position of it takes these unless the owner chose otherwise). */
+  values: Record<string, string>;
+}
+
 export interface Plan {
   classes: PlanClass[];
   positions: Record<string, PositionChoice>;
+  assets?: PlanAsset[];
 }
 
 const KEY = 'allocation_plan';
@@ -63,15 +80,16 @@ const MAX_CLASSES = 30;
 const MAX_DIMENSIONS = 8;
 const MAX_VALUES = 80;
 const MAX_ALIASES = 10;
+const MAX_ASSETS = 400;
 const MAX_NAME = 60;
 const MAX_WEALTH = 100_000_000_000_00;
 
 export function readPlan(store: Store): Plan {
   const raw = store.getSetting(KEY);
-  if (raw === null) return { classes: [], positions: {} };
+  if (raw === null) return { classes: [], positions: {}, assets: [] };
   try {
     const parsed = JSON.parse(raw) as Plan;
-    return Array.isArray(parsed.classes) && typeof parsed.positions === 'object' && parsed.positions !== null ? parsed : { classes: [], positions: {} };
+    return Array.isArray(parsed.classes) && typeof parsed.positions === 'object' && parsed.positions !== null ? { ...parsed, assets: Array.isArray(parsed.assets) ? parsed.assets : [] } : { classes: [], positions: {}, assets: [] };
   } catch {
     return { classes: [], positions: {} };
   }
@@ -176,7 +194,36 @@ export function parsePlan(body: unknown): AllocationResult<Plan> {
     }
     if (choice.classId !== undefined || choice.values !== undefined) positions[key] = choice;
   }
-  return { ok: true, value: { classes, positions } };
+  const assets: PlanAsset[] = [];
+  const rawAssets = body.assets === undefined ? [] : body.assets;
+  if (!Array.isArray(rawAssets)) return bad('assets must be a list');
+  if (rawAssets.length > MAX_ASSETS) return bad(`at most ${MAX_ASSETS} assets`);
+  const seenCodes = new Set<string>();
+  for (const raw of rawAssets) {
+    if (!isRecord(raw)) return bad('every asset must be an object');
+    const classId = typeof raw.classId === 'string' && classIds.has(raw.classId) ? raw.classId : null;
+    if (classId === null) continue;
+    const code = typeof raw.code === 'string' ? raw.code.toUpperCase().replace(/\s+/g, '') : '';
+    if (!/^[A-Z0-9.\-]{1,20}$/.test(code)) return bad(`"${String(raw.code)}" is not a valid asset code`);
+    if (seenCodes.has(`${classId}:${code}`)) return bad(`${code} is listed twice in the same class`);
+    seenCodes.add(`${classId}:${code}`);
+    const status: AssetStatus = raw.status === 'recommended' || raw.status === 'avoid' ? raw.status : 'approved';
+    const weight = pct(raw.weightPct, 'weightPct', true);
+    if (!weight.ok) return bad(`${code}: ${weight.error}`);
+    const values: Record<string, string> = {};
+    if (isRecord(raw.values)) {
+      for (const [dimId, valueId] of Object.entries(raw.values)) {
+        const dim = dimById.get(dimId);
+        if (dim && typeof valueId === 'string' && dim.values.some((v) => v.id === valueId) && classes.find((c) => c.id === classId)!.dimensions.includes(dim)) values[dimId] = valueId;
+      }
+    }
+    assets.push({ id: fresh(raw.id), classId, code, name: cleanName(raw.name), status, weightPct: status === 'recommended' ? weight.value : null, values });
+  }
+  for (const c of classes) {
+    const sumWeights = assets.filter((a) => a.classId === c.id && a.status === 'recommended').reduce((t, a) => t + (a.weightPct ?? 0), 0);
+    if (sumWeights > 100.005) return bad(`${c.name}: the weights of the recommended assets add up to ${Math.round(sumWeights * 100) / 100}%, more than 100%`);
+  }
+  return { ok: true, value: { classes, positions, assets } };
 }
 
 export function savePlan(store: Store, body: unknown, now: Date): AllocationResult<{ plan: Plan }> {
@@ -184,6 +231,102 @@ export function savePlan(store: Store, body: unknown, now: Date): AllocationResu
   if (!parsed.ok) return parsed;
   store.setSetting(KEY, JSON.stringify(parsed.value), now.toISOString());
   return { ok: true, value: { plan: parsed.value } };
+}
+
+export interface ImportReport {
+  added: number;
+  updated: number;
+  /** Lines that were not read, with the reason. */
+  skipped: string[];
+  /** Values created in the dimension because the list named them. */
+  createdValues: string[];
+}
+
+const HEADER_WORDS = new Set(['ativo', 'ativos', 'codigo', 'ticker', 'papel', 'titulo']);
+
+function statusOf(text: string): AssetStatus | null {
+  const t = normalizeName(text);
+  if (/nao recomend|evitar|evite|avoid|fora da carteira/.test(t)) return 'avoid';
+  if (/recomend/.test(t)) return 'recommended';
+  if (/aprovad/.test(t)) return 'approved';
+  return null;
+}
+
+/**
+ * Reads a pasted list of assets (a table copied from the adviser's report): one asset per line, fields split by tab, `;` or `|`. The
+ * first field is the code. The other fields are told apart by what they look like: a number with % is the weight in the class, a word
+ * about being recommended, approved or not recommended is the status, an amount in R$ is ignored, and any other text is the value of
+ * `dimensionId` (the sector of a stock, the segment of a real estate fund), created in that dimension when it is new.
+ */
+export function importAssets(store: Store, body: unknown, now: Date): AllocationResult<{ plan: Plan; report: ImportReport }> {
+  const bad = (error: string): AllocationResult<{ plan: Plan; report: ImportReport }> => ({ ok: false, status: 400, error });
+  if (!isRecord(body) || typeof body.classId !== 'string' || typeof body.text !== 'string') return bad('body must be { classId, text, dimensionId? }');
+  if (body.text.length > 200_000) return bad('the text is too long');
+  const plan = structuredClone(readPlan(store));
+  const cls = plan.classes.find((c) => c.id === body.classId);
+  if (!cls) return bad('classId must be one of your classes');
+  const dimension = body.dimensionId === undefined || body.dimensionId === null ? null : cls.dimensions.find((d) => d.id === body.dimensionId);
+  if (dimension === undefined) return bad('dimensionId must be a division of that class');
+  const report: ImportReport = { added: 0, updated: 0, skipped: [], createdValues: [] };
+  const assets = plan.assets ?? [];
+  plan.assets = assets;
+  const lines = body.text.split(/\r?\n/).map((l) => l.trim()).filter((l) => l !== '');
+  for (const [index, line] of lines.entries()) {
+    const fields = line.split(/\t|;|\|/).map((f) => f.trim()).filter((f) => f !== '');
+    const first = fields[0] ?? '';
+    if (index === 0 && HEADER_WORDS.has(normalizeName(first))) continue;
+    const code = first.toUpperCase();
+    if (!/^[A-Z0-9.\-]{1,20}$/.test(code)) {
+      report.skipped.push(`${line.slice(0, 40)}: o primeiro campo não parece um código de ativo`);
+      continue;
+    }
+    let status: AssetStatus | null = null;
+    let weight: number | null = null;
+    let valueName: string | null = null;
+    for (const field of fields.slice(1)) {
+      const word = statusOf(field);
+      if (word !== null) {
+        status = word;
+        continue;
+      }
+      if (/^r\$/i.test(field) || /^-$/.test(field)) continue;
+      const number = /^(\d{1,3}(?:[.,]\d+)?)\s*%?$/.exec(field);
+      if (number) {
+        const n = Number(number[1]!.replace(',', '.'));
+        if (n <= 100 && weight === null) weight = n;
+        continue;
+      }
+      if (valueName === null && dimension) valueName = field;
+    }
+    const finalStatus: AssetStatus = status ?? (weight !== null ? 'recommended' : 'approved');
+    const values: Record<string, string> = {};
+    if (dimension && valueName !== null) {
+      const wanted = normalizeName(valueName);
+      let value = dimension.values.find((v) => normalizeName(v.name) === wanted || v.aliases.some((a) => normalizeName(a) === wanted));
+      if (!value) {
+        if (dimension.values.length >= MAX_VALUES) {
+          report.skipped.push(`${code}: a divisão já tem ${MAX_VALUES} valores`);
+          continue;
+        }
+        value = { id: randomUUID().replace(/-/g, '').slice(0, 8), name: valueName.slice(0, MAX_NAME), targetPct: null, aliases: [] };
+        dimension.values.push(value);
+        report.createdValues.push(value.name);
+      }
+      values[dimension.id] = value.id;
+    }
+    const existing = assets.find((a) => a.classId === cls.id && a.code === code);
+    if (existing) {
+      existing.status = finalStatus;
+      existing.weightPct = finalStatus === 'recommended' ? weight : null;
+      existing.values = { ...existing.values, ...values };
+      report.updated += 1;
+    } else {
+      assets.push({ id: randomUUID().replace(/-/g, '').slice(0, 8), classId: cls.id, code, name: null, status: finalStatus, weightPct: finalStatus === 'recommended' ? weight : null, values });
+      report.added += 1;
+    }
+  }
+  const saved = savePlan(store, plan, now);
+  return saved.ok ? { ok: true, value: { plan: saved.value.plan, report } } : saved;
 }
 
 /** The classes most portfolios start from, with no targets: the owner fills them in. */
@@ -309,6 +452,9 @@ export interface ClassView {
   orientation: Orientation | null;
   positionCount: number;
   dimensions: DimensionView[];
+  /** The adviser's listings for this class, with what is held of each. Recommended ones that are not held come with their target value. */
+  assets: AssetView[];
+  unlisted: UnlistedPosition[];
 }
 
 export interface PositionAssignment {
@@ -319,7 +465,45 @@ export interface PositionAssignment {
   classId: string | null;
   /** Where the class came from: the owner's choice, the kind of position, or nothing. */
   classFrom: 'owner' | 'auto' | null;
-  values: Array<{ dimensionId: string; valueId: string | null; from: 'owner' | 'auto' | null }>;
+  values: Array<{ dimensionId: string; valueId: string | null; from: 'owner' | 'asset' | 'auto' | null }>;
+  /** The adviser's listing it matched, if any. */
+  asset: { id: string; code: string; status: AssetStatus; weightPct: number | null } | null;
+}
+
+export interface AssetView {
+  id: string;
+  code: string;
+  name: string | null;
+  status: AssetStatus;
+  weightPct: number | null;
+  /** What the owner holds of it (the matching positions). */
+  value: number;
+  held: boolean;
+  /** Share of the class. */
+  pct: number;
+  /** For a recommended asset: its weight times what the class should hold, and what is lacking (negative above). */
+  targetValue: number | null;
+  gap: number | null;
+  orientation: Orientation | null;
+  /** The value it takes in each dimension of its class, by name. */
+  values: Array<{ dimension: string; value: string }>;
+}
+
+/** A position in a class that has a list of assets, and is on none of it. */
+export interface UnlistedPosition {
+  key: string;
+  name: string;
+  value: number;
+  pct: number;
+}
+
+export interface AttentionItem {
+  /** `avoid`: the adviser does not recommend it. `unlisted`: it is on no list of its class. */
+  reason: 'avoid' | 'unlisted';
+  classId: string;
+  className: string;
+  name: string;
+  value: number;
 }
 
 export interface PlanLine {
@@ -336,6 +520,8 @@ export interface ClassPlan extends PlanLine {
   afterPct: number;
   adjustedPct: number;
   dimensions: Array<{ id: string; name: string; lines: Array<PlanLine & { id: string; name: string }> }>;
+  /** Where the class's share goes among the recommended assets that lack something. */
+  assets: Array<PlanLine & { id: string; code: string; held: boolean }>;
 }
 
 export interface ContributionPlan {
@@ -356,6 +542,8 @@ export interface AllocationView extends Stamped {
   /** Sum of the targets the owner set for the classes in the analysis. */
   targetSum: number;
   classes: ClassView[];
+  /** Positions the adviser does not recommend, and positions on no list of a class that has one. */
+  attention: AttentionItem[];
   positions: PositionAssignment[];
   /** The kinds of position the classes can take by default. */
   kinds: string[];
@@ -386,6 +574,18 @@ function spread(amount: number, lacks: number[], fallback: number[]): number[] {
 
 export const MAX_PLAN_AMOUNT = 100_000_000_000;
 
+/** A position is a listed asset when its own code is the asset's, or the asset's code is a whole word of its name (a name like "FII Exemplo XPTO11"). */
+export function assetMatches(code: string, p: { code: string | null; name: string }): boolean {
+  const clean = (t: string) => t.toUpperCase().replace(/\s+/g, '');
+  if (p.code !== null && clean(p.code) === code) return true;
+  const upper = p.name.toUpperCase();
+  const at = upper.indexOf(code);
+  if (at < 0) return false;
+  const before = at === 0 ? '' : upper[at - 1]!;
+  const after = upper[at + code.length] ?? '';
+  return !/[A-Z0-9]/.test(before) && !/[A-Z0-9]/.test(after);
+}
+
 export function allocationView(store: Store, now: Date, amount: number | null = null): AllocationView {
   const plan = readPlan(store);
   const accounts = store.listCanonicalAccounts();
@@ -410,9 +610,12 @@ export function allocationView(store: Store, now: Date, amount: number | null = 
       }
     }
     const cls = classId === null ? null : classById.get(classId)!;
+    const asset = classId === null ? undefined : (plan.assets ?? []).find((a) => a.classId === classId && assetMatches(a.code, p));
     const values = (cls?.dimensions ?? []).map((d): PositionAssignment['values'][number] => {
       const chosen = choice?.values?.[d.id];
       if (chosen !== undefined) return { dimensionId: d.id, valueId: chosen, from: chosen === null ? null : 'owner' };
+      const listed = asset?.values[d.id];
+      if (listed !== undefined) return { dimensionId: d.id, valueId: listed, from: 'asset' };
       const text = d.auto === 'indexer' ? indexerOf(p) : d.auto === 'issuer' ? issuerOf(p) : null;
       if (text !== null) {
         const wanted = normalizeName(text);
@@ -421,7 +624,7 @@ export function allocationView(store: Store, now: Date, amount: number | null = 
       }
       return { dimensionId: d.id, valueId: null, from: null };
     });
-    return { key, name: p.name, institution: p.institution, value: p.balance, classId, classFrom, values };
+    return { key, name: p.name, institution: p.institution, value: p.balance, classId, classFrom, values, asset: asset ? { id: asset.id, code: asset.code, status: asset.status, weightPct: asset.weightPct } : null };
   });
 
   const inAnalysis = assignments.filter((a) => a.classId !== null && !classById.get(a.classId)!.outside);
@@ -436,6 +639,7 @@ export function allocationView(store: Store, now: Date, amount: number | null = 
     const t = adjusted.get(c.id);
     const adjustedPct = c.outside ? 0 : (t?.pct ?? 0);
     const targetValue = Math.round((adjustedPct / 100) * wealth);
+    const targetValueOfClass = targetValue;
     const gap = targetValue - value;
     const dimensions = c.dimensions.map((d): DimensionView => {
       const sums = new Map<string | null, number>();
@@ -453,14 +657,36 @@ export function allocationView(store: Store, now: Date, amount: number | null = 
       if (none > 0) rows.push({ id: null, name: 'Sem valor', value: none, pct: value > 0 ? (none / value) * 100 : 0, targetPct: null, gap: null, orientation: null });
       return { id: d.id, name: d.name, auto: d.auto, values: rows };
     });
+    const listed = (plan.assets ?? []).filter((a) => a.classId === c.id);
+    const assets: AssetView[] = listed.map((a) => {
+      const mine = own.filter((x) => x.asset?.id === a.id);
+      const held = mine.reduce((t, x) => t + x.value, 0);
+      const recommended = a.status === 'recommended' && a.weightPct !== null;
+      const targetValue = recommended ? Math.round((a.weightPct! / 100) * targetValueOfClass) : null;
+      const lack = targetValue === null ? null : targetValue - held;
+      const names = c.dimensions.flatMap((d) => {
+        const v = d.values.find((x) => x.id === a.values[d.id]);
+        return v ? [{ dimension: d.name, value: v.name }] : [];
+      });
+      return { id: a.id, code: a.code, name: a.name, status: a.status, weightPct: a.weightPct, value: held, held: mine.length > 0, pct: value > 0 ? (held / value) * 100 : 0, targetValue, gap: lack, orientation: lack === null ? null : lack > 0 ? ('continue' as const) : ('stop' as const), values: names };
+    }).sort((x, y) => (y.weightPct ?? -1) - (x.weightPct ?? -1) || y.value - x.value);
+    const unlisted: UnlistedPosition[] = listed.length === 0 ? [] : own.filter((x) => x.asset === null).map((x) => ({ key: x.key, name: x.name, value: x.value, pct: value > 0 ? (x.value / value) * 100 : 0 }));
     return {
-      id: c.id, name: c.name, outside: c.outside, autoKind: c.autoKind, capPct: c.capPct, minWealth: c.minWealth, value,
+      id: c.id, name: c.name, outside: c.outside, autoKind: c.autoKind, capPct: c.capPct, minWealth: c.minWealth, value, assets, unlisted,
       pct: !c.outside && wealth > 0 ? (value / wealth) * 100 : 0,
       targetPct: c.targetPct, adjustedPct, inactive: t?.inactive ?? false, capped: t?.capped ?? false, targetValue, gap,
       orientation: c.outside ? null : value >= targetValue ? 'stop' : 'continue',
       positionCount: own.length, dimensions,
     };
   });
+
+  const attention: AttentionItem[] = [];
+  for (const c of classes) {
+    if (c.outside) continue;
+    for (const a of assignments.filter((x) => x.classId === c.id && x.asset?.status === 'avoid')) attention.push({ reason: 'avoid', classId: c.id, className: c.name, name: a.name, value: a.value });
+    for (const u of c.unlisted) attention.push({ reason: 'unlisted', classId: c.id, className: c.name, name: u.name, value: u.value });
+  }
+  attention.sort((a, b) => b.value - a.value);
 
   let contribution: ContributionPlan | null = null;
   if (amount !== null && amount > 0) {
@@ -478,7 +704,10 @@ export function allocationView(store: Store, now: Date, amount: number | null = 
           const parts = spread(alloc, withTarget.map((v) => v.gap ?? 0), withTarget.map((v) => v.targetPct ?? 0));
           return { id: d.id, name: d.name, lines: withTarget.map((v, j) => ({ id: v.id!, name: v.name, amount: parts[j]!, share: alloc > 0 ? parts[j]! / alloc : 0 })).filter((l) => l.amount > 0) };
         });
-        return { classId: c.id, name: c.name, amount: alloc, share: amount > 0 ? alloc / amount : 0, afterPct: newWealth > 0 ? ((c.value + alloc) / newWealth) * 100 : 0, adjustedPct: c.adjustedPct, dimensions: dims.filter((d) => d.lines.length > 0) };
+        const recommended = c.assets.filter((a) => a.targetValue !== null);
+        const byAsset = spread(alloc, recommended.map((a) => a.gap ?? 0), recommended.map((a) => a.weightPct ?? 0));
+        const assetLines = recommended.map((a, j) => ({ id: a.id, code: a.code, held: a.held, amount: byAsset[j]!, share: alloc > 0 ? byAsset[j]! / alloc : 0 })).filter((l) => l.amount > 0);
+        return { classId: c.id, name: c.name, amount: alloc, share: amount > 0 ? alloc / amount : 0, afterPct: newWealth > 0 ? ((c.value + alloc) / newWealth) * 100 : 0, adjustedPct: c.adjustedPct, dimensions: dims.filter((d) => d.lines.length > 0), assets: assetLines };
       }).filter((c) => c.amount > 0),
     };
   }
@@ -491,6 +720,7 @@ export function allocationView(store: Store, now: Date, amount: number | null = 
     unassigned: { count: unassigned.length, value: unassigned.reduce((s, a) => s + a.value, 0) },
     targetSum: Math.round(plan.classes.filter((c) => !c.outside).reduce((s, c) => s + c.targetPct, 0) * 100) / 100,
     classes,
+    attention,
     positions: assignments.sort((a, b) => b.value - a.value),
     kinds: [...FAMILIES],
     plan: contribution,
