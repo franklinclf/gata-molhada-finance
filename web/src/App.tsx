@@ -62,6 +62,7 @@ const MORE: Array<[string, string]> = [
   ['chat', 'Analista'],
   ['accounts', 'Contas'],
   ['investments', 'Investimentos'],
+  ['allocation', 'Alocação'],
   ['settings', 'Ajustes'],
 ];
 
@@ -120,7 +121,7 @@ export function App() {
   const toolsButton = useRef<HTMLButtonElement>(null);
   const route = useRoute();
   const nav = useNavOrder();
-  const section = route.page === 'cashflow' || route.page === 'networth' ? 'accounts' : route.page === 'allocation' ? 'investments' : route.page === 'status' ? 'settings' : route.page;
+  const section = route.page === 'cashflow' || route.page === 'networth' ? 'accounts' : route.page === 'status' ? 'settings' : route.page;
   // "Mais" names the page open behind it, so it is clear where you are; the probe measures it with the longest name.
   const hiddenNow = (fit: number) => nav.items.slice(fit).find(([id]) => id === section);
   const longest = nav.items.reduce((a, [, label]) => (label.length > a.length ? label : a), '');
@@ -195,7 +196,7 @@ export function App() {
 
   const tx = route.params.get('tx');
   const onDashboard = route.page === '' || route.page === 'dashboard' || route.page === 'investments';
-  const inMore = MORE.some(([id]) => id === (route.page === 'cashflow' || route.page === 'networth' ? 'accounts' : route.page === 'allocation' ? 'investments' : route.page));
+  const inMore = MORE.some(([id]) => id === (route.page === 'cashflow' || route.page === 'networth' ? 'accounts' : route.page));
   let page;
   switch (route.page) {
     case 'transactions':
