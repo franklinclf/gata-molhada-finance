@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
-import { adjustedTargets, allocationView, issuerOf, parsePlan, savePlan, starterPlan, type Plan, type PlanClass } from '../../src/api/allocation.ts';
+import { adjustedTargets, allocationView, assetMatches, importAssets, issuerOf, parsePlan, savePlan, starterPlan, type Plan, type PlanClass } from '../../src/api/allocation.ts';
 import { apiRoute } from '../../src/api/routes.ts';
 import { openSqliteStore } from '../../src/store/sqlite-store.ts';
 
@@ -195,4 +195,117 @@ test('the routes read the analysis, save the plan, and make the starter once', (
   assert.equal(call('PUT', '/api/allocation', '', { classes: [{ name: 'A', targetPct: 200 }] })?.status, 400);
   assert.equal(call('PUT', '/api/allocation', '', { classes: [{ name: 'A', targetPct: 30 }], positions: {} })?.status, 200);
   assert.equal(call('PATCH', '/api/allocation')?.status, 405);
+});
+
+function withAssets(): Plan {
+  const base = plan();
+  const parsed = parsePlan({
+    ...base,
+    assets: [
+      { id: 'asset001', classId: 'acao', code: 'acao1', status: 'recommended', weightPct: 60, values: { setr: 'ener' } },
+      { id: 'asset002', classId: 'acao', code: 'ACAO9', status: 'recommended', weightPct: 40, values: { setr: 'bcos' } },
+      { id: 'asset003', classId: 'fiis', code: 'FII1', status: 'avoid' },
+    ],
+  });
+  assert.ok(parsed.ok, parsed.ok ? '' : parsed.error);
+  return (parsed as { ok: true; value: Plan }).value;
+}
+
+test('an asset is matched by its code as a whole word, and a code inside another word does not match', () => {
+  assert.equal(assetMatches('XPTO11', { code: null, name: 'FII Exemplo XPTO11' }), true);
+  assert.equal(assetMatches('XPTO11', { code: ' xpto11 ', name: 'qualquer' }), true);
+  assert.equal(assetMatches('PETR4', { code: null, name: 'PETR4 - Petrobras' }), true);
+  assert.equal(assetMatches('TIM', { code: null, name: 'TIMS3' }), false);
+  assert.equal(assetMatches('ACAO1', { code: null, name: 'XACAO10' }), false);
+});
+
+test('the asset list is checked: codes, weights and a class that must exist', () => {
+  const base = plan();
+  const bad = (assets: unknown[]) => parsePlan({ ...base, assets });
+  assert.equal(bad([{ classId: 'acao', code: 'a b!', status: 'approved' }]).ok, false);
+  assert.equal(bad([{ classId: 'acao', code: 'A1', status: 'recommended', weightPct: 60 }, { classId: 'acao', code: 'a1', status: 'approved' }]).ok, false, 'twice in a class');
+  assert.equal(bad([{ classId: 'acao', code: 'A1', status: 'recommended', weightPct: 70 }, { classId: 'acao', code: 'A2', status: 'recommended', weightPct: 40 }]).ok, false, 'weights over 100%');
+  const ok = bad([{ classId: 'nope', code: 'A1' }, { classId: 'acao', code: 'A2', status: 'approved', weightPct: 50, values: { setr: 'bcos', zzzz: 'x' } }]);
+  assert.ok(ok.ok);
+  if (ok.ok) {
+    assert.equal(ok.value.assets!.length, 1, 'an asset of a missing class is dropped');
+    assert.equal(ok.value.assets![0]!.weightPct, null, 'only a recommended asset has a weight');
+    assert.deepEqual(ok.value.assets![0]!.values, { setr: 'bcos' });
+  }
+});
+
+test('listed assets: what is held, what is missing with its target value, and what needs attention', () => {
+  const view = allocationView(seeded(withAssets()), NOW);
+  const acoes = view.classes.find((c) => c.id === 'acao')!;
+  const held = acoes.assets.find((a) => a.code === 'ACAO1')!;
+  const missing = acoes.assets.find((a) => a.code === 'ACAO9')!;
+  assert.equal(held.held, true);
+  assert.equal(held.value, 290_000);
+  assert.equal(missing.held, false);
+  assert.equal(missing.targetValue, Math.round(0.4 * acoes.targetValue), 'its weight times what the class should hold');
+  assert.equal(missing.gap, missing.targetValue);
+  assert.equal(missing.orientation, 'continue');
+  assert.equal(held.targetValue, Math.round(0.6 * acoes.targetValue));
+  // The asset gives the position its sector, unless the owner chose one: here the plan has no owner choice, so the sector is the asset's.
+  const noOwner = parsePlan({ ...withAssets(), positions: {} });
+  assert.ok(noOwner.ok);
+  const sector = allocationView(seeded((noOwner as { ok: true; value: Plan }).value), NOW).classes.find((c) => c.id === 'acao')!.dimensions[0]!;
+  assert.equal(sector.values.find((v) => v.id === 'ener')!.value, 290_000);
+  // The owner's own choice wins over the asset's.
+  assert.equal(allocationView(seeded(withAssets()), NOW).classes.find((c) => c.id === 'acao')!.dimensions[0]!.values.find((v) => v.id === 'bcos')!.value, 290_000);
+  assert.deepEqual(view.attention.map((a) => [a.reason, a.name]), [['avoid', 'FII1']]);
+  // A position on no list of a class that has a list is flagged too.
+  const fiis = view.classes.find((c) => c.id === 'fiis')!;
+  assert.equal(fiis.unlisted.length, 0, 'FII1 is listed, as not recommended');
+  const rf = view.classes.find((c) => c.id === 'rfix')!;
+  assert.equal(rf.unlisted.length, 0, 'a class with no list flags nothing');
+});
+
+test('a position of a class that has a list but is not on it is flagged', () => {
+  const only = parsePlan({ ...plan(), assets: [{ classId: 'acao', code: 'OUTRA3', status: 'approved' }] });
+  assert.ok(only.ok);
+  const view = allocationView(seeded((only as { ok: true; value: Plan }).value), NOW);
+  assert.deepEqual(view.attention.map((a) => [a.reason, a.name]), [['unlisted', 'ACAO1']]);
+});
+
+test('a contribution also says which recommended assets lack something, held or not', () => {
+  const view = allocationView(seeded(withAssets()), NOW, 100_000);
+  const acoes = view.plan!.classes.find((c) => c.name === 'Ações Brasil')!;
+  assert.ok(acoes.assets.length > 0);
+  assert.equal(acoes.assets.reduce((s, a) => s + a.amount, 0), acoes.amount);
+  assert.ok(acoes.assets.every((a) => a.code === 'ACAO9' || a.code === 'ACAO1'));
+  assert.equal(acoes.assets.find((a) => a.code === 'ACAO9')!.held, false);
+});
+
+test('a pasted list creates assets, reads the weight, the status and the sector wherever they stand, and creates the sectors it does not know', () => {
+  const store = seeded(plan());
+  const text = ['Ativo\tSetor\tPeso-alvo\tValor-alvo hoje', 'ACAO1\tBancos\t7,5%\tR$ 77,34', 'NOVA3; Água e Saneamento; 10,5', 'RUIM4 | Petróleo e Gás | Não recomendada', 'ACAO1;Bancos;30%;Carteira recomendada', 'x y z', '', 'LISTA3;Bancos'].join('\n');
+  const result = importAssets(store, { classId: 'acao', dimensionId: 'setr', text }, NOW);
+  assert.ok(result.ok, result.ok ? '' : result.error);
+  if (!result.ok) return;
+  assert.deepEqual([result.value.report.added, result.value.report.updated], [3 + 1, 1], 'three new, ACAO1 listed twice: the second line updates');
+  assert.deepEqual(result.value.report.createdValues.sort(), ['Petróleo e Gás', 'Água e Saneamento'].sort());
+  assert.equal(result.value.report.skipped.length, 1, 'the line that is not a code');
+  const assets = result.value.plan.assets!;
+  const by = Object.fromEntries(assets.map((a) => [a.code, a]));
+  assert.deepEqual([by.ACAO1!.status, by.ACAO1!.weightPct], ['recommended', 30]);
+  assert.deepEqual([by.NOVA3!.status, by.NOVA3!.weightPct], ['recommended', 10.5], 'a weight without a status is a recommended asset');
+  assert.equal(by.RUIM4!.status, 'avoid');
+  assert.deepEqual([by.LISTA3!.status, by.LISTA3!.weightPct], ['approved', null]);
+  const sectors = result.value.plan.classes.find((c) => c.id === 'acao')!.dimensions[0]!.values.map((v) => v.name);
+  assert.ok(sectors.includes('Água e Saneamento') && sectors.includes('Petróleo e Gás'));
+  // What was saved is what the view reads.
+  assert.equal(allocationView(store, NOW).classes.find((c) => c.id === 'acao')!.assets.length, 4);
+  // Bad requests.
+  assert.equal(importAssets(store, { classId: 'nope', text: 'A1' }, NOW).ok, false);
+  assert.equal(importAssets(store, { classId: 'acao', dimensionId: 'zzzz', text: 'A1' }, NOW).ok, false);
+  assert.equal(importAssets(store, { classId: 'acao', text: 'A2;80%;recomendada\nA3;80%;recomendada' }, NOW).ok, false, 'weights over 100% are refused whole');
+});
+
+test('the import route', () => {
+  const store = seeded(plan());
+  const call = (method: string, payload?: unknown) => apiRoute(method, '/api/allocation/import', new URLSearchParams(), store, NOW, payload === undefined ? '' : JSON.stringify(payload));
+  assert.equal(call('GET')?.status, 405);
+  assert.equal(call('POST', { classId: 'acao', text: 'ZZZ3;Bancos;10%' })?.status, 200);
+  assert.equal(call('POST', { classId: 'acao' })?.status, 400);
 });

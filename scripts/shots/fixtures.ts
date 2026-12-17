@@ -187,7 +187,12 @@ export function buildFixtures(now = new Date(), variant: FixtureVariant = 'defau
       { id: 'fiis0001', name: 'Fundos Imobiliários', targetPct: 5, autoKind: 'Fundos imobiliários' },
       { id: 'cripto01', name: 'Criptoativos', targetPct: 5, capPct: 5 },
     ],
-    positions: { 'pluggy:p3': { classId: 'reserva1' }, 'pluggy:p5': { values: { setor001: 'bancos01' } } },
+    positions: { 'pluggy:p3': { classId: 'reserva1' } },
+    assets: [
+      { id: 'ativo001', classId: 'acoes001', code: 'ABCD3', status: 'recommended', weightPct: 60, values: { setor001: 'bancos01' } },
+      { id: 'ativo002', classId: 'acoes001', code: 'EFGH3', status: 'recommended', weightPct: 40, values: { setor001: 'energia1' } },
+      { id: 'ativo003', classId: 'fiis0001', code: 'XPTO11', status: 'avoid' },
+    ],
   }, now);
   addAsset(store, { name: 'Tesouro Direto', kind: 'asset', value: 1850000, day: addDays(today, -40) }, now);
   addAsset(store, { name: 'Financiamento do carro', kind: 'liability', value: 2400000, day: addDays(today, -40) }, now);

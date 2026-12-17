@@ -1364,3 +1364,9 @@ input[type='checkbox']:indeterminate::before { transform: scale(1); clip-path: p
 .alloc-num { width: 118px; min-width: 118px; }
 .alloc-money { width: 96px; min-width: 96px; }
 .alloc-head > .badge, .alloc-row > .badge { min-width: 128px; text-align: center; }
+
+.alloc-import { display: flex; flex-direction: column; gap: 8px; }
+.alloc-import textarea { width: 100%; min-height: 96px; }
+.rows li.alloc-class { display: flex; flex-direction: column; align-items: stretch; gap: 0; }
+.alloc-class .alloc-head { width: 100%; }
+.alloc-class .alloc-row .grow { min-width: 90px; }

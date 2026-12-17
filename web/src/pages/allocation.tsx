@@ -1,6 +1,6 @@
 import { useState } from 'preact/hooks';
 import { api } from '../api.ts';
-import type { AllocationView, ClassView, DimensionView, Orientation, Plan, PlanClass, PlanDimension, PlanValue, PositionAssignment } from '../api.ts';
+import type { AllocationView, AssetStatus, AssetView, ClassView, DimensionView, Orientation, Plan, PlanClass, PlanDimension, PlanValue, PositionAssignment } from '../api.ts';
 import { Info } from '../Info.tsx';
 import { brl, parseBrl } from '../format.ts';
 import { useLoad } from '../hooks.ts';
@@ -47,7 +47,73 @@ function DimensionTable({ dimension, hidden }: { dimension: DimensionView; hidde
   );
 }
 
-function ClassRow({ c, hidden, max, open, onToggle }: { c: ClassView; hidden: boolean; max: number; open: boolean; onToggle: () => void }) {
+const STATUS: Record<AssetStatus, { label: string; badge: string }> = {
+  recommended: { label: 'Carteira recomendada', badge: 'badge good' },
+  approved: { label: 'Lista aprovada', badge: 'badge info' },
+  avoid: { label: 'Não recomendada', badge: 'badge bad' },
+};
+
+function AssetsTable({ c, hidden, onRemove }: { c: ClassView; hidden: boolean; onRemove: (id: string) => void }) {
+  const missing = c.assets.filter((a) => a.status === 'recommended' && !a.held);
+  return (
+    <div class="alloc-dim">
+      <h4>Ativos da lista do consultor</h4>
+      <ul class="rows">
+        {c.assets.map((a: AssetView) => (
+          <li key={a.id} class="alloc-row">
+            <span class="grow clip" data-tip={a.values.map((v) => `${v.dimension}: ${v.value}`).join('\n') || a.code}>
+              <strong>{a.code}</strong>
+              {a.values.length > 0 && <span class="muted"> {a.values.map((v) => v.value).join(' · ')}</span>}
+            </span>
+            <span class={STATUS[a.status].badge}>{STATUS[a.status].label}</span>
+            <span class="alloc-num">{a.held ? `${num(a.pct)}%` : '—'}{a.weightPct !== null && <span class="muted"> / {num(a.weightPct)}%</span>}</span>
+            <span class="alloc-money muted">{a.held ? brl(a.value, hidden) : a.targetValue !== null ? `falta ${brl(a.targetValue, hidden)}` : '—'}</span>
+            {a.orientation !== null && <span class={ORIENTATION[a.orientation].badge}>{ORIENTATION[a.orientation].label}</span>}
+            <button class="link" aria-label={`Tirar ${a.code} da lista`} onClick={() => onRemove(a.id)}>Tirar</button>
+          </li>
+        ))}
+      </ul>
+      {missing.length > 0 && <div class="muted">{missing.length} {missing.length === 1 ? 'ativo recomendado ainda não está' : 'ativos recomendados ainda não estão'} na carteira: {missing.map((a) => a.code).join(', ')}.</div>}
+      {c.unlisted.length > 0 && <div class="muted">Fora da lista: {c.unlisted.map((u) => u.name).join(', ')}.</div>}
+    </div>
+  );
+}
+
+function ImportBox({ c, onDone, onError }: { c: ClassView; onDone: (text: string) => void; onError: (m: string) => void }) {
+  const [text, setText] = useState('');
+  const [dimensionId, setDimensionId] = useState(c.dimensions[0]?.id ?? '');
+  const [busy, setBusy] = useState(false);
+  const go = async () => {
+    setBusy(true);
+    try {
+      const { report } = await api.importAllocationAssets({ classId: c.id, text, ...(dimensionId !== '' ? { dimensionId } : {}) });
+      setText('');
+      onDone(`${report.added} ${report.added === 1 ? 'ativo novo' : 'ativos novos'}, ${report.updated} ${report.updated === 1 ? 'atualizado' : 'atualizados'}${report.createdValues.length > 0 ? `, valores criados: ${report.createdValues.join(', ')}` : ''}${report.skipped.length > 0 ? `. Ignorado: ${report.skipped.join('; ')}` : ''}.`);
+    } catch (e) {
+      onError(e instanceof Error ? e.message : 'Não foi possível importar.');
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div class="alloc-import">
+      <label class="field">
+        <span class="muted">Cole a tabela do consultor: um ativo por linha, com o código primeiro. O resto é reconhecido (peso em %, situação, setor).</span>
+        <textarea aria-label="Lista de ativos" rows={5} placeholder={'WEGE3; Motores e Compressores; 7,5%; Carteira recomendada\nPETR4; Petróleo e Gás; Não recomendada'} value={text} onInput={(e) => setText((e.currentTarget as HTMLTextAreaElement).value)} />
+      </label>
+      {c.dimensions.length > 0 && (
+        <div class="field">
+          <span class="muted">O texto livre de cada linha é o valor de</span>
+          <Select ariaLabel="Divisão do texto" value={dimensionId} onChange={setDimensionId} options={[{ value: '', label: 'Nenhuma (ignorar)' }, ...c.dimensions.map((d) => ({ value: d.id, label: d.name }))]} />
+        </div>
+      )}
+      <button class="primary small" disabled={busy || text.trim() === ''} onClick={() => void go()}>Importar</button>
+    </div>
+  );
+}
+
+function ClassRow({ c, hidden, max, open, onToggle, config, onSave, onImported, onError }: { c: ClassView; hidden: boolean; max: number; open: boolean; onToggle: () => void; config: Plan; onSave: (next: Plan) => Promise<void>; onImported: (text: string) => void; onError: (m: string) => void }) {
+  const [importing, setImporting] = useState(false);
   const note = c.inactive ? `Meta zerada até o patrimônio analisado passar de ${brl(c.minWealth ?? 0, hidden)}; a parte dela foi para as outras classes.` : c.capped ? `Meta travada no limite de ${num(c.capPct ?? 0)}%.` : null;
   return (
     <li class="alloc-class">
@@ -71,6 +137,11 @@ function ClassRow({ c, hidden, max, open, onToggle }: { c: ClassView; hidden: bo
           {c.dimensions.map((d) => (
             <DimensionTable key={d.id} dimension={d} hidden={hidden} />
           ))}
+          {c.assets.length > 0 && <AssetsTable c={c} hidden={hidden} onRemove={(id) => void onSave({ ...config, assets: (config.assets ?? []).filter((a) => a.id !== id) })} />}
+          <div class="links">
+            <button class="chip" aria-expanded={importing} onClick={() => setImporting(!importing)}>{c.assets.length > 0 ? 'Colar mais ativos' : 'Colar lista de ativos do consultor'}</button>
+          </div>
+          {importing && <ImportBox c={c} onError={onError} onDone={(text) => { onImported(text); setImporting(false); }} />}
         </div>
       )}
     </li>
@@ -196,14 +267,14 @@ function PositionsPanel({ view, config, hidden, onSave }: { view: AllocationView
                 {planClass?.dimensions.map((d) => {
                   const chosen = owner?.values?.[d.id];
                   const effective = a.values.find((x) => x.dimensionId === d.id);
-                  const autoName = effective && effective.from === 'auto' ? d.values.find((v) => v.id === effective.valueId)?.name : undefined;
+                  const autoName = effective && (effective.from === 'auto' || effective.from === 'asset') ? d.values.find((v) => v.id === effective.valueId)?.name : undefined;
                   return (
                     <Select
                       key={d.id}
                       ariaLabel={`${d.name} de ${a.name}`}
                       value={chosen === null ? '__none' : (chosen ?? '')}
                       onChange={(v) => void choose(a, { dim: { id: d.id, value: v === '' ? undefined : v === '__none' ? null : v } })}
-                      options={[{ value: '', label: autoName ? `${d.name}: ${autoName} (auto)` : `${d.name}: automático` }, { value: '__none', label: `${d.name}: nenhum` }, ...d.values.map((v) => ({ value: v.id, label: `${d.name}: ${v.name}` }))]}
+                      options={[{ value: '', label: autoName ? `${d.name}: ${autoName} (${effective?.from === 'asset' ? 'da lista' : 'auto'})` : `${d.name}: automático` }, { value: '__none', label: `${d.name}: nenhum` }, ...d.values.map((v) => ({ value: v.id, label: `${d.name}: ${v.name}` }))]}
                     />
                   );
                 })}
@@ -240,6 +311,16 @@ function ContributionPanel({ view, amountText, setAmountText, hidden }: { view: 
                   <span class="muted">{num(c.share * 100)}% do aporte · fica em {num(c.afterPct)}% (meta {num(c.adjustedPct)}%)</span>
                   <strong>{brl(c.amount, hidden)}</strong>
                 </div>
+                {c.assets.length > 0 && (
+                  <ul class="rows sub-rows">
+                    {c.assets.map((a) => (
+                      <li key={a.id}>
+                        <span class="grow clip muted">Ativo: {a.code}{a.held ? '' : ' (ainda não tem)'}</span>
+                        <span>{brl(a.amount, hidden)}</span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
                 {c.dimensions.map((d) => (
                   <ul key={d.id} class="rows sub-rows">
                     {d.lines.map((l) => (
@@ -267,6 +348,7 @@ export function AllocationPage({ hidden }: { hidden: boolean; now: Date }) {
   const [open, setOpen] = useState<string | null>(null);
   const [draft, setDraft] = useState<Plan | null>(null);
   const [message, setMessage] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const view = loaded.data;
 
@@ -295,6 +377,7 @@ export function AllocationPage({ hidden }: { hidden: boolean; now: Date }) {
       <h1 class="page-title">Alocação e metas</h1>
       <div class="muted">Divida a carteira em classes com metas, divida cada classe em setores, indexadores, emissores ou o que fizer sentido, e veja onde ela está em relação ao que você planejou.</div>
       {message && <div class="error">{message}</div>}
+      {notice && <div class="note">{notice}</div>}
       {!view.configured ? (
         <div class="panel">
           <h3>Nenhuma divisão criada</h3>
@@ -334,10 +417,24 @@ export function AllocationPage({ hidden }: { hidden: boolean; now: Date }) {
             </div>
             <ul class="rows alloc-classes">
               {analysed.map((c) => (
-                <ClassRow key={c.id} c={c} hidden={hidden} max={max} open={open === c.id} onToggle={() => setOpen(open === c.id ? null : c.id)} />
+                <ClassRow key={c.id} c={c} hidden={hidden} max={max} open={open === c.id} onToggle={() => setOpen(open === c.id ? null : c.id)} config={view.config} onSave={save} onError={setMessage} onImported={(text) => { setNotice(text); loaded.reload(); invalidateData(); }} />
               ))}
             </ul>
           </div>
+          {view.attention.length > 0 && (
+            <div class="panel">
+              <h3>Ativos que pedem atenção</h3>
+              <ul class="rows tall">
+                {view.attention.map((a) => (
+                  <li key={`${a.classId}${a.name}`}>
+                    <span class="grow clip">{a.name} <span class="muted">{a.className}</span></span>
+                    <span class={a.reason === 'avoid' ? 'badge bad' : 'badge warn'}>{a.reason === 'avoid' ? 'Não recomendada' : 'Fora da lista'}</span>
+                    <strong>{brl(a.value, hidden)}</strong>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
           {draft !== null && (
             <div class="panel">
               <div class="panel-head">
