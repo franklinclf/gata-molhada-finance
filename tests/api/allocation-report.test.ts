@@ -76,9 +76,9 @@ const pdfOfReport = () => {
   return pdfOf([page]);
 };
 
-test('the upload reads a report PDF, keeps the figures only, and refuses other files with a clear message', () => {
+test('the upload reads a report PDF, keeps the figures only, and refuses other files with a clear message', async () => {
   const s = store();
-  const ok = readReportFile(s, pdfOfReport(), NOW);
+  const ok = await readReportFile(s, pdfOfReport(), NOW);
   assert.ok(ok.ok);
   assert.equal(ok.value.review.classes.length, 4);
   const saved = s.listAllocationReports();
@@ -88,24 +88,24 @@ test('the upload reads a report PDF, keeps the figures only, and refuses other f
   assert.equal(s.getSetting('allocation_plan'), null, 'reading does not touch the plan');
   const other = new Page();
   other.put(40, 800, 'Fatura do cartão');
-  const refused = readReportFile(s, pdfOf([other]), NOW);
+  const refused = await readReportFile(s, pdfOf([other]), NOW);
   assert.deepEqual(refused.ok ? null : [refused.status, refused.error], [422, 'unknown_layout']);
-  const notPdf = readReportFile(s, new Uint8Array([1, 2, 3]), NOW);
+  const notPdf = await readReportFile(s, new Uint8Array([1, 2, 3]), NOW);
   assert.deepEqual(notPdf.ok ? null : [notPdf.status, notPdf.error], [422, 'unreadable_pdf']);
-  assert.equal(readReportFile(s, new Uint8Array(), NOW).ok, false);
+  assert.equal((await readReportFile(s, new Uint8Array(), NOW)).ok, false);
   assert.equal(s.listAllocationReports().length, 1, 'a refused file leaves nothing behind');
 });
 
-const upload = (s: ReturnType<typeof store>) => {
-  const r = readReportFile(s, pdfOfReport(), NOW);
+const upload = async (s: ReturnType<typeof store>) => {
+  const r = await readReportFile(s, pdfOfReport(), NOW);
   assert.ok(r.ok);
   return r.value.id;
 };
 
-test('applying by section changes only that section and records what was applied', () => {
+test('applying by section changes only that section and records what was applied', async () => {
   const s = store();
   assert.ok(savePlan(s, PLAN, NOW).ok);
-  const id = upload(s);
+  const id = await upload(s);
   const classesOnly = applyReport(s, id, { sections: ['classes'] }, NOW);
   assert.ok(classesOnly.ok);
   assert.equal(classesOnly.value.applied.classes, 2, 'two classes are new, two were the same');
@@ -118,10 +118,10 @@ test('applying by section changes only that section and records what was applied
   assert.deepEqual(s.getAllocationReport(id)!.appliedSections, ['classes']);
 });
 
-test('applying values and assets sets targets, weights and sectors, and takes out only the assets the owner marked', () => {
+test('applying values and assets sets targets, weights and sectors, and takes out only the assets the owner marked', async () => {
   const s = store();
   assert.ok(savePlan(s, PLAN, NOW).ok);
-  const id = upload(s);
+  const id = await upload(s);
   assert.ok(applyReport(s, id, { sections: ['classes'] }, NOW).ok);
   const done = applyReport(s, id, { sections: ['values', 'assets'], removeAssetIds: ['zzzz'] }, NOW);
   assert.ok(done.ok, done.ok ? '' : done.error);
@@ -144,10 +144,10 @@ test('applying values and assets sets targets, weights and sectors, and takes ou
   assert.equal([...again.value.review.classes, ...again.value.review.assets].every((x) => x.change === 'same'), true);
 });
 
-test('apply refuses what it should and leaves the plan alone', () => {
+test('apply refuses what it should and leaves the plan alone', async () => {
   const s = store();
   assert.ok(savePlan(s, PLAN, NOW).ok);
-  const id = upload(s);
+  const id = await upload(s);
   const before = s.getSetting('allocation_plan');
   const code = (r: ReturnType<typeof applyReport>) => (r.ok ? 200 : r.status);
   assert.equal(code(applyReport(s, 'nope', { sections: ['classes'] }, NOW)), 404);
@@ -160,9 +160,9 @@ test('apply refuses what it should and leaves the plan alone', () => {
   assert.deepEqual(s.getAllocationReport(id)!.appliedSections, []);
 });
 
-test('the routes list, review, apply and delete a saved report', () => {
+test('the routes list, review, apply and delete a saved report', async () => {
   const s = store();
-  const id = upload(s);
+  const id = await upload(s);
   const call = (method: string, path: string, body?: unknown) => apiRoute(method, path, new URLSearchParams(), s, NOW, body === undefined ? '' : JSON.stringify(body));
   const list = call('GET', '/api/allocation/reports');
   assert.equal(list?.status, 200);
@@ -175,13 +175,13 @@ test('the routes list, review, apply and delete a saved report', () => {
   assert.equal(call('PUT', '/api/allocation/reports')?.status, 405);
 });
 
-test('two reports are compared by class and by asset, and the timeline lists the class figures of each', () => {
+test('two reports are compared by class and by asset, and the timeline lists the class figures of each', async () => {
   const s = store();
-  const first = upload(s);
+  const first = await upload(s);
   const changed = REPORT_LINES.map((l) => l.replace('R$ 100.000,00 50,0% 53,3% Continuar aportando', 'R$ 90.000,00 45,0% 53,3% Continuar aportando')).filter((l) => !l.startsWith('HHHH11')).map((l) => l.replace('GGGG11 Papel R$ 15.000,00 37,5% Fora da carteira Parar de aportar', 'GGGG11 Papel R$ 15.000,00 37,5% Lista aprovada Continuar aportando'));
   const page = new Page();
   changed.forEach((line, index) => page.put(40, 800 - index * 12, line));
-  const later = readReportFile(s, pdfOf([page]), new Date('2026-12-17T10:00:00Z'));
+  const later = await readReportFile(s, pdfOf([page]), new Date('2026-12-17T10:00:00Z'));
   assert.ok(later.ok);
   const result = compareReports(s, first, later.value.id);
   assert.ok(result.ok);
@@ -201,7 +201,7 @@ test('two reports are compared by class and by asset, and the timeline lists the
   assert.equal(apiRoute('GET', '/api/allocation/reports/timeline', new URLSearchParams(), s, NOW, '')?.status, 200);
 });
 
-test('a report over the size limit is refused before it is read', () => {
-  const big = readReportFile(store(), new Uint8Array(MAX_REPORT_BYTES + 1), NOW);
+test('a report over the size limit is refused before it is read', async () => {
+  const big = await readReportFile(store(), new Uint8Array(MAX_REPORT_BYTES + 1), NOW);
   assert.deepEqual(big.ok ? null : [big.status, big.error, big.message], [413, 'payload_too_large', 'O arquivo passa de 20 MB.']);
 });

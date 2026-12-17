@@ -1,6 +1,7 @@
 import { normalizeName } from '../core/names.ts';
 import { PdfError, readPdf } from '../pdf/reader.ts';
-import { isPortfolioReport, parsePortfolioReport, type ParsedReport, type ReportAsset } from '../pdf/portfolio-report.ts';
+import { readReportWithAi, type ReportAi } from '../ai/report-reading.ts';
+import { isPortfolioReport, parsePortfolioReport, redactLines, reportLines, type ParsedReport, type ReportAsset, type ReportQualitative } from '../pdf/portfolio-report.ts';
 import { PDF_MESSAGES } from './bill-import.ts';
 import { randomUUID } from 'node:crypto';
 import { adjustedTargets, readPlan, savePlan, type AllocationResult, type Plan, type PlanAsset, type PlanClass, type PlanDimension } from './allocation.ts';
@@ -74,6 +75,10 @@ export interface ReportReview {
   missing: ReviewMissing[];
   checks: ReviewCheck[];
   warnings: string[];
+  /** What the adviser says (goals, recommendations, tips, insights, risks), read by a model. Null when it did not run or found nothing. */
+  qualitative: ReportQualitative | null;
+  /** Who read the tables: the fixed reader or a model. */
+  source: 'deterministic' | 'ai';
 }
 
 const same = (a: number | null, b: number | null): boolean => (a === null || b === null ? a === b : Math.abs(a - b) < 0.005);
@@ -163,7 +168,7 @@ export function reviewReport(store: Store, report: ParsedReport): ReportReview {
     missing.push({ className: cls.name, assetId: asset.id, code: asset.code });
   }
 
-  return { profile: report.profile, month: report.month, baseDay: report.baseDay, wealth: report.wealth, classes, values, assets, missing, checks: checksOf(report, classes, assets), warnings };
+  return { profile: report.profile, month: report.month, baseDay: report.baseDay, wealth: report.wealth, classes, values, assets, missing, checks: checksOf(report, classes, assets), warnings, qualitative: report.qualitative ?? null, source: report.source ?? 'deterministic' };
 }
 
 function checksOf(report: ParsedReport, classes: ReviewClass[], assets: ReviewAsset[]): ReviewCheck[] {
@@ -209,28 +214,63 @@ function checksOf(report: ParsedReport, classes: ReviewClass[], assets: ReviewAs
 /** Largest report the upload route reads. The adviser's PDFs are a few hundred KB, but an export with charts and images can be much larger. */
 export const MAX_REPORT_BYTES = 20 * 1024 * 1024;
 
-export type ReportFileResult = { ok: true; value: { id: string; review: ReportReview } } | { ok: false; status: number; error: string; message: string };
+export interface AiOutcome {
+  /** True when the model was asked. */
+  asked: boolean;
+  costUsd: number;
+  /** Why something was left unread, or null. */
+  note: string | null;
+}
+
+export type ReportFileResult = { ok: true; value: { id: string; review: ReportReview; ai: AiOutcome } } | { ok: false; status: number; error: string; message: string };
 
 /**
- * Reads an uploaded report, keeps what was read from it (never the file, never the client's name: the parser does not read the name) and
- * answers what it would change in the plan. The plan itself is only changed by `applyReport`.
+ * Reads an uploaded report, keeps what was read from it (never the file, never the client's name) and answers what it would change in the
+ * plan. The fixed reader reads the tables of the layout it knows. With a model available, the model also reads what the adviser says (goals,
+ * recommendations, tips, insights), from the text with the client's name taken out; and when the fixed reader's result does not add up
+ * (or the layout is unknown) the model reads the tables too, and the same checks run over its numbers. The plan itself is only changed by
+ * `applyReport`.
  */
-export function readReportFile(store: Store, bytes: Uint8Array, now: Date): ReportFileResult {
+export async function readReportFile(store: Store, bytes: Uint8Array, now: Date, ai?: ReportAi): Promise<ReportFileResult> {
   const fail = (status: number, error: string, message: string): ReportFileResult => ({ ok: false, status, error, message });
   if (bytes.length === 0) return fail(400, 'bad_request', 'O arquivo está vazio.');
   if (bytes.length > MAX_REPORT_BYTES) return fail(413, 'payload_too_large', 'O arquivo passa de 20 MB.');
   let parsed: ParsedReport;
+  let lines: string[];
   try {
     const doc = readPdf(bytes, { maxBytes: MAX_REPORT_BYTES });
-    if (!isPortfolioReport(doc)) return fail(422, 'unknown_layout', 'Este PDF não parece uma análise de carteira com a tabela "Alocação por classe de ativo".');
-    parsed = parsePortfolioReport(doc);
+    lines = reportLines(doc);
+    // A layout the fixed reader does not know is still read when a model is there to do it.
+    const readable = isPortfolioReport(doc) || (ai !== undefined && doc.textChars >= 500 && /carteira|aloca[cç][aã]o/i.test(lines.join(' ')));
+    if (!readable) return fail(422, 'unknown_layout', 'Este PDF não parece uma análise de carteira com a tabela "Alocação por classe de ativo".');
+    parsed = { ...parsePortfolioReport(doc), source: 'deterministic' };
   } catch (error) {
     if (error instanceof PdfError) return fail(422, 'unreadable_pdf', PDF_MESSAGES[error.code]);
     return fail(422, 'unreadable_pdf', 'Não foi possível ler este PDF.');
   }
+  const outcome: AiOutcome = { asked: false, costUsd: 0, note: null };
+  if (ai) {
+    const reliable = parsed.classes.length > 0 && parsed.warnings.length === 0 && reviewReport(store, parsed).checks.every((c) => c.ok);
+    const reading = await readReportWithAi(store, ai, redactLines(lines), now, !reliable);
+    Object.assign(outcome, { asked: true, costUsd: reading.costUsd, note: reading.note });
+    parsed.qualitative = reading.qualitative;
+    if (!reliable && reading.structure) {
+      const s = reading.structure;
+      parsed = {
+        ...parsed,
+        ...s,
+        profile: s.profile ?? parsed.profile,
+        month: s.month ?? parsed.month,
+        baseDay: s.baseDay ?? parsed.baseDay,
+        wealth: s.wealth ?? parsed.wealth,
+        source: 'ai',
+        warnings: ['As tabelas foram lidas pela IA, porque a leitura fixa não fechou: confira os números e as conferências antes de aplicar.'],
+      } as ParsedReport;
+    }
+  }
   const id = randomUUID().replace(/-/g, '').slice(0, 12);
   store.saveAllocationReport({ id, importedAt: now.toISOString(), month: parsed.month, baseDay: parsed.baseDay, profile: parsed.profile, wealth: parsed.wealth, data: JSON.stringify(parsed) });
-  return { ok: true, value: { id, review: reviewReport(store, parsed) } };
+  return { ok: true, value: { id, review: reviewReport(store, parsed), ai: outcome } };
 }
 
 export interface ReportSummary {

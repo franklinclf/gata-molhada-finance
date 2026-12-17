@@ -58,7 +58,40 @@ export interface ReportRules {
   caps: Array<{ className: string; pct: number }>;
 }
 
+export interface ReportNote {
+  title: string;
+  text: string;
+}
+
+export interface ReportGoal extends ReportNote {
+  className: string | null;
+  /** The share of the portfolio or of the class the goal points to, when it states one. */
+  targetPct: number | null;
+}
+
+export interface ReportRecommendation extends ReportNote {
+  className: string | null;
+  priority: 'high' | 'medium' | 'low' | null;
+  /** Codes of the assets the recommendation is about. */
+  assets: string[];
+}
+
+/** What the adviser says, as opposed to the tables: read by a model, so it follows the report whatever its layout. */
+export interface ReportQualitative {
+  summary: string;
+  goals: ReportGoal[];
+  recommendations: ReportRecommendation[];
+  insights: ReportNote[];
+  tips: ReportNote[];
+  risks: ReportNote[];
+  /** What the report says about each class. */
+  classes: Array<{ name: string; analysis: string; orientation: ReportOrientation | null }>;
+}
+
 export interface ParsedReport {
+  /** Who read the numbers: the fixed reader of the layout, or a model when the layout was not the one the reader knows. */
+  source?: 'deterministic' | 'ai';
+  qualitative?: ReportQualitative | null;
   profile: string | null;
   /** YYYY-MM of the report. */
   month: string | null;
@@ -390,4 +423,42 @@ export function parsePortfolioReport(doc: PdfDocument): ParsedReport {
 export function isPortfolioReport(doc: PdfDocument): boolean {
   const text = norm(doc.pages.flatMap((p) => p.lines.map((l) => cleanLine(l.text))).join(' '));
   return /alocacao por classe de ativo/.test(text) && /classe valor atual atual meta/.test(text);
+}
+
+/** The text lines of the report, in reading order, with the page headers and footers left out. */
+export function reportLines(doc: PdfDocument): string[] {
+  return pagesToLines(doc);
+}
+
+const escapeRegex = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+/**
+ * The lines with what identifies the client taken out, before anything is sent to a model: the name (read from the cover line, and every
+ * word of it of three letters or more), document numbers, e-mail addresses and phone numbers.
+ */
+export function redactLines(lines: string[]): string[] {
+  const cover = lines.slice(0, 12).find((l) => /\|/.test(l) && / - /.test(l));
+  const names = new Set<string>();
+  if (cover) names.add(cover.slice(0, cover.lastIndexOf(' - ')).trim());
+  // A layout that labels the name ("Cliente: Fulano de Tal") gives it away too.
+  for (const line of lines) {
+    const labeled = /^(?:cliente|nome|investidor|titular)\s*[:\-]\s*(\p{L}[\p{L} .']{4,60})$/iu.exec(line);
+    if (labeled) names.add(labeled[1]!.trim());
+  }
+  const patterns: RegExp[] = [];
+  for (const name of names) {
+    if (name === '') continue;
+    patterns.push(new RegExp(escapeRegex(name), 'giu'));
+    for (const word of name.split(/\s+/).filter((w) => w.length >= 3)) patterns.push(new RegExp(`(?<![\\p{L}])${escapeRegex(word)}(?![\\p{L}])`, 'giu'));
+  }
+  return lines.map((line) => {
+    // Addresses and numbers first: the name is often part of an e-mail address.
+    let out = line
+      .replace(/[\w.+-]+@[\w-]+\.[\w.-]+/g, '[e-mail]')
+      .replace(/\b\d{3}\.?\d{3}\.?\d{3}-?\d{2}\b/g, '[documento]')
+      .replace(/\b\d{2}\.?\d{3}\.?\d{3}\/?\d{4}-?\d{2}\b/g, '[documento]')
+      .replace(/\(?\b\d{2}\)?\s?9?\d{4}-?\d{4}\b/g, '[telefone]');
+    for (const pattern of patterns) out = out.replace(pattern, '[cliente]');
+    return out;
+  });
 }
