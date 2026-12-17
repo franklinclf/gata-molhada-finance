@@ -7,6 +7,7 @@ import { forecast } from '../api/forecast.ts';
 import { listGoals } from '../api/goals.ts';
 import { unregisteredIncome } from '../api/income.ts';
 import { listCategories } from '../api/mutations.ts';
+import { allocationView } from '../api/allocation.ts';
 import { investmentsView } from '../api/investments.ts';
 import { netWorth } from '../api/networth.ts';
 import { outlook } from '../api/outlook.ts';
@@ -357,6 +358,26 @@ export const TOOLS: Tool[] = [
         posicoes: v.positions.map((p) => ({ nome: p.name, instituicao: p.institution, tipo: p.kind, valor: reais(p.value), custo: p.cost === null ? null : reais(p.cost), ganho: p.result === null ? null : reais(p.result), vence: p.dueDay, dadosDe: p.referenceDay, desatualizada: p.stale })),
         vencimentos: v.maturities.map((m) => ({ nome: m.name, dia: m.dueDay, valor: reais(m.value) })),
         meses: v.months.map((m) => ({ mes: m.month, aplicado: reais(m.applied), resgatado: reais(m.redeemed), rendimentos: reais(m.yield) })),
+      };
+    },
+  },
+  {
+    name: 'allocation',
+    help: 'allocation {amount?} : a divisão da carteira em classes com metas (atual, meta ajustada ao tamanho do patrimônio, quanto falta, parar ou continuar aportando), as divisões de cada classe (setor, indexador, emissor) e, com amount (em reais), como um aporte se distribuiria.',
+    run: (store, now, args) => {
+      const raw = typeof args.amount === 'number' && Number.isFinite(args.amount) && args.amount > 0 ? Math.round(args.amount * 100) : null;
+      const v = allocationView(store, now, raw);
+      if (!v.configured) return { configurada: false, aviso: 'O dono ainda não dividiu a carteira em classes (página Alocação e metas).' };
+      const orient = (o: string | null) => (o === 'stop' ? 'parar de aportar' : o === 'continue' ? 'continuar aportando' : null);
+      return {
+        patrimonioAnalisado: reais(v.wealth),
+        foraDaAnalise: reais(v.outside),
+        semClasse: { posicoes: v.unassigned.count, valor: reais(v.unassigned.value) },
+        classes: v.classes.filter((c) => !c.outside).map((c) => ({
+          classe: c.name, valor: reais(c.value), atualPct: Math.round(c.pct * 10) / 10, metaPct: c.targetPct, metaAjustadaPct: Math.round(c.adjustedPct * 10) / 10, falta: reais(c.gap), orientacao: orient(c.orientation),
+          divisoes: c.dimensions.map((d) => ({ divisao: d.name, valores: d.values.map((x) => ({ nome: x.name, valor: reais(x.value), pctDaClasse: Math.round(x.pct * 10) / 10, metaPctDaClasse: x.targetPct, orientacao: orient(x.orientation) })) })),
+        })),
+        aporte: v.plan === null ? null : { valor: reais(v.plan.amount), classes: v.plan.classes.map((c) => ({ classe: c.name, valor: reais(c.amount), ficaEmPct: Math.round(c.afterPct * 10) / 10, divisoes: c.dimensions.map((d) => ({ divisao: d.name, linhas: d.lines.map((l) => ({ nome: l.name, valor: reais(l.amount) })) })) })) },
       };
     },
   },
