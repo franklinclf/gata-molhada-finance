@@ -1,6 +1,6 @@
 import { useState } from 'preact/hooks';
 import { api } from '../api.ts';
-import type { RebalanceView, AllocationView, AssetStatus, AssetView, ClassView, DimensionView, Orientation, Plan, PlanClass, PlanDimension, PlanValue, PositionAssignment } from '../api.ts';
+import type { FillSuggestion, RebalanceView, AllocationView, AssetStatus, AssetView, ClassView, DimensionView, Orientation, Plan, PlanClass, PlanDimension, PlanValue, PositionAssignment } from '../api.ts';
 import { Info } from '../Info.tsx';
 import { brl, parseBrl } from '../format.ts';
 import { useLoad } from '../hooks.ts';
@@ -433,6 +433,88 @@ function RebalancePanel({ hidden, now }: { hidden: boolean; now: Date }) {
   );
 }
 
+/** What the portfolio still lacks (a class, a sector, a segment), with a model's proposals to accept or not. */
+function GapsPanel({ view, onApplied, onError }: { view: AllocationView; onApplied: (text: string) => void; onError: (m: string) => void }) {
+  const status = useLoad(() => api.chatStatus(), []);
+  const [busy, setBusy] = useState(false);
+  const [suggestions, setSuggestions] = useState<FillSuggestion[] | null>(null);
+  const [skipped, setSkipped] = useState<Set<string>>(new Set());
+  const [note, setNote] = useState<string | null>(null);
+  const classes = view.gaps.filter((g) => g.needsClass).length;
+  const divisions = view.gaps.filter((g) => g.dimensions.length > 0).length;
+  const ask = async () => {
+    setBusy(true);
+    setNote(null);
+    try {
+      const reply = await api.suggestAllocationFill();
+      setSuggestions(reply.suggestions);
+      setSkipped(new Set());
+      setNote(reply.suggestions.length === 0 ? 'O modelo não teve certeza de nenhuma.' : reply.stoppedBy === 'budget' ? 'O limite de gasto com IA do mês foi atingido, então só uma parte foi perguntada.' : reply.stoppedBy === 'error' ? 'O modelo falhou antes de terminar, então só uma parte foi perguntada.' : null);
+    } catch (e) {
+      onError(e instanceof Error ? e.message : 'Não foi possível consultar o modelo.');
+    } finally {
+      setBusy(false);
+    }
+  };
+  const apply = async () => {
+    if (!suggestions) return;
+    setBusy(true);
+    try {
+      const chosen = suggestions.filter((s) => !skipped.has(s.key));
+      const reply = await api.applyAllocationFill(chosen.map((s) => ({ key: s.key, ...(s.classId !== null ? { classId: s.classId } : {}), ...(s.values.length > 0 ? { values: s.values.map((v) => ({ dimensionId: v.dimensionId, ...(v.valueId !== null ? { valueId: v.valueId } : { valueName: v.valueName }) })) } : {}) })));
+      setSuggestions(null);
+      onApplied(`${reply.applied} ${reply.applied === 1 ? 'posição preenchida' : 'posições preenchidas'}${reply.created.length > 0 ? `; valores novos: ${reply.created.join(', ')}` : ''}.${chosen.some((s) => s.classId !== null) ? ' Peça as sugestões de novo para preencher setores e segmentos das posições que entraram em uma classe.' : ''}`);
+    } catch (e) {
+      onError(e instanceof Error ? e.message : 'Não foi possível aplicar.');
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div class="panel">
+      <div class="panel-head">
+        <h3>Lacunas a preencher</h3>
+        <Info label="Sobre as lacunas" tip={'O Pluggy não informa setor, segmento nem a classe de alguns ativos (um ETF de CDI, por exemplo). A IA propõe o valor de cada lacuna, preferindo os valores que você já tem, e nada é salvo até você aceitar. Ela devolve vazio quando não conhece o ativo.\nDepois de aceitar uma classe, peça de novo para preencher os setores das posições que entraram nela.'} />
+      </div>
+      <div class="muted">
+        {classes > 0 ? `${classes} ${classes === 1 ? 'posição sem classe' : 'posições sem classe'}` : ''}
+        {classes > 0 && divisions > 0 ? ' · ' : ''}
+        {divisions > 0 ? `${divisions} ${divisions === 1 ? 'posição sem' : 'posições sem'} valor em alguma divisão (setor, segmento...)` : ''}
+      </div>
+      {suggestions === null ? (
+        <div class="links">
+          <button class="primary" disabled={busy || status.data?.available === false} onClick={() => void ask()}>{busy ? 'Consultando…' : 'Sugerir com IA'}</button>
+          {status.data?.available === false && <span class="muted">A IA não está ligada. Escolha à mão na lista de posições, mais abaixo.</span>}
+        </div>
+      ) : (
+        <>
+          {suggestions.length > 0 && (
+            <ul class="rows tall">
+              {suggestions.map((s) => (
+                <li key={s.key}>
+                  <label class="check grow">
+                    <input type="checkbox" checked={!skipped.has(s.key)} onChange={() => setSkipped((prev) => { const next = new Set(prev); if (next.has(s.key)) next.delete(s.key); else next.add(s.key); return next; })} />
+                    <span class="grow clip"><strong>{s.name}</strong></span>
+                  </label>
+                  <span class="muted">
+                    {[s.className !== null ? `classe: ${s.className}` : null, ...s.values.map((v) => `${v.dimensionName}: ${v.valueName}${v.isNew ? ' (novo)' : ''}`)].filter(Boolean).join(' · ')}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
+          <div class="loan-actions">
+            <button class="link" onClick={() => setSuggestions(null)}>Descartar</button>
+            <span class="grow" />
+            {suggestions.length > 0 && <button class="primary" disabled={busy || skipped.size === suggestions.length} onClick={() => void apply()}>Aplicar as marcadas</button>}
+          </div>
+        </>
+      )}
+      {note && <div class="muted">{note}</div>}
+    </div>
+  );
+}
+
 function ContributionPanel({ view, amountText, setAmountText, hidden }: { view: AllocationView; amountText: string; setAmountText: (v: string) => void; hidden: boolean }) {
   const plan = view.plan;
   return (
@@ -567,6 +649,7 @@ export function AllocationPage({ hidden, now }: { hidden: boolean; now: Date }) 
               ))}
             </ul>
           </div>
+          {view.gaps.length > 0 && <GapsPanel view={view} onError={setMessage} onApplied={(text) => { setNotice(text); loaded.reload(); invalidateData(); }} />}
           {view.attention.length > 0 && (
             <div class="panel">
               <h3>Ativos que pedem atenção</h3>

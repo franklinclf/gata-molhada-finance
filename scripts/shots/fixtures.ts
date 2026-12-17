@@ -184,7 +184,7 @@ export function buildFixtures(now = new Date(), variant: FixtureVariant = 'defau
       ] },
       { id: 'acoes001', name: 'Ações Brasil', targetPct: 25, autoKind: 'Ações', dimensions: [{ id: 'setor001', name: 'Setor', values: [{ id: 'bancos01', name: 'Bancos', targetPct: 50, aliases: [] }, { id: 'energia1', name: 'Energia', targetPct: 50, aliases: [] }] }] },
       { id: 'intern01', name: 'Internacional', targetPct: 25, minWealth: 10_000_000, autoKind: 'BDRs' },
-      { id: 'fiis0001', name: 'Fundos Imobiliários', targetPct: 5, autoKind: 'Fundos imobiliários' },
+      { id: 'fiis0001', name: 'Fundos Imobiliários', targetPct: 5, autoKind: 'Fundos imobiliários', dimensions: [{ id: 'segmen01', name: 'Segmento', values: [{ id: 'logist01', name: 'Logística', targetPct: 50, aliases: [] }, { id: 'shopp001', name: 'Shoppings', targetPct: 50, aliases: [] }] }] },
       { id: 'cripto01', name: 'Criptoativos', targetPct: 5, capPct: 5 },
     ],
     positions: { 'pluggy:p3': { classId: 'reserva1' } },

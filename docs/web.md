@@ -556,3 +556,10 @@ A página Alocação e metas (`#/allocation`, item Alocação do menu e título 
   - *Metas em outro patrimônio:* as metas ajustadas para um valor qualquer de patrimônio.
   O analista usa a ferramenta `rebalance`.
 - **Fica para depois:** histórico das metas.
+
+### Preencher lacunas (setor, segmento, classe)
+
+O Pluggy não informa o setor de uma ação, o segmento de um fundo imobiliário nem a classe de alguns ativos (um ETF que replica o CDI, por exemplo). O painel "Lacunas a preencher" da página Alocação e metas aparece quando há posições sem classe (e sem a escolha do dono de deixá-las de fora) ou sem valor em alguma divisão da classe delas (e sem o "nenhum" escolhido pelo dono); a reserva fica de fora. `GET /api/allocation` traz `gaps`.
+
+- **Sugerir** (`POST /api/allocation/suggest`, pede a chave da IA e respeita o limite mensal de gasto; usa os mesmos modelos do categorizador e registra o gasto como `allocation`): manda ao modelo, em lotes de 30, o código, o nome e o tipo de cada posição com o que falta nela (a lista de classes só quando alguma posição precisa de classe, e os valores que já existem em cada divisão). O modelo é instruído a preferir os valores existentes, a seguir a classificação da B3 para nomes novos, e a devolver vazio quando não conhece o ativo. A resposta é conferida aqui (`src/ai/classify-positions.ts`): classe só se existir e se a posição precisava dela, divisão só se for das que faltam, valor casado com os existentes (inclusive por "outros nomes") ou marcado como novo. Nada é gravado nesse passo.
+- **Aplicar** (`POST /api/allocation/apply` com `{ choices: [{ key, classId?, values?: [{ dimensionId, valueId? | valueName? }] }] }`): grava as escolhas marcadas pelo dono como escolhas dele, cria os valores novos na divisão (sem repetir um nome já criado) e descarta chave, classe, divisão ou valor que não existem. Ao aceitar uma classe, os setores das posições que entraram nela aparecem como novas lacunas: é só pedir de novo.

@@ -9,6 +9,7 @@ import { effectOf, pruneAlerts, recordAlert, type PluggyEvent } from './http/plu
 import { encryptBackupAsync } from './backup/backup.ts';
 import { assertCopyWritten, pruneCopies } from './backup/retention.ts';
 import { ask } from './ai/analyst.ts';
+import { suggestFill } from './ai/classify-positions.ts';
 import type { AiRunScope } from './ai/job.ts';
 import { loadAiConfig, runCategorizerNow, runCategorizerOnce, startAiLoop, type AiConfig } from './ai/job.ts';
 import { aiOptionsView, liveAiConfig, saveAiOptions } from './ai/settings.ts';
@@ -171,6 +172,7 @@ const pluggyHook = pluggySecret
       },
     }
   : undefined;
+const classifyPositions = aiKey ? () => { const ai = liveAi(); return suggestFill(store, { client: openRouterClient(aiKey), models: ai.models, now: () => new Date(), monthlyBudgetUsd: ai.monthlyBudgetUsd }).finally(() => void refreshKeyUsage(store, aiKey, new Date())); } : undefined;
 const categorize = aiKey ? (scope: AiRunScope) => runCategorizerNow(store, liveAi(), () => new Date(), scope).finally(() => void refreshKeyUsage(store, aiKey, new Date())) : undefined;
 /** The owner asked for a refresh at Meu Pluggy: check its items often for a while, so the new data shows up even if a webhook is late. */
 const WATCH_MS = 10 * 60_000;
@@ -186,7 +188,7 @@ const refreshSources = createSourceRefresher(adapters, (ids) => {
   for (const id of ids) observer?.boost(id, until);
 });
 const auvpTags = auvpAdapterOf(adapters);
-const server = createHttpServer({ store, version: config.version, auth, secureCookies: config.secureCookies, resetter, backup, deployHook, pluggyHook, watchSources, refreshSources, auvpTags, analyst, categorize, aiEnabled: aiOn, aiOptions: { view: () => aiOptionsView(store, process.env), save: (input) => saveAiOptions(store, input, new Date()) }, deployNow: config.version === 'dev' ? undefined : deployNow, startedAt: new Date().toISOString() }, config.webDir);
+const server = createHttpServer({ store, version: config.version, auth, secureCookies: config.secureCookies, resetter, backup, deployHook, pluggyHook, watchSources, refreshSources, auvpTags, analyst, categorize, classifyPositions, aiEnabled: aiOn, aiOptions: { view: () => aiOptionsView(store, process.env), save: (input) => saveAiOptions(store, input, new Date()) }, deployNow: config.version === 'dev' ? undefined : deployNow, startedAt: new Date().toISOString() }, config.webDir);
 
 const observerStop = new AbortController();
 if (config.observer) {
