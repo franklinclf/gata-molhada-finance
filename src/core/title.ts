@@ -60,8 +60,12 @@ export function titleOf(t: TitleInput): string {
   if (t.role === 'investment') {
     // Money arriving in the investment account from the owner's other account is an aporte; money leaving it for one is a resgate.
     if (t.investmentMove) return t.investmentMove === 'in' ? 'Aporte' : 'Resgate';
-    // A piggy bank (99Pay's cofrinho): the credit the source shows is the money going into it, and it stays free to take back.
-    if (/piggybank|cofrinho/.test(normalizeName(t.description))) return out ? 'Resgate do cofrinho' : 'Aporte no cofrinho';
+    // A piggy bank (99Pay's cofrinho) lists what goes in and what comes out as credits: the operation says which. Without one, a credit is money going in.
+    if (/piggybank|cofrinho/.test(normalizeName(t.description))) {
+      const operation = (t.operation ?? '').toLowerCase();
+      const redeemed = /^resgate/.test(operation) || (!/^aplicacao/.test(operation) && out);
+      return redeemed ? 'Resgate do cofrinho' : 'Aporte no cofrinho';
+    }
     if (/rendimento|lucro|dividendo|juros/.test(normalizeName(t.description))) return 'Rendimento';
     return out ? 'Aplicação' : 'Resgate';
   }

@@ -47,9 +47,17 @@ export function isPiggybank(description: string): boolean {
   return /\b(piggybank|cofrinhos?)\b/.test(normalizeName(description));
 }
 
-/** True when an investment transaction is money put in, false when it is money taken out. Everywhere else a debit is the application; a piggy bank's credit is. */
-export function isApplication(t: { description: string; amount: number }): boolean {
-  return isPiggybank(t.description) ? t.amount > 0 : t.amount < 0;
+/**
+ * True when an investment transaction is money put in, false when it is money taken out. Everywhere else a debit is the application. A piggy
+ * bank lists both what goes in and what comes out as credits, so the source's operation (APLICACAO or RESGATE) says which it was; without one
+ * the credit is read as money put in.
+ */
+export function isApplication(t: { description: string; amount: number; operation?: string | null }): boolean {
+  if (!isPiggybank(t.description)) return t.amount < 0;
+  const operation = (t.operation ?? '').toLowerCase();
+  if (/^resgate/.test(operation)) return false;
+  if (/^aplicacao/.test(operation)) return true;
+  return t.amount > 0;
 }
 
 /** What an investment pays out: a dividend, a share of profit, interest. It is income, unlike moving money in or out of the investment. */
