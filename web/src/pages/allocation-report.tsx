@@ -16,7 +16,7 @@ const dayOf = (day: string | null): string => (day === null ? '' : `${day.slice(
 const STATUS = { recommended: 'Carteira recomendada', approved: 'Lista aprovada', avoid: 'Não recomendado' } as const;
 const KIND = { indexer: 'indexador', issuer: 'emissor', segment: 'setor ou segmento' } as const;
 const SECTIONS = [
-  ['classes', 'Classes', 'Meta, teto e patrimônio mínimo de cada classe.'],
+  ['classes', 'Classes', 'Meta-base, teto e patrimônio mínimo de cada classe. O app ajusta a meta-base pelo patrimônio e chega à coluna Meta da tabela acima.'],
   ['values', 'Metas por divisão', 'Meta de cada indexador, emissor, setor e segmento dentro da classe.'],
   ['assets', 'Ativos', 'Situação, peso-alvo e setor ou segmento de cada ativo.'],
 ] as const;
@@ -70,6 +70,52 @@ function Qualitative({ q }: { q: NonNullable<ReportReview['qualitative']> }) {
   );
 }
 
+const ORIENTATION = { continue: ['Continuar aportando', 'badge good'], stop: ['Parar de aportar', 'badge warn'] } as const;
+
+/** The report's own table of classes, as printed, with the official target next to the adjusted one. */
+function ClassTable({ review, hidden }: { review: ReportReview; hidden: boolean }) {
+  const rows = review.classes.filter((c) => c.reported !== null);
+  if (rows.length === 0) return null;
+  const total = rows.reduce((sum, c) => ({ value: sum.value + c.reported!.value, pct: sum.pct + c.reported!.pct, target: sum.target + c.reported!.adjustedTargetPct }), { value: 0, pct: 0, target: 0 });
+  return (
+    <div>
+      <h4>Alocação por classe de ativo, como no relatório</h4>
+      <div class="table-scroll">
+        <table class="table">
+          <thead>
+            <tr><th>Classe</th><th class="num">Valor atual</th><th class="num">Atual</th><th class="num">Meta hoje</th><th class="num">Meta oficial</th><th>Orientação</th></tr>
+          </thead>
+          <tbody>
+            {rows.map((c) => (
+              <tr key={c.name}>
+                <td>{c.name}</td>
+                <td class="num">{brl(c.reported!.value, hidden)}</td>
+                <td class="num">{pct(c.reported!.pct)}</td>
+                <td class="num">{pct(c.reported!.adjustedTargetPct)}</td>
+                <td class="num">
+                  {pct(c.proposed.targetPct)}
+                  {c.proposed.minWealth !== null && <div class="muted">0% até {brl(c.proposed.minWealth, hidden)}</div>}
+                  {c.proposed.capPct !== null && <div class="muted">teto {pct(c.proposed.capPct)}</div>}
+                </td>
+                <td>{c.reported!.orientation ? <span class={ORIENTATION[c.reported!.orientation][1]}>{ORIENTATION[c.reported!.orientation][0]}</span> : ''}</td>
+              </tr>
+            ))}
+            <tr>
+              <td><strong>Total</strong></td>
+              <td class="num"><strong>{brl(total.value, hidden)}</strong></td>
+              <td class="num">{pct(Math.round(total.pct * 10) / 10)}</td>
+              <td class="num">{pct(Math.round(total.target * 10) / 10)}</td>
+              <td />
+              <td />
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="muted">Meta hoje é a meta ajustada ao patrimônio de agora. Meta oficial é a que vale quando todas as classes estão ativas, e é a que o plano guarda.</div>
+    </div>
+  );
+}
+
 function ReviewView({ review, hidden, busy, onApply }: { review: ReportReview; hidden: boolean; busy: boolean; onApply: (sections: Section[], removeAssetIds: string[]) => void }) {
   const changed = {
     classes: review.classes.filter((c) => c.change !== 'same'),
@@ -92,17 +138,23 @@ function ReviewView({ review, hidden, busy, onApply }: { review: ReportReview; h
         {[review.profile, monthOf(review.month), review.baseDay ? `posição de ${dayOf(review.baseDay)}` : null, review.wealth !== null ? `patrimônio analisado ${brl(review.wealth, hidden)}` : null].filter(Boolean).join(' · ')}
       </div>
       {review.warnings.length > 0 && <div class="note">{review.warnings.join(' ')}</div>}
-      {review.qualitative && <Qualitative q={review.qualitative} />}
-      <ul class="rows">
-        {review.checks.map((c) => (
-          <li key={c.label}>
-            <span class={c.ok ? 'badge good' : 'badge bad'}>{c.ok ? 'Confere' : 'Não confere'}</span>
-            <span class="grow clip">{c.label}</span>
-            {!c.ok && <span class="muted">{c.detail}</span>}
-          </li>
-        ))}
-      </ul>
+      <ClassTable review={review} hidden={hidden} />
+      <details open={failed > 0}>
+        <summary>
+          <span class={failed === 0 ? 'badge good' : 'badge bad'}>{failed === 0 ? 'Confere' : `${failed} não ${failed === 1 ? 'confere' : 'conferem'}`}</span>
+          <strong>Conferências</strong> <span class="muted">{review.checks.length - failed} de {review.checks.length} passam</span>
+        </summary>
+        <ul class="rows">
+          {review.checks.map((c) => (
+            <li key={c.label}>
+              <span class={c.ok ? 'badge good' : 'badge bad'}>{c.ok ? 'Confere' : 'Não confere'}</span>
+              <span class="grow">{c.label}{!c.ok && <div class="muted">{c.detail}</div>}</span>
+            </li>
+          ))}
+        </ul>
+      </details>
       {failed > 0 && <div class="note">Há conferências que não passaram: a leitura de alguma tabela pode estar errada. Confira os números antes de aplicar.</div>}
+      {review.qualitative && <Qualitative q={review.qualitative} />}
       {nothing && <div class="muted">O plano já está igual a este relatório.</div>}
       {SECTIONS.map(([key, label, help]) => {
         const items = changed[key];
@@ -119,7 +171,7 @@ function ReviewView({ review, hidden, busy, onApply }: { review: ReportReview; h
               {key === 'classes' && review.classes.filter((c) => c.change !== 'same').map((c) => (
                 <li key={c.name}>
                   <span class="grow clip">{c.name} <span class="muted">{c.change === 'new' ? 'nova' : 'alterada'}</span></span>
-                  <span>meta {shift(c.current?.targetPct ?? null, c.proposed.targetPct)}</span>
+                  <span>meta-base {shift(c.current?.targetPct ?? null, c.proposed.targetPct)}</span>
                   {(c.proposed.capPct !== null || (c.current?.capPct ?? null) !== null) && <span class="muted">teto {shift(c.current?.capPct ?? null, c.proposed.capPct)}</span>}
                   {(c.proposed.minWealth !== null || (c.current?.minWealth ?? null) !== null) && <span class="muted">a partir de {c.proposed.minWealth === null ? '—' : brl(c.proposed.minWealth, hidden)}</span>}
                 </li>

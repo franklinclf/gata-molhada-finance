@@ -1,7 +1,7 @@
 import { normalizeName } from '../core/names.ts';
 import { PdfError, readPdf } from '../pdf/reader.ts';
 import { readReportWithAi, type ReportAi } from '../ai/report-reading.ts';
-import { isPortfolioReport, parsePortfolioReport, redactLines, reportLines, type ParsedReport, type ReportAsset, type ReportQualitative } from '../pdf/portfolio-report.ts';
+import { isPortfolioReport, parsePortfolioReport, redactLines, reportLines, type ParsedReport, type ReportAsset, type ReportOrientation, type ReportQualitative } from '../pdf/portfolio-report.ts';
 import { PDF_MESSAGES } from './bill-import.ts';
 import { randomUUID } from 'node:crypto';
 import { adjustedTargets, readPlan, savePlan, type AllocationResult, type Plan, type PlanAsset, type PlanClass, type PlanDimension } from './allocation.ts';
@@ -23,6 +23,8 @@ export interface ClassSettings {
 
 export interface ReviewClass {
   name: string;
+  /** The row of the report's "Alocação por classe de ativo" table: what the report says the class holds and aims for today. Null when the table has no such row. */
+  reported: { value: number; pct: number; adjustedTargetPct: number; orientation: ReportOrientation | null } | null;
   /** The class of the plan with this name, or null when applying would create it. */
   planClassId: string | null;
   current: ClassSettings | null;
@@ -124,7 +126,7 @@ export function reviewReport(store: Store, report: ParsedReport): ReportReview {
     const existing = findClass(plan, c.name);
     const current: ClassSettings | null = existing ? { targetPct: existing.targetPct, capPct: existing.capPct, minWealth: existing.minWealth } : null;
     const change: Change = current === null ? 'new' : same(current.targetPct, proposed.targetPct) && same(current.capPct, proposed.capPct) && current.minWealth === proposed.minWealth ? 'same' : 'changed';
-    return { name: c.name, planClassId: existing?.id ?? null, current, proposed, change };
+    return { name: c.name, reported: { value: c.value, pct: c.pct, adjustedTargetPct: c.targetPct, orientation: c.orientation }, planClassId: existing?.id ?? null, current, proposed, change };
   });
 
   // Fixed income: the target of each indexer and issuer. The sector or segment target is the sum of the weights of the recommended assets in it.

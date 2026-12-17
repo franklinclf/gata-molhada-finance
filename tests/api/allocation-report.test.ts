@@ -32,6 +32,13 @@ test('an empty plan sees everything as new and the report checks out', () => {
   assert.deepEqual(review.checks.filter((c) => !c.ok).map((c) => c.label), [], 'every check passes on a consistent report');
 });
 
+test('each class carries the row of the report table next to the target the plan would get', () => {
+  const review = reviewReport(store(), parsePortfolioReportLines(REPORT_LINES));
+  const rf = review.classes.find((c) => c.name === 'Renda Fixa')!;
+  assert.deepEqual(rf.reported, { value: 10000000, pct: 50, adjustedTargetPct: 53.3, orientation: 'continue' });
+  assert.equal(rf.proposed.targetPct, 40, 'the plan keeps the official target; the report prints the adjusted one');
+});
+
 test('the recomputed adjusted targets are compared with the Meta column', () => {
   const lines = REPORT_LINES.map((l) => (l.startsWith('Renda Fixa R$ 100.000,00') ? 'Renda Fixa R$ 100.000,00 50,0% 60,0% Continuar aportando' : l));
   const review = reviewReport(store(), parsePortfolioReportLines(lines));

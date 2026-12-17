@@ -1374,3 +1374,20 @@ input[type='checkbox']:indeterminate::before { transform: scale(1); clip-path: p
 .alloc-params { display: flex; flex-wrap: wrap; gap: 10px; }
 .alloc-params .field { flex: 1 1 130px; min-width: 110px; }
 .alloc-sub { margin: 14px 0 4px; font-size: 13px; color: var(--muted); }
+
+/* The adviser's report review: long text wraps instead of running out of the panel */
+.alloc-report { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.alloc-report h4 { margin: 0 0 6px; font-size: 14px; }
+.alloc-report .rows li strong, .alloc-report .rows li .muted { white-space: normal; flex: initial; }
+.alloc-report .rows li > .badge { flex: none; }
+.alloc-report .rows.tall li { padding: 6px 0; gap: 12px; }
+.alloc-report .rows.tall li > .grow > .muted { margin-top: 2px; }
+.alloc-report .muted { overflow-wrap: anywhere; }
+.alloc-report details > summary { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; cursor: pointer; list-style: none; padding: 6px 0; }
+.alloc-report details > summary::-webkit-details-marker { display: none; }
+.alloc-report details > summary::before { content: '▸'; color: var(--muted); width: 12px; }
+.alloc-report details[open] > summary::before { content: '▾'; }
+.alloc-report details > .rows { padding: 2px 0 8px 20px; }
+.alloc-report .alloc-says { display: flex; flex-direction: column; gap: 4px; padding: 12px 14px; background: var(--card-2); border-radius: 16px; }
+.alloc-report .alloc-says > div:first-of-type { line-height: 1.45; margin-bottom: 6px; }
+.alloc-report .table td .muted { font-size: 12px; }
