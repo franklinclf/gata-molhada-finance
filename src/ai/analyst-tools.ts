@@ -8,6 +8,7 @@ import { listGoals } from '../api/goals.ts';
 import { unregisteredIncome } from '../api/income.ts';
 import { listCategories } from '../api/mutations.ts';
 import { allocationView } from '../api/allocation.ts';
+import { rebalanceView } from '../api/rebalance.ts';
 import { investmentsView } from '../api/investments.ts';
 import { netWorth } from '../api/networth.ts';
 import { outlook } from '../api/outlook.ts';
@@ -378,6 +379,31 @@ export const TOOLS: Tool[] = [
           divisoes: c.dimensions.map((d) => ({ divisao: d.name, valores: d.values.map((x) => ({ nome: x.name, valor: reais(x.value), pctDaClasse: Math.round(x.pct * 10) / 10, metaPctDaClasse: x.targetPct, orientacao: orient(x.orientation) })) })),
         })),
         aporte: v.plan === null ? null : { valor: reais(v.plan.amount), classes: v.plan.classes.map((c) => ({ classe: c.name, valor: reais(c.amount), ficaEmPct: Math.round(c.afterPct * 10) / 10, divisoes: c.dimensions.map((d) => ({ divisao: d.name, linhas: d.lines.map((l) => ({ nome: l.name, valor: reais(l.amount) })) })) })) },
+      };
+    },
+  },
+  {
+    name: 'rebalance',
+    help: 'rebalance {amount?, monthly?, months?, returnPct?, tolerance?} : o que comprar e vender em cada classe para chegar nas metas (com aporte agora opcional, em reais), quanto aportar para nenhuma classe ficar acima da meta sem vender, e a projeção mês a mês com aporte mensal, retorno anual e tolerância em pontos percentuais.',
+    run: (store, now, args) => {
+      const reaisArg = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? Math.round(v * 100) : null);
+      const months = typeof args.months === 'number' && Number.isInteger(args.months) && args.months > 0 ? Math.min(args.months, 240) : 0;
+      const v = rebalanceView(store, now, {
+        amount: reaisArg(args.amount) ?? 0,
+        monthly: reaisArg(args.monthly),
+        months,
+        returnPct: typeof args.returnPct === 'number' && Number.isFinite(args.returnPct) ? Math.max(-50, Math.min(100, args.returnPct)) : 0,
+        tolerancePp: typeof args.tolerance === 'number' && Number.isFinite(args.tolerance) && args.tolerance >= 0 ? Math.min(args.tolerance, 50) : 2,
+        wealth: null,
+      });
+      if (!v.configured) return { configurada: false, aviso: 'O dono ainda não dividiu a carteira em classes (página Alocação e metas).' };
+      return {
+        patrimonioDepoisDoAporte: reais(v.afterWealth),
+        comprar: reais(v.buyTotal),
+        vender: reais(v.sellTotal),
+        classes: v.trades.map((t) => ({ classe: t.name, atualPct: Math.round(t.pct * 10) / 10, metaPct: Math.round(t.adjustedPct * 10) / 10, operacao: t.delta === 0 ? 'nenhuma' : t.delta > 0 ? 'comprar' : 'vender', valor: reais(Math.abs(t.delta)), naMeta: t.onTarget })),
+        soComprando: { aporteNecessario: v.buyOnly.contribution === null ? null : reais(v.buyOnly.contribution), meses: v.buyOnly.months, soVendendo: v.buyOnly.blockers.map((b) => b.name) },
+        projecao: v.projection === null ? null : { chegaNasMetasNoMes: v.projection.reachedAt, classesQuePassamAValer: v.projection.activations.map((a) => ({ classe: a.name, mes: a.month })), ultimoMes: { patrimonio: reais(v.projection.points.at(-1)!.wealth), maiorDesvioPp: Math.round(v.projection.points.at(-1)!.worst * 10) / 10 } },
       };
     },
   },

@@ -314,6 +314,7 @@ function screenResponses(store: Store, now: Date, pick: { detailId: string | nul
     '/api/networth': call('/api/networth'),
     '/api/investments': call('/api/investments'),
     '/api/allocation': call('/api/allocation'),
+    '/api/allocation/rebalance': call('/api/allocation/rebalance', 'months=36&monthly=200000'),
     '/api/goals': call('/api/goals'),
     '/api/chat/status': { available: true },
     '/api/chat/conversations': conversations,
