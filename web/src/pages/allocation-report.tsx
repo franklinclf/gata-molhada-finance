@@ -2,7 +2,7 @@ import { useState } from 'preact/hooks';
 import { api } from '../api.ts';
 import type { ReportComparison, ReportReview, ReportSummary, TimelinePoint } from '../api.ts';
 import { Info } from '../Info.tsx';
-import { brl } from '../format.ts';
+import { brl, parseBrl } from '../format.ts';
 import { useLoad } from '../hooks.ts';
 import { Select } from '../Select.tsx';
 import { invalidateData } from '../invalidate.ts';
@@ -116,7 +116,119 @@ function ClassTable({ review, hidden }: { review: ReportReview; hidden: boolean 
   );
 }
 
-function ReviewView({ review, hidden, busy, onApply }: { review: ReportReview; hidden: boolean; busy: boolean; onApply: (sections: Section[], removeAssetIds: string[]) => void }) {
+const asText = (n: number | null): string => (n === null ? '' : String(n).replace('.', ','));
+const asNumber = (t: string): number | null | undefined => {
+  if (t.trim() === '') return null;
+  const n = Number(t.replace(',', '.'));
+  return Number.isFinite(n) && n >= 0 && n <= 100 ? n : undefined;
+};
+
+type EditBody = Parameters<typeof api.editAllocationReport>[1];
+
+/** Corrections to what was read from the PDF: class targets, assets and the targets of indexers and issuers. */
+function EditData({ review, busy, hidden, onSave, onCancel }: { review: ReportReview; busy: boolean; hidden: boolean; onSave: (body: EditBody) => void; onCancel: () => void }) {
+  const [classes, setClasses] = useState(() => review.classes.map((c) => ({ name: c.name, target: asText(c.proposed.targetPct), cap: asText(c.proposed.capPct), min: c.proposed.minWealth === null ? '' : asText(c.proposed.minWealth / 100) })));
+  const [assets, setAssets] = useState(() => review.assets.map((a) => ({ className: a.className, code: a.code, segment: a.segment ?? '', status: a.status as string, weight: asText(a.weightPct) })));
+  const [slices, setSlices] = useState(() => review.values.filter((v) => v.kind !== 'segment').map((v) => ({ kind: v.kind as 'indexer' | 'issuer', name: v.name, className: v.className, target: asText(v.proposed) })));
+  const [message, setMessage] = useState<string | null>(null);
+  const patch = <T,>(list: T[], at: number, change: Partial<T>): T[] => list.map((x, i) => (i === at ? { ...x, ...change } : x));
+  const sums = new Map<string, number>();
+  for (const a of assets) if (a.status === 'recommended') sums.set(a.className, (sums.get(a.className) ?? 0) + (asNumber(a.weight) ?? 0));
+  const save = () => {
+    const body: EditBody = { classes: [], assets: [], slices: [] };
+    for (const c of classes) {
+      const [target, cap] = [asNumber(c.target), asNumber(c.cap)];
+      const min = c.min.trim() === '' ? null : parseBrl(c.min, { allowZero: true });
+      if (target === undefined || target === null || cap === undefined || (c.min.trim() !== '' && min === null)) return setMessage(`Confira a meta, o teto e o valor mínimo de ${c.name}.`);
+      body.classes!.push({ name: c.name, targetPct: target, capPct: cap, minWealth: min });
+    }
+    for (const a of assets) {
+      const weight = asNumber(a.weight);
+      if (weight === undefined || !/^[A-Za-z0-9.\-]{1,20}$/.test(a.code.trim())) return setMessage(`Confira o código e o peso de ${a.code || 'um ativo'}.`);
+      body.assets!.push({ className: a.className, code: a.code.trim().toUpperCase(), segment: a.segment.trim() === '' ? null : a.segment, status: a.status, weightPct: a.status === 'recommended' ? weight : null });
+    }
+    for (const x of slices) {
+      const target = asNumber(x.target);
+      if (target === undefined) return setMessage(`Confira a meta de ${x.name}.`);
+      body.slices!.push({ kind: x.kind, name: x.name, targetPct: target });
+    }
+    setMessage(null);
+    onSave(body);
+  };
+  return (
+    <div class="alloc-edit-data">
+      <div class="alloc-split">
+        <div class="alloc-half">
+          <h4>Classes</h4>
+          <div class="table-scroll">
+            <table class="table">
+              <thead><tr><th>Classe</th><th>Meta oficial (%)</th><th>Teto (%)</th><th>Zera até (R$)</th></tr></thead>
+              <tbody>
+                {classes.map((c, i) => (
+                  <tr key={c.name}>
+                    <td>{c.name}</td>
+                    <td><input class="short" aria-label={`Meta de ${c.name}`} inputMode="decimal" value={c.target} onInput={(e) => setClasses(patch(classes, i, { target: (e.currentTarget as HTMLInputElement).value }))} /></td>
+                    <td><input class="short" aria-label={`Teto de ${c.name}`} inputMode="decimal" value={c.cap} onInput={(e) => setClasses(patch(classes, i, { cap: (e.currentTarget as HTMLInputElement).value }))} /></td>
+                    <td><input class="short" aria-label={`Valor mínimo de ${c.name}`} inputMode="decimal" value={c.min} placeholder={hidden ? '' : ''} onInput={(e) => setClasses(patch(classes, i, { min: (e.currentTarget as HTMLInputElement).value }))} /></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+        {slices.length > 0 && (
+          <div class="alloc-half">
+            <h4>Indexadores e emissores da renda fixa (% da classe)</h4>
+            <div class="table-scroll">
+              <table class="table">
+                <tbody>
+                  {slices.map((x, i) => (
+                    <tr key={x.kind + x.name}>
+                      <td>{x.name} <span class="muted">{x.kind === 'indexer' ? 'indexador' : 'emissor'}</span></td>
+                      <td><input class="short" aria-label={`Meta de ${x.name}`} inputMode="decimal" value={x.target} onInput={(e) => setSlices(patch(slices, i, { target: (e.currentTarget as HTMLInputElement).value }))} /></td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )}
+      </div>
+      <h4>Ativos ({assets.length})</h4>
+      <div class="table-scroll alloc-assets-edit">
+        <table class="table">
+          <thead><tr><th>Código</th><th>Classe</th><th>Setor ou segmento</th><th>Situação</th><th>Peso (%)</th><th /></tr></thead>
+          <tbody>
+            {assets.map((a, i) => (
+              <tr key={a.className + a.code + i}>
+                <td><input class="short" aria-label="Código" value={a.code} onInput={(e) => setAssets(patch(assets, i, { code: (e.currentTarget as HTMLInputElement).value }))} /></td>
+                <td>{a.className}</td>
+                <td><input aria-label={`Setor de ${a.code}`} value={a.segment} onInput={(e) => setAssets(patch(assets, i, { segment: (e.currentTarget as HTMLInputElement).value }))} /></td>
+                <td>
+                  <Select ariaLabel={`Situação de ${a.code}`} value={a.status} onChange={(v) => setAssets(patch(assets, i, { status: v }))} options={[{ value: 'recommended', label: STATUS.recommended }, { value: 'approved', label: STATUS.approved }, { value: 'avoid', label: STATUS.avoid }]} />
+                </td>
+                <td><input class="short" aria-label={`Peso de ${a.code}`} inputMode="decimal" disabled={a.status !== 'recommended'} value={a.status === 'recommended' ? a.weight : ''} onInput={(e) => setAssets(patch(assets, i, { weight: (e.currentTarget as HTMLInputElement).value }))} /></td>
+                <td><button class="link" aria-label={`Tirar ${a.code}`} onClick={() => setAssets(assets.filter((_, at) => at !== i))}>Tirar</button></td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <div class="muted">
+        Soma dos pesos recomendados: {[...sums].map(([name, sum]) => `${name} ${num(Math.round(sum * 100) / 100)}%`).join(' · ') || 'nenhum'}. Uma soma até 0,5 ponto acima de 100% é ajustada ao aplicar.
+      </div>
+      {message && <div class="error">{message}</div>}
+      <div class="loan-actions">
+        <span class="grow" />
+        <button class="link" onClick={onCancel}>Cancelar</button>
+        <button class="primary" disabled={busy} onClick={save}>Salvar correções</button>
+      </div>
+    </div>
+  );
+}
+
+function ReviewView({ review, hidden, busy, onApply, onEdit }: { review: ReportReview; hidden: boolean; busy: boolean; onApply: (sections: Section[], removeAssetIds: string[]) => void; onEdit: (body: EditBody) => void }) {
+  const [editing, setEditing] = useState(false);
   const changed = {
     classes: review.classes.filter((c) => c.change !== 'same'),
     values: review.values.filter((v) => v.change !== 'same'),
@@ -134,9 +246,12 @@ function ReviewView({ review, hidden, busy, onApply }: { review: ReportReview; h
   const nothing = changed.classes.length + changed.values.length + changed.assets.length === 0 && review.missing.length === 0;
   return (
     <div class="alloc-report">
-      <div class="muted">
-        {[review.profile, monthOf(review.month), review.baseDay ? `posição de ${dayOf(review.baseDay)}` : null, review.wealth !== null ? `patrimônio analisado ${brl(review.wealth, hidden)}` : null].filter(Boolean).join(' · ')}
+      <div class="alloc-meta">
+        <span class="muted">{[review.profile, monthOf(review.month), review.baseDay ? `posição de ${dayOf(review.baseDay)}` : null, review.wealth !== null ? `patrimônio analisado ${brl(review.wealth, hidden)}` : null].filter(Boolean).join(' · ')}</span>
+        {review.edited && <span class="badge warn">Corrigido por você</span>}
+        {!editing && <button class="chip" onClick={() => setEditing(true)}>Corrigir dados lidos</button>}
       </div>
+      {editing && <EditData review={review} busy={busy} hidden={hidden} onCancel={() => setEditing(false)} onSave={(body) => { setEditing(false); onEdit(body); }} />}
       {review.warnings.length > 0 && <div class="note">{review.warnings.join(' ')}</div>}
       <ClassTable review={review} hidden={hidden} />
       <details open={failed > 0}>
@@ -303,7 +418,7 @@ const sectionNames = (sections: string[]): string => sections.map((s) => SECTION
 
 export function ReportPanel({ hidden, onApplied, onError }: { hidden: boolean; onApplied: (text: string) => void; onError: (m: string) => void }) {
   const history = useLoad(() => api.allocationReports(), []);
-  const [current, setCurrent] = useState<{ id: string; review: ReportReview } | null>(null);
+  const [current, setCurrent] = useState<{ id: string; review: ReportReview; rev: number } | null>(null);
   const [busy, setBusy] = useState(false);
   const [aiNote, setAiNote] = useState<string | null>(null);
   const reports: ReportSummary[] = history.data?.reports ?? [];
@@ -322,22 +437,28 @@ export function ReportPanel({ hidden, onApplied, onError }: { hidden: boolean; o
     if (!file) return;
     void guard(async () => {
       const read = await api.uploadAllocationReport(file);
-      setCurrent(read);
+      setCurrent({ id: read.id, review: read.review, rev: 0 });
       setAiNote(read.ai.asked ? read.ai.note : 'A IA não está ligada, então só as tabelas foram lidas, sem as recomendações e os comentários do consultor.');
       history.reload();
     }, 'Não foi possível ler o PDF.');
   };
-  const open = (id: string) => guard(async () => { setAiNote(null); setCurrent({ id, review: (await api.allocationReport(id)).review }); }, 'Não foi possível abrir o relatório.');
+  const open = (id: string) => guard(async () => { setAiNote(null); setCurrent({ id, review: (await api.allocationReport(id)).review, rev: 0 }); }, 'Não foi possível abrir o relatório.');
   const apply = (sections: Section[], removeAssetIds: string[]) =>
     guard(async () => {
       if (!current) return;
       const done = await api.applyAllocationReport(current.id, { sections, removeAssetIds });
       const a = done.applied;
-      onApplied(`Relatório aplicado: ${a.classes} ${a.classes === 1 ? 'classe' : 'classes'}, ${a.values} ${a.values === 1 ? 'meta por divisão' : 'metas por divisão'}, ${a.assets} ${a.assets === 1 ? 'ativo' : 'ativos'}${a.removed > 0 ? `, ${a.removed} removido${a.removed === 1 ? '' : 's'}` : ''}.`);
-      setCurrent({ id: current.id, review: (await api.allocationReport(current.id)).review });
+      onApplied(`${done.adjustments.length > 0 ? `${done.adjustments.join(' ')} ` : ''}Relatório aplicado: ${a.classes} ${a.classes === 1 ? 'classe' : 'classes'}, ${a.values} ${a.values === 1 ? 'meta por divisão' : 'metas por divisão'}, ${a.assets} ${a.assets === 1 ? 'ativo' : 'ativos'}${a.removed > 0 ? `, ${a.removed} removido${a.removed === 1 ? '' : 's'}` : ''}.`);
+      setCurrent({ id: current.id, review: (await api.allocationReport(current.id)).review, rev: current.rev + 1 });
       history.reload();
       invalidateData();
     }, 'Não foi possível aplicar.');
+  const edit = (body: EditBody) =>
+    guard(async () => {
+      if (!current) return;
+      const saved = await api.editAllocationReport(current.id, body);
+      setCurrent({ id: current.id, review: saved.review, rev: current.rev + 1 });
+    }, 'Não foi possível salvar as correções.');
   const remove = (id: string) =>
     guard(async () => {
       await api.deleteAllocationReport(id);
@@ -360,12 +481,13 @@ export function ReportPanel({ hidden, onApplied, onError }: { hidden: boolean; o
       {current && aiNote && <div class="note">{aiNote}</div>}
       {current && (
         <>
-          <ReviewView key={current.id + current.review.checks.length + current.review.assets.map((a) => a.change).join('')} review={current.review} hidden={hidden} busy={busy} onApply={(sections, removeAssetIds) => void apply(sections, removeAssetIds)} />
+          <ReviewView key={`${current.id}:${current.rev}`} review={current.review} hidden={hidden} busy={busy} onApply={(sections, removeAssetIds) => void apply(sections, removeAssetIds)} onEdit={(body) => void edit(body)} />
           <div class="loan-actions"><button class="link" onClick={() => setCurrent(null)}>Fechar</button></div>
         </>
       )}
       {reports.length > 0 && (
-        <>
+        <div class="alloc-split">
+         <div class="alloc-half">
           <h4>Relatórios enviados</h4>
           <ul class="rows tall">
             {reports.map((r) => (
@@ -377,8 +499,9 @@ export function ReportPanel({ hidden, onApplied, onError }: { hidden: boolean; o
               </li>
             ))}
           </ul>
-          {reports.length >= 2 && <Comparison reports={reports} hidden={hidden} onError={onError} />}
-        </>
+         </div>
+         {reports.length >= 2 && <div class="alloc-half"><Comparison reports={reports} hidden={hidden} onError={onError} /></div>}
+        </div>
       )}
     </div>
   );

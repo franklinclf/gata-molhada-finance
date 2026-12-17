@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
-import { MAX_REPORT_BYTES, applyReport, compareReports, readReportFile, reportTimeline, reviewReport, reviewSaved } from '../../src/api/allocation-report.ts';
+import { MAX_REPORT_BYTES, applyReport, compareReports, editReport, readReportFile, reportTimeline, reviewReport, reviewSaved } from '../../src/api/allocation-report.ts';
 import { readPlan, savePlan, type Plan } from '../../src/api/allocation.ts';
 import { apiRoute } from '../../src/api/routes.ts';
 import { parsePortfolioReportLines } from '../../src/pdf/portfolio-report.ts';
@@ -211,4 +211,57 @@ test('two reports are compared by class and by asset, and the timeline lists the
 test('a report over the size limit is refused before it is read', async () => {
   const big = await readReportFile(store(), new Uint8Array(MAX_REPORT_BYTES + 1), NOW);
   assert.deepEqual(big.ok ? null : [big.status, big.error, big.message], [413, 'payload_too_large', 'O arquivo passa de 20 MB.']);
+});
+
+test('weights that add to a hair over 100 because of the report rounding are trimmed on apply, and the owner is told', async () => {
+  const s = store();
+  const lines = REPORT_LINES.map((l) => l.replace('R$ 30.000,00 50,0% 50,0% Carteira', 'R$ 30.000,00 50,0% 50,2% Carteira'));
+  const page = new Page();
+  lines.forEach((line, index) => page.put(40, 800 - index * 12, line));
+  const read = await readReportFile(s, pdfOf([page]), NOW);
+  assert.ok(read.ok);
+  const done = applyReport(s, read.value.id, { sections: ['classes', 'values', 'assets'] }, NOW);
+  assert.ok(done.ok, done.ok ? '' : done.error);
+  assert.deepEqual(readPlan(s).assets!.find((a) => a.code === 'AAAA3')!.weightPct, 50);
+  assert.equal(done.value.adjustments.length, 1);
+  assert.match(done.value.adjustments[0]!, /Ações Brasil.*AAAA3 baixou 0,2 ponto/);
+  // A real excess is still refused.
+  const wide = lines.map((l) => l.replace('R$ 30.000,00 50,0% 50,2% Carteira', 'R$ 30.000,00 50,0% 55,0% Carteira'));
+  const page2 = new Page();
+  wide.forEach((line, index) => page2.put(40, 800 - index * 12, line));
+  const bad = await readReportFile(store(), pdfOf([page2]), NOW);
+  assert.ok(bad.ok);
+  const s2 = store();
+  const read2 = await readReportFile(s2, pdfOf([page2]), NOW);
+  assert.ok(read2.ok);
+  assert.equal(applyReport(s2, read2.value.id, { sections: ['assets'] }, NOW).ok, false);
+});
+
+test('the owner can correct what was read: class targets, assets and indexer targets, and the review follows', async () => {
+  const s = store();
+  const id = await upload(s);
+  const review = reviewSaved(s, id);
+  assert.ok(review.ok);
+  assert.equal(review.value.review.edited, false);
+  const edited = editReport(s, id, {
+    classes: [{ name: 'Renda Fixa', targetPct: 35, capPct: null, minWealth: null }, { name: 'Ações Brasil', targetPct: 25, capPct: 30, minWealth: 1000000 }],
+    assets: [{ className: 'Ações Brasil', code: 'aaaa3', segment: 'Bancos', status: 'recommended', weightPct: 60 }, { className: 'Ações Brasil', code: 'NEWW3', segment: 'Energia', status: 'recommended', weightPct: 40 }],
+    slices: [{ kind: 'indexer', name: 'Pós-fixado', targetPct: 70 }],
+  });
+  assert.ok(edited.ok, edited.ok ? '' : edited.error);
+  const r = edited.value.review;
+  assert.equal(r.edited, true);
+  assert.deepEqual(r.classes.slice(0, 2).map((c) => [c.name, c.proposed.targetPct, c.proposed.capPct, c.proposed.minWealth]), [['Renda Fixa', 35, null, null], ['Ações Brasil', 25, 30, 1000000]]);
+  assert.deepEqual(r.assets.map((a) => [a.code, a.weightPct]), [['AAAA3', 60], ['NEWW3', 40]]);
+  assert.equal(r.values.find((v) => v.kind === 'indexer' && v.name === 'Pós-fixado')!.proposed, 70);
+  // Saved: opening it again gives the corrected figures.
+  const again = reviewSaved(s, id);
+  assert.ok(again.ok);
+  assert.equal(again.value.review.assets.length, 2);
+  const bad = (body: unknown) => editReport(s, id, body).ok;
+  assert.equal(bad({ classes: [{ name: 'Outra', targetPct: 10 }] }), false);
+  assert.equal(bad({ assets: [{ className: 'Ações Brasil', code: 'x y', status: 'recommended', weightPct: 1 }] }), false);
+  assert.equal(bad({ assets: [{ className: 'Ações Brasil', code: 'AAAA3', status: 'recommended', weightPct: 101 }] }), false);
+  assert.equal(bad({ assets: [{ className: 'Ações Brasil', code: 'AAAA3', status: 'recommended', weightPct: 1 }, { className: 'Ações Brasil', code: 'aaaa3', status: 'avoid', weightPct: null }] }), false);
+  assert.equal(editReport(s, 'nope', {}).ok, false);
 });

@@ -81,6 +81,8 @@ export interface ReportReview {
   qualitative: ReportQualitative | null;
   /** Who read the tables: the fixed reader or a model. */
   source: 'deterministic' | 'ai';
+  /** The owner corrected what was read from the PDF. */
+  edited: boolean;
 }
 
 const same = (a: number | null, b: number | null): boolean => (a === null || b === null ? a === b : Math.abs(a - b) < 0.005);
@@ -170,7 +172,7 @@ export function reviewReport(store: Store, report: ParsedReport): ReportReview {
     missing.push({ className: cls.name, assetId: asset.id, code: asset.code });
   }
 
-  return { profile: report.profile, month: report.month, baseDay: report.baseDay, wealth: report.wealth, classes, values, assets, missing, checks: checksOf(report, classes, assets), warnings, qualitative: report.qualitative ?? null, source: report.source ?? 'deterministic' };
+  return { profile: report.profile, month: report.month, baseDay: report.baseDay, wealth: report.wealth, classes, values, assets, missing, checks: checksOf(report, classes, assets), warnings, qualitative: report.qualitative ?? null, source: report.source ?? 'deterministic', edited: report.edited === true };
 }
 
 function checksOf(report: ParsedReport, classes: ReviewClass[], assets: ReviewAsset[]): ReviewCheck[] {
@@ -355,6 +357,8 @@ function ensureValue(dimension: PlanDimension, name: string) {
 export interface ApplyOutcome {
   plan: Plan;
   applied: { classes: number; values: number; assets: number; removed: number };
+  /** What was adjusted to make the plan valid, in words for the owner. */
+  adjustments: string[];
 }
 
 /**
@@ -382,6 +386,7 @@ export function applyReport(store: Store, id: string, body: unknown, now: Date):
   const plan = structuredClone(readPlan(store));
   plan.assets = plan.assets ?? [];
   const applied = { classes: 0, values: 0, assets: 0, removed: 0 };
+  const adjustments: string[] = [];
 
   if (sections.has('classes')) {
     for (const c of review.classes) {
@@ -424,6 +429,7 @@ export function applyReport(store: Store, id: string, body: unknown, now: Date):
       plan.assets = plan.assets.filter((p) => p.id !== assetId);
       applied.removed += 1;
     }
+    trimWeights(plan, adjustments);
   } else if (removeIds.length > 0) {
     return bad('removeAssetIds needs the assets section');
   }
@@ -431,7 +437,23 @@ export function applyReport(store: Store, id: string, body: unknown, now: Date):
   const result = savePlan(store, plan, now);
   if (!result.ok) return result;
   store.markAllocationReportApplied(id, now.toISOString(), [...sections]);
-  return { ok: true, value: { plan: result.value.plan, applied } };
+  return { ok: true, value: { plan: result.value.plan, applied, adjustments } };
+}
+
+/**
+ * The weights a report prints are rounded to one decimal, so the recommended assets of a class can add to a hair over 100. The excess, up to
+ * half a point, comes off the largest weight, and the owner is told. A bigger excess is left for the plan check to refuse.
+ */
+function trimWeights(plan: Plan, adjustments: string[]): void {
+  for (const cls of plan.classes) {
+    const recommended = (plan.assets ?? []).filter((a) => a.classId === cls.id && a.status === 'recommended' && a.weightPct !== null);
+    const sum = recommended.reduce((s, a) => s + (a.weightPct ?? 0), 0);
+    if (sum <= 100 || sum > 100.5) continue;
+    const largest = recommended.reduce((a, b) => ((b.weightPct ?? 0) > (a.weightPct ?? 0) ? b : a));
+    const cut = Math.round((sum - 100) * 100) / 100;
+    largest.weightPct = Math.round(((largest.weightPct ?? 0) - cut) * 100) / 100;
+    adjustments.push(`${cls.name}: os pesos somavam ${String(Math.round(sum * 100) / 100).replace('.', ',')}% por causa do arredondamento do relatório, então o peso de ${largest.code} baixou ${String(cut).replace('.', ',')} ponto para a soma ficar em 100%.`);
+  }
 }
 
 /** Targets that come from rounded weights can add to a hair over 100; the excess comes off the largest one. */
@@ -521,4 +543,76 @@ export function reportTimeline(store: Store): TimelinePoint[] {
     .map((r) => ({ r, parsed: JSON.parse(r.data) as ParsedReport }))
     .sort((p, q) => (p.r.baseDay ?? p.r.importedAt).localeCompare(q.r.baseDay ?? q.r.importedAt))
     .map(({ r, parsed }) => ({ id: r.id, month: r.month, baseDay: r.baseDay, wealth: r.wealth, classes: parsed.classes.map((c) => ({ name: c.name, pct: c.pct, targetPct: c.targetPct })) }));
+}
+
+const ASSET_CODE = /^[A-Z0-9.\-]{1,20}$/;
+const percent = (v: unknown): number | null | undefined => (v === null || v === undefined ? null : typeof v === 'number' && Number.isFinite(v) && v >= 0 && v <= 100 ? Math.round(v * 100) / 100 : undefined);
+
+/**
+ * The owner's corrections to what was read from a report: the official target, cap and minimum wealth of each class, the status, weight and
+ * sector or segment of each asset (the list sent replaces the one read, assets can be added and left out), and the target of each indexer and
+ * issuer. The stored figures change, so the review and every later apply use them.
+ */
+export function editReport(store: Store, id: string, body: unknown): AllocationResult<{ review: ReportReview }> {
+  const bad = (error: string): AllocationResult<{ review: ReportReview }> => ({ ok: false, status: 400, error });
+  const saved = store.getAllocationReport(id);
+  if (!saved) return { ok: false, status: 404, error: 'report not found' };
+  if (typeof body !== 'object' || body === null) return bad('body must be { classes?, assets?, slices? }');
+  const input = body as { classes?: unknown; assets?: unknown; slices?: unknown };
+  const report = JSON.parse(saved.data) as ParsedReport;
+  const known = new Map(report.classes.map((c) => [normalizeName(c.name), c.name]));
+
+  if (input.classes !== undefined) {
+    if (!Array.isArray(input.classes)) return bad('classes must be a list');
+    const rules: ParsedReport['rules'] = { baseTargets: [], minWealth: [], caps: [] };
+    for (const item of input.classes as Array<Record<string, unknown>>) {
+      const name = typeof item?.name === 'string' ? known.get(normalizeName(item.name)) : undefined;
+      const target = percent(item?.targetPct);
+      const cap = percent(item?.capPct);
+      if (!name || target === undefined || target === null || cap === undefined) return bad('each class needs a name from the report, a targetPct and an optional capPct from 0 to 100');
+      rules.baseTargets.push({ className: name, pct: target });
+      if (cap !== null) rules.caps.push({ className: name, pct: cap });
+      const min = item.minWealth;
+      if (min !== null && min !== undefined) {
+        if (typeof min !== 'number' || !Number.isInteger(min) || min < 0) return bad('minWealth must be whole cents or null');
+        rules.minWealth.push({ className: name, wealth: min });
+      }
+    }
+    report.rules = rules;
+  }
+
+  if (input.assets !== undefined) {
+    if (!Array.isArray(input.assets) || input.assets.length > 400) return bad('assets must be a list of up to 400');
+    const before = new Map(report.assets.map((a) => [`${normalizeName(a.className)}:${a.code}`, a]));
+    const assets: ReportAsset[] = [];
+    const seen = new Set<string>();
+    for (const item of input.assets as Array<Record<string, unknown>>) {
+      const className = typeof item?.className === 'string' ? known.get(normalizeName(item.className)) : undefined;
+      const code = typeof item?.code === 'string' ? item.code.trim().toUpperCase() : '';
+      const status = item?.status === 'recommended' || item?.status === 'approved' || item?.status === 'avoid' ? item.status : null;
+      const weight = percent(item?.weightPct);
+      const segment = typeof item?.segment === 'string' && item.segment.trim() !== '' ? item.segment.trim().replace(/\s+/g, ' ').slice(0, 60) : null;
+      if (!className || !ASSET_CODE.test(code) || status === null || weight === undefined) return bad('each asset needs a class from the report, a code, a status and a weight from 0 to 100');
+      const key = `${normalizeName(className)}:${code}`;
+      if (seen.has(key)) return bad(`${code} appears twice in ${className}`);
+      seen.add(key);
+      assets.push({ className, code, segment, status, weightPct: status === 'recommended' ? weight : null, value: before.get(key)?.value ?? null });
+    }
+    report.assets = assets;
+  }
+
+  if (input.slices !== undefined) {
+    if (!Array.isArray(input.slices)) return bad('slices must be a list');
+    for (const item of input.slices as Array<Record<string, unknown>>) {
+      const list = item?.kind === 'indexer' ? report.fixedIncome.indexers : item?.kind === 'issuer' ? report.fixedIncome.issuers : null;
+      const target = percent(item?.targetPct);
+      const slice = list?.find((x) => typeof item.name === 'string' && normalizeName(x.name) === normalizeName(item.name));
+      if (!slice || target === undefined) return bad('each slice needs a kind, a name from the report and a targetPct from 0 to 100');
+      slice.targetPct = target;
+    }
+  }
+
+  report.edited = true;
+  store.updateAllocationReportData(id, JSON.stringify(report));
+  return { ok: true, value: { review: reviewReport(store, report) } };
 }

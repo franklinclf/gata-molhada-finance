@@ -1603,6 +1603,10 @@ export function openSqliteStore(path: string, migrationsDir: string): Store {
       return row ? toAllocationReport(row) : null;
     },
 
+    updateAllocationReportData(id: string, data: string): boolean {
+      return Number(db.prepare('UPDATE allocation_reports SET data = ? WHERE id = ?').run(data, id).changes) > 0;
+    },
+
     markAllocationReportApplied(id: string, at: string, sections: string[]): void {
       const row = db.prepare('SELECT applied_sections FROM allocation_reports WHERE id = ?').get(id) as { applied_sections: string | null } | undefined;
       if (!row) return;

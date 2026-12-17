@@ -221,6 +221,11 @@ function ClassEditor({ cls, onChange, onRemove }: { cls: PlanClass; onChange: (n
 }
 
 function PositionsPanel({ view, config, hidden, onSave }: { view: AllocationView; config: Plan; hidden: boolean; onSave: (next: Plan) => Promise<void> }) {
+  const [all, setAll] = useState(false);
+  const SHOWN = 12;
+  // A position the plan still has to place comes first: that is what the owner is here to fix.
+  const ordered = [...view.positions].sort((x, y) => Number(x.classId !== null) - Number(y.classId !== null));
+  const listed = all ? ordered : ordered.slice(0, SHOWN);
   const classOptions = [{ value: '', label: 'Automático' }, { value: '__none', label: 'Fora da análise' }, ...view.classes.map((c) => ({ value: c.id, label: c.name }))];
   const classById = new Map(view.classes.map((c) => [c.id, c]));
   const choose = (a: PositionAssignment, patch: { classId?: string | null | undefined; dim?: { id: string; value: string | null | undefined } }) => {
@@ -248,7 +253,7 @@ function PositionsPanel({ view, config, hidden, onSave }: { view: AllocationView
       </div>
       {view.unassigned.count > 0 && <div class="note">{view.unassigned.count} {view.unassigned.count === 1 ? 'posição está' : 'posições estão'} sem classe ({brl(view.unassigned.value, hidden)}) e fora da análise. Escolha uma classe para elas.</div>}
       <ul class="rows tall alloc-positions">
-        {view.positions.map((a) => {
+        {listed.map((a) => {
           const cls = a.classId === null ? null : classById.get(a.classId);
           const planClass = cls ? config.classes.find((c) => c.id === cls.id) : undefined;
           const owner = config.positions[a.key];
@@ -284,6 +289,7 @@ function PositionsPanel({ view, config, hidden, onSave }: { view: AllocationView
           );
         })}
       </ul>
+      {view.positions.length > SHOWN && <button class="link" onClick={() => setAll(!all)}>{all ? 'Mostrar menos' : `Mostrar todas (${view.positions.length})`}</button>}
     </div>
   );
 }
@@ -342,94 +348,100 @@ function RebalancePanel({ hidden, now }: { hidden: boolean; now: Date }) {
         {field('Tolerância (p.p.)', toleranceText, setToleranceText, '2', 'Tolerância')}
       </div>
 
-      <h4 class="alloc-sub">Para chegar nas metas vendendo e comprando</h4>
-      <div class="muted">Patrimônio analisado {brl(v.afterWealth, hidden)} depois do aporte · comprar {brl(v.buyTotal, hidden)} · vender {brl(v.sellTotal, hidden)}</div>
-      <ul class="rows tall">
-        {v.trades.map((t) => (
-          <li key={t.classId} class="expandable">
-            <button class="row-btn" onClick={() => setOpen(open === t.classId ? null : t.classId)} aria-expanded={open === t.classId}>
-              <span class="grow clip">{t.name}</span>
-              <span class="muted">{num(t.pct)}% → {num(t.adjustedPct)}%</span>
-              <strong class={t.delta > 0 ? 'good-text' : t.delta < 0 ? 'bad-text' : ''}>{t.onTarget ? 'na meta' : t.delta === 0 ? '—' : `${t.delta > 0 ? 'Comprar' : 'Vender'} ${brl(Math.abs(t.delta), hidden)}`}</strong>
-              <span aria-hidden="true">{open === t.classId ? '▾' : '▸'}</span>
-            </button>
-            {open === t.classId && (t.values.length > 0 || t.assets.length > 0) && (
-              <ul class="rows sub-rows">
-                {t.values.map((l) => (
-                  <li key={`${l.dimension}${l.id}`}>
-                    <span class="grow clip muted">{l.dimension}: {l.name}</span>
-                    <span>{l.delta > 0 ? 'Comprar' : 'Vender'} {brl(Math.abs(l.delta), hidden)}</span>
-                  </li>
-                ))}
-                {t.assets.map((l) => (
-                  <li key={l.id}>
-                    <span class="grow clip muted">Ativo: {l.name}</span>
-                    <span>{l.delta > 0 ? 'Comprar' : 'Vender'} {brl(Math.abs(l.delta), hidden)}</span>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </li>
-        ))}
-      </ul>
+      <div class="alloc-split">
+        <div class="alloc-half">
+        <h4 class="alloc-sub">Para chegar nas metas vendendo e comprando</h4>
+        <div class="muted">Patrimônio analisado {brl(v.afterWealth, hidden)} depois do aporte · comprar {brl(v.buyTotal, hidden)} · vender {brl(v.sellTotal, hidden)}</div>
+        <ul class="rows tall">
+          {v.trades.map((t) => (
+            <li key={t.classId} class="expandable">
+              <button class="row-btn" onClick={() => setOpen(open === t.classId ? null : t.classId)} aria-expanded={open === t.classId}>
+                <span class="grow clip">{t.name}</span>
+                <span class="muted">{num(t.pct)}% → {num(t.adjustedPct)}%</span>
+                <strong class={t.delta > 0 ? 'good-text' : t.delta < 0 ? 'bad-text' : ''}>{t.onTarget ? 'na meta' : t.delta === 0 ? '—' : `${t.delta > 0 ? 'Comprar' : 'Vender'} ${brl(Math.abs(t.delta), hidden)}`}</strong>
+                <span aria-hidden="true">{open === t.classId ? '▾' : '▸'}</span>
+              </button>
+              {open === t.classId && (t.values.length > 0 || t.assets.length > 0) && (
+                <ul class="rows sub-rows">
+                  {t.values.map((l) => (
+                    <li key={`${l.dimension}${l.id}`}>
+                      <span class="grow clip muted">{l.dimension}: {l.name}</span>
+                      <span>{l.delta > 0 ? 'Comprar' : 'Vender'} {brl(Math.abs(l.delta), hidden)}</span>
+                    </li>
+                  ))}
+                  {t.assets.map((l) => (
+                    <li key={l.id}>
+                      <span class="grow clip muted">Ativo: {l.name}</span>
+                      <span>{l.delta > 0 ? 'Comprar' : 'Vender'} {brl(Math.abs(l.delta), hidden)}</span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </li>
+          ))}
+        </ul>
 
-      <h4 class="alloc-sub">Só comprando, sem vender nada</h4>
-      {v.buyOnly.blockers.length > 0 ? (
-        <div class="note">Só vendendo dá para zerar {v.buyOnly.blockers.map((b) => `${b.name} (${brl(b.value, hidden)})`).join(', ')}: a meta {v.buyOnly.blockers.length === 1 ? 'dela é' : 'delas é'} 0%. Em aportes, o peso só cai com o patrimônio crescendo.</div>
-      ) : v.buyOnly.contribution === 0 ? (
-        <div class="muted">Nenhuma classe está acima da meta.</div>
-      ) : (
-        <div class="muted">
-          É preciso aportar {brl(v.buyOnly.contribution ?? 0, hidden)} para nenhuma classe ficar acima da meta
-          {v.buyOnly.months !== null && v.params.monthly ? `, ou ${v.buyOnly.months} ${v.buyOnly.months === 1 ? 'mês' : 'meses'} de ${brl(v.params.monthly, hidden)}` : ''}.
-        </div>
-      )}
-
-      {projection && (
-        <>
-          <h4 class="alloc-sub">Projeção mês a mês</h4>
+        <h4 class="alloc-sub">Só comprando, sem vender nada</h4>
+        {v.buyOnly.blockers.length > 0 ? (
+          <div class="note">Só vendendo dá para zerar {v.buyOnly.blockers.map((b) => `${b.name} (${brl(b.value, hidden)})`).join(', ')}: a meta {v.buyOnly.blockers.length === 1 ? 'dela é' : 'delas é'} 0%. Em aportes, o peso só cai com o patrimônio crescendo.</div>
+        ) : v.buyOnly.contribution === 0 ? (
+          <div class="muted">Nenhuma classe está acima da meta.</div>
+        ) : (
           <div class="muted">
-            {projection.reachedAt !== null ? `Todas as classes ficam a até ${num(v.params.tolerancePp)} p.p. da meta em ${projection.reachedAt} ${projection.reachedAt === 1 ? 'mês' : 'meses'} (${monthLabel(projection.reachedAt, now)}).` : `As classes não chegam a ${num(v.params.tolerancePp)} p.p. da meta em ${projection.points.length} meses.`}
-            {projection.activations.map((a) => ` ${a.name} passa a valer em ${monthLabel(a.month, now)} (mês ${a.month}).`).join('')}
-            {projection.monthly <= 0 ? ' Sem aporte mensal: os pesos só mudam pelo retorno.' : ''}
+            É preciso aportar {brl(v.buyOnly.contribution ?? 0, hidden)} para nenhuma classe ficar acima da meta
+            {v.buyOnly.months !== null && v.params.monthly ? `, ou ${v.buyOnly.months} ${v.buyOnly.months === 1 ? 'mês' : 'meses'} de ${brl(v.params.monthly, hidden)}` : ''}.
           </div>
-          <div class="table-scroll">
-            <table class="table">
-              <thead>
-                <tr>
-                  <th>Mês</th>
-                  <th>Patrimônio</th>
-                  {projection.classes.map((c) => <th key={c.id}>{c.name}</th>)}
-                  <th>Maior desvio</th>
-                </tr>
-              </thead>
-              <tbody>
-                {shown.map((p) => (
-                  <tr key={p.month}>
-                    <td class="num">{monthLabel(p.month, now)}</td>
-                    <td class="num">{brl(p.wealth, hidden)}</td>
-                    {projection.classes.map((c) => <td key={c.id} class="num">{pctOf(c.id, p)}%</td>)}
-                    <td class={p.worst <= v.params.tolerancePp ? 'num good-text' : 'num'}>{num(p.worst)} p.p.</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </>
-      )}
+        )}
 
-      <h4 class="alloc-sub">As metas em outro patrimônio</h4>
-      <div class="alloc-params">{field('Patrimônio (R$)', wealthText, setWealthText, 'o de hoje', 'Patrimônio para as metas')}</div>
-      <ul class="rows">
-        {v.scenario.classes.map((c) => (
-          <li key={c.classId}>
-            <span class="grow clip">{c.name}</span>
-            <span class="muted">{c.inactive ? 'ainda não vale' : c.capped ? 'no limite' : ''}</span>
-            <span>{num(c.adjustedPct)}%{c.adjustedPct !== c.targetPct && <span class="muted"> (meta {num(c.targetPct)}%)</span>}</span>
-          </li>
-        ))}
-      </ul>
-      <div class="muted">Metas para um patrimônio de {brl(v.scenario.wealth, hidden)}.</div>
+        </div>
+        <div class="alloc-half">
+        {projection && (
+          <>
+            <h4 class="alloc-sub">Projeção mês a mês</h4>
+            <div class="muted">
+              {projection.reachedAt !== null ? `Todas as classes ficam a até ${num(v.params.tolerancePp)} p.p. da meta em ${projection.reachedAt} ${projection.reachedAt === 1 ? 'mês' : 'meses'} (${monthLabel(projection.reachedAt, now)}).` : `As classes não chegam a ${num(v.params.tolerancePp)} p.p. da meta em ${projection.points.length} meses.`}
+              {projection.activations.map((a) => ` ${a.name} passa a valer em ${monthLabel(a.month, now)} (mês ${a.month}).`).join('')}
+              {projection.monthly <= 0 ? ' Sem aporte mensal: os pesos só mudam pelo retorno.' : ''}
+            </div>
+            <div class="table-scroll">
+              <table class="table">
+                <thead>
+                  <tr>
+                    <th>Mês</th>
+                    <th>Patrimônio</th>
+                    {projection.classes.map((c) => <th key={c.id}>{c.name}</th>)}
+                    <th>Maior desvio</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {shown.map((p) => (
+                    <tr key={p.month}>
+                      <td class="num">{monthLabel(p.month, now)}</td>
+                      <td class="num">{brl(p.wealth, hidden)}</td>
+                      {projection.classes.map((c) => <td key={c.id} class="num">{pctOf(c.id, p)}%</td>)}
+                      <td class={p.worst <= v.params.tolerancePp ? 'num good-text' : 'num'}>{num(p.worst)} p.p.</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </>
+        )}
+
+        <h4 class="alloc-sub">As metas em outro patrimônio</h4>
+        <div class="alloc-params">{field('Patrimônio (R$)', wealthText, setWealthText, 'o de hoje', 'Patrimônio para as metas')}</div>
+        <ul class="rows">
+          {v.scenario.classes.map((c) => (
+            <li key={c.classId}>
+              <span class="grow clip">{c.name}</span>
+              <span class="muted">{c.inactive ? 'ainda não vale' : c.capped ? 'no limite' : ''}</span>
+              <span>{num(c.adjustedPct)}%{c.adjustedPct !== c.targetPct && <span class="muted"> (meta {num(c.targetPct)}%)</span>}</span>
+            </li>
+          ))}
+        </ul>
+        <div class="muted">Metas para um patrimônio de {brl(v.scenario.wealth, hidden)}.</div>
+        </div>
+      </div>
     </div>
   );
 }
@@ -636,35 +648,42 @@ export function AllocationPage({ hidden, now }: { hidden: boolean; now: Date }) 
             </div>
           </div>
           {Math.abs(view.targetSum - 100) > 0.01 && <div class="note">As metas das classes somam {num(view.targetSum)}%, e deveriam somar 100%. Ajuste em Editar.</div>}
-          <div class="panel">
-            <div class="panel-head">
-              <h3>Alocação por classe (atual / meta)</h3>
-              <span class="icon-row">
-                <Info label="Sobre a alocação" tip={'A barra mostra o peso atual da classe no patrimônio analisado, e o traço mostra a meta. A meta pode ser ajustada para o tamanho do patrimônio: uma classe com patrimônio mínimo fica em 0% abaixo dele, e a parte dela se divide entre as outras na proporção das metas, sem passar do limite de cada uma.\n"Parar de aportar": já está na meta ou acima. "Continuar aportando": falta para a meta.'} />
-                {draft === null && <button class="chip" onClick={() => setDraft(structuredClone(view.config))}>Editar metas e divisões</button>}
-              </span>
+          <div class="alloc-grid">
+            <div class="alloc-col">
+              <div class="panel">
+                <div class="panel-head">
+                  <h3>Alocação por classe (atual / meta)</h3>
+                  <span class="icon-row">
+                    <Info label="Sobre a alocação" tip={'A barra mostra o peso atual da classe no patrimônio analisado, e o traço mostra a meta. A meta pode ser ajustada para o tamanho do patrimônio: uma classe com patrimônio mínimo fica em 0% abaixo dele, e a parte dela se divide entre as outras na proporção das metas, sem passar do limite de cada uma.\n"Parar de aportar": já está na meta ou acima. "Continuar aportando": falta para a meta.'} />
+                    {draft === null && <button class="chip" onClick={() => setDraft(structuredClone(view.config))}>Editar metas e divisões</button>}
+                  </span>
+                </div>
+                <ul class="rows alloc-classes">
+                  {analysed.map((c) => (
+                    <ClassRow key={c.id} c={c} hidden={hidden} max={max} open={open === c.id} onToggle={() => setOpen(open === c.id ? null : c.id)} config={view.config} onSave={save} onError={setMessage} onImported={(text) => { setNotice(text); loaded.reload(); invalidateData(); }} />
+                  ))}
+                </ul>
+              </div>
             </div>
-            <ul class="rows alloc-classes">
-              {analysed.map((c) => (
-                <ClassRow key={c.id} c={c} hidden={hidden} max={max} open={open === c.id} onToggle={() => setOpen(open === c.id ? null : c.id)} config={view.config} onSave={save} onError={setMessage} onImported={(text) => { setNotice(text); loaded.reload(); invalidateData(); }} />
-              ))}
-            </ul>
+            <div class="alloc-col">
+              <ContributionPanel view={view} amountText={amountText} setAmountText={setAmountText} hidden={hidden} />
+              {view.gaps.length > 0 && <GapsPanel view={view} onError={setMessage} onApplied={(text) => { setNotice(text); loaded.reload(); invalidateData(); }} />}
+              {view.attention.length > 0 && (
+                <div class="panel">
+                  <h3>Ativos que pedem atenção</h3>
+                  <ul class="rows tall">
+                    {view.attention.map((a) => (
+                      <li key={`${a.classId}${a.name}`}>
+                        <span class="grow clip">{a.name} <span class="muted">{a.className}</span></span>
+                        <span class={a.reason === 'avoid' ? 'badge bad' : 'badge warn'}>{a.reason === 'avoid' ? 'Não recomendada' : 'Fora da lista'}</span>
+                        <strong>{brl(a.value, hidden)}</strong>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+            </div>
           </div>
-          {view.gaps.length > 0 && <GapsPanel view={view} onError={setMessage} onApplied={(text) => { setNotice(text); loaded.reload(); invalidateData(); }} />}
-          {view.attention.length > 0 && (
-            <div class="panel">
-              <h3>Ativos que pedem atenção</h3>
-              <ul class="rows tall">
-                {view.attention.map((a) => (
-                  <li key={`${a.classId}${a.name}`}>
-                    <span class="grow clip">{a.name} <span class="muted">{a.className}</span></span>
-                    <span class={a.reason === 'avoid' ? 'badge bad' : 'badge warn'}>{a.reason === 'avoid' ? 'Não recomendada' : 'Fora da lista'}</span>
-                    <strong>{brl(a.value, hidden)}</strong>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          )}
           {draft !== null && (
             <div class="panel">
               <div class="panel-head">
@@ -683,7 +702,6 @@ export function AllocationPage({ hidden, now }: { hidden: boolean; now: Date }) 
               </div>
             </div>
           )}
-          <ContributionPanel view={view} amountText={amountText} setAmountText={setAmountText} hidden={hidden} />
           <RebalancePanel hidden={hidden} now={now} />
           <PositionsPanel view={view} config={view.config} hidden={hidden} onSave={save} />
         </>

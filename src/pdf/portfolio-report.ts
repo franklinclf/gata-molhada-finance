@@ -91,6 +91,8 @@ export interface ReportQualitative {
 export interface ParsedReport {
   /** Who read the numbers: the fixed reader of the layout, or a model when the layout was not the one the reader knows. */
   source?: 'deterministic' | 'ai';
+  /** The owner corrected what was read. */
+  edited?: boolean;
   qualitative?: ReportQualitative | null;
   profile: string | null;
   /** YYYY-MM of the report. */
