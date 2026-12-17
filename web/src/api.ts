@@ -251,7 +251,7 @@ export const api = {
   saveAllocation: (plan: Plan) => request<{ plan: Plan }>('/api/allocation', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(plan) }),
   importAllocationAssets: (input: { classId: string; text: string; dimensionId?: string }) => request<{ plan: Plan; report: { added: number; updated: number; skipped: string[]; createdValues: string[] } }>('/api/allocation/import', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(input) }),
   rebalance: (query: string) => request<RebalanceView>(`/api/allocation/rebalance${query}`),
-  allocationStarter: () => request<{ plan: Plan }>('/api/allocation/starter', { method: 'POST' }),
+  allocationStarter: () => request<{ plan: Plan }>('/api/allocation/starter', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' }),
   setInvestmentHidden: (id: string, hidden: boolean) =>
     request<{ ok: true }>(`/api/investments/${encodeURIComponent(id)}`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ hidden }) }),
   setInvestmentCost: (id: string, cost: number | null) =>
