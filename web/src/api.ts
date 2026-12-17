@@ -262,6 +262,8 @@ export const api = {
   allocationReports: () => request<{ reports: ReportSummary[] }>('/api/allocation/reports'),
   allocationReport: (id: string) => request<{ summary: ReportSummary; review: ReportReview }>(`/api/allocation/reports/${encodeURIComponent(id)}`),
   applyAllocationReport: (id: string, input: { sections: string[]; removeAssetIds?: string[] }) => request<ApplyOutcome>(`/api/allocation/reports/${encodeURIComponent(id)}/apply`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(input) }),
+  editAllocationReport: (id: string, input: { classes?: Array<{ name: string; targetPct: number; capPct: number | null; minWealth: number | null }>; assets?: Array<{ className: string; code: string; segment: string | null; status: string; weightPct: number | null }>; slices?: Array<{ kind: 'indexer' | 'issuer'; name: string; targetPct: number | null }> }) =>
+    request<{ review: ReportReview }>(`/api/allocation/reports/${encodeURIComponent(id)}`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(input) }),
   compareAllocationReports: (from: string, to: string) => request<ReportComparison>(`/api/allocation/reports/compare${query({ from, to })}`),
   allocationReportTimeline: () => request<{ points: TimelinePoint[] }>('/api/allocation/reports/timeline'),
   deleteAllocationReport: (id: string) => request<Record<string, never>>(`/api/allocation/reports/${encodeURIComponent(id)}`, { method: 'DELETE' }),

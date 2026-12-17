@@ -424,6 +424,8 @@ export interface Store {
   /** The saved analyses, newest first. */
   listAllocationReports(): StoredAllocationReport[];
   getAllocationReport(id: string): StoredAllocationReport | null;
+  /** Replaces what was read from an analysis, after the owner corrected it. Returns false when there is no such analysis. */
+  updateAllocationReportData(id: string, data: string): boolean;
   /** Records that the owner applied these sections of an analysis to the plan. Sections applied before stay in the list. */
   markAllocationReportApplied(id: string, at: string, sections: string[]): void;
   deleteAllocationReport(id: string): boolean;
