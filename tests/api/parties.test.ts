@@ -80,6 +80,17 @@ test('money from the owner\'s own document is a move between own accounts when t
   assert.equal(byId.get('yield')?.role, null);
 });
 
+test('a piggy bank redemption is not read as money put in, even though the source lists it as a credit', async () => {
+  const { cashFlow } = await import('../../src/api/views.ts');
+  const piggy = (id: string, amount: number, operationType: string) => pluggyRaw(id, amount, OWNER, OWNER, { description: 'Fintech_Payment_optimization_piggybank', operationType, date: '2026-10-21T12:00:00Z' });
+  const store = seeded([piggy('in', 2500, 'APLICACAO_FINANCEIRA'), piggy('out', 5000, 'RESGATE_APLIC_FINANCEIRA')]);
+  const byId = new Map(effectiveTransactions(store).map((t) => [t.id, t]));
+  assert.deepEqual([byId.get('in')?.role, byId.get('in')?.title], ['investment', 'Aporte no cofrinho']);
+  assert.deepEqual([byId.get('out')?.role, byId.get('out')?.title], ['investment', 'Resgate do cofrinho']);
+  const flow = cashFlow(store, { from: '2026-10-21', to: '2026-10-21' } as never, NOW);
+  assert.deepEqual([flow.applied, flow.redeemed], [250000, 500000]);
+});
+
 test('a person is named by the document: a Pix with no name in its text gets the name used elsewhere', () => {
   const byId = new Map(effectiveTransactions(seeded()).map((t) => [t.id, t]));
   assert.equal(byId.get('o3')?.counterparty?.name?.toLowerCase(), 'maria souza');
