@@ -5,6 +5,7 @@ import type { AiRunReply } from '../../src/ai/job.ts';
 import type { AiView, Decision, DecisionStatus, Suggestion } from '../../src/api/ai.ts';
 import type { IncomeItem } from '../../src/store/store.ts';
 import type { LoansView } from '../../src/api/loans.ts';
+import type { AllocationView, Plan } from '../../src/api/allocation.ts';
 import type { ForecastView } from '../../src/api/forecast.ts';
 import type { Candidate, CategoryRow } from '../../src/api/mutations.ts';
 import type { Cycle } from '../../src/api/cycles.ts';
@@ -39,6 +40,7 @@ export type { AuvpApplyResult, AuvpTagsState, TagPlanSummary };
 export type { AccountPreview, AccountPreviewLine, ApplyResult, BillImportView, BillPreview, ImageOnly, PreviewLine };
 
 export type { InvestmentsView, PositionRow, InvestmentMonth } from '../../src/api/investments.ts';
+export type { AllocationView, Plan, PlanClass, PlanDimension, PlanValue, ClassView, DimensionView, ValueView, PositionAssignment, ContributionPlan, ClassPlan, Orientation, PositionChoice } from '../../src/api/allocation.ts';
 export type { LoansView, LoanView, BankLoan, DetectedLoan, OverdraftView, LoanInstallment, InstallmentStatus } from '../../src/api/loans.ts';
 export type { CommitmentsView, ConnectionsView, AiOptionsView, BillCheckView, RuleSuggestion, AnalystReply, ChatConversation, ChatMessage, ChangeView, ChatMessageView, GoalView, CalendarView, CalendarDay, OutlookView, RecurringItem, TrendView, CompareView, NetWorthView, BudgetLine, BudgetsView, SuggestionLine, ImportReport, Rule, RuleConditions, RulePreview, RuleRow, AiView, Decision, DecisionStatus, ForecastView, Suggestion, InstallmentPurchase, InstallmentSlot, Candidate, BalancesView, BillsView, CardsView, CashFlowView, CategoryRow, Cycle, ExplorerResult, FreshnessView, InstallmentsView, Device, Layout, LayoutItem, SpendingView, TransactionDetail, WidgetId };
 
@@ -243,6 +245,9 @@ export const api = {
   spendingTrend: (months: number) => request<TrendView>(`/api/spending/trend${query({ months })}`),
   netWorth: () => request<NetWorthView>('/api/networth'),
   investments: () => request<InvestmentsView>('/api/investments'),
+  allocation: (amount?: number) => request<AllocationView & { config: Plan }>(`/api/allocation${amount ? `?amount=${amount}` : ''}`),
+  saveAllocation: (plan: Plan) => request<{ plan: Plan }>('/api/allocation', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(plan) }),
+  allocationStarter: () => request<{ plan: Plan }>('/api/allocation/starter', { method: 'POST' }),
   setInvestmentHidden: (id: string, hidden: boolean) =>
     request<{ ok: true }>(`/api/investments/${encodeURIComponent(id)}`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ hidden }) }),
   setInvestmentCost: (id: string, cost: number | null) =>

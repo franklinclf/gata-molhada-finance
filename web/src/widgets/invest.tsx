@@ -252,6 +252,7 @@ export function InvAllocWidget({ now, hidden, config, setConfig }: WidgetProps) 
   return (
     <Widget
       title="Alocação"
+      to={{ page: 'allocation' }}
       now={now}
       loading={loading && !data}
       error={error}

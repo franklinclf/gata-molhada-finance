@@ -1331,3 +1331,36 @@ input[type='checkbox']:indeterminate::before { transform: scale(1); clip-path: p
 /* The "repeat" checkbox of a budget line keeps the size of a checkbox: the full-width rule is for the limit field. */
 .budget-edit input[type='checkbox'] { flex: none; min-width: 0; }
 .budget-edit .switch { flex: 1 1 auto; min-width: 0; }
+
+/* Alocação e metas */
+.target-bar { position: relative; flex: 0 0 120px; height: 10px; border-radius: var(--radius-pill); background: var(--track); overflow: visible; }
+.target-bar > i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: var(--radius-pill); background: var(--accent); }
+.target-bar > b { position: absolute; top: -3px; bottom: -3px; width: 2px; margin-left: -1px; background: var(--text); border-radius: 1px; }
+.alloc-classes { gap: 6px; }
+.alloc-class { background: var(--card-2); border-radius: 16px; padding: 4px 8px; display: block; }
+.alloc-head { display: flex; align-items: center; gap: 12px; width: 100%; background: none; border: 0; padding: 8px 4px; color: inherit; font: inherit; text-align: left; cursor: pointer; flex-wrap: wrap; }
+.alloc-head .grow { min-width: 120px; }
+.alloc-num { white-space: nowrap; min-width: 92px; text-align: right; }
+.alloc-money { white-space: nowrap; min-width: 84px; text-align: right; }
+.alloc-body { padding: 4px 4px 10px; display: flex; flex-direction: column; gap: 8px; }
+.alloc-dim h4 { margin: 6px 0 2px; font-size: 13px; color: var(--muted); }
+.alloc-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 3px 0; }
+.alloc-row .grow { min-width: 110px; }
+.alloc-editor { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 12px; }
+.alloc-edit { background: var(--card-2); border-radius: 16px; padding: 12px; display: flex; flex-direction: column; gap: 10px; }
+.alloc-edit-head { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; }
+.alloc-edit-head .field { min-width: 110px; }
+.alloc-edit-head .field.grow { flex: 1 1 180px; }
+.alloc-edit-flags { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.alloc-edit-dim { border-left: 2px solid var(--track); padding-left: 12px; display: flex; flex-direction: column; gap: 8px; }
+.alloc-edit-values { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.alloc-edit-values li { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.alloc-edit-values input.grow { flex: 1 1 140px; min-width: 0; }
+.alloc-edit-values input.short { width: 84px; }
+.alloc-edit-values input.aliases { flex: 1 1 160px; min-width: 0; }
+.alloc-selects { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
+.alloc-positions > li { flex-wrap: wrap; gap: 8px 12px; align-items: center; }
+.target-bar { flex: none; width: 120px; }
+.alloc-num { width: 118px; min-width: 118px; }
+.alloc-money { width: 96px; min-width: 96px; }
+.alloc-head > .badge, .alloc-row > .badge { min-width: 128px; text-align: center; }

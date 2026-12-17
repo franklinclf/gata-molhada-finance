@@ -8,6 +8,7 @@ import { AccountsPage } from './pages/accounts.tsx';
 import { CardsPage } from './pages/cards.tsx';
 import { Palette } from './Palette.tsx';
 import { ChatPage } from './pages/chat.tsx';
+import { AllocationPage } from './pages/allocation.tsx';
 import { GoalsPage } from './pages/goals.tsx';
 import { CalendarPage } from './pages/calendar.tsx';
 import { BudgetsPage } from './pages/budgets.tsx';
@@ -119,7 +120,7 @@ export function App() {
   const toolsButton = useRef<HTMLButtonElement>(null);
   const route = useRoute();
   const nav = useNavOrder();
-  const section = route.page === 'cashflow' || route.page === 'networth' ? 'accounts' : route.page === 'status' ? 'settings' : route.page;
+  const section = route.page === 'cashflow' || route.page === 'networth' ? 'accounts' : route.page === 'allocation' ? 'investments' : route.page === 'status' ? 'settings' : route.page;
   // "Mais" names the page open behind it, so it is clear where you are; the probe measures it with the longest name.
   const hiddenNow = (fit: number) => nav.items.slice(fit).find(([id]) => id === section);
   const longest = nav.items.reduce((a, [, label]) => (label.length > a.length ? label : a), '');
@@ -194,7 +195,7 @@ export function App() {
 
   const tx = route.params.get('tx');
   const onDashboard = route.page === '' || route.page === 'dashboard' || route.page === 'investments';
-  const inMore = MORE.some(([id]) => id === (route.page === 'cashflow' || route.page === 'networth' ? 'accounts' : route.page));
+  const inMore = MORE.some(([id]) => id === (route.page === 'cashflow' || route.page === 'networth' ? 'accounts' : route.page === 'allocation' ? 'investments' : route.page));
   let page;
   switch (route.page) {
     case 'transactions':
@@ -223,6 +224,9 @@ export function App() {
       break;
     case 'accounts':
       page = <AccountsPage route={route} now={now} hidden={hidden} />;
+      break;
+    case 'allocation':
+      page = <AllocationPage now={now} hidden={hidden} />;
       break;
     case 'investments':
       page = <Dashboard key="investments" page="investments" hidden={hidden} now={now} editing={tools || (more && custom)} />;

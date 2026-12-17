@@ -15,6 +15,7 @@ import type { Store } from '../../src/store/store.ts';
 import { addDays, addMonthsToDay } from '../../src/api/cycles.ts';
 import { localDay } from '../../src/core/time.ts';
 import { saveIncome } from '../../src/api/income.ts';
+import { savePlan } from '../../src/api/allocation.ts';
 
 /**
  * Invented but realistic data, so the screens can be looked at without the real database or a running server.
@@ -174,6 +175,20 @@ export function buildFixtures(now = new Date(), variant: FixtureVariant = 'defau
     position('p5', 'Ação Exemplo ABCD3', 'EQUITY', 'STOCK', 214000, null),
     position('p6', 'Tesouro Prefixado 2027', 'FIXED_INCOME', 'TREASURY', 130000, 125000, { institution: 'Banco Exemplo', referenceDate: addDays(today, -90), dueDate: addDays(today, 250) }),
   ], at);
+  // An invented division of the portfolio: classes with targets, and sectors and indexers inside them.
+  savePlan(store, {
+    classes: [
+      { id: 'reserva1', name: 'Reserva de emergência', targetPct: 0, outside: true },
+      { id: 'rendafx1', name: 'Renda Fixa', targetPct: 40, autoKind: 'Renda fixa', dimensions: [
+        { id: 'indexa01', name: 'Indexador', auto: 'indexer', values: [{ id: 'ipca0001', name: 'IPCA+', targetPct: 40, aliases: [] }, { id: 'cdi00001', name: 'CDI (pós-fixado)', targetPct: 30, aliases: ['CDI', 'Selic'] }, { id: 'pref0001', name: 'Prefixado', targetPct: 30, aliases: [] }] },
+      ] },
+      { id: 'acoes001', name: 'Ações Brasil', targetPct: 25, autoKind: 'Ações', dimensions: [{ id: 'setor001', name: 'Setor', values: [{ id: 'bancos01', name: 'Bancos', targetPct: 50, aliases: [] }, { id: 'energia1', name: 'Energia', targetPct: 50, aliases: [] }] }] },
+      { id: 'intern01', name: 'Internacional', targetPct: 25, minWealth: 10_000_000, autoKind: 'BDRs' },
+      { id: 'fiis0001', name: 'Fundos Imobiliários', targetPct: 5, autoKind: 'Fundos imobiliários' },
+      { id: 'cripto01', name: 'Criptoativos', targetPct: 5, capPct: 5 },
+    ],
+    positions: { 'pluggy:p3': { classId: 'reserva1' }, 'pluggy:p5': { values: { setor001: 'bancos01' } } },
+  }, now);
   addAsset(store, { name: 'Tesouro Direto', kind: 'asset', value: 1850000, day: addDays(today, -40) }, now);
   addAsset(store, { name: 'Financiamento do carro', kind: 'liability', value: 2400000, day: addDays(today, -40) }, now);
   createGoal(store, { name: 'Reserva de emergência', target: 3000000, track: 'manual', saved: 1200000, targetDay: addDays(today, 240) }, now);
@@ -293,6 +308,7 @@ function screenResponses(store: Store, now: Date, pick: { detailId: string | nul
     '/api/budgets': call('/api/budgets'),
     '/api/networth': call('/api/networth'),
     '/api/investments': call('/api/investments'),
+    '/api/allocation': call('/api/allocation'),
     '/api/goals': call('/api/goals'),
     '/api/chat/status': { available: true },
     '/api/chat/conversations': conversations,
@@ -351,7 +367,7 @@ function emptyFixtures(now: Date): Fixtures {
   const range = monthRange(now);
   const before = previousMonth(range.from);
   const call = (path: string, query = '') => apiRoute('GET', path, new URLSearchParams(query), store, now, '')?.body;
-  const paths = ['/api/layout', '/api/balances', '/api/cards', '/api/cards/bills', '/api/cards/forecast', '/api/installments', '/api/freshness', '/api/connections', '/api/commitments', '/api/bill-check', '/api/rules', '/api/budgets', '/api/networth', '/api/investments', '/api/goals', '/api/chat/conversations', '/api/calendar', '/api/findings', '/api/categories', '/api/accounts', '/api/ai', '/api/income', '/api/rules/suggestions', '/api/budgets/suggestions'];
+  const paths = ['/api/layout', '/api/balances', '/api/cards', '/api/cards/bills', '/api/cards/forecast', '/api/installments', '/api/freshness', '/api/connections', '/api/commitments', '/api/bill-check', '/api/rules', '/api/budgets', '/api/networth', '/api/investments', '/api/allocation', '/api/goals', '/api/chat/conversations', '/api/calendar', '/api/findings', '/api/categories', '/api/accounts', '/api/ai', '/api/income', '/api/rules/suggestions', '/api/budgets/suggestions'];
   const responses: Record<string, unknown> = Object.fromEntries(paths.map((p) => [p, call(p)]));
   Object.assign(responses, {
     '/api/layout?device=desktop': call('/api/layout', 'device=desktop'),

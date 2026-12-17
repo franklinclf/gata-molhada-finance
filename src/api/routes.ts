@@ -10,6 +10,7 @@ import { forecast } from './forecast.ts';
 import { ESTIMATED_PREFIX, estimatedDetail, installments } from './installments.ts';
 import { createGoal, deleteGoal, listGoals, updateGoal, type GoalResult } from './goals.ts';
 import { calendar } from './calendar.ts';
+import { allocationView, MAX_PLAN_AMOUNT, readPlan, savePlan, starterPlan, type AllocationResult } from './allocation.ts';
 import { commitmentsView, createCommitment, deleteCommitment, updateCommitment, type CommitmentResult } from './commitments.ts';
 import { add as addConn, change as changeConn, connectionsView, remove as removeConn } from './connections.ts';
 import { outlook } from './outlook.ts';
@@ -306,6 +307,26 @@ export function apiRoute(method: string, pathname: string, params: URLSearchPara
       const loanId = numericId(id);
       if (parts.length !== 3 || !Number.isInteger(loanId)) return null;
       return method === 'DELETE' ? asResult(deleteLoan(store, loanId, now)) : methodNotAllowed();
+    }
+    case 'allocation': {
+      const asResult = <T,>(r: AllocationResult<T>): ApiResult => (r.ok ? { status: 200, body: r.value } : { status: r.status, body: { error: r.error } });
+      if (parts.length === 2) {
+        if (method === 'GET') {
+          const raw = params.get('amount');
+          const amount = raw === null || raw === '' ? null : Number(raw);
+          if (amount !== null && (!Number.isInteger(amount) || amount <= 0 || amount > MAX_PLAN_AMOUNT)) return badRequest('amount must be whole cents above zero');
+          return { status: 200, body: { ...allocationView(store, now, amount), config: readPlan(store) } };
+        }
+        if (method !== 'PUT') return methodNotAllowed();
+        const input = parseBody(body);
+        return input ? asResult(savePlan(store, input, now)) : badRequest('body must be { classes, positions }');
+      }
+      if (parts.length === 3 && id === 'starter') {
+        if (method !== 'POST') return methodNotAllowed();
+        if (readPlan(store).classes.length > 0) return { status: 409, body: { error: 'there is already a plan' } };
+        return asResult(savePlan(store, starterPlan(), now));
+      }
+      return null;
     }
     case 'investments': {
       if (parts.length === 2) return method === 'GET' ? { status: 200, body: investmentsView(store, now, opts) } : methodNotAllowed();
