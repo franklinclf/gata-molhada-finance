@@ -314,6 +314,7 @@ function screenResponses(store: Store, now: Date, pick: { detailId: string | nul
     '/api/networth': call('/api/networth'),
     '/api/investments': call('/api/investments'),
     '/api/allocation': call('/api/allocation'),
+    '/api/allocation/reports': { reports: [{ id: 'rep1', importedAt: '2026-11-04T12:00:00Z', month: '2026-11', baseDay: '2026-11-03', profile: 'Moderado | Acumulação', wealth: 20000000, appliedAt: '2026-11-04T12:05:00Z', appliedSections: ['classes', 'assets'], classes: 4, assets: 7 }] },
     '/api/allocation/rebalance': call('/api/allocation/rebalance', 'months=36&monthly=200000'),
     '/api/goals': call('/api/goals'),
     '/api/chat/status': { available: true },

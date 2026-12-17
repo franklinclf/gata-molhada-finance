@@ -1,8 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
-import { readReportFile, reviewReport } from '../../src/api/allocation-report.ts';
-import { savePlan, type Plan } from '../../src/api/allocation.ts';
+import { applyReport, readReportFile, reviewReport, reviewSaved } from '../../src/api/allocation-report.ts';
+import { readPlan, savePlan, type Plan } from '../../src/api/allocation.ts';
+import { apiRoute } from '../../src/api/routes.ts';
 import { parsePortfolioReportLines } from '../../src/pdf/portfolio-report.ts';
 import { openSqliteStore } from '../../src/store/sqlite-store.ts';
 import { REPORT_LINES } from '../pdf/portfolio-report-fixture.ts';
@@ -69,18 +70,107 @@ test('reviewing writes nothing', () => {
   assert.equal(s.getSetting('allocation_plan'), null);
 });
 
-test('the upload reads a report PDF and refuses other files with a clear message', () => {
+const pdfOfReport = () => {
   const page = new Page();
   REPORT_LINES.forEach((line, index) => page.put(40, 800 - index * 12, line));
-  const ok = readReportFile(store(), pdfOf([page]));
+  return pdfOf([page]);
+};
+
+test('the upload reads a report PDF, keeps the figures only, and refuses other files with a clear message', () => {
+  const s = store();
+  const ok = readReportFile(s, pdfOfReport(), NOW);
   assert.ok(ok.ok);
-  assert.equal(ok.value.classes.length, 4);
-  assert.ok(!JSON.stringify(ok.value).includes('Fulano'), 'the client name never leaves the reader');
+  assert.equal(ok.value.review.classes.length, 4);
+  const saved = s.listAllocationReports();
+  assert.equal(saved.length, 1);
+  assert.equal(saved[0]!.id, ok.value.id);
+  assert.ok(!saved[0]!.data.includes('Fulano'), 'the client name is never kept');
+  assert.equal(s.getSetting('allocation_plan'), null, 'reading does not touch the plan');
   const other = new Page();
   other.put(40, 800, 'Fatura do cartão');
-  const refused = readReportFile(store(), pdfOf([other]));
+  const refused = readReportFile(s, pdfOf([other]), NOW);
   assert.deepEqual(refused.ok ? null : [refused.status, refused.error], [422, 'unknown_layout']);
-  const notPdf = readReportFile(store(), new Uint8Array([1, 2, 3]));
+  const notPdf = readReportFile(s, new Uint8Array([1, 2, 3]), NOW);
   assert.deepEqual(notPdf.ok ? null : [notPdf.status, notPdf.error], [422, 'unreadable_pdf']);
-  assert.equal(readReportFile(store(), new Uint8Array()).ok, false);
+  assert.equal(readReportFile(s, new Uint8Array(), NOW).ok, false);
+  assert.equal(s.listAllocationReports().length, 1, 'a refused file leaves nothing behind');
+});
+
+const upload = (s: ReturnType<typeof store>) => {
+  const r = readReportFile(s, pdfOfReport(), NOW);
+  assert.ok(r.ok);
+  return r.value.id;
+};
+
+test('applying by section changes only that section and records what was applied', () => {
+  const s = store();
+  assert.ok(savePlan(s, PLAN, NOW).ok);
+  const id = upload(s);
+  const classesOnly = applyReport(s, id, { sections: ['classes'] }, NOW);
+  assert.ok(classesOnly.ok);
+  assert.equal(classesOnly.value.applied.classes, 2, 'two classes are new, two were the same');
+  const plan = readPlan(s);
+  assert.deepEqual(plan.classes.map((c) => c.name), ['Renda Fixa', 'Ações Brasil', 'Fundos Imobiliários', 'Internacional']);
+  assert.deepEqual(plan.classes.find((c) => c.name === 'Internacional')!.minWealth, 30000000);
+  assert.equal(plan.classes.find((c) => c.name === 'Fundos Imobiliários')!.autoKind, 'Fundos imobiliários');
+  assert.equal(plan.assets!.length, 2, 'assets were not part of it');
+  assert.equal(plan.classes.find((c) => c.id === 'cfix')!.dimensions[0]!.values[0]!.targetPct, 40, 'nor were the targets of the values');
+  assert.deepEqual(s.getAllocationReport(id)!.appliedSections, ['classes']);
+});
+
+test('applying values and assets sets targets, weights and sectors, and takes out only the assets the owner marked', () => {
+  const s = store();
+  assert.ok(savePlan(s, PLAN, NOW).ok);
+  const id = upload(s);
+  assert.ok(applyReport(s, id, { sections: ['classes'] }, NOW).ok);
+  const done = applyReport(s, id, { sections: ['values', 'assets'], removeAssetIds: ['zzzz'] }, NOW);
+  assert.ok(done.ok, done.ok ? '' : done.error);
+  const plan = readPlan(s);
+  const acoes = plan.classes.find((c) => c.name === 'Ações Brasil')!;
+  const sector = acoes.dimensions.find((d) => d.name === 'Setor')!;
+  assert.deepEqual(sector.values.map((v) => [v.name, v.targetPct]), [['Bancos', 50], ['Motores e Compressores', 30], ['Energia', 20], ['Seguros', null]]);
+  const rf = plan.classes.find((c) => c.name === 'Renda Fixa')!;
+  assert.deepEqual(rf.dimensions.find((d) => d.auto === 'indexer')!.values.map((v) => [v.name, v.targetPct]), [['Pós-fixado', 50], ['Inflação', 50]]);
+  assert.deepEqual(rf.dimensions.find((d) => d.auto === 'issuer')!.values.map((v) => v.name), ['Bancos grandes', 'Bancos médios']);
+  const asset = (code: string) => plan.assets!.find((a) => a.code === code)!;
+  assert.deepEqual([asset('AAAA3').status, asset('AAAA3').weightPct, asset('CCCC3').status, asset('CCCC3').weightPct], ['recommended', 50, 'avoid', null]);
+  assert.equal(asset('AAAA3').values[sector.id], sector.values[0]!.id);
+  assert.equal(plan.assets!.some((a) => a.code === 'ZZZZ3'), false);
+  assert.deepEqual(done.value.applied, { classes: 0, values: 9, assets: 7, removed: 1 });
+  assert.deepEqual(s.getAllocationReport(id)!.appliedSections, ['classes', 'values', 'assets']);
+  // A second pass has nothing left to do.
+  const again = reviewSaved(s, id);
+  assert.ok(again.ok);
+  assert.equal([...again.value.review.classes, ...again.value.review.assets].every((x) => x.change === 'same'), true);
+});
+
+test('apply refuses what it should and leaves the plan alone', () => {
+  const s = store();
+  assert.ok(savePlan(s, PLAN, NOW).ok);
+  const id = upload(s);
+  const before = s.getSetting('allocation_plan');
+  const code = (r: ReturnType<typeof applyReport>) => (r.ok ? 200 : r.status);
+  assert.equal(code(applyReport(s, 'nope', { sections: ['classes'] }, NOW)), 404);
+  assert.equal(code(applyReport(s, id, { sections: [] }, NOW)), 400);
+  assert.equal(code(applyReport(s, id, { sections: ['other'] }, NOW)), 400);
+  assert.equal(code(applyReport(s, id, null, NOW)), 400);
+  assert.equal(code(applyReport(s, id, { sections: ['classes'], removeAssetIds: ['aaaa'] }, NOW)), 400, 'removing needs the assets section');
+  assert.equal(code(applyReport(s, id, { sections: ['assets'], removeAssetIds: ['aaaa'] }, NOW)), 400, 'aaaa is in the report, it is not left out');
+  assert.equal(s.getSetting('allocation_plan'), before);
+  assert.deepEqual(s.getAllocationReport(id)!.appliedSections, []);
+});
+
+test('the routes list, review, apply and delete a saved report', () => {
+  const s = store();
+  const id = upload(s);
+  const call = (method: string, path: string, body?: unknown) => apiRoute(method, path, new URLSearchParams(), s, NOW, body === undefined ? '' : JSON.stringify(body));
+  const list = call('GET', '/api/allocation/reports');
+  assert.equal(list?.status, 200);
+  assert.deepEqual((list!.body as { reports: Array<{ id: string; classes: number; assets: number }> }).reports.map((r) => [r.id, r.classes, r.assets]), [[id, 4, 7]]);
+  assert.equal(call('GET', `/api/allocation/reports/${id}`)?.status, 200);
+  assert.equal(call('POST', `/api/allocation/reports/${id}/apply`, { sections: ['classes'] })?.status, 200);
+  assert.equal(call('GET', '/api/allocation/reports/nope')?.status, 404);
+  assert.equal(call('DELETE', `/api/allocation/reports/${id}`)?.status, 200);
+  assert.equal(call('DELETE', `/api/allocation/reports/${id}`)?.status, 404);
+  assert.equal(call('PUT', '/api/allocation/reports')?.status, 405);
 });
