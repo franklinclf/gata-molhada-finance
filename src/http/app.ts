@@ -3,6 +3,7 @@ import type { AssertionInput, RegistrationInput } from '../auth/webauthn.ts';
 import { transactionsCsv, type CsvStyle } from '../api/export.ts';
 import { explore } from '../api/explorer.ts';
 import { apiRoute, parseExplorer } from '../api/routes.ts';
+import { readReportFile } from '../api/allocation-report.ts';
 import { readBillFile } from '../api/bill-import.ts';
 import { SourceHttpError } from '../core/http.ts';
 import { localDay } from '../core/time.ts';
@@ -235,10 +236,15 @@ export function handle(request: AppRequest, deps: AppDeps): RouteResult {
   if (pathname.startsWith('/api/')) {
     if (!authenticated) return done(json(401, { error: 'unauthorized' }));
     // A statement upload is the one body that is not JSON. application/pdf is not a type a cross-site form can send either.
-    const upload = method === 'POST' && pathname === '/api/bill-files';
+    const reportUpload = method === 'POST' && pathname === '/api/allocation/reports';
+    const upload = (method === 'POST' && pathname === '/api/bill-files') || reportUpload;
     const contentType = (request.headers['content-type'] ?? '').toLowerCase();
     if ((method === 'POST' || method === 'PUT') && !contentType.startsWith(upload ? 'application/pdf' : 'application/json')) {
       return done(json(415, { error: 'unsupported_media_type' }));
+    }
+    if (reportUpload) {
+      const result = readReportFile(deps.store, request.bytes ?? new Uint8Array());
+      return done(result.ok ? json(200, result.value) : json(result.status, { error: result.error, message: result.message }));
     }
     if (upload) {
       // The file name in ?name= is for display in the browser only: it is not read, stored or logged here. The body arrives as bytes (see LARGE_BODIES in server.ts).

@@ -120,7 +120,7 @@ export interface BillImportView {
 
 // --- reading -------------------------------------------------------------------------------------------------------
 
-const PDF_MESSAGES: Record<PdfError['code'], string> = {
+export const PDF_MESSAGES: Record<PdfError['code'], string> = {
   not_pdf: 'O arquivo não é um PDF.',
   encrypted: 'O PDF está protegido por senha. Salve uma cópia sem senha e envie de novo.',
   unsupported: 'O PDF usa um formato interno que o leitor do app não entende.',
