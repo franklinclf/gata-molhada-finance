@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
-import { applyReport, readReportFile, reviewReport, reviewSaved } from '../../src/api/allocation-report.ts';
+import { applyReport, compareReports, readReportFile, reportTimeline, reviewReport, reviewSaved } from '../../src/api/allocation-report.ts';
 import { readPlan, savePlan, type Plan } from '../../src/api/allocation.ts';
 import { apiRoute } from '../../src/api/routes.ts';
 import { parsePortfolioReportLines } from '../../src/pdf/portfolio-report.ts';
@@ -173,4 +173,30 @@ test('the routes list, review, apply and delete a saved report', () => {
   assert.equal(call('DELETE', `/api/allocation/reports/${id}`)?.status, 200);
   assert.equal(call('DELETE', `/api/allocation/reports/${id}`)?.status, 404);
   assert.equal(call('PUT', '/api/allocation/reports')?.status, 405);
+});
+
+test('two reports are compared by class and by asset, and the timeline lists the class figures of each', () => {
+  const s = store();
+  const first = upload(s);
+  const changed = REPORT_LINES.map((l) => l.replace('R$ 100.000,00 50,0% 53,3% Continuar aportando', 'R$ 90.000,00 45,0% 53,3% Continuar aportando')).filter((l) => !l.startsWith('HHHH11')).map((l) => l.replace('GGGG11 Papel R$ 15.000,00 37,5% Fora da carteira Parar de aportar', 'GGGG11 Papel R$ 15.000,00 37,5% Lista aprovada Continuar aportando'));
+  const page = new Page();
+  changed.forEach((line, index) => page.put(40, 800 - index * 12, line));
+  const later = readReportFile(s, pdfOf([page]), new Date('2026-12-17T10:00:00Z'));
+  assert.ok(later.ok);
+  const result = compareReports(s, first, later.value.id);
+  assert.ok(result.ok);
+  const rf = result.value.classes.find((c) => c.name === 'Renda Fixa')!;
+  assert.deepEqual([rf.from?.pct, rf.to?.pct, rf.to?.targetPct], [50, 45, 53.3]);
+  const byCode = new Map(result.value.assets.map((a) => [a.code, a]));
+  assert.deepEqual(byCode.get('HHHH11')?.change, 'removed');
+  assert.deepEqual([byCode.get('GGGG11')?.change, byCode.get('GGGG11')?.from?.status, byCode.get('GGGG11')?.to?.status], ['status', 'avoid', 'approved']);
+  assert.equal(result.value.unchangedAssets + result.value.assets.length >= 7, true);
+  assert.equal(compareReports(s, first, first).ok, false);
+  assert.equal(compareReports(s, first, 'nope').ok, false);
+  const timeline = reportTimeline(s);
+  assert.equal(timeline.length, 2);
+  assert.deepEqual(timeline.map((p) => p.classes.find((c) => c.name === 'Renda Fixa')!.pct).sort(), [45, 50]);
+  const call = apiRoute('GET', '/api/allocation/reports/compare', new URLSearchParams({ from: first, to: later.value.id }), s, NOW, '');
+  assert.equal(call?.status, 200);
+  assert.equal(apiRoute('GET', '/api/allocation/reports/timeline', new URLSearchParams(), s, NOW, '')?.status, 200);
 });

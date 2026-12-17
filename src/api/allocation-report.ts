@@ -399,3 +399,84 @@ function trimOver100(dimension: PlanDimension): void {
   const largest = dimension.values.reduce((a, b) => ((b.targetPct ?? 0) > (a.targetPct ?? 0) ? b : a));
   largest.targetPct = Math.round(((largest.targetPct ?? 0) - (sum - 100)) * 100) / 100;
 }
+
+export interface ClassPoint {
+  value: number;
+  pct: number;
+  targetPct: number;
+}
+
+export interface ClassComparison {
+  name: string;
+  from: ClassPoint | null;
+  to: ClassPoint | null;
+}
+
+export interface AssetComparison {
+  className: string;
+  code: string;
+  change: 'added' | 'removed' | 'status' | 'weight';
+  from: { status: ReportAsset['status']; weightPct: number | null } | null;
+  to: { status: ReportAsset['status']; weightPct: number | null } | null;
+}
+
+export interface ReportComparison {
+  from: ReportSummary;
+  to: ReportSummary;
+  classes: ClassComparison[];
+  /** Only what differs: assets that came in or went out, changed status, or changed weight. */
+  assets: AssetComparison[];
+  unchangedAssets: number;
+}
+
+const pointOf = (c: ParsedReport['classes'][number] | undefined): ClassPoint | null => (c ? { value: c.value, pct: c.pct, targetPct: c.targetPct } : null);
+
+/** What changed from one saved report to another: each class (share and target) and each asset that came in, went out or changed. */
+export function compareReports(store: Store, fromId: string, toId: string): AllocationResult<ReportComparison> {
+  const a = store.getAllocationReport(fromId);
+  const b = store.getAllocationReport(toId);
+  if (!a || !b) return { ok: false, status: 404, error: 'report not found' };
+  if (a.id === b.id) return { ok: false, status: 400, error: 'choose two different reports' };
+  const before = JSON.parse(a.data) as ParsedReport;
+  const after = JSON.parse(b.data) as ParsedReport;
+  const names = [...new Set([...before.classes, ...after.classes].map((c) => c.name))];
+  const classes = names.map((name) => ({
+    name,
+    from: pointOf(before.classes.find((c) => normalizeName(c.name) === normalizeName(name))),
+    to: pointOf(after.classes.find((c) => normalizeName(c.name) === normalizeName(name))),
+  }));
+  const key = (x: ReportAsset) => `${normalizeName(x.className)}:${x.code}`;
+  const shape = (x: ReportAsset | undefined) => (x ? { status: x.status, weightPct: x.status === 'recommended' ? x.weightPct : null } : null);
+  const was = new Map(before.assets.map((x) => [key(x), x]));
+  const is = new Map(after.assets.map((x) => [key(x), x]));
+  const assets: AssetComparison[] = [];
+  let unchanged = 0;
+  for (const k of new Set([...was.keys(), ...is.keys()])) {
+    const x = was.get(k);
+    const y = is.get(k);
+    const [from, to] = [shape(x), shape(y)];
+    const ref = (y ?? x)!;
+    const change = !x ? 'added' : !y ? 'removed' : from!.status !== to!.status ? 'status' : !same(from!.weightPct, to!.weightPct) ? 'weight' : null;
+    if (change === null) unchanged += 1;
+    else assets.push({ className: ref.className, code: ref.code, change, from, to });
+  }
+  assets.sort((p, q) => p.className.localeCompare(q.className) || p.code.localeCompare(q.code));
+  return { ok: true, value: { from: summaryOf(a), to: summaryOf(b), classes, assets, unchangedAssets: unchanged } };
+}
+
+export interface TimelinePoint {
+  id: string;
+  month: string | null;
+  baseDay: string | null;
+  wealth: number | null;
+  classes: Array<{ name: string; pct: number; targetPct: number }>;
+}
+
+/** The share and the target of each class in every saved report, oldest first: how the portfolio and the adviser's targets moved. */
+export function reportTimeline(store: Store): TimelinePoint[] {
+  return store
+    .listAllocationReports()
+    .map((r) => ({ r, parsed: JSON.parse(r.data) as ParsedReport }))
+    .sort((p, q) => (p.r.baseDay ?? p.r.importedAt).localeCompare(q.r.baseDay ?? q.r.importedAt))
+    .map(({ r, parsed }) => ({ id: r.id, month: r.month, baseDay: r.baseDay, wealth: r.wealth, classes: parsed.classes.map((c) => ({ name: c.name, pct: c.pct, targetPct: c.targetPct })) }));
+}

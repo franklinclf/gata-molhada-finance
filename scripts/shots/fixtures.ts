@@ -314,7 +314,14 @@ function screenResponses(store: Store, now: Date, pick: { detailId: string | nul
     '/api/networth': call('/api/networth'),
     '/api/investments': call('/api/investments'),
     '/api/allocation': call('/api/allocation'),
-    '/api/allocation/reports': { reports: [{ id: 'rep1', importedAt: '2026-11-04T12:00:00Z', month: '2026-11', baseDay: '2026-11-03', profile: 'Moderado | Acumulação', wealth: 20000000, appliedAt: '2026-11-04T12:05:00Z', appliedSections: ['classes', 'assets'], classes: 4, assets: 7 }] },
+    '/api/allocation/reports': { reports: [
+      { id: 'rep2', importedAt: '2026-12-04T12:00:00Z', month: '2026-12', baseDay: '2026-12-03', profile: 'Moderado | Acumulação', wealth: 21000000, appliedAt: null, appliedSections: [], classes: 4, assets: 8 },
+      { id: 'rep1', importedAt: '2026-11-04T12:00:00Z', month: '2026-11', baseDay: '2026-11-03', profile: 'Moderado | Acumulação', wealth: 20000000, appliedAt: '2026-11-04T12:05:00Z', appliedSections: ['classes', 'assets'], classes: 4, assets: 7 },
+    ] },
+    '/api/allocation/reports/timeline': { points: [
+      { id: 'rep1', month: '2026-11', baseDay: '2026-11-03', wealth: 20000000, classes: [{ name: 'Renda Fixa', pct: 50, targetPct: 53.3 }, { name: 'Ações Brasil', pct: 30, targetPct: 26.7 }] },
+      { id: 'rep2', month: '2026-12', baseDay: '2026-12-03', wealth: 21000000, classes: [{ name: 'Renda Fixa', pct: 52, targetPct: 53.3 }, { name: 'Ações Brasil', pct: 29, targetPct: 26.7 }] },
+    ] },
     '/api/allocation/rebalance': call('/api/allocation/rebalance', 'months=36&monthly=200000'),
     '/api/goals': call('/api/goals'),
     '/api/chat/status': { available: true },

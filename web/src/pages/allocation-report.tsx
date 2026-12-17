@@ -1,9 +1,10 @@
 import { useState } from 'preact/hooks';
 import { api } from '../api.ts';
-import type { ReportReview, ReportSummary } from '../api.ts';
+import type { ReportComparison, ReportReview, ReportSummary, TimelinePoint } from '../api.ts';
 import { Info } from '../Info.tsx';
 import { brl } from '../format.ts';
 import { useLoad } from '../hooks.ts';
+import { Select } from '../Select.tsx';
 import { invalidateData } from '../invalidate.ts';
 
 const num = (v: number): string => (Math.round(v * 100) / 100).toString().replace('.', ',');
@@ -114,6 +115,89 @@ function ReviewView({ review, hidden, busy, onApply }: { review: ReportReview; h
   );
 }
 
+function Comparison({ reports, hidden, onError }: { reports: ReportSummary[]; hidden: boolean; onError: (m: string) => void }) {
+  const ordered = [...reports].sort((a, b) => (a.baseDay ?? a.importedAt).localeCompare(b.baseDay ?? b.importedAt));
+  const [from, setFrom] = useState(ordered[ordered.length - 2]!.id);
+  const [to, setTo] = useState(ordered[ordered.length - 1]!.id);
+  const [result, setResult] = useState<ReportComparison | null>(null);
+  const timeline = useLoad(() => api.allocationReportTimeline(), [reports.length]);
+  const label = (r: ReportSummary) => `${monthOf(r.month)}${r.baseDay ? ` (${dayOf(r.baseDay)})` : ''}`;
+  const options = ordered.map((r) => ({ value: r.id, label: label(r) }));
+  const go = async () => {
+    try {
+      setResult(await api.compareAllocationReports(from, to));
+    } catch (e) {
+      onError(e instanceof Error ? e.message : 'Não foi possível comparar.');
+    }
+  };
+  const points: TimelinePoint[] = timeline.data?.points ?? [];
+  const names = [...new Set(points.flatMap((p) => p.classes.map((c) => c.name)))];
+  return (
+    <>
+      <h4>Comparar dois relatórios</h4>
+      <div class="loan-actions">
+        <Select ariaLabel="Relatório anterior" value={from} onChange={setFrom} options={options} />
+        <span class="muted">para</span>
+        <Select ariaLabel="Relatório novo" value={to} onChange={setTo} options={options} />
+        <button class="primary small" disabled={from === to} onClick={() => void go()}>Comparar</button>
+      </div>
+      {result && (
+        <>
+          <table class="table">
+            <thead><tr><th>Classe</th><th class="num">Atual antes</th><th class="num">Atual depois</th><th class="num">Meta antes</th><th class="num">Meta depois</th></tr></thead>
+            <tbody>
+              {result.classes.map((c) => (
+                <tr key={c.name}>
+                  <td>{c.name}</td>
+                  <td class="num">{pct(c.from?.pct ?? null)}</td>
+                  <td class="num">{pct(c.to?.pct ?? null)}</td>
+                  <td class="num">{pct(c.from?.targetPct ?? null)}</td>
+                  <td class="num">{pct(c.to?.targetPct ?? null)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          {result.from.wealth !== null && result.to.wealth !== null && <div class="muted">Patrimônio analisado: {brl(result.from.wealth, hidden)} → {brl(result.to.wealth, hidden)}.</div>}
+          {result.assets.length === 0 ? (
+            <div class="muted">Nenhum ativo mudou ({result.unchangedAssets} iguais).</div>
+          ) : (
+            <ul class="rows tall">
+              {result.assets.map((a) => (
+                <li key={`${a.className}${a.code}`}>
+                  <span class="grow clip"><strong>{a.code}</strong> <span class="muted">{a.className}</span></span>
+                  <span>{a.change === 'added' ? `entrou: ${STATUS[a.to!.status]}` : a.change === 'removed' ? `saiu: era ${STATUS[a.from!.status]}` : a.change === 'status' ? `${STATUS[a.from!.status]} → ${STATUS[a.to!.status]}` : `peso ${shift(a.from!.weightPct, a.to!.weightPct)}`}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </>
+      )}
+      {points.length >= 2 && (
+        <>
+          <h4>Atual e meta de cada classe, relatório a relatório</h4>
+          <div class="table-scroll">
+            <table class="table">
+              <thead><tr><th>Classe</th>{points.map((p) => <th key={p.id} class="num">{monthOf(p.month)}</th>)}</tr></thead>
+              <tbody>
+                {names.map((name) => (
+                  <tr key={name}>
+                    <td>{name}</td>
+                    {points.map((p) => {
+                      const c = p.classes.find((x) => x.name === name);
+                      return <td key={p.id} class="num">{c ? `${pct(c.pct)} / ${pct(c.targetPct)}` : '—'}</td>;
+                    })}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <div class="muted">Cada célula mostra o peso na carteira e a meta, os dois como o relatório trazia na data dele.</div>
+        </>
+      )}
+    </>
+  );
+}
+
 const sectionNames = (sections: string[]): string => sections.map((s) => SECTIONS.find(([key]) => key === s)?.[1] ?? s).join(', ');
 
 export function ReportPanel({ hidden, onApplied, onError }: { hidden: boolean; onApplied: (text: string) => void; onError: (m: string) => void }) {
@@ -188,6 +272,7 @@ export function ReportPanel({ hidden, onApplied, onError }: { hidden: boolean; o
               </li>
             ))}
           </ul>
+          {reports.length >= 2 && <Comparison reports={reports} hidden={hidden} onError={onError} />}
         </>
       )}
     </div>
