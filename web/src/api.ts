@@ -6,7 +6,7 @@ import type { AiView, Decision, DecisionStatus, Suggestion } from '../../src/api
 import type { IncomeItem } from '../../src/store/store.ts';
 import type { LoansView } from '../../src/api/loans.ts';
 import type { AllocationView, Plan } from '../../src/api/allocation.ts';
-import type { ApplyOutcome, ReportReview, ReportSummary } from '../../src/api/allocation-report.ts';
+import type { ApplyOutcome, ReportComparison, ReportReview, ReportSummary, TimelinePoint } from '../../src/api/allocation-report.ts';
 import type { RebalanceView } from '../../src/api/rebalance.ts';
 import type { Suggestion as FillSuggestion } from '../../src/ai/classify-positions.ts';
 import type { ForecastView } from '../../src/api/forecast.ts';
@@ -43,7 +43,7 @@ export type { AuvpApplyResult, AuvpTagsState, TagPlanSummary };
 export type { AccountPreview, AccountPreviewLine, ApplyResult, BillImportView, BillPreview, ImageOnly, PreviewLine };
 
 export type { InvestmentsView, PositionRow, InvestmentMonth } from '../../src/api/investments.ts';
-export type { ApplyOutcome, ReportReview, ReportSummary, ReviewAsset, ReviewClass, ReviewValue } from '../../src/api/allocation-report.ts';
+export type { ApplyOutcome, ReportComparison, TimelinePoint, ReportReview, ReportSummary, ReviewAsset, ReviewClass, ReviewValue } from '../../src/api/allocation-report.ts';
 export type { AllocationView, Plan, PlanClass, PlanDimension, PlanValue, ClassView, DimensionView, ValueView, PositionAssignment, ContributionPlan, ClassPlan, Orientation, PositionChoice, PlanAsset, AssetView, AttentionItem, AssetStatus } from '../../src/api/allocation.ts';
 export type { FillSuggestion };
 export type { RebalanceView, ClassTrade, TradeLine, Projection, ProjectionPoint } from '../../src/api/rebalance.ts';
@@ -262,6 +262,8 @@ export const api = {
   allocationReports: () => request<{ reports: ReportSummary[] }>('/api/allocation/reports'),
   allocationReport: (id: string) => request<{ summary: ReportSummary; review: ReportReview }>(`/api/allocation/reports/${encodeURIComponent(id)}`),
   applyAllocationReport: (id: string, input: { sections: string[]; removeAssetIds?: string[] }) => request<ApplyOutcome>(`/api/allocation/reports/${encodeURIComponent(id)}/apply`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(input) }),
+  compareAllocationReports: (from: string, to: string) => request<ReportComparison>(`/api/allocation/reports/compare${query({ from, to })}`),
+  allocationReportTimeline: () => request<{ points: TimelinePoint[] }>('/api/allocation/reports/timeline'),
   deleteAllocationReport: (id: string) => request<Record<string, never>>(`/api/allocation/reports/${encodeURIComponent(id)}`, { method: 'DELETE' }),
   allocationStarter: () => request<{ plan: Plan }>('/api/allocation/starter', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' }),
   setInvestmentHidden: (id: string, hidden: boolean) =>
