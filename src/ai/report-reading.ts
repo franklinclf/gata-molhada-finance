@@ -32,12 +32,12 @@ export const QUALITATIVE_SYSTEM = `Você lê a análise de carteira que o consul
 Regras:
 - Use só o que está no texto. Não invente, não complemente com conhecimento seu e não dê opinião sua. Se o relatório não tem uma seção, devolva lista vazia.
 - Escreva em português, em frases curtas e simples. "title" tem poucas palavras; "text" explica em até 3 frases, com os números do relatório quando houver (valores em R$ e percentuais como estão no texto).
-- "goals": metas e objetivos do consultor (por exemplo chegar a uma alocação, um patamar de patrimônio que muda a meta de uma classe, um limite). "targetPct" só quando o texto dá um percentual.
+- "goals": só os objetivos e as regras de método que o consultor escreve em palavras (formar a reserva de emergência antes de aportar mais, o patamar de patrimônio a partir do qual uma classe passa a ter meta, um limite máximo para uma classe). NÃO liste a meta de cada classe da tabela de alocação nem repita números de tabelas: as tabelas são lidas à parte. "targetPct" só quando o texto dá um percentual.
 - "recommendations": o que o consultor manda fazer (aportar em uma classe, parar de aportar, trocar ou sair de um ativo, rebalancear). Preencha "className" com o nome da classe como no relatório, "assets" com os códigos dos ativos citados, e "priority" em "high", "medium" ou "low" só se o texto der a ênfase; senão null.
 - "insights": observações e conclusões sobre a carteira que não são uma ordem de ação.
 - "tips": dicas gerais de método ou comportamento.
 - "risks": riscos, concentrações e pontos de atenção.
-- "classes": uma entrada por classe de ativo que o relatório comenta, com o resumo do comentário e a orientação ("continue" para continuar aportando, "stop" para parar de aportar, null se não disser).
+- "classes": uma entrada por classe de ativo que o relatório comenta, com o resumo do comentário (a ideia dele, sem recopiar as linhas da tabela) e a orientação ("continue" para continuar aportando, "stop" para parar de aportar, null se não disser).
 - "summary": 2 a 4 frases com a situação da carteira segundo o consultor.
 O texto já vem sem o nome do cliente. Responda só com JSON.`;
 
