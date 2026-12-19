@@ -531,15 +531,21 @@ export function openSqliteStore(path: string, migrationsDir: string): Store {
 
     savePositionSnapshot(day: string): number {
       // What is saved is what the app shows: positions two sources report for one account count once, and hidden ones not at all.
+      // The day is written whole and at once: a later sync of the same day replaces the earlier one, so a position that changed
+      // source (or went away) during the day does not stay behind next to its replacement, and a copy of the database taken
+      // while a sync runs never holds half a day.
       const hidden = new Set((db.prepare('SELECT source_id, external_id FROM investment_prefs WHERE hidden = 1').all() as Array<{ source_id: string; external_id: string }>).map((r) => `${r.source_id}:${r.external_id}`));
       const { kept, aliases } = mergePositions(this.listSourceInvestments(), SOURCE_PRIORITY);
-      const insert = db.prepare('INSERT OR REPLACE INTO position_snapshots (day, source_id, external_id, institution, balance, amount_original, quantity) VALUES (?, ?, ?, ?, ?, ?, ?)');
+      const insert = db.prepare('INSERT INTO position_snapshots (day, source_id, external_id, institution, balance, amount_original, quantity) VALUES (?, ?, ?, ?, ?, ?, ?)');
       let saved = 0;
-      for (const p of kept) {
-        if (p.balance <= 0 || (p.status !== null && p.status !== 'ACTIVE') || hidden.has(positionId(p)) || (aliases.get(positionId(p)) ?? []).some((a) => hidden.has(a))) continue;
-        insert.run(day, p.sourceId, p.externalId, p.institution, p.balance, p.amountOriginal, p.quantity);
-        saved += 1;
-      }
+      inTransaction(() => {
+        db.prepare('DELETE FROM position_snapshots WHERE day = ?').run(day);
+        for (const p of kept) {
+          if (p.balance <= 0 || (p.status !== null && p.status !== 'ACTIVE') || hidden.has(positionId(p)) || (aliases.get(positionId(p)) ?? []).some((a) => hidden.has(a))) continue;
+          insert.run(day, p.sourceId, p.externalId, p.institution, p.balance, p.amountOriginal, p.quantity);
+          saved += 1;
+        }
+      });
       return saved;
     },
 
