@@ -376,3 +376,26 @@ test('the quota return follows the price of what is held and ignores purchases, 
   assert.deepEqual(quotaReturn([]), []);
   assert.deepEqual(quotaReturn([row('2026-12-01', 'a', 100, 1)]), [{ day: '2026-12-01', index: 100 }]);
 });
+
+test('the same broker account read through two sources counts once, and what the owner chose on the folded twin holds for the one shown', () => {
+  const store = openSqliteStore(':memory:', MIGRATIONS);
+  store.registerSource({ id: 'pluggy', kind: 'test', capabilities: {} }, T);
+  store.registerSource({ id: 'auvp', kind: 'test', capabilities: {} }, T);
+  const stock = (externalId: string, item: string, institution: string, code: string, over: Record<string, unknown> = {}) => position(externalId, { institution, externalItemId: item, name: code, code, type: 'EQUITY', subtype: 'STOCK', balance: 100000, amountOriginal: null, quantity: 10, dueDate: null, purchaseDate: null, referenceDate: '2026-12-04', ...over });
+  store.replaceSourceInvestments('pluggy', ['p1'], [stock('p-a', 'p1', 'BTG', 'AAAA3'), stock('p-b', 'p1', 'BTG', 'BBBB4'), stock('p-old', 'p1', 'BTG', 'GONE3')], T);
+  store.replaceSourceInvestments('auvp', ['a1'], [stock('a-a', 'a1', 'BTG', 'AAAA3', { referenceDate: '2026-12-06', balance: 120000, quantity: 12 }), stock('a-b', 'a1', 'BTG', 'BBBB4', { referenceDate: '2026-12-06' }), stock('a-new', 'a1', 'BTG', 'NEWW3', { referenceDate: '2026-12-06' })], T);
+  const view = investmentsView(store, NOW);
+  assert.deepEqual(view.positions.map((p) => p.id).sort(), ['auvp:a-a', 'auvp:a-b', 'auvp:a-new']);
+  assert.equal(view.total, 120000 + 100000 + 100000, 'the three positions of the fresher feed, not six or seven');
+  // A cost the owner gave the Pluggy twin shows on the position that is displayed; hiding the twin hides it.
+  assert.equal(apiRoute('PUT', '/api/investments/pluggy%3Ap-b', new URLSearchParams(), store, NOW, JSON.stringify({ cost: 90000 }))?.status, 200);
+  const withCost = investmentsView(store, NOW).positions.find((p) => p.id === 'auvp:a-b')!;
+  assert.deepEqual([withCost.cost, withCost.costFrom], [90000, 'owner']);
+  assert.equal(apiRoute('PUT', '/api/investments/pluggy%3Ap-a', new URLSearchParams(), store, NOW, JSON.stringify({ hidden: true }))?.status, 200);
+  const after = investmentsView(store, NOW);
+  assert.deepEqual(after.positions.map((p) => p.id).sort(), ['auvp:a-b', 'auvp:a-new']);
+  assert.deepEqual(after.hiddenPositions.map((p) => p.id), ['auvp:a-a']);
+  // The daily snapshot saves what is shown: the shown two, not the hidden one or the twins.
+  assert.equal(store.savePositionSnapshot('2026-12-07'), 2);
+  assert.deepEqual(store.listPositionSnapshots().map((s) => s.externalId).sort(), ['a-b', 'a-new']);
+});

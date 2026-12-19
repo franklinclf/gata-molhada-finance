@@ -301,3 +301,40 @@ test('a connection that has only cards is labelled from the bank connection whos
   const cardNote = notes.find((n) => n.includes(ITEM_B))!;
   assert.ok(/outra conexão do mesmo banco/.test(cardNote) && !/nenhum dado/.test(cardNote));
 });
+
+test('investments: positions are read from /investments, and a broker connection with no account is named after the bank connection of the same icon', async () => {
+  const bank = { ...auvpBank, item_id: ITEM_A, connector_id: 675, connector_image_url: 'https://cdn.test/icons/214.svg', bank_code: '208' };
+  const position = (id: string, item: string, over: Record<string, unknown> = {}) => ({
+    id, item_id: item, institution: 'x', type: 'EQUITY', subtype: 'STOCK', status: 'ACTIVE', name: 'AAAA3', code: 'AAAA3', issuer: null, currency: 'BRL', balance: 1089.48, gross_amount: 1089.48, invested: null,
+    gain: null, quantity: 42, unit_price: 25.94, value_date: '2026-12-19T03:00:00.000Z', due_date: null, rate: null, rate_type: null, fixed_annual_rate: null, ...over,
+  });
+  const body = {
+    currency: 'BRL',
+    by_institution: [
+      { item_id: ITEM_A, institution: 'BTGPactual', connector_id: 675, image_url: 'https://cdn.test/icons/214.svg', positions: 1 },
+      { item_id: ITEM_B, institution: 'BTGPactual Investimentos', connector_id: 614, image_url: 'https://cdn.test/icons/214.svg', positions: 2 },
+    ],
+    positions: [
+      position('p-old', ITEM_A, { value_date: '2026-12-14T03:00:00.000Z', quantity: 12 }),
+      position('p-new', ITEM_B),
+      position('p-bond', ITEM_B, { type: 'FIXED_INCOME', subtype: 'TREASURY', name: 'Tesouro Selic 2031', code: 'BRSTNCLF1RU6', balance: 356.86, invested: 348.56, due_date: '2131-03-01', rate_type: 'SELIC', rate: 0.1012 }),
+      position('p-usd', ITEM_B, { currency: 'USD' }),
+    ],
+  };
+  const { adapter } = build({ accounts: [bank], items: [auvpItem(ITEM_A), auvpItem(ITEM_B)], extra: [{ method: 'GET', match: '/investments', respond: () => ok(body) }] }, { [ITEM_A]: 'BTG' });
+  await adapter.fetchAccounts();
+  const { investments, readItemIds, itemIds } = await adapter.fetchInvestments();
+  assert.deepEqual(investments.map((p) => [p.externalId, p.institution]), [['p-old', 'BTG'], ['p-new', 'BTG'], ['p-bond', 'BTG']], 'another currency is left out');
+  const bond = investments.find((p) => p.externalId === 'p-bond')!;
+  assert.deepEqual([bond.balance, bond.amountOriginal, bond.dueDate, bond.rateType, bond.referenceDate, bond.externalItemId], [35686, 34856, '2031-03-01', 'SELIC', '2026-12-19', ITEM_B]);
+  assert.deepEqual(investments.find((p) => p.externalId === 'p-old')!.referenceDate, '2026-12-14');
+  assert.deepEqual([...readItemIds].sort(), [ITEM_A, ITEM_B].sort());
+  assert.deepEqual([...itemIds].sort(), [ITEM_A, ITEM_B].sort());
+});
+
+test('investments: a connection that is not on the account list is still read when the accounts were not loaded first', async () => {
+  const body = { by_institution: [], positions: [] };
+  const { adapter } = build({ extra: [{ method: 'GET', match: '/investments', respond: () => ok(body) }] });
+  const result = await adapter.fetchInvestments();
+  assert.deepEqual(result.investments, []);
+});

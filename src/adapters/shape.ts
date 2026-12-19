@@ -94,3 +94,10 @@ export function optDay(record: Json, key: string): string | null {
   const time = new Date(raw);
   return Number.isNaN(time.getTime()) ? null : time.toISOString().slice(0, 10);
 }
+
+/** Itaú reports some Treasury maturities a century late ("Tesouro Selic 2031" due in 2131). The year in the name is the one the bond is sold under. */
+export function dueDayFor(name: string | null, due: string | null): string | null {
+  const named = name === null ? null : /\b(20\d{2})\b/.exec(name)?.[1];
+  if (!due || !named) return due;
+  return Number(due.slice(0, 4)) === Number(named) + 100 ? `${named}${due.slice(4)}` : due;
+}
