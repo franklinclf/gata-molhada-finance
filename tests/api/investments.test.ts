@@ -399,3 +399,17 @@ test('the same broker account read through two sources counts once, and what the
   assert.equal(store.savePositionSnapshot('2026-12-07'), 2);
   assert.deepEqual(store.listPositionSnapshots().map((s) => s.externalId).sort(), ['a-b', 'a-new']);
 });
+
+test('a later snapshot of the same day replaces the earlier one instead of adding to it', () => {
+  const store = openSqliteStore(':memory:', MIGRATIONS);
+  store.registerSource({ id: 'pluggy', kind: 'test', capabilities: {} }, T);
+  store.registerSource({ id: 'auvp', kind: 'test', capabilities: {} }, T);
+  const stock = (externalId: string, source: string, referenceDate: string) => position(externalId, { institution: 'BTG', externalItemId: source, name: 'AAAA3', code: 'AAAA3', type: 'EQUITY', subtype: 'STOCK', balance: 100000, amountOriginal: null, quantity: 10, dueDate: null, purchaseDate: null, referenceDate });
+  store.replaceSourceInvestments('pluggy', ['p1'], [stock('p-a', 'p1', '2026-12-04')], T);
+  assert.equal(store.savePositionSnapshot('2026-12-07'), 1);
+  // Later the same day the other source arrives with the fresher twin: the day holds that one alone, not both.
+  store.replaceSourceInvestments('auvp', ['a1'], [stock('a-a', 'a1', '2026-12-06')], T);
+  assert.equal(store.savePositionSnapshot('2026-12-07'), 1);
+  assert.deepEqual(store.listPositionSnapshots().filter((s) => s.day === '2026-12-07').map((s) => s.externalId), ['a-a']);
+});
+
