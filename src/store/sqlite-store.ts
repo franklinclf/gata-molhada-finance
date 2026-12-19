@@ -6,6 +6,7 @@ import type { AccountRef, CanonicalAccount, CanonicalTransaction, Finding, Limit
 import type { AccountKind, Freshness, SourceAccount, SourceBill, SourceId, SourceInvestment, SourceLoan, SourceTransaction, TransactionStatus } from '../core/types.ts';
 import type { Rule } from '../api/rules-engine.ts';
 import type { NonBusinessRule } from '../core/business-days.ts';
+import { mergePositions, positionId, SOURCE_PRIORITY } from '../core/position-merge.ts';
 import type { BillEdit, BillImport, BillImportAccount, IncomeItem, RecurringOverride, BudgetRow, BudgetScope, ChangeStatus, ChatChange, ChatConversation, ChatMessage, Goal, Loan, ManualAsset, ManualTransaction, AccountPruneResult, PruneResult, PurgeReport, TransactionOverride, TransactionName, RecordChoice, ReversalRow, ConnectionRow, ConnectionSource, Commitment } from './store.ts';
 import type { Parties, Party } from '../core/parties.ts';
 import { institutionKey } from '../core/names.ts';
@@ -529,12 +530,17 @@ export function openSqliteStore(path: string, migrationsDir: string): Store {
     },
 
     savePositionSnapshot(day: string): number {
-      return Number(db.prepare(
-        `INSERT OR REPLACE INTO position_snapshots (day, source_id, external_id, institution, balance, amount_original, quantity)
-         SELECT ?, source_id, external_id, institution, balance, amount_original, quantity FROM source_investments
-         WHERE balance > 0 AND (status IS NULL OR status = 'ACTIVE')
-           AND NOT EXISTS (SELECT 1 FROM investment_prefs p WHERE p.source_id = source_investments.source_id AND p.external_id = source_investments.external_id AND p.hidden = 1)`,
-      ).run(day).changes);
+      // What is saved is what the app shows: positions two sources report for one account count once, and hidden ones not at all.
+      const hidden = new Set((db.prepare('SELECT source_id, external_id FROM investment_prefs WHERE hidden = 1').all() as Array<{ source_id: string; external_id: string }>).map((r) => `${r.source_id}:${r.external_id}`));
+      const { kept, aliases } = mergePositions(this.listSourceInvestments(), SOURCE_PRIORITY);
+      const insert = db.prepare('INSERT OR REPLACE INTO position_snapshots (day, source_id, external_id, institution, balance, amount_original, quantity) VALUES (?, ?, ?, ?, ?, ?, ?)');
+      let saved = 0;
+      for (const p of kept) {
+        if (p.balance <= 0 || (p.status !== null && p.status !== 'ACTIVE') || hidden.has(positionId(p)) || (aliases.get(positionId(p)) ?? []).some((a) => hidden.has(a))) continue;
+        insert.run(day, p.sourceId, p.externalId, p.institution, p.balance, p.amountOriginal, p.quantity);
+        saved += 1;
+      }
+      return saved;
     },
 
     listPositionSnapshots(): Array<{ day: string; sourceId: string; externalId: string; balance: number; quantity: number | null }> {

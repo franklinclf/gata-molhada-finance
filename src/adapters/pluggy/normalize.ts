@@ -3,7 +3,7 @@ import { SourceFormatError } from '../../core/http.ts';
 import { toCents } from '../../core/money.ts';
 import { partiesFrom, partyFrom, type ForeignAmount, type Party } from '../../core/parties.ts';
 import { toCashFlow, toStatus } from '../cash-flow.ts';
-import { asRecord, heldOutside, optDay, optNumber, optString, reqIsoInstant, reservedInvestment, reqNumber, reqString, UnsupportedAccountError } from '../shape.ts';
+import { asRecord, dueDayFor, heldOutside, optDay, optNumber, optString, reqIsoInstant, reservedInvestment, reqNumber, reqString, UnsupportedAccountError } from '../shape.ts';
 
 function kindOf(type: string, subtype: string, path: string): AccountKind {
   if (type === 'BANK' && subtype === 'CHECKING_ACCOUNT') return 'checking';
@@ -36,13 +36,6 @@ export function normalizeAccount(raw: unknown, institution: string): SourceAccou
     dueDate: credit ? optDay(credit, 'balanceDueDate') : null,
     investedBalance: kind === 'credit_card' ? null : (heldOutside(r.bankData, toCents(reqNumber(r, 'balance', path)), 'closingBalance') ?? reservedInvestment(r.bankData)),
   };
-}
-
-/** Itaú reports some Treasury maturities a century late ("Tesouro Selic 2031" due in 2131). The year in the name is the one the bond is sold under. */
-function dueDayFor(name: string | null, due: string | null): string | null {
-  const named = name === null ? null : /\b(20\d{2})\b/.exec(name)?.[1];
-  if (!due || !named) return due;
-  return Number(due.slice(0, 4)) === Number(named) + 100 ? `${named}${due.slice(4)}` : due;
 }
 
 /** One investment position. Positions in another currency are not read: this app adds up reais only. */

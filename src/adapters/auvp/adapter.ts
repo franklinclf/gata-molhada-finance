@@ -9,10 +9,10 @@ import {
 import { SourceFormatError, SourceHttpError, type HttpClient, type SnapshotSink } from '../../core/http.ts';
 import { institutionKey } from '../../core/names.ts';
 import { AUVP_SOURCE } from '../../core/sources.ts';
-import type { AccountKind, Freshness, SourceAccount, SourceBill, SourceTransaction } from '../../core/types.ts';
+import type { AccountKind, Freshness, SourceAccount, SourceBill, SourceInvestment, SourceTransaction } from '../../core/types.ts';
 import { asArray, asRecord, optString, UnsupportedAccountError } from '../shape.ts';
 import { labelFor, siblingLabel, type ItemHint, type LabelOrigin } from './labels.ts';
-import { isReadable, normalizeAccount, normalizeBill, normalizeTransactions, taggableRecords, type TaggableRecord } from './normalize.ts';
+import { isReadable, normalizeAccount, normalizeBill, normalizeInvestment, normalizeTransactions, taggableRecords, type TaggableRecord } from './normalize.ts';
 
 export const AUVP_BASE_URL = 'https://financas-api.auvp.com.br';
 
@@ -137,6 +137,8 @@ export class AuvpAdapter implements SourceAdapter, AuvpTagging {
   private readonly accounts = new Map<string, Known>();
   /** Label of each item that has a readable account. */
   private readonly itemLabels = new Map<string, string>();
+  /** What identified each item, kept to name an item that has investments and no account (a broker connection) after its sibling. */
+  private readonly itemHints = new Map<string, ItemHint>();
   /** Every item that had any account, hidden or not, so an item that shows up later is told apart from one the owner turned off. */
   private readonly itemsSeen = new Set<string>();
   private categories: ReadonlyMap<string, string> = new Map();
@@ -184,6 +186,7 @@ export class AuvpAdapter implements SourceAdapter, AuvpTagging {
     this.accounts.clear();
     this.itemLabels.clear();
     this.itemOrigins.clear();
+    this.itemHints.clear();
     this.itemsSeen.clear();
     for (const raw of raws) {
       const itemId = optString(raw, 'item_id');
@@ -225,6 +228,7 @@ export class AuvpAdapter implements SourceAdapter, AuvpTagging {
       const { label, origin } = resolved.get(itemId)!;
       this.itemLabels.set(itemId, label);
       this.itemOrigins.set(itemId, origin);
+      this.itemHints.set(itemId, hint);
       this.noteUnmapped(hint, label, origin);
     }
 
@@ -443,6 +447,54 @@ export class AuvpAdapter implements SourceAdapter, AuvpTagging {
       }
     }
     return out;
+  }
+
+  /**
+   * The investment positions of every connection (`GET /investments`). A connection that has positions and no account (AUVP can hold a broker
+   * connection next to the bank's own) is named after the connection of the same institution, found by the connector icon, so that it and
+   * the Meu Pluggy item get one institution name. The same account can come through two connections, here or in Meu Pluggy: the app folds
+   * them when it reads the positions (see `mergePositions`), so this method reports everything.
+   */
+  async fetchInvestments(): Promise<{ investments: SourceInvestment[]; readItemIds: string[]; itemIds: string[] }> {
+    if (this.itemsSeen.size === 0) await this.loadAccounts(false);
+    const body = asRecord(await this.get('/investments'), 'auvp.investments');
+    const labels = new Map<string, string>();
+    for (const entry of Array.isArray(body.by_institution) ? body.by_institution : []) {
+      const r = asRecord(entry, 'auvp.investments.by_institution');
+      const itemId = optString(r, 'item_id');
+      if (itemId !== null) labels.set(itemId, this.investmentLabel(r, itemId));
+    }
+    const investments: SourceInvestment[] = [];
+    for (const raw of asArray(body.positions, 'auvp.investments.positions')) {
+      const r = asRecord(raw, 'auvp.investment');
+      const itemId = optString(r, 'item_id');
+      const label = (itemId !== null ? labels.get(itemId) ?? this.itemLabels.get(itemId) : undefined) ?? optString(r, 'institution') ?? 'AUVP';
+      const position = normalizeInvestment(raw, label);
+      if (position) investments.push(position);
+    }
+    // The call answered for every connection, so one that lists nothing now has nothing: what was saved for it goes.
+    const itemIds = [...new Set([...this.itemsSeen, ...labels.keys()].filter((id) => id !== ''))];
+    if (investments.length > 0) this.warnings.push(`AUVP: ${investments.length} posições de investimento em ${labels.size} conexões`);
+    return { investments, readItemIds: itemIds, itemIds };
+  }
+
+  private investmentLabel(entry: Record<string, unknown>, itemId: string): string {
+    const known = this.itemLabels.get(itemId);
+    if (known !== undefined) return known;
+    const name = optString(entry, 'institution');
+    const hint: ItemHint = {
+      itemId,
+      connectorId: entry.connector_id === null || entry.connector_id === undefined ? null : String(entry.connector_id),
+      connectorName: name,
+      bankCodes: [],
+      names: name === null ? [] : [name],
+      iconId: /\/(\d+)\.(?:svg|png)(?:$|\?)/.exec(optString(entry, 'image_url') ?? '')?.[1] ?? null,
+    };
+    const identified = [...this.itemHints].flatMap(([id, h]) => (this.itemOrigins.get(id) !== 'unknown' && this.itemLabels.has(id) ? [{ hint: h, label: this.itemLabels.get(id)! }] : []));
+    const sibling = siblingLabel(hint, identified);
+    const resolved: { label: string; origin: LabelOrigin } = sibling !== null ? { label: sibling, origin: 'sibling' } : labelFor(hint, this.config.labels);
+    this.noteUnmapped(hint, resolved.label, resolved.origin);
+    return resolved.label;
   }
 
   /** Asks AUVP to resync every connection. Sent once, never retried: AUVP allows one request per 24 hours. */

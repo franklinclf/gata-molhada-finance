@@ -1,3 +1,4 @@
+import { institutionFromNames } from '../../core/institutions.ts';
 import { normalizeName } from '../../core/names.ts';
 
 /**
@@ -44,25 +45,6 @@ const BANK_CODES: Record<string, string> = {
   '756': 'Sicoob',
 };
 
-/** Words of an account or connector name that point to an institution, as whole normalized words. */
-const NAME_WORDS: Array<[string[], string]> = [
-  [['itau', 'itaucard', 'personnalite', 'iti'], 'Itaú'],
-  [['nubank', 'nu'], 'Nubank'],
-  [['bradesco', 'bradescard'], 'Bradesco'],
-  [['santander'], 'Santander'],
-  [['inter'], 'Inter'],
-  [['c6'], 'C6 Bank'],
-  [['caixa'], 'Caixa'],
-  [['picpay'], 'PicPay'],
-  [['xp'], 'XP'],
-  [['btg'], 'BTG Pactual'],
-  [['sicoob'], 'Sicoob'],
-  [['sicredi'], 'Sicredi'],
-  [['safra'], 'Safra'],
-  [['neon'], 'Neon'],
-  [['mercadopago'], 'Mercado Pago'],
-];
-
 export type LabelOrigin = 'configured' | 'connector' | 'bank_code' | 'name' | 'sibling' | 'unknown';
 
 export interface ItemHint {
@@ -79,13 +61,7 @@ export interface ItemHint {
   iconId?: string | null;
 }
 
-function fromNames(names: string[]): string | null {
-  for (const name of names) {
-    const words = new Set(normalizeName(name).split(' '));
-    for (const [keys, label] of NAME_WORDS) if (keys.some((k) => words.has(k))) return label;
-  }
-  return null;
-}
+const fromNames = institutionFromNames;
 
 /**
  * The institution label of one item. The explicit map wins. Without an entry the label is a best guess from the connector

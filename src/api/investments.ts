@@ -1,5 +1,6 @@
 import { addMonths, dayNumber } from '../core/dates.ts';
 import { localDay } from '../core/time.ts';
+import { mergePositions, positionId, SOURCE_PRIORITY } from '../core/position-merge.ts';
 import type { Store, StoredSourceInvestment } from '../store/store.ts';
 import { heldOf } from './held.ts';
 import { isApplication, isSweep, isYield } from './roles.ts';
@@ -118,16 +119,33 @@ export function kindOf(type: string, subtype: string | null): string {
 const MATURITY_YEARS = 3;
 const MONTHS_SHOWN = 12;
 
-/** Active positions with a balance, split into visible and owner-hidden. Sold positions are excluded. */
-export function activeInvestments(store: Store): { visible: StoredSourceInvestment[]; hidden: StoredSourceInvestment[] } {
+/**
+ * Active positions with a balance, split into visible and owner-hidden. Sold positions are excluded. Positions that two sources (or two
+ * connections of one) report for the same account are folded into one (see `mergePositions`); a choice the owner made on either twin, hiding
+ * it or giving its cost, holds for the one that is shown. `dropped` counts what was folded or found gone.
+ */
+export function activeInvestments(store: Store): { visible: StoredSourceInvestment[]; hidden: StoredSourceInvestment[]; aliases: Map<string, string[]>; dropped: number } {
   const hiddenKeys = store.listHiddenInvestmentKeys();
+  const { kept, aliases, dropped } = mergePositions(store.listSourceInvestments(), SOURCE_PRIORITY);
   const visible: StoredSourceInvestment[] = [];
   const hidden: StoredSourceInvestment[] = [];
-  for (const p of store.listSourceInvestments()) {
+  for (const p of kept) {
     if (p.balance <= 0 || (p.status !== null && p.status !== 'ACTIVE')) continue;
-    (hiddenKeys.has(`${p.sourceId}:${p.externalId}`) ? hidden : visible).push(p);
+    const id = positionId(p);
+    (hiddenKeys.has(id) || (aliases.get(id) ?? []).some((a) => hiddenKeys.has(a)) ? hidden : visible).push(p);
   }
-  return { visible, hidden };
+  return { visible, hidden, aliases, dropped: dropped.length };
+}
+
+/** The owner's costs by position, with the ones given to a folded twin moved to the position that is shown. */
+function costsWithAliases(costs: Map<string, { cost: number; quantity: number | null }>, aliases: Map<string, string[]>): Map<string, { cost: number; quantity: number | null }> {
+  const out = new Map(costs);
+  for (const [id, twins] of aliases) {
+    if (out.has(id)) continue;
+    const found = twins.map((t) => costs.get(t)).find((c) => c !== undefined);
+    if (found) out.set(id, found);
+  }
+  return out;
 }
 
 /** What a position follows. Fixed income says it in `rateType`; a Treasury bond with no index in its name is a fixed-rate one. */
@@ -257,7 +275,7 @@ export function investmentsView(store: Store, now: Date, options: ViewOptions = 
   const cash = accounts.filter((a) => investmentIds.has(a.id) && a.kind !== 'credit_card').reduce((s, a) => s + Math.max(a.balance, 0), 0);
 
   const active = activeInvestments(store);
-  const costs = store.listInvestmentCosts();
+  const costs = costsWithAliases(store.listInvestmentCosts(), active.aliases);
   const held = heldOf(accounts, investmentIds).map(({ account, value }) => heldRow(account, value, today));
   const positions = [...active.visible.map((p) => toRow(p, today, costs)), ...held].sort(byValue);
   const hiddenPositions = active.hidden.map((p) => toRow(p, today, costs)).sort(byValue);

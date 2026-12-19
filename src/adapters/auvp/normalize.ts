@@ -3,8 +3,8 @@ import { SourceFormatError } from '../../core/http.ts';
 import { toCents } from '../../core/money.ts';
 import { normalizeName } from '../../core/names.ts';
 import { localDay } from '../../core/time.ts';
-import type { AccountKind, SourceAccount, SourceBill, SourceTransaction } from '../../core/types.ts';
-import { asRecord, heldOutside, optDay, optNumber, optString, reqIsoInstant, reqNumber, reqString, UnsupportedAccountError } from '../shape.ts';
+import type { AccountKind, SourceAccount, SourceBill, SourceInvestment, SourceTransaction } from '../../core/types.ts';
+import { asRecord, dueDayFor, heldOutside, optDay, optNumber, optString, reqIsoInstant, reqNumber, reqString, UnsupportedAccountError } from '../shape.ts';
 
 function kindOf(type: string, subtype: string, path: string): AccountKind {
   if (type === 'BANK' && subtype === 'CHECKING_ACCOUNT') return 'checking';
@@ -205,5 +205,36 @@ export function normalizeBill(raw: unknown, accountExternalId: string): SourceBi
     closingDate: optDay(r, 'close_date'),
     total: toCents(reqNumber(r, 'total_amount', path)),
     minimumPayment: centsOrNull(r, 'minimum_payment_amount'),
+  };
+}
+
+/**
+ * One investment position of `GET /investments`. `value_date` is the day the figures are from (B3 prices of the last session, or the day the
+ * bank last priced a bond), and it is what tells a fresh connection from a stale one. Positions in another currency are not read.
+ */
+export function normalizeInvestment(raw: unknown, institution: string): SourceInvestment | null {
+  const path = 'auvp.investment';
+  const r = asRecord(raw, path);
+  const currency = optString(r, 'currency');
+  if (currency !== null && currency !== 'BRL') return null;
+  const invested = optNumber(r, 'invested');
+  const name = optString(r, 'name') ?? optString(r, 'code') ?? 'Investimento';
+  return {
+    externalId: reqString(r, 'id', path),
+    externalItemId: optString(r, 'item_id'),
+    institution,
+    type: reqString(r, 'type', path),
+    subtype: optString(r, 'subtype'),
+    name,
+    code: optString(r, 'code'),
+    balance: toCents(optNumber(r, 'balance') ?? 0),
+    amountOriginal: invested === null ? null : toCents(invested),
+    quantity: optNumber(r, 'quantity'),
+    purchaseDate: null,
+    dueDate: dueDayFor(name, optDay(r, 'due_date')),
+    referenceDate: optDay(r, 'value_date'),
+    status: optString(r, 'status'),
+    rateType: optString(r, 'rate_type'),
+    rate: optNumber(r, 'rate'),
   };
 }
