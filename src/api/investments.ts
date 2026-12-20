@@ -3,6 +3,7 @@ import { localDay } from '../core/time.ts';
 import { mergePositions, positionId, SOURCE_PRIORITY } from '../core/position-merge.ts';
 import type { Store, StoredSourceInvestment } from '../store/store.ts';
 import { heldOf } from './held.ts';
+import { estimateCosts, type CostEstimate } from './position-cost.ts';
 import { isApplication, isSweep, isYield } from './roles.ts';
 import { effectiveTransactions, visibleAccounts, type ViewOptions } from './scope.ts';
 
@@ -23,7 +24,8 @@ export interface PositionRow {
   /** What was put in: what the owner typed, or else what the source says. */
   cost: number | null;
   /** Where the cost comes from. */
-  costFrom: 'source' | 'owner' | null;
+  /** Who the cost is from: the owner, a source (its figure, or its purchases and sales), an estimate from the history of the position, or nobody. */
+  costFrom: 'source' | 'owner' | 'estimate' | null;
   /** The owner typed the cost for another quantity than the position has now (a purchase or a sale since), so it may be out of date. */
   costStale: boolean;
   /** The quantity the position had when the owner typed the cost. */
@@ -159,12 +161,14 @@ export function indexerOf(p: { type: string; subtype: string | null; name: strin
   return 'Renda fixa';
 }
 
-function toRow(p: StoredSourceInvestment, today: string, costs: Map<string, { cost: number; quantity: number | null }>): PositionRow {
+function toRow(p: StoredSourceInvestment, today: string, costs: Map<string, { cost: number; quantity: number | null }>, estimates: Map<string, CostEstimate> = new Map()): PositionRow {
   const id = `${p.sourceId}:${p.externalId}`;
   const typed = costs.get(id);
   const own = typed?.cost;
   // The owner's figure wins, then what the source says was put in, then what the purchases and sales add up to.
-  const cost = own ?? (p.amountOriginal !== null && p.amountOriginal > 0 ? p.amountOriginal : null) ?? (p.tradeCost !== null && p.tradeCost !== undefined && p.tradeCost > 0 ? p.tradeCost : null);
+  const fromSource = (p.amountOriginal !== null && p.amountOriginal > 0 ? p.amountOriginal : null) ?? (p.tradeCost !== null && p.tradeCost !== undefined && p.tradeCost > 0 ? p.tradeCost : null);
+  const estimate = estimates.get(id)?.cost ?? null;
+  const cost = own ?? fromSource ?? estimate;
   return {
     id: `${p.sourceId}:${p.externalId}`,
     institution: p.institution,
@@ -174,7 +178,7 @@ function toRow(p: StoredSourceInvestment, today: string, costs: Map<string, { co
     code: p.code,
     value: p.balance,
     cost,
-    costFrom: own !== undefined ? 'owner' : cost !== null ? 'source' : null,
+    costFrom: own !== undefined ? 'owner' : fromSource !== null ? 'source' : estimate !== null ? 'estimate' : null,
     costStale: typed !== undefined && typed.quantity !== null && p.quantity !== null && Math.abs(typed.quantity - p.quantity) > 1e-6,
     costQuantity: typed?.quantity ?? null,
     result: cost !== null ? p.balance - cost : null,
@@ -276,9 +280,10 @@ export function investmentsView(store: Store, now: Date, options: ViewOptions = 
 
   const active = activeInvestments(store);
   const costs = costsWithAliases(store.listInvestmentCosts(), active.aliases);
+  const estimates = estimateCosts(store, [...active.visible, ...active.hidden].filter((p) => !costs.has(positionId(p))));
   const held = heldOf(accounts, investmentIds).map(({ account, value }) => heldRow(account, value, today));
-  const positions = [...active.visible.map((p) => toRow(p, today, costs)), ...held].sort(byValue);
-  const hiddenPositions = active.hidden.map((p) => toRow(p, today, costs)).sort(byValue);
+  const positions = [...active.visible.map((p) => toRow(p, today, costs, estimates)), ...held].sort(byValue);
+  const hiddenPositions = active.hidden.map((p) => toRow(p, today, costs, estimates)).sort(byValue);
 
   const sumBy = <K extends string>(key: (p: PositionRow) => string, label: K): Array<Record<K, string> & { value: number }> => {
     const totals = new Map<string, number>();
