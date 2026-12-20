@@ -1408,3 +1408,7 @@ input[type='checkbox']:indeterminate::before { transform: scale(1); clip-path: p
 .alloc-edit-data input.short { width: 84px; }
 .alloc-edit-data td input { max-width: 100%; }
 .alloc-assets-edit { max-height: 420px; overflow-y: auto; }
+.connection-group { border-top: 1px solid var(--track); padding-top: 8px; margin-top: 8px; }
+.connection-group:first-of-type { border-top: 0; margin-top: 0; }
+.connection-head { display: flex; align-items: center; gap: 8px; }
+.connection-head h3 { margin: 0; }

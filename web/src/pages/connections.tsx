@@ -4,14 +4,39 @@ import { ApiError, api } from '../api.ts';
 import { CheckIcon, IconButton, PencilIcon, TrashIcon, XIcon } from '../icons.tsx';
 import { Info } from '../Info.tsx';
 import { invalidateData } from '../invalidate.ts';
+import { ago } from '../format.ts';
 import { useLoad } from '../hooks.ts';
 import { Loading } from '../ui.tsx';
+import type { ConnectionsView } from '../api.ts';
 
 type Source = 'pluggy' | 'auvp';
 const SOURCE_NAME: Record<Source, string> = { pluggy: 'Pluggy', auvp: 'AUVP' };
 const ID_SHAPE = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 
 const INFO = 'Cada linha é uma conexão que o app lê. O nome é o do banco; use o mesmo nome no Pluggy e no AUVP para o cartão e a conta casarem entre as fontes.\nMudanças valem na próxima leitura, sem reiniciar. Pausar uma conexão do Pluggy para de ler os dados dela sem apagar o que já foi lido. Remover só tira a conexão da lista.';
+
+type Conn = ConnectionsView['connections'][number];
+interface Group { key: string; name: string; items: Conn[] }
+
+/** One group per institution, so the same bank read by two sources shows once. */
+function groups(connections: Conn[]): Group[] {
+  const out = new Map<string, Group>();
+  for (const c of connections) {
+    const found = out.get(c.institutionKey) ?? { key: c.institutionKey, name: c.label, items: [] };
+    found.items.push(c);
+    out.set(c.institutionKey, found);
+  }
+  return [...out.values()].sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'));
+}
+
+function readsText(c: Conn): string {
+  const parts = [
+    c.reads.accounts > 0 ? `${c.reads.accounts} ${c.reads.accounts === 1 ? 'conta ou cartão' : 'contas e cartões'}` : null,
+    c.reads.positions > 0 ? `${c.reads.positions} ${c.reads.positions === 1 ? 'posição' : 'posições'}` : null,
+    c.reads.loans > 0 ? `${c.reads.loans} ${c.reads.loans === 1 ? 'empréstimo' : 'empréstimos'}` : null,
+  ].filter((x) => x !== null);
+  return parts.length > 0 ? parts.join(', ') : 'sem dados lidos';
+}
 
 /** What to tell the owner when a write is refused. Changing the connections needs a recent sign-in. */
 export function explain(error: unknown): string {
@@ -48,6 +73,7 @@ export function AddItem({ source, itemId, suggestion = '', onDone }: { source: S
 export function ConnectionsCard() {
   const list = useLoad(() => api.connections(), []);
   const [editing, setEditing] = useState<{ key: string; text: string } | null>(null);
+  const [editingGroup, setEditingGroup] = useState<{ key: string; text: string } | null>(null);
   const [adding, setAdding] = useState<{ source: Source; itemId: string } | null>(null);
   const [draft, setDraft] = useState<{ source: Source; itemId: string }>({ source: 'pluggy', itemId: '' });
   const [message, setMessage] = useState<string | null>(null);
@@ -65,6 +91,9 @@ export function ConnectionsCard() {
   const remove = (c: { sourceId: Source; itemId: string; label: string }) => {
     if (window.confirm(`Tirar “${c.label}” (${SOURCE_NAME[c.sourceId]}) da lista de conexões? Os dados já lidos continuam no app.`)) void run(() => api.removeConnection(c.sourceId, c.itemId));
   };
+  const renameAll = async (g: Group, text: string) => {
+    for (const c of g.items) await api.changeConnection(c.sourceId, c.itemId, { label: text.trim() });
+  };
   const idOk = ID_SHAPE.test(draft.itemId.trim());
   return (
     <section class="panel">
@@ -77,35 +106,56 @@ export function ConnectionsCard() {
       ) : (
         <>
           {list.data.connections.length === 0 && <div class="muted">Nenhuma conexão cadastrada. Adicione abaixo o id de um item do Pluggy ou do AUVP.</div>}
-          <ul class="rows">
-            {list.data.connections.map((c) => (
-              <li key={keyOf(c)} class="connection-row">
-                <div class="grow">
-                  {editing?.key === keyOf(c) ? (
-                    <form class="recat" onSubmit={(e) => { e.preventDefault(); void run(async () => { await api.changeConnection(c.sourceId, c.itemId, { label: editing.text.trim() }); setEditing(null); }); }}>
-                      <input aria-label={`Nome de ${c.label}`} value={editing.text} maxLength={60} onInput={(e) => setEditing({ key: editing.key, text: (e.currentTarget as HTMLInputElement).value })} />
-                      <IconButton label="Salvar o nome" onClick={() => void run(async () => { await api.changeConnection(c.sourceId, c.itemId, { label: editing.text.trim() }); setEditing(null); })}><CheckIcon /></IconButton>
-                      <IconButton label="Cancelar" onClick={() => setEditing(null)}><XIcon /></IconButton>
-                    </form>
-                  ) : (
-                    <div>
-                      <strong>{c.label}</strong> <span class="muted">{SOURCE_NAME[c.sourceId]}</span> <span class="muted small" data-tip={c.itemId}>{c.itemId.slice(0, 8)}…</span>
-                      {c.sourceId === 'pluggy' && !c.enabled && <span class="badge warn">pausada</span>}
-                      {c.listed === false && <span class="badge bad" data-tip="O AUVP não lista mais esta conexão na última leitura. Se você a encerrou lá, pode tirá-la daqui.">não existe mais no AUVP</span>}
-                    </div>
-                  )}
-                </div>
-                {editing?.key !== keyOf(c) && (
-                  <div class="source-actions">
-                    {c.listed === false && <Button size="sm" onClick={() => void run(() => api.removeConnection(c.sourceId, c.itemId))}>Remover daqui</Button>}
-                    {c.sourceId === 'pluggy' && <Button size="sm" onClick={() => void run(() => api.changeConnection(c.sourceId, c.itemId, { enabled: !c.enabled }))}>{c.enabled ? 'Pausar' : 'Ativar'}</Button>}
-                    <IconButton label={`Renomear ${c.label}`} onClick={() => setEditing({ key: keyOf(c), text: c.label })}><PencilIcon /></IconButton>
-                    <IconButton label={`Remover ${c.label}`} onClick={() => remove(c)}><TrashIcon /></IconButton>
-                  </div>
+          {groups(list.data.connections).map((g) => (
+            <div key={g.key} class="connection-group">
+              <div class="connection-head">
+                {editingGroup?.key === g.key ? (
+                  <form class="recat" onSubmit={(e) => { e.preventDefault(); void run(async () => { await renameAll(g, editingGroup.text); setEditingGroup(null); }); }}>
+                    <input aria-label={`Nome de ${g.name}`} value={editingGroup.text} maxLength={60} onInput={(e) => setEditingGroup({ key: g.key, text: (e.currentTarget as HTMLInputElement).value })} />
+                    <IconButton label="Salvar o nome" onClick={() => void run(async () => { await renameAll(g, editingGroup.text); setEditingGroup(null); })}><CheckIcon /></IconButton>
+                    <IconButton label="Cancelar" onClick={() => setEditingGroup(null)}><XIcon /></IconButton>
+                  </form>
+                ) : (
+                  <>
+                    <h3>{g.name}</h3>
+                    <span class="muted small">{g.items.length === 1 ? '1 conexão' : `${g.items.length} conexões`}</span>
+                    {g.items.length > 1 && <IconButton label={`Renomear todas as conexões de ${g.name}`} onClick={() => setEditingGroup({ key: g.key, text: g.name })}><PencilIcon /></IconButton>}
+                  </>
                 )}
-              </li>
-            ))}
-          </ul>
+              </div>
+              <ul class="rows">
+                {g.items.map((c) => (
+                  <li key={keyOf(c)} class="connection-row">
+                    <div class="grow">
+                      {editing?.key === keyOf(c) ? (
+                        <form class="recat" onSubmit={(e) => { e.preventDefault(); void run(async () => { await api.changeConnection(c.sourceId, c.itemId, { label: editing.text.trim() }); setEditing(null); }); }}>
+                          <input aria-label={`Nome de ${c.label}`} value={editing.text} maxLength={60} onInput={(e) => setEditing({ key: editing.key, text: (e.currentTarget as HTMLInputElement).value })} />
+                          <IconButton label="Salvar o nome" onClick={() => void run(async () => { await api.changeConnection(c.sourceId, c.itemId, { label: editing.text.trim() }); setEditing(null); })}><CheckIcon /></IconButton>
+                          <IconButton label="Cancelar" onClick={() => setEditing(null)}><XIcon /></IconButton>
+                        </form>
+                      ) : (
+                        <div>
+                          <strong>{SOURCE_NAME[c.sourceId]}</strong>{c.label !== g.name && <span> {c.label}</span>} <span class="muted small" data-tip={c.itemId}>{c.itemId.slice(0, 8)}…</span>
+                          {c.sourceId === 'pluggy' && !c.enabled && <span class="badge warn">pausada</span>}
+                          {c.listed === false && <span class="badge bad" data-tip="O AUVP não lista mais esta conexão na última leitura. Se você a encerrou lá, pode tirá-la daqui.">não existe mais no AUVP</span>}
+                          {c.positions.repeated > 0 && c.positions.shown === 0 && <span class="badge warn" data-tip="Outra conexão da mesma conta traz as mesmas posições, mais recentes. As daqui não entram no total de Investimentos.">posições repetidas</span>}
+                          <div class="muted small">{readsText(c)} · {c.lastReadAt ? `visto ${ago(c.lastReadAt, new Date())}` : 'nada lido ainda'}</div>
+                        </div>
+                      )}
+                    </div>
+                    {editing?.key !== keyOf(c) && (
+                      <div class="source-actions">
+                        {c.listed === false && <Button size="sm" onClick={() => void run(() => api.removeConnection(c.sourceId, c.itemId))}>Remover daqui</Button>}
+                        {c.sourceId === 'pluggy' && <Button size="sm" onClick={() => void run(() => api.changeConnection(c.sourceId, c.itemId, { enabled: !c.enabled }))}>{c.enabled ? 'Pausar' : 'Ativar'}</Button>}
+                        <IconButton label={`Renomear ${c.label}`} onClick={() => setEditing({ key: keyOf(c), text: c.label })}><PencilIcon /></IconButton>
+                        <IconButton label={`Remover ${c.label}`} onClick={() => remove(c)}><TrashIcon /></IconButton>
+                      </div>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ))}
           {list.data.unnamed.length > 0 && (
             <>
               <h3>Itens do AUVP sem nome</h3>
