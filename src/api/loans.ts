@@ -1,4 +1,5 @@
 import { dayNumber } from '../core/dates.ts';
+import { mergeContracts } from '../core/loan-merge.ts';
 import { localDay } from '../core/time.ts';
 import { DEFAULT_DATA_START } from '../reconcile/run.ts';
 import type { Loan, Store, StoredSourceLoan } from '../store/store.ts';
@@ -272,9 +273,14 @@ function detectedOf(store: Store, contracts: StoredSourceLoan[], linked: Set<str
   return out;
 }
 
+/** The bank contracts every source reports, with the ones two sources both report folded into one (see `mergeContracts`). */
+export function contractsOf(store: Store): StoredSourceLoan[] {
+  return mergeContracts(store.listSourceLoans());
+}
+
 /** The overdrafts the banks report as in use. */
 export function overdraftsOf(store: Store): OverdraftView[] {
-  return store.listSourceLoans().filter((c) => isOverdraft(c) && (c.outstanding ?? 0) > 0).map((c) => ({ institution: c.institution, productName: c.productName, outstanding: c.outstanding! }));
+  return contractsOf(store).filter((c) => isOverdraft(c) && (c.outstanding ?? 0) > 0).map((c) => ({ institution: c.institution, productName: c.productName, outstanding: c.outstanding! }));
 }
 
 /** The loans with their schedule and what each installment is: paid (a debit matched, or the bank counted it), due, late or still ahead. */
@@ -282,7 +288,7 @@ export function loansView(store: Store, now: Date): LoansView {
   const loans = store.listLoans();
   const today = localDay(now.toISOString());
   const accounts = store.listCanonicalAccounts();
-  const contracts = store.listSourceLoans();
+  const contracts = contractsOf(store);
   const links = linkContracts(loans, contracts);
   const detected = detectedOf(store, contracts, new Set([...links.values()].map((c) => `${c.sourceId}:${c.externalId}`)), today);
   const overdrafts = overdraftsOf(store);

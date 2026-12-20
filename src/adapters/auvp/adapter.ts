@@ -9,10 +9,10 @@ import {
 import { SourceFormatError, SourceHttpError, type HttpClient, type SnapshotSink } from '../../core/http.ts';
 import { institutionKey } from '../../core/names.ts';
 import { AUVP_SOURCE } from '../../core/sources.ts';
-import type { AccountKind, Freshness, SourceAccount, SourceBill, SourceInvestment, SourceTransaction } from '../../core/types.ts';
+import type { AccountKind, Freshness, SourceAccount, SourceBill, SourceInvestment, SourceLoan, SourceTransaction } from '../../core/types.ts';
 import { asArray, asRecord, optString, UnsupportedAccountError } from '../shape.ts';
 import { labelFor, siblingLabel, type ItemHint, type LabelOrigin } from './labels.ts';
-import { isReadable, normalizeAccount, normalizeBill, normalizeInvestment, normalizeTransactions, taggableRecords, type TaggableRecord } from './normalize.ts';
+import { isReadable, normalizeAccount, normalizeBill, normalizeInvestment, normalizeLoan, normalizeTransactions, taggableRecords, type TaggableRecord } from './normalize.ts';
 
 export const AUVP_BASE_URL = 'https://financas-api.auvp.com.br';
 
@@ -478,23 +478,47 @@ export class AuvpAdapter implements SourceAdapter, AuvpTagging {
     return { investments, readItemIds: itemIds, itemIds };
   }
 
+  /** The institution label of an item that came with positions or contracts: its account label, else the label of the item of the same connector icon. */
   private investmentLabel(entry: Record<string, unknown>, itemId: string): string {
+    return this.labelOfItem(itemId, { name: optString(entry, 'institution'), connectorId: entry.connector_id, imageUrl: optString(entry, 'image_url') });
+  }
+
+  private labelOfItem(itemId: string, info: { name: string | null; connectorId?: unknown; imageUrl: string | null }): string {
     const known = this.itemLabels.get(itemId);
     if (known !== undefined) return known;
-    const name = optString(entry, 'institution');
     const hint: ItemHint = {
       itemId,
-      connectorId: entry.connector_id === null || entry.connector_id === undefined ? null : String(entry.connector_id),
-      connectorName: name,
+      connectorId: info.connectorId === null || info.connectorId === undefined ? null : String(info.connectorId),
+      connectorName: info.name,
       bankCodes: [],
-      names: name === null ? [] : [name],
-      iconId: /\/(\d+)\.(?:svg|png)(?:$|\?)/.exec(optString(entry, 'image_url') ?? '')?.[1] ?? null,
+      names: info.name === null ? [] : [info.name],
+      iconId: /\/(\d+)\.(?:svg|png)(?:$|\?)/.exec(info.imageUrl ?? '')?.[1] ?? null,
     };
     const identified = [...this.itemHints].flatMap(([id, h]) => (this.itemOrigins.get(id) !== 'unknown' && this.itemLabels.has(id) ? [{ hint: h, label: this.itemLabels.get(id)! }] : []));
     const sibling = siblingLabel(hint, identified);
     const resolved: { label: string; origin: LabelOrigin } = sibling !== null ? { label: sibling, origin: 'sibling' } : labelFor(hint, this.config.labels);
     this.noteUnmapped(hint, resolved.label, resolved.origin);
     return resolved.label;
+  }
+
+  /**
+   * The credit contracts of every connection (`GET /loans`). The same contract can also come from Meu Pluggy: the app folds them when it
+   * reads the contracts (see `mergeContracts`). AUVP does not give the first installment's due day, which links the loan the owner
+   * registered, so it is worked back from the next installment and the number paid.
+   */
+  async fetchLoans(): Promise<{ loans: SourceLoan[]; readItemIds: string[]; itemIds: string[] }> {
+    if (this.itemsSeen.size === 0) await this.loadAccounts(false);
+    const body = asRecord(await this.get('/loans'), 'auvp.loans');
+    const loans: SourceLoan[] = [];
+    for (const raw of asArray(body.loans, 'auvp.loans.loans')) {
+      const r = asRecord(raw, 'auvp.loan');
+      const itemId = optString(r, 'item_id');
+      const bank = typeof r.institution === 'object' && r.institution !== null ? (r.institution as Record<string, unknown>) : {};
+      const label = itemId === null ? (optString(bank, 'name') ?? 'AUVP') : this.labelOfItem(itemId, { name: optString(bank, 'name'), imageUrl: optString(bank, 'image_url') });
+      loans.push(normalizeLoan(raw, label));
+    }
+    const itemIds = [...this.itemsSeen].filter((id) => id !== '');
+    return { loans, readItemIds: itemIds, itemIds };
   }
 
   /** Asks AUVP to resync every connection. Sent once, never retried: AUVP allows one request per 24 hours. */

@@ -90,3 +90,17 @@ test('an overdraft in use raises a health issue and is never a loan to register'
   store.replaceSourceLoans('pluggy', ['i1'], [contract({ externalId: 'od', type: 'CHEQUE_ESPECIAL', totalInstallments: null, outstanding: 0 })], '2026-10-29T10:00:00Z');
   assert.equal(dataHealth(store, NOW).some((i) => i.id.startsWith('overdraft-')), false, 'nothing owed, no alert');
 });
+
+test('the same contract reported by two sources is one: detected once, linked to the registered loan, and counted once in the net worth', () => {
+  const { store, accountId } = seeded();
+  store.registerSource({ id: 'auvp', kind: 'test', capabilities: {} }, T);
+  store.replaceSourceLoans('pluggy', ['i1'], [contract({ outstanding: 215000, referenceDate: '2026-10-26' })], T);
+  // AUVP is fresher and does not say the first due day: the registered loan still links, through what the other source knows.
+  store.replaceSourceLoans('auvp', ['i9'], [contract({ externalId: '70001', externalItemId: 'i9', outstanding: 210000, firstDue: null, amortization: null, referenceDate: '2026-10-27' })], T);
+  assert.equal(createLoan(store, { ...LOAN, accountId }, NOW).ok, true);
+  const view = loansView(store, NOW);
+  assert.equal(view.detected.length, 0, 'the one contract is the registered loan, not a second detection');
+  assert.equal(view.items[0]!.bank?.outstanding, 210000, 'the fresher figure');
+  const net = netWorth(store, NOW);
+  assert.equal(net.items.filter((i) => i.liability && /Crédito pessoal|Reforma/.test(i.name)).length <= 1, true);
+});
