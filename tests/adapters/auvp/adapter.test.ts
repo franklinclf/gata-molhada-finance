@@ -305,8 +305,8 @@ test('a connection that has only cards is labelled from the bank connection whos
 test('investments: positions are read from /investments, and a broker connection with no account is named after the bank connection of the same icon', async () => {
   const bank = { ...auvpBank, item_id: ITEM_A, connector_id: 675, connector_image_url: 'https://cdn.test/icons/214.svg', bank_code: '208' };
   const position = (id: string, item: string, over: Record<string, unknown> = {}) => ({
-    id, item_id: item, institution: 'x', type: 'EQUITY', subtype: 'STOCK', status: 'ACTIVE', name: 'AAAA3', code: 'AAAA3', issuer: null, currency: 'BRL', balance: 1089.48, gross_amount: 1089.48, invested: null,
-    gain: null, quantity: 42, unit_price: 25.94, value_date: '2026-12-19T03:00:00.000Z', due_date: null, rate: null, rate_type: null, fixed_annual_rate: null, ...over,
+    id, item_id: item, institution: 'x', type: 'EQUITY', subtype: 'STOCK', status: 'ACTIVE', name: 'AAAA3', code: 'AAAA3', issuer: null, currency: 'BRL', balance: 812.35, gross_amount: 812.35, invested: null,
+    gain: null, quantity: 30, unit_price: 27.08, value_date: '2026-12-19T03:00:00.000Z', due_date: null, rate: null, rate_type: null, fixed_annual_rate: null, ...over,
   });
   const body = {
     currency: 'BRL',
@@ -315,9 +315,9 @@ test('investments: positions are read from /investments, and a broker connection
       { item_id: ITEM_B, institution: 'BTGPactual Investimentos', connector_id: 614, image_url: 'https://cdn.test/icons/214.svg', positions: 2 },
     ],
     positions: [
-      position('p-old', ITEM_A, { value_date: '2026-12-14T03:00:00.000Z', quantity: 12 }),
+      position('p-old', ITEM_A, { value_date: '2026-12-14T03:00:00.000Z', quantity: 8 }),
       position('p-new', ITEM_B),
-      position('p-bond', ITEM_B, { type: 'FIXED_INCOME', subtype: 'TREASURY', name: 'Tesouro Selic 2031', code: 'BRSTNCLF1RU6', balance: 356.86, invested: 348.56, due_date: '2131-03-01', rate_type: 'SELIC', rate: 0.1012 }),
+      position('p-bond', ITEM_B, { type: 'FIXED_INCOME', subtype: 'TREASURY', name: 'Tesouro Selic 2035', code: 'BRXXXXLF0001', balance: 421.17, invested: 410.02, due_date: '2135-03-01', rate_type: 'SELIC', rate: 0.11 }),
       position('p-usd', ITEM_B, { currency: 'USD' }),
     ],
   };
@@ -326,7 +326,7 @@ test('investments: positions are read from /investments, and a broker connection
   const { investments, readItemIds, itemIds } = await adapter.fetchInvestments();
   assert.deepEqual(investments.map((p) => [p.externalId, p.institution]), [['p-old', 'BTG'], ['p-new', 'BTG'], ['p-bond', 'BTG']], 'another currency is left out');
   const bond = investments.find((p) => p.externalId === 'p-bond')!;
-  assert.deepEqual([bond.balance, bond.amountOriginal, bond.dueDate, bond.rateType, bond.referenceDate, bond.externalItemId], [35686, 34856, '2031-03-01', 'SELIC', '2026-12-19', ITEM_B]);
+  assert.deepEqual([bond.balance, bond.amountOriginal, bond.dueDate, bond.rateType, bond.referenceDate, bond.externalItemId], [42117, 41002, '2035-03-01', 'SELIC', '2026-12-19', ITEM_B]);
   assert.deepEqual(investments.find((p) => p.externalId === 'p-old')!.referenceDate, '2026-12-14');
   assert.deepEqual([...readItemIds].sort(), [ITEM_A, ITEM_B].sort());
   assert.deepEqual([...itemIds].sort(), [ITEM_A, ITEM_B].sort());
@@ -337,4 +337,25 @@ test('investments: a connection that is not on the account list is still read wh
   const { adapter } = build({ extra: [{ method: 'GET', match: '/investments', respond: () => ok(body) }] });
   const result = await adapter.fetchInvestments();
   assert.deepEqual(result.investments, []);
+});
+
+test('loans: the contracts of /loans are read, named after the connection, with the first installment worked back from the next one', async () => {
+  const bank = { ...auvpBank, item_id: ITEM_A };
+  const body = {
+    total_outstanding_balance: 3200.4,
+    loans: [{
+      id: 70001, item_id: ITEM_A, category: 'LOAN', type: 'CREDITO_PESSOAL_SEM_CONSIGNACAO', product_name: 'Credito Pessoal', institution: { name: 'Banco X', image_url: 'https://cdn.test/icons/212.svg' },
+      currency_code: 'BRL', contract_amount: 5000, outstanding_balance: 3200.4, cet: 0.38, contract_date: '2026-10-05', due_date: '2027-08-10',
+      installments: { total: 10, paid: 3, remaining: 7, past_due: 0 }, next_installment: { due_date: '2027-02-10', amount: 612.5, amount_is_estimate: false },
+      total_remaining_amount: 4287.5, total_remaining_is_estimate: false, collected_at: '2026-12-20T14:00:00.000Z',
+    }],
+  };
+  const { adapter } = build({ accounts: [bank], extra: [{ method: 'GET', match: '/loans', respond: () => ok(body) }] });
+  await adapter.fetchAccounts();
+  const { loans, readItemIds } = await adapter.fetchLoans();
+  assert.equal(loans.length, 1);
+  const [loan] = loans;
+  assert.deepEqual([loan!.externalId, loan!.institution, loan!.outstanding, loan!.contractAmount, loan!.nextInstallment, loan!.totalInstallments, loan!.paidInstallments, loan!.dueInstallments], ['70001', 'Itaú', 320040, 500000, 61250, 10, 3, 7]);
+  assert.deepEqual([loan!.firstDue, loan!.contractDate, loan!.cet, loan!.referenceDate], ['2026-11-10', '2026-10-05', 0.38, '2026-12-20']);
+  assert.deepEqual(readItemIds, [ITEM_A]);
 });

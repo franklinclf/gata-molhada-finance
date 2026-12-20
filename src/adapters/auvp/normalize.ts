@@ -3,7 +3,7 @@ import { SourceFormatError } from '../../core/http.ts';
 import { toCents } from '../../core/money.ts';
 import { normalizeName } from '../../core/names.ts';
 import { localDay } from '../../core/time.ts';
-import type { AccountKind, SourceAccount, SourceBill, SourceInvestment, SourceTransaction } from '../../core/types.ts';
+import type { AccountKind, SourceAccount, SourceBill, SourceInvestment, SourceLoan, SourceTransaction } from '../../core/types.ts';
 import { asRecord, dueDayFor, heldOutside, optDay, optNumber, optString, reqIsoInstant, reqNumber, reqString, UnsupportedAccountError } from '../shape.ts';
 
 function kindOf(type: string, subtype: string, path: string): AccountKind {
@@ -237,4 +237,54 @@ export function normalizeInvestment(raw: unknown, institution: string): SourceIn
     rateType: optString(r, 'rate_type'),
     rate: optNumber(r, 'rate'),
   };
+}
+
+/** One credit contract of `GET /loans`. The first installment's due day is not given: it is the next one's, as many months back as installments were paid. */
+export function normalizeLoan(raw: unknown, institution: string): SourceLoan {
+  const path = 'auvp.loan';
+  const r = asRecord(raw, path);
+  const installments = typeof r.installments === 'object' && r.installments !== null ? (r.installments as Record<string, unknown>) : {};
+  const next = typeof r.next_installment === 'object' && r.next_installment !== null ? (r.next_installment as Record<string, unknown>) : {};
+  const money = (record: Record<string, unknown>, key: string): number | null => {
+    const value = optNumber(record, key);
+    return value === null ? null : toCents(value);
+  };
+  const whole = (key: string): number | null => {
+    const value = optNumber(installments, key);
+    return value !== null && Number.isInteger(value) && value >= 0 ? value : null;
+  };
+  const paid = whole('paid');
+  const nextDue = optDay(next, 'due_date');
+  return {
+    externalId: String(r.id ?? reqString(r, 'id', path)),
+    externalItemId: optString(r, 'item_id'),
+    institution,
+    productName: optString(r, 'product_name') ?? 'Empréstimo',
+    kind: optString(r, 'category') ?? 'LOAN',
+    type: optString(r, 'type'),
+    contractAmount: money(r, 'contract_amount'),
+    totalInstallments: whole('total'),
+    paidInstallments: paid,
+    dueInstallments: whole('remaining'),
+    pastDueInstallments: whole('past_due'),
+    outstanding: money(r, 'outstanding_balance'),
+    remainingTotal: money(r, 'total_remaining_amount'),
+    nextInstallment: money(next, 'amount'),
+    firstDue: nextDue !== null && paid !== null ? monthsBack(nextDue, paid) : null,
+    dueDate: optDay(r, 'due_date'),
+    contractDate: optDay(r, 'contract_date'),
+    cet: optNumber(r, 'cet'),
+    amortization: null,
+    referenceDate: optDay(r, 'collected_at'),
+  };
+}
+
+/** A day some whole months earlier, the day of the month kept (or the last day of a shorter month). */
+function monthsBack(day: string, months: number): string {
+  const [y, m, d] = day.split('-').map(Number) as [number, number, number];
+  const index = y * 12 + (m - 1) - months;
+  const year = Math.floor(index / 12);
+  const month = (index % 12) + 1;
+  const last = new Date(Date.UTC(year, month, 0)).getUTCDate();
+  return `${year}-${String(month).padStart(2, '0')}-${String(Math.min(d, last)).padStart(2, '0')}`;
 }
