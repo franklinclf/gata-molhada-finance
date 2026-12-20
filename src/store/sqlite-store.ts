@@ -536,22 +536,22 @@ export function openSqliteStore(path: string, migrationsDir: string): Store {
       // while a sync runs never holds half a day.
       const hidden = new Set((db.prepare('SELECT source_id, external_id FROM investment_prefs WHERE hidden = 1').all() as Array<{ source_id: string; external_id: string }>).map((r) => `${r.source_id}:${r.external_id}`));
       const { kept, aliases } = mergePositions(this.listSourceInvestments(), SOURCE_PRIORITY);
-      const insert = db.prepare('INSERT INTO position_snapshots (day, source_id, external_id, institution, balance, amount_original, quantity) VALUES (?, ?, ?, ?, ?, ?, ?)');
+      const insert = db.prepare('INSERT INTO position_snapshots (day, source_id, external_id, institution, balance, amount_original, quantity, code, reference_date) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)');
       let saved = 0;
       inTransaction(() => {
         db.prepare('DELETE FROM position_snapshots WHERE day = ?').run(day);
         for (const p of kept) {
           if (p.balance <= 0 || (p.status !== null && p.status !== 'ACTIVE') || hidden.has(positionId(p)) || (aliases.get(positionId(p)) ?? []).some((a) => hidden.has(a))) continue;
-          insert.run(day, p.sourceId, p.externalId, p.institution, p.balance, p.amountOriginal, p.quantity);
+          insert.run(day, p.sourceId, p.externalId, p.institution, p.balance, p.amountOriginal, p.quantity, p.code, p.referenceDate);
           saved += 1;
         }
       });
       return saved;
     },
 
-    listPositionSnapshots(): Array<{ day: string; sourceId: string; externalId: string; balance: number; quantity: number | null }> {
-      const rows = db.prepare('SELECT day, source_id, external_id, balance, quantity FROM position_snapshots ORDER BY day, source_id, external_id').all() as unknown as Array<{ day: string; source_id: string; external_id: string; balance: number; quantity: number | null }>;
-      return rows.map((r) => ({ day: r.day, sourceId: r.source_id, externalId: r.external_id, balance: r.balance, quantity: r.quantity }));
+    listPositionSnapshots(): Array<{ day: string; sourceId: string; externalId: string; institution: string; code: string | null; referenceDate: string | null; balance: number; quantity: number | null }> {
+      const rows = db.prepare('SELECT day, source_id, external_id, institution, code, reference_date, balance, quantity FROM position_snapshots ORDER BY day, source_id, external_id').all() as unknown as Array<{ day: string; source_id: string; external_id: string; institution: string; code: string | null; reference_date: string | null; balance: number; quantity: number | null }>;
+      return rows.map((r) => ({ day: r.day, sourceId: r.source_id, externalId: r.external_id, institution: r.institution, code: r.code, referenceDate: r.reference_date, balance: r.balance, quantity: r.quantity }));
     },
 
     positionHistory(): Array<{ day: string; total: number; institutions: Record<string, number> }> {

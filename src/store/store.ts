@@ -411,7 +411,7 @@ export interface Store {
   savePositionSnapshot(day: string): number;
   /** Total value of the positions per saved day, oldest first, with the institutions that make it up. */
   /** What each position was worth on each day the app read it, with its quantity: the base for a return that does not move with purchases and sales. */
-  listPositionSnapshots(): Array<{ day: string; sourceId: string; externalId: string; balance: number; quantity: number | null }>;
+  listPositionSnapshots(): Array<{ day: string; sourceId: string; externalId: string; institution: string; code: string | null; referenceDate: string | null; balance: number; quantity: number | null }>;
   positionHistory(): Array<{ day: string; total: number; institutions: Record<string, number> }>;
   listSourceInvestments(): StoredSourceInvestment[];
   /** Replaces the saved loan contracts of the given institutions (by the source's item id) with these. Other institutions are left as they were. */

@@ -416,7 +416,7 @@ function PositionCard({ p, hidden, busy, onHide, onCost }: { p: PositionRow; hid
         {p.stale && <span class="badge warn" data-tip={`Dados de ${fullDay(p.referenceDay!)}`}>desatualizada</span>}
         <div class="pos-actions">
           {!p.liquid && p.costFrom !== 'source' && (
-            <IconButton label={p.costFrom === 'owner' ? 'Corrigir custo' : 'Informar custo'} disabled={busy} onClick={() => setEditing(!editing)}>
+            <IconButton label={p.costFrom === 'owner' || p.costFrom === 'estimate' ? 'Corrigir custo' : 'Informar custo'} disabled={busy} onClick={() => setEditing(!editing)}>
               <PencilIcon />
             </IconButton>
           )}
@@ -441,7 +441,7 @@ function PositionCard({ p, hidden, busy, onHide, onCost }: { p: PositionRow; hid
           <>
         <div>
           <span class="muted">Aplicado</span>
-          <span>{p.cost !== null ? brl(p.cost, hidden) : '—'}</span>
+          <span>{p.cost !== null ? brl(p.cost, hidden) : '—'}{p.costFrom === 'estimate' && <small class="muted" data-tip="Estimado pelo histórico: o último custo exato que uma fonte deu, mais as compras e vendas vistas desde então, a preço de fechamento ajustado ao que a corretora liquidou na conta. Informe o custo para fixar o seu."> estimado</small>}</span>
         </div>
         <div>
           <span class="muted">Resultado</span>
