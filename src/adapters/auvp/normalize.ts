@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { SourceFormatError } from '../../core/http.ts';
 import { toCents } from '../../core/money.ts';
+import { partiesFrom, partyFrom, type Parties, type Party } from '../../core/parties.ts';
 import { normalizeName } from '../../core/names.ts';
 import { localDay } from '../../core/time.ts';
 import type { AccountKind, SourceAccount, SourceBill, SourceInvestment, SourceLoan, SourceTransaction } from '../../core/types.ts';
@@ -66,6 +67,8 @@ interface Parsed {
   category: string | null;
   /** Ids of the tags on the transaction in AUVP. */
   tagIds: number[];
+  /** The operation (PIX, TED, BOLETO, RESGATE_APLIC_FINANCEIRA ...) and who paid and received, when AUVP says. */
+  parties?: Parties;
 }
 
 /** Stands for a tag on a transaction that could not be read as an id. It never matches a tag of ours, so it counts as the owner's. */
@@ -98,6 +101,18 @@ function installmentOf(raw: unknown): SourceTransaction['installment'] {
   return number >= 1 && total >= number ? { number, total } : null;
 }
 
+/** One side of `payment_data`. The document comes masked ("***.555.666-**"), which `partyFrom` accepts. */
+function sideOf(side: unknown): Party | null {
+  if (typeof side !== 'object' || side === null || Array.isArray(side)) return null;
+  const r = side as Record<string, unknown>;
+  return partyFrom(optString(r, 'name'), optString(r, 'document'), optString(r, 'document_type'));
+}
+
+function partiesOf(r: Record<string, unknown>): Parties | undefined {
+  const data = typeof r.payment_data === 'object' && r.payment_data !== null && !Array.isArray(r.payment_data) ? (r.payment_data as Record<string, unknown>) : {};
+  return partiesFrom({ operation: optString(r, 'operation_type') ?? optString(data, 'payment_method'), mcc: null, payer: sideOf(data.payer), receiver: sideOf(data.receiver) });
+}
+
 function parse(raw: unknown, categories: ReadonlyMap<string, string>): Parsed {
   const path = 'auvp.transaction';
   const r = asRecord(raw, path);
@@ -113,6 +128,7 @@ function parse(raw: unknown, categories: ReadonlyMap<string, string>): Parsed {
     installment: installmentOf(r.transaction_credit_data),
     category: categoryId === null || categoryId === undefined ? null : (categories.get(String(categoryId)) ?? null),
     tagIds: tagIdsOf(r),
+    ...(partiesOf(r) ? { parties: partiesOf(r) } : {}),
   };
 }
 
@@ -172,6 +188,7 @@ export function normalizeTransactions(raws: unknown[], accountExternalId: string
     status: p.day > today ? 'pending' : 'posted',
     installment: p.installment,
     category: p.category,
+    ...(p.parties ? { parties: p.parties } : {}),
   }));
 }
 

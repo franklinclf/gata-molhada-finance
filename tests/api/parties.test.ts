@@ -171,3 +171,23 @@ test('the bill the issuer put a card charge on is read, as an id once billed and
   assert.deepEqual([pending.parties?.billId, pending.parties?.billForecast], [null, '2026-11']);
   assert.equal(pierre({ ...base, id: 'b3', status: 'PENDING', creditCardMetadata: { billForecastDate: 'soon' } }, 'credit_card').parties, undefined);
 });
+
+test('a source that masks documents still gives parties: the owner is learned within the masked kind, and a Pix to oneself is a move between own accounts', () => {
+  const OWNER_MASK = '***.555.666-**';
+  const FRIEND_MASK = '***.402.118-**';
+  const first = pierre(pluggyRaw('m1', -10, OWNER_MASK, FRIEND_MASK)).parties!;
+  assert.deepEqual([first.payer?.last4, first.payer?.kind, first.payer?.hash?.startsWith('m_')], [null, 'person', true]);
+  assert.notEqual(first.payer?.hash, pierre(pluggyRaw('m2', -10, '123.555.666-45', FRIEND_MASK)).parties!.payer?.hash, 'a masked document never equals the same person unmasked');
+  assert.equal(first.payer?.hash, pierre(pluggyRaw('m3', -10, OWNER_MASK, '***.111.222-**')).parties!.payer?.hash, 'the same masked document is the same person');
+  assert.equal(partyFrom(null, '***.***.***-12'), null, 'too few digits show to tell anyone apart');
+  assert.equal(partyFrom('Maria', '***.***.***-12')?.hash, null, 'but the name still counts');
+  // The app learns who the owner is from the transactions: with masked documents too, next to full ones from another source.
+  const byId = new Map(effectiveTransactions(seeded([
+    pluggyRaw('k1', -20, OWNER_MASK, FRIEND_MASK), pluggyRaw('k2', -21, OWNER_MASK, FRIEND_MASK), pluggyRaw('k3', -22, OWNER_MASK, FRIEND_MASK),
+    pluggyRaw('k4', 23, FRIEND_MASK, OWNER_MASK), pluggyRaw('k5', 24, FRIEND_MASK, OWNER_MASK), pluggyRaw('k6', 25, FRIEND_MASK, OWNER_MASK),
+    pluggyRaw('self', -30, OWNER_MASK, OWNER_MASK, { description: 'PIX ENVIADO' }),
+  ])).map((t) => [t.id, t]));
+  assert.equal(byId.get('self')?.counterparty?.isOwner, true, 'the masked owner is recognised');
+  assert.equal(byId.get('o3')?.counterparty?.isOwner, false, 'and the owner of the full documents still is who it was');
+  assert.equal(byId.get('own')?.counterparty?.isOwner, true);
+});

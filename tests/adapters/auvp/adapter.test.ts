@@ -359,3 +359,25 @@ test('loans: the contracts of /loans are read, named after the connection, with 
   assert.deepEqual([loan!.firstDue, loan!.contractDate, loan!.cet, loan!.referenceDate], ['2026-11-10', '2026-10-05', 0.38, '2026-12-20']);
   assert.deepEqual(readItemIds, [ITEM_A]);
 });
+
+test('transactions carry the operation and who paid and received, with the masked documents AUVP gives', async () => {
+  const { adapter } = build({
+    accounts: [auvpCard, auvpBank],
+    tx: {
+      '502': {
+        normal: [
+          auvpTx(30, { accountId: 502, amount: -50, description: 'Pix enviado', operation_type: 'PIX', payment_data: { payment_method: 'PIX', payer: { name: null, document: '***.111.222-**', document_type: 'CPF' }, receiver: { name: 'Fulano', document: '***.333.444-**', document_type: 'CPF' } } }),
+          auvpTx(31, { accountId: 502, amount: -12, description: 'Loja Exemplo', operation_type: 'PAGAMENTO', payment_data: null, date: '2026-10-21T03:00:00.000Z' }),
+          auvpTx(32, { accountId: 502, amount: -5, description: 'Sem dados', date: '2026-10-22T03:00:00.000Z' }),
+        ],
+      },
+    },
+  });
+  await adapter.fetchAccounts();
+  const [pix, shop, bare] = await adapter.fetchTransactions(SINCE);
+  assert.equal(pix?.parties?.operation, 'PIX');
+  assert.deepEqual([pix?.parties?.payer?.last4, pix?.parties?.payer?.kind, pix?.parties?.payer?.hash?.startsWith('m_')], [null, 'person', true]);
+  assert.equal(pix?.parties?.receiver?.name, 'Fulano');
+  assert.deepEqual([shop?.parties?.operation, shop?.parties?.payer, shop?.parties?.receiver], ['PAGAMENTO', null, null]);
+  assert.equal(bare?.parties, undefined, 'a transaction AUVP says nothing about stays as it was');
+});
