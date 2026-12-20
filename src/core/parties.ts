@@ -34,15 +34,27 @@ export interface ForeignAmount {
   converted: boolean;
 }
 
-/** A party from a name and a document as written by the source ("123.456.789-00"). Null when there is neither. */
+/** A hash made from a masked document starts with this, so it is never taken for the hash of a full document (it is not stored apart: the prefix says it). */
+export const MASKED_PREFIX = 'm_';
+export const isMaskedHash = (hash: string): boolean => hash.startsWith(MASKED_PREFIX);
+
+/**
+ * A party from a name and a document as written by the source ("123.456.789-00"). A document the source masks ("***.456.789-**", which AUVP
+ * does) still tells people apart by the digits that show, as long as there are six of them; it keeps no last four digits, and its hash is of
+ * another kind (`isMaskedHash`), so the app learns who the owner is separately for each kind. Null when there is neither a name nor a usable document.
+ */
 export function partyFrom(name: string | null, document: string | null, type: string | null = null): Party | null {
   const digits = (document ?? '').replace(/\D/g, '');
-  if (name === null && digits.length < 11) return null;
+  const masked = /[*•]/.test(document ?? '');
+  const usable = masked ? digits.length >= 6 : digits.length >= 11;
+  if (name === null && !usable) return null;
+  const kind: Party['kind'] = type === 'CNPJ' || (!masked && digits.length === 14) ? 'company' : type === 'CPF' || (!masked && digits.length === 11) ? 'person' : null;
+  if (masked) return { name, hash: usable ? `${MASKED_PREFIX}${createHash('sha256').update(`gmf-document-masked:${kind ?? ''}:${digits}`).digest('hex').slice(0, 22)}` : null, last4: null, kind };
   return {
     name,
-    hash: digits.length >= 11 ? createHash('sha256').update(`gmf-document:${digits}`).digest('hex').slice(0, 24) : null,
-    last4: digits.length >= 11 ? digits.slice(-4) : null,
-    kind: type === 'CNPJ' || digits.length === 14 ? 'company' : type === 'CPF' || digits.length === 11 ? 'person' : null,
+    hash: usable ? createHash('sha256').update(`gmf-document:${digits}`).digest('hex').slice(0, 24) : null,
+    last4: usable ? digits.slice(-4) : null,
+    kind,
   };
 }
 

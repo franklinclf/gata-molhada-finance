@@ -3,7 +3,7 @@ import { normalizeName } from '../core/names.ts';
 import { mapSourceCategory } from '../ai/source-map.ts';
 import { localDay } from '../core/time.ts';
 import { dayNumber } from '../core/dates.ts';
-import { namesEarlierBill, type ForeignAmount, type Parties } from '../core/parties.ts';
+import { isMaskedHash, namesEarlierBill, type ForeignAmount, type Parties } from '../core/parties.ts';
 import { categoryForMcc } from './mcc.ts';
 import { pairReversals, type Reversal } from './reversals.ts';
 import { categoryFromRules, sortRules, type RuleSubject } from './rules-engine.ts';
@@ -369,6 +369,7 @@ const MIN_OWNER_TRANSACTIONS = 3;
 
 function peopleIn(transactions: Array<{ id: string; amount: number; description: string }>, partiesOf: Map<string, Parties>): People {
   // The owner is on every one of their own outflows as payer and on every inflow as receiver.
+  // A source that masks documents gives hashes of another kind than one that shows them whole, so the owner is learned within each kind.
   const payers = new Map<string, number>();
   const receivers = new Map<string, number>();
   const names = new Map<string, Map<string, number>>();
@@ -386,8 +387,8 @@ function peopleIn(transactions: Array<{ id: string; amount: number; description:
       names.set(other.hash, seen);
     }
   }
-  const top = (counts: Map<string, number>) => [...counts].filter(([, n]) => n >= MIN_OWNER_TRANSACTIONS).sort((a, b) => b[1] - a[1])[0]?.[0];
-  const ownerHashes = new Set([top(payers), top(receivers)].filter((h): h is string => h !== undefined));
+  const top = (counts: Map<string, number>, masked: boolean) => [...counts].filter(([hash, n]) => n >= MIN_OWNER_TRANSACTIONS && isMaskedHash(hash) === masked).sort((a, b) => b[1] - a[1])[0]?.[0];
+  const ownerHashes = new Set([top(payers, false), top(receivers, false), top(payers, true), top(receivers, true)].filter((h): h is string => h !== undefined));
   const nameByHash = new Map([...names].map(([hash, seen]) => [hash, [...seen].sort((a, b) => b[1] - a[1])[0]![0]]));
   return { ownerHashes, nameByHash };
 }
