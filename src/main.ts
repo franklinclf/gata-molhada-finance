@@ -184,13 +184,23 @@ const watchSources = (): { until: string } | null => {
   observer.boost('pluggy', until);
   return { until: new Date(until).toISOString() };
 };
+/** The owner asked a source to list its connections again and read them: one forced check, at most one every 30 seconds per source. */
+const lastChecks = new Map<string, number>();
+const checkSource = (sourceId: string): boolean => {
+  if (!observer) return false;
+  const last = lastChecks.get(sourceId) ?? 0;
+  if (Date.now() - last < 30_000) return false;
+  lastChecks.set(sourceId, Date.now());
+  observer.wake(sourceId, true);
+  return true;
+};
 // Sources that take a refresh through their API (AUVP): once one accepts, it is checked every 15 seconds until the new data shows.
 const refreshSources = createSourceRefresher(adapters, (ids) => {
   const until = Date.now() + WATCH_MS;
   for (const id of ids) observer?.boost(id, until);
 });
 const auvpTags = auvpAdapterOf(adapters);
-const server = createHttpServer({ store, version: config.version, auth, secureCookies: config.secureCookies, resetter, backup, deployHook, pluggyHook, watchSources, refreshSources, auvpTags, analyst, categorize, classifyPositions, reportAi, aiEnabled: aiOn, aiOptions: { view: () => aiOptionsView(store, process.env), save: (input) => saveAiOptions(store, input, new Date()) }, deployNow: config.version === 'dev' ? undefined : deployNow, startedAt: new Date().toISOString() }, config.webDir);
+const server = createHttpServer({ store, version: config.version, auth, secureCookies: config.secureCookies, resetter, backup, deployHook, pluggyHook, watchSources, checkSource, refreshSources, auvpTags, analyst, categorize, classifyPositions, reportAi, aiEnabled: aiOn, aiOptions: { view: () => aiOptionsView(store, process.env), save: (input) => saveAiOptions(store, input, new Date()) }, deployNow: config.version === 'dev' ? undefined : deployNow, startedAt: new Date().toISOString() }, config.webDir);
 
 const observerStop = new AbortController();
 if (config.observer) {

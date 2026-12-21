@@ -272,6 +272,17 @@ test('the reset route needs a recent sign-in, takes soft or hard, and 409s while
   assert.equal(handle(post('/api/reset', { mode: 'soft' }), armed).status, 401);
 });
 
+test('asking a source to list its connections again needs a session and answers 503 when nothing can do it', () => {
+  const { deps, cookie } = signedIn();
+  assert.equal(handle(post('/api/sources/check', { sourceId: 'auvp' }), deps).status, 401);
+  assert.equal(handle(post('/api/sources/check', { sourceId: 'auvp' }, { cookie }), deps).status, 503);
+  const asked: string[] = [];
+  const armed = { ...deps, checkSource: (id: string) => (asked.includes(id) ? false : (asked.push(id), true)) };
+  assert.equal(handle(post('/api/sources/check', { sourceId: 'auvp' }, { cookie }), armed).status, 202);
+  assert.equal(handle(post('/api/sources/check', { sourceId: 'auvp' }, { cookie }), armed).status, 429);
+  assert.deepEqual(asked, ['auvp']);
+});
+
 test('the connections are listed, changed and removed only with a recent sign-in', () => {
   const { deps, cookie } = signedIn();
   const item = '44444444-4444-4444-8444-444444444444';
@@ -282,7 +293,7 @@ test('the connections are listed, changed and removed only with a recent sign-in
   assert.equal(handle(post('/api/connections', { sourceId: 'pluggy', itemId: item, label: 'Banco A' }, { cookie }), deps).status, 409);
   assert.equal(handle(post('/api/connections/update', { sourceId: 'pluggy', itemId: item, label: 'Banco B', enabled: false }, { cookie }), deps).status, 200);
   const list = JSON.parse(handle(get('/api/connections', { cookie }), deps).body as string);
-  assert.deepEqual(list.connections, [{ sourceId: 'pluggy', itemId: item, label: 'Banco B', enabled: false, listed: null, institutionKey: 'banco b', products: { accounts: [], positions: [], loans: [] }, lastReadAt: null }]);
+  assert.deepEqual(list.connections, [{ sourceId: 'pluggy', itemId: item, label: 'Banco B', enabled: false, listed: null, saved: true, name: null, institutionKey: 'banco b', products: { accounts: [], positions: [], loans: [] }, lastReadAt: null }]);
   assert.equal(handle(post('/api/connections/remove', { sourceId: 'pluggy', itemId: item }, { cookie }), deps).status, 200);
   assert.equal(handle(post('/api/connections/remove', { sourceId: 'pluggy', itemId: item }, { cookie }), deps).status, 404);
 });

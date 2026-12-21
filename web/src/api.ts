@@ -356,6 +356,7 @@ export const api = {
     request<{ ok: true }>('/api/connection-links', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ institution, url }) }),
   watchSources: () => request<{ until: string }>('/api/sources/watch', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' }),
   /** Asks the sources that take a refresh through their API (AUVP) to read their banks now. 202 when one accepted, 200 when every one is blocked by its quota. */
+  checkSource: (sourceId: 'auvp') => request<{ asked: true }>('/api/sources/check', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sourceId }) }),
   refreshSources: () => request<RefreshReply>('/api/sources/refresh', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' }),
   refreshQuota: () => request<{ sources: QuotaState[] }>('/api/sources/refresh'),
   resetState: () => request<{ available: boolean; running?: boolean; mode?: 'soft' | 'hard' | null; step?: string | null; startedAt?: string | null; finishedAt?: string | null; result?: 'completed' | 'failed' | null; summary?: string | null; error?: string | null }>('/api/reset'),

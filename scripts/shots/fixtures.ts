@@ -215,11 +215,12 @@ export function buildFixtures(now = new Date(), variant: FixtureVariant = 'defau
   ]) store.saveCommitment({ ...c, cancelled: false }, at);
   // Invented connections: two at Pluggy (one paused), two at AUVP (one that AUVP no longer lists) and one AUVP item with no name.
   const conn = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
-  store.upsertConnection({ sourceId: 'pluggy', itemId: conn(1), label: 'Banco Exemplo', enabled: true }, at);
-  store.upsertConnection({ sourceId: 'pluggy', itemId: conn(2), label: 'Cartão Exemplo', enabled: false }, at);
-  store.upsertConnection({ sourceId: 'auvp', itemId: conn(1), label: 'Banco Exemplo', enabled: true }, at);
+  store.upsertConnection({ sourceId: 'pluggy', itemId: conn(1), label: 'Banco Alfa', enabled: true }, at);
+  store.upsertConnection({ sourceId: 'pluggy', itemId: conn(2), label: 'Banco Beta', enabled: false }, at);
+  store.upsertConnection({ sourceId: 'pluggy', itemId: 'item-demo', label: 'Corretora Exemplo', enabled: true }, at);
+  store.upsertConnection({ sourceId: 'auvp', itemId: conn(1), label: 'Banco Alfa', enabled: true }, at);
   store.upsertConnection({ sourceId: 'auvp', itemId: conn(3), label: 'Banco Antigo', enabled: true }, at);
-  store.setSetting('auvp_items', JSON.stringify([{ itemId: conn(1), label: 'Banco Exemplo', origin: 'configured' }, { itemId: conn(4), label: 'Nubank', origin: 'name' }]), at);
+  store.setSetting('auvp_items', JSON.stringify([{ itemId: conn(1), label: 'Banco Alfa', origin: 'configured', name: 'Banco Alfa S.A.' }, { itemId: conn(4), label: 'Nubank', origin: 'name', name: 'Nubank Investimentos' }]), at);
   for (const [key, category, status, confidence] of [
     ['loja sem rotulo', 'Casa e utilidades', 'suggested', 'medium'],
     ['clube do livro', 'Educação', 'suggested', 'medium'],
