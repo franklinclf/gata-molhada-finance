@@ -1263,20 +1263,6 @@ input[type='checkbox']:indeterminate::before { transform: scale(1); clip-path: p
 .tree-children > .tree-node > .rule-list { margin-left: 22px; margin-top: 2px; }
 .cash-side .summary > div:last-child:nth-child(odd) { grid-column: 1 / -1; }
 
-/* A reading row: name, state and actions on one line, the next read below, so every row lines up the same way. */
-.rows li.source-row { display: grid; grid-template-columns: minmax(0, 1fr) auto 112px; grid-template-areas: 'name meta actions' 'next next next' 'form form form'; align-items: center; column-gap: 8px; row-gap: 2px; }
-.source-name { grid-area: name; min-width: 0; }
-.source-meta { grid-area: meta; display: flex; gap: 6px; align-items: center; justify-content: flex-end; white-space: nowrap; }
-.source-actions { grid-area: actions; display: flex; gap: 6px; align-items: center; justify-content: flex-end; }
-.rows li.source-row .source-next { grid-area: next; white-space: normal; margin: 0; }
-.rows li.source-row .link-form { grid-area: form; }
-@media (max-width: 420px) { .rows li.source-row { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: 'name meta' 'actions actions' 'next next' 'form form'; } .source-actions { justify-content: flex-start; } }
-
-/* Conexões (Ajustes > Dados): a row is the name with its badges and, on the right, the actions; both wrap on a narrow card. */
-.connection-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 10px; }
-.connection-row .grow { flex: 1 1 200px; min-width: 0; }
-.connection-row .badge { margin-left: 6px; }
-.connection-row .source-actions { display: flex; align-items: center; gap: 6px; }
 /* Opções da IA: the switch on top, then the fields two by two. */
 .ai-options { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 16px; margin: 8px 0; }
 .ai-options .switch { grid-column: 1 / -1; }
@@ -1408,12 +1394,27 @@ input[type='checkbox']:indeterminate::before { transform: scale(1); clip-path: p
 .alloc-edit-data input.short { width: 84px; }
 .alloc-edit-data td input { max-width: 100%; }
 .alloc-assets-edit { max-height: 420px; overflow-y: auto; }
-.connection-group { border-top: 1px solid var(--track); padding-top: 8px; margin-top: 8px; }
-.connection-group:first-of-type { border-top: 0; margin-top: 0; }
-.connection-head { display: flex; align-items: center; gap: 8px; }
-.connection-head h3 { margin: 0; }
-.connection-body { flex: 1 1 100%; display: flex; flex-direction: column; gap: 6px; padding: 4px 0 8px; }
-.connection-body .source-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
-.connection-products { display: flex; flex-direction: column; gap: 4px; }
-.connection-products summary { cursor: pointer; }
-.connection-products ul.plain { list-style: none; margin: 4px 0 4px 16px; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+/* Conexões (Ajustes > Dados): a card as wide as the page; a group per institution, its connections as tiles side by side. */
+.masonry .connections-card { column-span: all; }
+.conn-groups { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 480px), 1fr)); gap: 16px; align-items: start; margin-top: 8px; }
+.conn-group { min-width: 0; }
+.conn-add { border-top: 1px solid var(--track); padding-top: 10px; margin-top: 16px; }
+.conn-group-head { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
+.conn-group-head h3 { margin: 0; }
+.conn-tiles { display: flex; flex-direction: column; gap: 10px; }
+.conn-tile { display: flex; flex-direction: column; gap: 8px; min-width: 0; padding: 12px; border: 1px solid var(--track); border-radius: var(--radius-md); background: var(--card-2); }
+.conn-tile.unsaved { border-style: dashed; }
+.conn-tile-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 10px; }
+.conn-title { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; min-width: 0; flex: 1 1 200px; }
+.conn-title strong { overflow-wrap: anywhere; }
+.conn-title .recat { flex: 1 1 180px; }
+.conn-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.conn-flags { display: flex; flex-wrap: wrap; gap: 4px 6px; }
+.conn-flags:empty { display: none; }
+.conn-read { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+.conn-read .source-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.conn-read .source-actions { display: flex; align-items: center; gap: 6px; margin-left: auto; }
+.conn-read .source-next, .conn-read .link-form { flex: 1 1 100%; margin: 0; white-space: normal; }
+.conn-products { display: flex; flex-direction: column; gap: 4px; }
+.conn-products summary { cursor: pointer; }
+.conn-products ul.plain { list-style: none; margin: 4px 0 4px 16px; padding: 0; display: flex; flex-direction: column; gap: 2px; max-height: 220px; overflow-y: auto; }

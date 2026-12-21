@@ -203,11 +203,11 @@ export function StatusPage({ now, hidden, embedded = false }: { now: Date; hidde
     return src.syncing ? 'lendo os dados' : refreshed(src) ? 'lido agora' : 'esperando o Meu Pluggy';
   };
   const renderRead = (s: Source) => (
-    <div class="source-row">
+    <div class="conn-read">
                 <div class="source-meta">
                   {s.quotaExhausted && <span class="badge bad">limite do banco</span>}
                   {rowState(s) && <span class={rowState(s) === 'lido agora' ? 'badge good' : 'badge'}>{rowState(s)}</span>}
-                  <span class={s.late ? 'bad-text' : 'muted'}>{ago(s.lastUpdatedAt, now)}</span>
+                  <span class={s.late ? 'bad-text' : 'muted'}>Lido {ago(s.lastUpdatedAt, now)}</span>
                 </div>
                 <div class="source-actions">
                   {mpRows.includes(s) && (

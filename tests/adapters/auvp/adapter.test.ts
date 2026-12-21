@@ -57,8 +57,9 @@ function build(setup: Setup = {}, labels: Record<string, string> = CONFIG.labels
   const http = new FakeHttp(routes);
   const snapshots: Array<{ endpoint: string; httpStatus: number; body: unknown }> = [];
   const reported: string[][] = [];
-  const adapter = new AuvpAdapter({ ...CONFIG, labels }, { http, sink: (s) => snapshots.push(s), now: NOW, report: (i) => reported.push(i) });
-  return { http, snapshots, reported, adapter };
+  const itemLists: Array<Array<{ itemId: string; label: string | null; origin: string; name?: string | null }>> = [];
+  const adapter = new AuvpAdapter({ ...CONFIG, labels }, { http, sink: (s) => snapshots.push(s), now: NOW, report: (i) => reported.push(i), reportItems: (items) => itemLists.push(items) });
+  return { http, snapshots, reported, itemLists, adapter };
 }
 
 test('accounts: a card reports what is used of the limit, a bank account its money, and hidden or inactive ones are skipped', async () => {
@@ -380,4 +381,18 @@ test('transactions carry the operation and who paid and received, with the maske
   assert.equal(pix?.parties?.receiver?.name, 'Fulano');
   assert.deepEqual([shop?.parties?.operation, shop?.parties?.payer, shop?.parties?.receiver], ['PAGAMENTO', null, null]);
   assert.equal(bare?.parties, undefined, 'a transaction AUVP says nothing about stays as it was');
+});
+
+test('investments: a connection that only has investments is reported with the name AUVP gives it and the label it resolved to', async () => {
+  const body = {
+    by_institution: [{ item_id: ITEM_B, institution: 'Corretora Teste', connector_id: 614, image_url: 'https://cdn.test/icons/9999.svg', positions: 1 }],
+    positions: [{ id: 'p-1', item_id: ITEM_B, institution: 'Corretora Teste', type: 'EQUITY', subtype: 'STOCK', status: 'ACTIVE', name: 'AAAA3', code: 'AAAA3', currency: 'BRL', balance: 100, invested: null, quantity: 2, value_date: '2026-12-19T03:00:00.000Z' }],
+  };
+  const bank = { ...auvpBank, item_id: ITEM_A };
+  const { adapter, itemLists } = build({ accounts: [bank], items: [auvpItem(ITEM_A)], extra: [{ method: 'GET', match: '/investments', respond: () => ok(body) }] }, { [ITEM_A]: 'Banco Teste' });
+  await adapter.fetchAccounts();
+  assert.equal(itemLists.at(-1)!.some((i) => i.itemId === ITEM_B), false, 'before the investments are read the item is unknown');
+  await adapter.fetchInvestments();
+  const last = itemLists.at(-1)!.find((i) => i.itemId === ITEM_B);
+  assert.deepEqual([last?.name, last?.label !== null], ['Corretora Teste', true]);
 });

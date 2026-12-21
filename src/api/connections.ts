@@ -13,6 +13,10 @@ export interface ConnectionsView {
     enabled: boolean;
     /** AUVP only: whether AUVP still lists the item at its last read. Null when it never read or the item is Pluggy's. */
     listed: boolean | null;
+    /** False for an AUVP item the app reads that nobody saved a connection for: its name is a guess, and "Adicionar" saves it. */
+    saved: boolean;
+    /** The institution name AUVP gives the item, to recognise it. Null for Pluggy and when AUVP gives none. */
+    name: string | null;
     /** The name without bank-word variants, so "BTG" and "BTGPactual" fall in the same institution. */
     institutionKey: string;
     /** What this connection brought at its last reads. `shown` on a position is false when another connection of the same account has it and that one is used instead. */
@@ -24,16 +28,16 @@ export interface ConnectionsView {
     /** The latest time the app saw a record of this connection. Null when it has none. */
     lastReadAt: string | null;
   }>;
-  /** Items AUVP lists that have no saved connection, so their name is a guess. */
-  unnamed: Array<{ itemId: string; guess: string | null }>;
 }
 
-function auvpItems(store: Store): Array<{ itemId: string; label: string | null; origin: string }> | null {
+type SeenItem = { itemId: string; label: string | null; origin: string; name?: string | null };
+
+function auvpItems(store: Store): SeenItem[] | null {
   const raw = store.getSetting(AUVP_ITEMS_KEY);
   if (raw === null) return null;
   try {
     const parsed: unknown = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed.filter((i): i is { itemId: string; label: string | null; origin: string } => typeof i === 'object' && i !== null && typeof (i as { itemId?: unknown }).itemId === 'string') : null;
+    return Array.isArray(parsed) ? parsed.filter((i): i is SeenItem => typeof i === 'object' && i !== null && typeof (i as { itemId?: unknown }).itemId === 'string') : null;
   } catch {
     return null;
   }
@@ -81,22 +85,25 @@ export function connectionsView(store: Store): ConnectionsView {
   const seen = auvpItems(store);
   const listed = seen && seen.length > 0 ? new Set(seen.map((i) => i.itemId)) : null;
   const rows = store.listConnections();
-  return {
-    connections: rows.map((c) => {
-      const t = counted.get(`${c.sourceId}|${c.itemId}`);
-      return {
-        sourceId: c.sourceId,
-        itemId: c.itemId,
-        label: c.label,
-        enabled: c.enabled,
-        listed: c.sourceId === 'auvp' && listed ? listed.has(c.itemId) : null,
-        institutionKey: institutionKey(c.label),
-        products: t?.products ?? { accounts: [], positions: [], loans: [] },
-        lastReadAt: t?.lastReadAt ?? null,
-      };
-    }),
-    unnamed: (seen ?? []).filter((i) => !rows.some((c) => c.sourceId === 'auvp' && c.itemId === i.itemId)).map((i) => ({ itemId: i.itemId, guess: i.label })),
+  const nameOf = (c: { sourceId: string; itemId: string }): string | null => (c.sourceId === 'auvp' ? seen?.find((i) => i.itemId === c.itemId)?.name ?? null : null);
+  const build = (c: { sourceId: 'pluggy' | 'auvp'; itemId: string; label: string; enabled: boolean }, saved: boolean): ConnectionsView['connections'][number] => {
+    const t = counted.get(`${c.sourceId}|${c.itemId}`);
+    return {
+      sourceId: c.sourceId,
+      itemId: c.itemId,
+      label: c.label,
+      enabled: c.enabled,
+      listed: c.sourceId === 'auvp' && listed ? listed.has(c.itemId) : null,
+      saved,
+      name: nameOf(c),
+      institutionKey: institutionKey(c.label),
+      products: t?.products ?? { accounts: [], positions: [], loans: [] },
+      lastReadAt: t?.lastReadAt ?? null,
+    };
   };
+  // An AUVP item the app reads without a saved connection still shows, under its guessed name, so every connection that feeds the app is visible.
+  const unsaved = (seen ?? []).filter((i) => !rows.some((c) => c.sourceId === 'auvp' && c.itemId === i.itemId)).map((i) => build({ sourceId: 'auvp', itemId: i.itemId, label: i.label ?? i.name ?? `AUVP ${i.itemId.slice(0, 8)}`, enabled: true }, false));
+  return { connections: [...rows.map((c) => build(c, true)), ...unsaved] };
 }
 
 /** The alerts that depend on which items are read (a new item waiting to be added, a deleted item nobody reads) follow the change at once. */

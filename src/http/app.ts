@@ -43,6 +43,8 @@ export interface AppDeps extends RouterDeps {
   pluggyHook?: PluggyHook;
   /** Checks the source often for a while, because the owner asked for a refresh at Meu Pluggy. Null or absent when nothing watches the source. */
   watchSources?: () => { until: string } | null;
+  /** Makes a source list its connections again and read them now (not the banks: that is `refreshSources`). False when it cannot, or was asked a moment ago. */
+  checkSource?: (sourceId: string) => boolean;
   /** Asks the sources that take a refresh through their API (AUVP) to read their banks now. Absent when no source does. */
   refreshSources?: SourceRefresher;
   /** Writes the app's categories to AUVP as tags. Absent (and the routes answer 404) when AUVP is not configured. */
@@ -288,6 +290,13 @@ export function handle(request: AppRequest, deps: AppDeps): RouteResult {
       if (method !== 'POST') return done(notAllowed('POST'));
       const watching = deps.watchSources?.() ?? null;
       return done(watching ? json(202, watching) : json(503, { error: 'unavailable' }));
+    }
+    if (pathname === '/api/sources/check') {
+      if (method !== 'POST') return done(notAllowed('POST'));
+      const input = parseJson(request);
+      const sourceId = typeof input?.sourceId === 'string' ? input.sourceId : '';
+      if (!deps.checkSource) return done(json(503, { error: 'unavailable' }));
+      return done(deps.checkSource(sourceId) ? json(202, { asked: true }) : json(429, { error: 'too_soon' }));
     }
     if (pathname === '/api/sources/refresh') {
       if (method !== 'GET' && method !== 'POST') return done(notAllowed('GET, POST'));

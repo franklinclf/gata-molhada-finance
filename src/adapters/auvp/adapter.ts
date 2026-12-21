@@ -62,6 +62,8 @@ export interface AuvpItemSeen {
   itemId: string;
   label: string | null;
   origin: string;
+  /** The institution name AUVP gives the item (connector or investments entry), for the owner to recognise it. Null when AUVP gives none. */
+  name?: string | null;
 }
 
 const MAX_PAGES = 200;
@@ -130,6 +132,8 @@ export class AuvpAdapter implements SourceAdapter, AuvpTagging {
   private readonly now: () => Date;
   private readonly report: (issues: string[]) => void;
   private readonly reportItems: (items: AuvpItemSeen[]) => void;
+  /** The institution name AUVP gives each item, by item id. Rebuilt on every account read, and filled by the investment and loan reads. */
+  private readonly itemNames = new Map<string, string>();
   /** How each item's label was found, by item id. Rebuilt on every account read. */
   private readonly itemOrigins = new Map<string, LabelOrigin>();
   private readonly baseUrl: string;
@@ -187,6 +191,7 @@ export class AuvpAdapter implements SourceAdapter, AuvpTagging {
     this.itemLabels.clear();
     this.itemOrigins.clear();
     this.itemHints.clear();
+    this.itemNames.clear();
     this.itemsSeen.clear();
     for (const raw of raws) {
       const itemId = optString(raw, 'item_id');
@@ -246,8 +251,14 @@ export class AuvpAdapter implements SourceAdapter, AuvpTagging {
         this.warnings.push(`${label}: skipped an account (${error.message})`);
       }
     }
-    this.reportItems([...this.itemsSeen].filter((id) => id !== '').map((id) => ({ itemId: id, label: this.itemLabels.get(id) ?? null, origin: this.itemOrigins.get(id) ?? 'none' })));
+    for (const [id, name] of connectors) this.itemNames.set(id, name);
+    this.publishItems();
     return out;
+  }
+
+  /** Tells the app every item AUVP lists, with the label and the name AUVP gives it. Items that only have investments or loans are known after those reads. */
+  private publishItems(): void {
+    this.reportItems([...this.itemsSeen].filter((id) => id !== '').map((id) => ({ itemId: id, label: this.itemLabels.get(id) ?? null, origin: this.itemOrigins.get(id) ?? 'none', name: this.itemNames.get(id) ?? null })));
   }
 
   private noteUnmapped(hint: ItemHint, label: string, origin: LabelOrigin): void {
@@ -462,7 +473,12 @@ export class AuvpAdapter implements SourceAdapter, AuvpTagging {
     for (const entry of Array.isArray(body.by_institution) ? body.by_institution : []) {
       const r = asRecord(entry, 'auvp.investments.by_institution');
       const itemId = optString(r, 'item_id');
-      if (itemId !== null) labels.set(itemId, this.investmentLabel(r, itemId));
+      if (itemId !== null) {
+        labels.set(itemId, this.investmentLabel(r, itemId));
+        const name = optString(r, 'institution');
+        if (name !== null) this.itemNames.set(itemId, name);
+        this.itemsSeen.add(itemId);
+      }
     }
     const investments: SourceInvestment[] = [];
     for (const raw of asArray(body.positions, 'auvp.investments.positions')) {
@@ -475,6 +491,7 @@ export class AuvpAdapter implements SourceAdapter, AuvpTagging {
     // The call answered for every connection, so one that lists nothing now has nothing: what was saved for it goes.
     const itemIds = [...new Set([...this.itemsSeen, ...labels.keys()].filter((id) => id !== ''))];
     if (investments.length > 0) this.warnings.push(`AUVP: ${investments.length} posições de investimento em ${labels.size} conexões`);
+    this.publishItems();
     return { investments, readItemIds: itemIds, itemIds };
   }
 
@@ -498,6 +515,8 @@ export class AuvpAdapter implements SourceAdapter, AuvpTagging {
     const sibling = siblingLabel(hint, identified);
     const resolved: { label: string; origin: LabelOrigin } = sibling !== null ? { label: sibling, origin: 'sibling' } : labelFor(hint, this.config.labels);
     this.noteUnmapped(hint, resolved.label, resolved.origin);
+    this.itemLabels.set(itemId, resolved.label);
+    this.itemOrigins.set(itemId, resolved.origin);
     return resolved.label;
   }
 
@@ -515,9 +534,15 @@ export class AuvpAdapter implements SourceAdapter, AuvpTagging {
       const itemId = optString(r, 'item_id');
       const bank = typeof r.institution === 'object' && r.institution !== null ? (r.institution as Record<string, unknown>) : {};
       const label = itemId === null ? (optString(bank, 'name') ?? 'AUVP') : this.labelOfItem(itemId, { name: optString(bank, 'name'), imageUrl: optString(bank, 'image_url') });
+      if (itemId !== null) {
+        const name = optString(bank, 'name');
+        if (name !== null && !this.itemNames.has(itemId)) this.itemNames.set(itemId, name);
+        this.itemsSeen.add(itemId);
+      }
       loans.push(normalizeLoan(raw, label));
     }
     const itemIds = [...this.itemsSeen].filter((id) => id !== '');
+    this.publishItems();
     return { loans, readItemIds: itemIds, itemIds };
   }
 

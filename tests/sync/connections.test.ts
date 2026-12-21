@@ -97,8 +97,8 @@ test('the view marks AUVP connections that AUVP no longer lists, and lists the i
   assert.deepEqual(connectionsView(store).connections.map((c) => c.listed), [null, null, null], 'before any read nothing is known');
   store.setSetting(AUVP_ITEMS_KEY, JSON.stringify([{ itemId: A, label: 'Banco A', origin: 'configured' }, { itemId: C, label: 'Nubank', origin: 'name' }]), NOW.toISOString());
   const view = connectionsView(store);
-  assert.deepEqual(view.connections.map((c) => [c.itemId, c.listed]), [[A, true], [B, false], [C, null]]);
-  assert.deepEqual(view.unnamed, [{ itemId: C, guess: 'Nubank' }], 'the AUVP item C has no AUVP connection (the Pluggy one with the same id is another source)');
+  assert.deepEqual(view.connections.filter((c) => c.saved).map((c) => [c.itemId, c.listed]), [[A, true], [B, false], [C, null]]);
+  assert.deepEqual(view.connections.filter((c) => !c.saved).map((c) => [c.itemId, c.label]), [[C, 'Nubank']], 'the AUVP item C has no AUVP connection (the Pluggy one with the same id is another source)');
 });
 
 test('a new Pluggy connection clears the "created" alert of its item', () => {
