@@ -52,10 +52,10 @@ const sameQuantity = (a: number | null, b: number | null): boolean => a !== null
  *
  * - A *feed* is what one connection of one source reports (source and item). Feeds of the same institution that list the same securities
  *   (at least half of the smaller one's positions) are the same account seen twice. Feeds that share nothing are separate accounts and stay.
- * - Of a group of twin feeds the freshest wins (its latest `referenceDate`); on a tie the source that comes first in `priority` wins.
- * - From the losing feeds, a position that the winner also has is dropped (the winner's figures are the ones kept). One the winner does not
- *   have is dropped too when the winner is strictly fresher and reports that kind of position: it was sold since. Anything else stays, since
- *   dropping it would lose a holding only the older feed knows about.
+ * - Of the positions of one security in a group of twin feeds, the one with the latest `referenceDate` wins, security by security (a feed can be
+ *   fresh for treasury bonds and a week behind for shares); on a tie the source that comes first in `priority` wins. The others are dropped.
+ * - A position that is in no fresher feed is dropped too when a feed has a fresher position of the same kind and not this one, or lists it as
+ *   closed: it was sold since. Anything else stays, since dropping it would lose a holding only the older feed knows about.
  * - A cost the winner lacks (the broker's average price from the purchases) comes from the dropped twin when the quantities are the same.
  */
 export function mergePositions<T extends MergeablePosition>(all: T[], priority: string[]): MergeResult<T> {
@@ -96,25 +96,32 @@ export function mergePositions<T extends MergeablePosition>(all: T[], priority: 
 
     for (const group of groups.values()) {
       if (group.length < 2) continue;
-      const latest = (feed: string): string => activeOf(feed).reduce((m, p) => ((p.referenceDate ?? '') > m ? p.referenceDate! : m), '');
-      const ordered = [...group].sort((a, b) => latest(b).localeCompare(latest(a)) || rank(feeds.get(a)![0]!.sourceId) - rank(feeds.get(b)![0]!.sourceId) || a.localeCompare(b));
-      const winner = ordered[0]!;
-      const winnerPositions = feeds.get(winner)!;
-      const winnerClasses = new Set(winnerPositions.map(classOf));
-      for (const loser of ordered.slice(1)) {
-        const fresher = latest(winner) > latest(loser);
-        for (const p of activeOf(loser)) {
-          const twin = winnerPositions.find((w) => sameSecurity(p, w));
-          if (twin) {
-            drop.set(positionId(p), isActive(twin) ? 'twin' : 'gone');
-            if (!isActive(twin)) continue;
-            aliases.set(positionId(twin), [...(aliases.get(positionId(twin)) ?? []), positionId(p)]);
-            const lacksCost = (twin.amountOriginal ?? 0) <= 0 && (twin.tradeCost ?? 0) <= 0;
-            const knowsCost = (p.amountOriginal ?? 0) > 0 || (p.tradeCost ?? 0) > 0;
-            if (lacksCost && knowsCost && sameQuantity(twin.quantity, p.quantity)) patch.set(positionId(twin), { amountOriginal: p.amountOriginal, tradeCost: p.tradeCost ?? null });
-          } else if (fresher && winnerClasses.has(classOf(p))) {
-            drop.set(positionId(p), 'gone');
-          }
+      const all = group.flatMap((f) => feeds.get(f) ?? []);
+      const active = all.filter(isActive);
+      // The figures of one security come from the position with the latest reference day, wherever it is reported: a feed can be fresh for
+      // some kinds (a treasury bond is repriced every day) and a week behind for others (its shares). A tie goes to the source that comes first
+      // in `priority`, then to the feed and position with the smaller id, so the choice never flips between reads.
+      const order = (x: T, y: T): number => (y.referenceDate ?? '').localeCompare(x.referenceDate ?? '') || rank(x.sourceId) - rank(y.sourceId) || feedOf(x).localeCompare(feedOf(y)) || x.externalId.localeCompare(y.externalId);
+      // First, what the fresher feeds no longer list was sold since: a closed twin that is as fresh, or a kind of position the fresher feed reports without it.
+      for (const p of active) {
+        const closedTwin = all.some((q) => !isActive(q) && feedOf(q) !== feedOf(p) && sameSecurity(p, q) && (q.referenceDate ?? '') >= (p.referenceDate ?? ''));
+        const fresherFeed = group.some((f) => f !== feedOf(p) && activeOf(f).some((q) => classOf(q) === classOf(p) && (q.referenceDate ?? '') > (p.referenceDate ?? '')) && !activeOf(f).some((q) => sameSecurity(p, q)));
+        if (closedTwin || fresherFeed) drop.set(positionId(p), 'gone');
+      }
+      // Then, of what is left, the twins.
+      const claimed = new Set<string>();
+      const left = active.filter((p) => !drop.has(positionId(p)));
+      for (const best of [...left].sort(order)) {
+        if (claimed.has(positionId(best))) continue;
+        claimed.add(positionId(best));
+        for (const other of left) {
+          if (claimed.has(positionId(other)) || feedOf(other) === feedOf(best) || !sameSecurity(best, other)) continue;
+          claimed.add(positionId(other));
+          drop.set(positionId(other), 'twin');
+          aliases.set(positionId(best), [...(aliases.get(positionId(best)) ?? []), positionId(other)]);
+          const lacksCost = (best.amountOriginal ?? 0) <= 0 && (best.tradeCost ?? 0) <= 0;
+          const knowsCost = (other.amountOriginal ?? 0) > 0 || (other.tradeCost ?? 0) > 0;
+          if (lacksCost && knowsCost && sameQuantity(best.quantity, other.quantity)) patch.set(positionId(best), { amountOriginal: other.amountOriginal, tradeCost: other.tradeCost ?? null });
         }
       }
     }

@@ -62,3 +62,14 @@ test('a sold position in the winner makes the twin in the older feed gone, not k
   const older = [pos('pluggy', 'p1', 'BTG', 'AAAA3'), pos('pluggy', 'p1', 'BTG', 'SOLD3')];
   assert.deepEqual(ids(mergePositions([...older, ...winner], SOURCE_PRIORITY).kept.filter((p) => p.balance > 0)), ['auvp:a2-AAAA3']);
 });
+
+test('a feed that is fresh for bonds and behind for shares does not win the shares: the freshest position of each security wins', () => {
+  // Both connections list the bond repriced today, but only the second one has today's shares.
+  const behind = [pos('auvp', 'a0', 'BTG', 'SHARE3', { quantity: 12, referenceDate: '2026-12-14' }), pos('auvp', 'a0', 'BTG', 'OTHER3', { referenceDate: '2026-12-14' }), pos('auvp', 'a0', 'BTG', 'BOND1', { type: 'FIXED_INCOME', subtype: 'TREASURY', referenceDate: '2026-12-21' })];
+  const current = [pos('auvp', 'z0', 'BTG', 'SHARE3', { quantity: 42, referenceDate: '2026-12-21' }), pos('auvp', 'z0', 'BTG', 'OTHER3', { referenceDate: '2026-12-21' }), pos('auvp', 'z0', 'BTG', 'BOND1', { type: 'FIXED_INCOME', subtype: 'TREASURY', referenceDate: '2026-12-21' })];
+  const result = mergePositions([...behind, ...current], SOURCE_PRIORITY);
+  assert.equal(result.kept.find((p) => p.code === 'SHARE3')!.quantity, 42);
+  assert.equal(result.kept.length, 3);
+  // The same answer whatever the order the connections are read in.
+  assert.deepEqual(ids(mergePositions([...current, ...behind], SOURCE_PRIORITY).kept), ids(result.kept));
+});
