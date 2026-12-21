@@ -15,10 +15,12 @@ export interface ConnectionsView {
     listed: boolean | null;
     /** The name without bank-word variants, so "BTG" and "BTGPactual" fall in the same institution. */
     institutionKey: string;
-    /** What the last reads of this connection brought. */
-    reads: { accounts: number; positions: number; loans: number };
-    /** Of its open positions, how many the Investimentos screen shows and how many it left out because another connection of the same account has them. */
-    positions: { shown: number; repeated: number };
+    /** What this connection brought at its last reads. `shown` on a position is false when another connection of the same account has it and that one is used instead. */
+    products: {
+      accounts: Array<{ name: string; kind: string; last4: string | null }>;
+      positions: Array<{ name: string; code: string | null; shown: boolean }>;
+      loans: Array<{ name: string }>;
+    };
     /** The latest time the app saw a record of this connection. Null when it has none. */
     lastReadAt: string | null;
   }>;
@@ -37,14 +39,14 @@ function auvpItems(store: Store): Array<{ itemId: string; label: string | null; 
   }
 }
 
-interface Tally { accounts: number; positions: number; loans: number; shown: number; repeated: number; lastReadAt: string | null }
+interface Tally { products: ConnectionsView['connections'][number]['products']; lastReadAt: string | null }
 
 /** What each connection (source and item) holds in the app, so the owner can tell which ones are alive and which repeat another. */
 function tallies(store: Store): Map<string, Tally> {
   const out = new Map<string, Tally>();
   const at = (sourceId: string, itemId: string | null): Tally => {
     const key = `${sourceId}|${itemId ?? ''}`;
-    const found = out.get(key) ?? { accounts: 0, positions: 0, loans: 0, shown: 0, repeated: 0, lastReadAt: null };
+    const found = out.get(key) ?? { products: { accounts: [], positions: [], loans: [] }, lastReadAt: null };
     out.set(key, found);
     return found;
   };
@@ -54,7 +56,7 @@ function tallies(store: Store): Map<string, Tally> {
   for (const sourceId of store.listSourceIds()) {
     for (const a of store.listSourceAccounts(sourceId)) {
       const t = at(sourceId, a.externalItemId);
-      t.accounts += 1;
+      t.products.accounts.push({ name: a.name, kind: a.kind, last4: a.last4 });
       seen(t, a.lastSeenAt);
     }
   }
@@ -64,14 +66,11 @@ function tallies(store: Store): Map<string, Tally> {
   for (const p of investments) {
     const t = at(p.sourceId, p.externalItemId);
     seen(t, p.lastSeenAt);
-    if (p.balance <= 0) continue;
-    t.positions += 1;
-    if (keptIds.has(positionId(p))) t.shown += 1;
-    else t.repeated += 1;
+    if (p.balance > 0) t.products.positions.push({ name: p.name, code: p.code, shown: keptIds.has(positionId(p)) });
   }
   for (const l of store.listSourceLoans()) {
     const t = at(l.sourceId, l.externalItemId);
-    t.loans += 1;
+    t.products.loans.push({ name: l.productName });
     seen(t, l.lastSeenAt);
   }
   return out;
@@ -92,8 +91,7 @@ export function connectionsView(store: Store): ConnectionsView {
         enabled: c.enabled,
         listed: c.sourceId === 'auvp' && listed ? listed.has(c.itemId) : null,
         institutionKey: institutionKey(c.label),
-        reads: { accounts: t?.accounts ?? 0, positions: t?.positions ?? 0, loans: t?.loans ?? 0 },
-        positions: { shown: t?.shown ?? 0, repeated: t?.repeated ?? 0 },
+        products: t?.products ?? { accounts: [], positions: [], loans: [] },
         lastReadAt: t?.lastReadAt ?? null,
       };
     }),
