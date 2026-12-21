@@ -24,7 +24,7 @@ test('connections of one institution fall in one group, with what each read and 
   const { connections } = connectionsView(store);
   assert.equal(new Set(connections.map((c) => c.institutionKey)).size, 1);
   const by = Object.fromEntries(connections.map((c) => [c.sourceId, c]));
-  assert.deepEqual([by.pluggy!.reads.positions, by.pluggy!.positions], [2, { shown: 0, repeated: 2 }]);
-  assert.deepEqual([by.auvp!.reads.positions, by.auvp!.positions], [2, { shown: 2, repeated: 0 }]);
+  assert.deepEqual(by.pluggy!.products.positions.map((p) => [p.code, p.shown]), [['AAA3', false], ['BBB3', false]]);
+  assert.deepEqual(by.auvp!.products.positions.map((p) => [p.code, p.shown]), [['AAA3', true], ['BBB3', true]]);
   assert.equal(by.auvp!.lastReadAt, T);
 });

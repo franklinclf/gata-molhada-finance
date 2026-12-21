@@ -1,5 +1,4 @@
 import { CheckIcon, IconButton, LinkIcon, XIcon } from '../icons.tsx';
-import { Info } from '../Info.tsx';
 import { useEffect, useState } from 'preact/hooks';
 import { Button, ButtonLink } from '../ds.tsx';
 import { api, type FreshnessView } from '../api.ts';
@@ -203,65 +202,8 @@ export function StatusPage({ now, hidden, embedded = false }: { now: Date; hidde
     if (!mpRows.includes(src) || !watch?.institutions.includes(src.institution)) return null;
     return src.syncing ? 'lendo os dados' : refreshed(src) ? 'lido agora' : 'esperando o Meu Pluggy';
   };
-  return (
-    <div class={embedded ? 'contents' : 'page-body'}>
-      {embedded ? <h2>Fontes e conferência</h2> : <h1 class="page-title">Fontes e conferência</h1>}
-      {fresh.data && fresh.data.health.length > 0 && (
-        <section class="panel health" role="alert">
-          <h2>Algo nos dados não fecha</h2>
-          <ul class="rows">
-            {fresh.data.health.map((h) => (
-              <li key={h.id}>{h.message}</li>
-            ))}
-          </ul>
-        </section>
-      )}
-      {fresh.data && fresh.data.connectionAlerts.length > 0 && (
-        <section class="panel health" role="alert">
-          <h2>Uma conexão precisa de você</h2>
-          <ul class="rows">
-            {fresh.data.connectionAlerts.map((a) => (
-              <li key={`${a.institution}${a.at}`}>
-                <span class="grow">
-                  {a.institution}: {alertText(a.event, a.code, a.message)} <span class="muted">({ago(a.at, now)})</span>
-                </span>
-                {a.event === 'item/created' && a.message ? (
-                  <AddItem source="pluggy" itemId={a.message} onDone={fresh.reload} />
-                ) : (
-                  <ButtonLink size="sm" href="https://meu.pluggy.ai" target="_blank" rel="noreferrer noopener">
-                    Abrir o Meu Pluggy
-                  </ButtonLink>
-                )}
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
-      <div class="contents">
-      <section class="panel">
-        <div class="panel-head">
-          <h2>Última leitura de cada banco</h2>
-          <div class="actions">
-            <Info label="Sobre as horas de leitura" tip={INFO_READ} />
-            {onDemand.length > 0 && (
-              <Button variant="primary" size="sm" disabled={apiBusy || apiWatch !== null || blocked !== null} title="Pede ao AUVP que leia todos os bancos agora. O AUVP aceita um pedido por dia." onClick={() => void refreshNow()}>
-                Atualizar agora
-              </Button>
-            )}
-            <ButtonLink variant={onDemand.length > 0 ? 'secondary' : 'primary'} size="sm" href="https://meu.pluggy.ai/connections" target="_blank" rel="noreferrer noopener" onClick={(e) => startRefresh(e, targetsOf(meuPluggyRows(fresh.data?.sources ?? [])))}>
-              Atualizar todos
-            </ButtonLink>
-          </div>
-        </div>
-        {!fresh.data ? (
-          <Loading error={fresh.error} />
-        ) : (
-          <ul class="rows">
-            {fresh.data.sources.map((s) => (
-              <li key={`${s.sourceId}${s.institution}`} class="source-row">
-                <div class="source-name">
-                  <strong>{s.institution}</strong> <span class="muted">{s.sourceId}</span>
-                </div>
+  const renderRead = (s: Source) => (
+    <div class="source-row">
                 <div class="source-meta">
                   {s.quotaExhausted && <span class="badge bad">limite do banco</span>}
                   {rowState(s) && <span class={rowState(s) === 'lido agora' ? 'badge good' : 'badge'}>{rowState(s)}</span>}
@@ -305,10 +247,61 @@ export function StatusPage({ now, hidden, embedded = false }: { now: Date; hidde
                     </IconButton>
                   </form>
                 )}
+    </div>
+  );
+  return (
+    <div class={embedded ? 'contents' : 'page-body'}>
+      {embedded ? <h2>Fontes e conferência</h2> : <h1 class="page-title">Fontes e conferência</h1>}
+      {fresh.data && fresh.data.health.length > 0 && (
+        <section class="panel health" role="alert">
+          <h2>Algo nos dados não fecha</h2>
+          <ul class="rows">
+            {fresh.data.health.map((h) => (
+              <li key={h.id}>{h.message}</li>
+            ))}
+          </ul>
+        </section>
+      )}
+      {fresh.data && fresh.data.connectionAlerts.length > 0 && (
+        <section class="panel health" role="alert">
+          <h2>Uma conexão precisa de você</h2>
+          <ul class="rows">
+            {fresh.data.connectionAlerts.map((a) => (
+              <li key={`${a.institution}${a.at}`}>
+                <span class="grow">
+                  {a.institution}: {alertText(a.event, a.code, a.message)} <span class="muted">({ago(a.at, now)})</span>
+                </span>
+                {a.event === 'item/created' && a.message ? (
+                  <AddItem source="pluggy" itemId={a.message} onDone={fresh.reload} />
+                ) : (
+                  <ButtonLink size="sm" href="https://meu.pluggy.ai" target="_blank" rel="noreferrer noopener">
+                    Abrir o Meu Pluggy
+                  </ButtonLink>
+                )}
               </li>
             ))}
           </ul>
-        )}
+        </section>
+      )}
+      <div class="contents">
+      <ConnectionsCard
+        reads={fresh.data?.sources ?? []}
+        renderRead={renderRead}
+        info={INFO_READ}
+        actions={
+          <>
+            {onDemand.length > 0 && (
+              <Button variant="primary" size="sm" disabled={apiBusy || apiWatch !== null || blocked !== null} title="Pede ao AUVP que leia todos os bancos agora. O AUVP aceita um pedido por dia." onClick={() => void refreshNow()}>
+                Atualizar agora
+              </Button>
+            )}
+            <ButtonLink variant={onDemand.length > 0 ? 'secondary' : 'primary'} size="sm" href="https://meu.pluggy.ai/connections" target="_blank" rel="noreferrer noopener" onClick={(e) => startRefresh(e, targetsOf(meuPluggyRows(fresh.data?.sources ?? [])))}>
+              Atualizar todos
+            </ButtonLink>
+          </>
+        }
+        footer={
+          <>
         {blocked && <div class="note" role="status">{availableAgain(blocked, now)}</div>}
         {refreshNote && <div class="note" role="status">{refreshNote}</div>}
         {watch && watch.queue.length > 0 && (
@@ -321,8 +314,9 @@ export function StatusPage({ now, hidden, embedded = false }: { now: Date; hidde
           </div>
         )}
         {onDemand.length > 0 && <div class="note">"Atualizar agora" pede ao AUVP que leia todos os bancos de uma vez, no máximo uma vez por dia. Para um banco que o AUVP não cobre, use "Atualizar" no Meu Pluggy.</div>}
-      </section>
-      <ConnectionsCard />
+          </>
+        }
+      />
       <section class="panel">
         <h2>Leituras do mês por banco</h2>
         {fresh.data && (
