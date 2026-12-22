@@ -108,6 +108,19 @@ test('a category only a source sent is flagged as having no equivalent, until yo
   assert.deepEqual(flagged(), ['Compras']);
 });
 
+test('the names the app gives to a role are not flagged as having no equivalent', () => {
+  const store = openSqliteStore(':memory:', MIGRATIONS);
+  store.registerSource({ id: 'pierre', kind: 'test', capabilities: {} }, NOW.toISOString());
+  store.replaceCanonicalAccounts([acc({ id: 'chk' })], [], NOW.toISOString());
+  const list = [txn('loan', { category: 'Pagamento de empréstimo', amount: -90000 }), txn('shop', { category: 'Compras' })];
+  store.replaceCanonicalTransactions(list, list.map((t) => ({ sourceId: 'pierre', externalId: `ext-${t.id}`, transactionId: t.id, matchPass: 0 })), NOW.toISOString());
+  // A loan installment the app recognized gets this name as its category.
+  store.setCategoryOverride('loan', 'Pagamento de empréstimo', NOW.toISOString());
+  const flagged = listCategories(store).filter((c) => c.fromSource).map((c) => c.name);
+  assert.deepEqual(flagged, ['Compras']);
+  assert.equal(listCategories(store).find((c) => c.name === 'Pagamento de empréstimo')?.count, 1);
+});
+
 test('recategorizing one transaction changes the totals, and clearing it goes back to the source category', () => {
   const store = seeded();
   assert.deepEqual(setTransactionCategory(store, 'rent', 'Moradia', false, NOW), { ok: true });
