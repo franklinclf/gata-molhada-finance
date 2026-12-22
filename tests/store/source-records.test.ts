@@ -27,6 +27,7 @@ const account: SourceAccount = {
   minimumPayment: 4808,
   dueDate: '2026-11-10',
   investedBalance: 120000,
+  accountNumber: '0012345',
 };
 
 const tx: SourceTransaction = {

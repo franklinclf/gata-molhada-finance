@@ -24,6 +24,7 @@ test('normalizes a bank account', () => {
     availableLimit: null,
     minimumPayment: null,
     dueDate: null,
+    accountNumber: '123456',
     investedBalance: null,
   });
 });
@@ -109,4 +110,11 @@ test('money a bank lists as reserved for an investment counts as held outside wh
   // The closing balance, when it shows money held, is the figure used.
   const both = { ...pluggyBankAccount, balance: 100, bankData: { closingBalance: 600, reservedBalances: [reserved('Investimento', 999)] } };
   assert.equal(normalizeAccount(both, 'Bank A').investedBalance, 50000);
+});
+
+test('a bank account keeps its number as digits, even when the source masks the front, and a card keeps none', () => {
+  assert.equal(normalizeAccount({ ...pluggyBankAccount, number: '••••12-3' }, 'Bank A').accountNumber, '123');
+  assert.equal(normalizeAccount({ ...pluggyBankAccount, number: '00045678-9' }, 'Bank A').accountNumber, '000456789');
+  assert.equal(normalizeAccount({ ...pluggyBankAccount, number: '1-2' }, 'Bank A').accountNumber, null, 'too few digits to tell accounts apart');
+  assert.equal(normalizeAccount({ ...pluggyCardAccount, number: '4321' }, 'Bank A').accountNumber, null);
 });
