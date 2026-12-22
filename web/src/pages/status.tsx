@@ -226,7 +226,7 @@ export function StatusPage({ now, hidden, embedded = false }: { now: Date; hidde
                   )}
                 </div>
                 {s.nextSyncAt && (
-                  <div class="muted small source-next" data-tip={s.consentExpiresAt ? `Consentimento até ${localDay(s.consentExpiresAt).split('-').reverse().join('/')}` : undefined}>
+                  <div class="muted fine source-next" data-tip={s.consentExpiresAt ? `Consentimento até ${localDay(s.consentExpiresAt).split('-').reverse().join('/')}` : undefined}>
                     Próxima leitura: {whenAhead(s.nextSyncAt, now)}
                   </div>
                 )}

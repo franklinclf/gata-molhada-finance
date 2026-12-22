@@ -5,6 +5,10 @@ export interface Option {
   group?: string;
   /** Small text on the right, such as a count. */
   hint?: string;
+  /** What the closed button shows, when shorter than the label of the list. */
+  short?: string;
+  /** The choice was made by the app, not the person: the closed button shows a small spark. */
+  auto?: boolean;
   /** Extra words the search also looks in. */
   keywords?: string;
   /** A shortcut repeats an option that is also listed in its own group. It shows only while the search box is empty, so a search does not list it twice. */

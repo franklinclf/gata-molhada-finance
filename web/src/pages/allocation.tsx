@@ -7,12 +7,22 @@ import { useLoad } from '../hooks.ts';
 import { invalidateData } from '../invalidate.ts';
 import { Select } from '../Select.tsx';
 import { Loading } from '../ui.tsx';
+import { Mark, OrientationMark, type Tone } from '../marks.tsx';
+import { AlertIcon, ArrowDownIcon, ArrowUpIcon, BanIcon, CheckIcon, ChevronDownIcon, ChevronRightIcon, IconButton, PauseIcon, PencilIcon, PlusIcon, StarIcon, TrashIcon } from '../icons.tsx';
 import { ReportPanel } from './allocation-report.tsx';
 
-const ORIENTATION: Record<Orientation, { label: string; badge: string }> = {
-  continue: { label: 'Continuar aportando', badge: 'badge good' },
-  stop: { label: 'Parar de aportar', badge: 'badge warn' },
-};
+/** What to do with an amount: buy (up arrow) or sell (down arrow) with the amount beside it; the word is the tooltip. */
+function Trade({ delta, hidden, onTarget = false }: { delta: number; hidden: boolean; onTarget?: boolean }) {
+  if (onTarget) return <span class="trade good-text" data-tip="Na meta"><CheckIcon />na meta</span>;
+  if (delta === 0) return <span class="trade muted">—</span>;
+  const buy = delta > 0;
+  return (
+    <span class={`trade ${buy ? 'good-text' : 'bad-text'}`} data-tip={buy ? 'Comprar' : 'Vender'} aria-label={`${buy ? 'Comprar' : 'Vender'} ${brl(Math.abs(delta), hidden)}`}>
+      {buy ? <ArrowUpIcon /> : <ArrowDownIcon />}
+      <strong>{brl(Math.abs(delta), hidden)}</strong>
+    </span>
+  );
+}
 
 const num = (v: number): string => (Math.round(v * 10) / 10).toString().replace('.', ',');
 const FAMILY_OPTIONS = ['Renda fixa', 'Ações', 'Fundos imobiliários', 'BDRs', 'ETFs', 'Fundos', 'COE', 'Previdência', 'Outros'];
@@ -35,12 +45,12 @@ function DimensionTable({ dimension, hidden }: { dimension: DimensionView; hidde
       <h4>{dimension.name}</h4>
       <ul class="rows">
         {dimension.values.map((v) => (
-          <li key={v.id ?? 'none'} class="alloc-row">
-            <span class="grow clip" data-tip={v.name}>{v.name}</span>
+          <li key={v.id ?? 'none'} class="alloc-row alloc-cols">
+            <span class="c-name clip" data-tip={v.name}>{v.name}</span>
             <TargetBar pct={v.pct} target={v.targetPct} max={max} />
             <span class="alloc-num">{num(v.pct)}%{v.targetPct !== null && <span class="muted"> / {num(v.targetPct)}%</span>}</span>
             <span class="alloc-money muted">{brl(v.value, hidden)}</span>
-            {v.orientation !== null && <span class={ORIENTATION[v.orientation].badge}>{ORIENTATION[v.orientation].label}</span>}
+            <OrientationMark orientation={v.orientation} />
           </li>
         ))}
       </ul>
@@ -48,10 +58,10 @@ function DimensionTable({ dimension, hidden }: { dimension: DimensionView; hidde
   );
 }
 
-const STATUS: Record<AssetStatus, { label: string; badge: string }> = {
-  recommended: { label: 'Carteira recomendada', badge: 'badge good' },
-  approved: { label: 'Lista aprovada', badge: 'badge info' },
-  avoid: { label: 'Não recomendada', badge: 'badge bad' },
+const STATUS: Record<AssetStatus, { label: string; tone: Tone; icon: () => preact.JSX.Element }> = {
+  recommended: { label: 'Carteira recomendada', tone: 'good', icon: CheckIcon },
+  approved: { label: 'Lista aprovada', tone: 'info', icon: StarIcon },
+  avoid: { label: 'Não recomendada', tone: 'bad', icon: BanIcon },
 };
 
 function AssetsTable({ c, hidden, onRemove }: { c: ClassView; hidden: boolean; onRemove: (id: string) => void }) {
@@ -61,16 +71,18 @@ function AssetsTable({ c, hidden, onRemove }: { c: ClassView; hidden: boolean; o
       <h4>Ativos da lista do consultor</h4>
       <ul class="rows">
         {c.assets.map((a: AssetView) => (
-          <li key={a.id} class="alloc-row">
-            <span class="grow clip" data-tip={a.values.map((v) => `${v.dimension}: ${v.value}`).join('\n') || a.code}>
+          <li key={a.id} class="alloc-row alloc-asset">
+            <span class="c-name clip" data-tip={a.values.map((v) => `${v.dimension}: ${v.value}`).join('\n') || a.code}>
               <strong>{a.code}</strong>
               {a.values.length > 0 && <span class="muted"> {a.values.map((v) => v.value).join(' · ')}</span>}
             </span>
-            <span class={STATUS[a.status].badge}>{STATUS[a.status].label}</span>
+            <Mark tone={STATUS[a.status].tone} label={STATUS[a.status].label}>
+              {(() => { const Icon = STATUS[a.status].icon; return <Icon />; })()}
+            </Mark>
             <span class="alloc-num">{a.held ? `${num(a.pct)}%` : '—'}{a.weightPct !== null && <span class="muted"> / {num(a.weightPct)}%</span>}</span>
             <span class="alloc-money muted">{a.held ? brl(a.value, hidden) : a.targetValue !== null ? `falta ${brl(a.targetValue, hidden)}` : '—'}</span>
-            {a.orientation !== null && <span class={ORIENTATION[a.orientation].badge}>{ORIENTATION[a.orientation].label}</span>}
-            <button class="link" aria-label={`Tirar ${a.code} da lista`} onClick={() => onRemove(a.id)}>Tirar</button>
+            <OrientationMark orientation={a.orientation} />
+            <IconButton label={`Tirar ${a.code} da lista`} onClick={() => onRemove(a.id)}><TrashIcon /></IconButton>
           </li>
         ))}
       </ul>
@@ -118,15 +130,15 @@ function ClassRow({ c, hidden, max, open, onToggle, config, onSave, onImported, 
   const note = c.inactive ? `Meta zerada até o patrimônio analisado passar de ${brl(c.minWealth ?? 0, hidden)}; a parte dela foi para as outras classes.` : c.capped ? `Meta travada no limite de ${num(c.capPct ?? 0)}%.` : null;
   return (
     <li class="alloc-class">
-      <button class="alloc-head" onClick={onToggle} aria-expanded={open}>
-        <span class="grow clip">{c.name}</span>
+      <button class="alloc-head alloc-cols" onClick={onToggle} aria-expanded={open}>
+        <span class="c-name clip">{c.name}</span>
         <TargetBar pct={c.pct} target={c.adjustedPct} max={max} />
         <span class="alloc-num">
           {num(c.pct)}%<span class="muted"> / {num(c.adjustedPct)}%</span>
         </span>
         <span class="alloc-money">{brl(c.value, hidden)}</span>
-        {c.orientation !== null && <span class={ORIENTATION[c.orientation].badge}>{ORIENTATION[c.orientation].label}</span>}
-        <span aria-hidden="true">{open ? '▾' : '▸'}</span>
+        <OrientationMark orientation={c.orientation} />
+        <span class="c-chevron" aria-hidden="true">{open ? <ChevronDownIcon /> : <ChevronRightIcon />}</span>
       </button>
       {open && (
         <div class="alloc-body">
@@ -140,7 +152,7 @@ function ClassRow({ c, hidden, max, open, onToggle, config, onSave, onImported, 
           ))}
           {c.assets.length > 0 && <AssetsTable c={c} hidden={hidden} onRemove={(id) => void onSave({ ...config, assets: (config.assets ?? []).filter((a) => a.id !== id) })} />}
           <div class="links">
-            <button class="chip" aria-expanded={importing} onClick={() => setImporting(!importing)}>{c.assets.length > 0 ? 'Colar mais ativos' : 'Colar lista de ativos do consultor'}</button>
+            <button class="chip with-icon" aria-expanded={importing} onClick={() => setImporting(!importing)}><PlusIcon />{c.assets.length > 0 ? 'Colar mais ativos' : 'Colar lista de ativos do consultor'}</button>
           </div>
           {importing && <ImportBox c={c} onError={onError} onDone={(text) => { onImported(text); setImporting(false); }} />}
         </div>
@@ -208,7 +220,7 @@ function ClassEditor({ cls, onChange, onRemove }: { cls: PlanClass; onChange: (n
                 <input aria-label="Nome do valor" class="grow" value={v.name} maxLength={60} onInput={(e) => setValue(d.id, v.id, { name: (e.currentTarget as HTMLInputElement).value })} />
                 <input aria-label={`Meta de ${v.name} (% da classe)`} class="short" inputMode="decimal" placeholder="meta %" value={v.targetPct === null ? '' : String(v.targetPct).replace('.', ',')} onInput={(e) => setValue(d.id, v.id, { targetPct: pctValue((e.currentTarget as HTMLInputElement).value) })} />
                 <input aria-label={`Outros nomes de ${v.name}`} class="aliases" placeholder="outros nomes (CDI, Selic)" value={v.aliases.join(', ')} onInput={(e) => setValue(d.id, v.id, { aliases: (e.currentTarget as HTMLInputElement).value.split(',').map((a) => a.trim()).filter((a) => a !== '') })} />
-                <button class="link" onClick={() => setDim(d.id, { values: d.values.filter((x) => x.id !== v.id) })}>Remover</button>
+                <IconButton label={`Remover ${v.name || 'valor'}`} onClick={() => setDim(d.id, { values: d.values.filter((x) => x.id !== v.id) })}><TrashIcon /></IconButton>
               </li>
             ))}
           </ul>
@@ -252,36 +264,44 @@ function PositionsPanel({ view, config, hidden, onSave }: { view: AllocationView
         <Info label="Sobre as posições" tip={'Cada posição entra na classe que combina com o tipo dela (Automático). Escolha outra classe, ou "Fora da análise", quando a regra errar.\nAs divisões (setor, indexador, emissor) também são preenchidas sozinhas quando dá, e você pode escolher o valor à mão.'} />
       </div>
       {view.unassigned.count > 0 && <div class="note">{view.unassigned.count} {view.unassigned.count === 1 ? 'posição está' : 'posições estão'} sem classe ({brl(view.unassigned.value, hidden)}) e fora da análise. Escolha uma classe para elas.</div>}
-      <ul class="rows tall alloc-positions">
+      <ul class="alloc-positions">
         {listed.map((a) => {
           const cls = a.classId === null ? null : classById.get(a.classId);
           const planClass = cls ? config.classes.find((c) => c.id === cls.id) : undefined;
           const owner = config.positions[a.key];
           return (
-            <li key={a.key}>
-              <div class="grow">
-                <div class="clip" data-tip={a.name}>{a.name}</div>
-                <div class="muted">{a.institution} · {brl(a.value, hidden)}</div>
+            <li key={a.key} class="alloc-pos">
+              <div class="alloc-pos-head">
+                <div class="grow">
+                  <div class="clip" data-tip={a.name}><strong>{a.name}</strong></div>
+                  <div class="muted fine">{a.institution}</div>
+                </div>
+                <strong class="alloc-pos-value">{brl(a.value, hidden)}</strong>
               </div>
               <div class="alloc-selects">
-                <Select
-                  ariaLabel={`Classe de ${a.name}`}
-                  value={owner?.classId === null ? '__none' : (owner?.classId ?? '')}
-                  onChange={(v) => void choose(a, { classId: v === '' ? undefined : v === '__none' ? null : v })}
-                  options={classOptions.map((o) => (o.value === '' ? { ...o, label: a.classFrom === 'auto' && cls ? `Automático (${cls.name})` : 'Automático (sem classe)' } : o))}
-                />
+                <label class="alloc-field">
+                  <span class="muted fine">Classe</span>
+                  <Select
+                    ariaLabel={`Classe de ${a.name}`}
+                    value={owner?.classId === null ? '__none' : (owner?.classId ?? '')}
+                    onChange={(v) => void choose(a, { classId: v === '' ? undefined : v === '__none' ? null : v })}
+                    options={classOptions.map((o) => (o.value === '' ? { ...o, label: a.classFrom === 'auto' && cls ? `Automático (${cls.name})` : 'Automático (sem classe)', short: a.classFrom === 'auto' && cls ? cls.name : 'Sem classe', auto: true } : o))}
+                  />
+                </label>
                 {planClass?.dimensions.map((d) => {
                   const chosen = owner?.values?.[d.id];
                   const effective = a.values.find((x) => x.dimensionId === d.id);
                   const autoName = effective && (effective.from === 'auto' || effective.from === 'asset') ? d.values.find((v) => v.id === effective.valueId)?.name : undefined;
                   return (
-                    <Select
-                      key={d.id}
-                      ariaLabel={`${d.name} de ${a.name}`}
-                      value={chosen === null ? '__none' : (chosen ?? '')}
-                      onChange={(v) => void choose(a, { dim: { id: d.id, value: v === '' ? undefined : v === '__none' ? null : v } })}
-                      options={[{ value: '', label: autoName ? `${d.name}: ${autoName} (${effective?.from === 'asset' ? 'da lista' : 'auto'})` : `${d.name}: automático` }, { value: '__none', label: `${d.name}: nenhum` }, ...d.values.map((v) => ({ value: v.id, label: `${d.name}: ${v.name}` }))]}
-                    />
+                    <label key={d.id} class="alloc-field">
+                      <span class="muted fine">{d.name}</span>
+                      <Select
+                        ariaLabel={`${d.name} de ${a.name}`}
+                        value={chosen === null ? '__none' : (chosen ?? '')}
+                        onChange={(v) => void choose(a, { dim: { id: d.id, value: v === '' ? undefined : v === '__none' ? null : v } })}
+                        options={[{ value: '', label: autoName ? `${d.name}: ${autoName} (${effective?.from === 'asset' ? 'da lista' : 'auto'})` : `${d.name}: automático`, short: autoName ?? 'Automático', auto: true }, { value: '__none', label: `${d.name}: nenhum`, short: 'Nenhum' }, ...d.values.map((v) => ({ value: v.id, label: `${d.name}: ${v.name}`, short: v.name }))]}
+                      />
+                    </label>
                   );
                 })}
               </div>
@@ -355,24 +375,24 @@ function RebalancePanel({ hidden, now }: { hidden: boolean; now: Date }) {
         <ul class="rows tall">
           {v.trades.map((t) => (
             <li key={t.classId} class="expandable">
-              <button class="row-btn" onClick={() => setOpen(open === t.classId ? null : t.classId)} aria-expanded={open === t.classId}>
-                <span class="grow clip">{t.name}</span>
-                <span class="muted">{num(t.pct)}% → {num(t.adjustedPct)}%</span>
-                <strong class={t.delta > 0 ? 'good-text' : t.delta < 0 ? 'bad-text' : ''}>{t.onTarget ? 'na meta' : t.delta === 0 ? '—' : `${t.delta > 0 ? 'Comprar' : 'Vender'} ${brl(Math.abs(t.delta), hidden)}`}</strong>
-                <span aria-hidden="true">{open === t.classId ? '▾' : '▸'}</span>
+              <button class="row-btn trade-cols" onClick={() => setOpen(open === t.classId ? null : t.classId)} aria-expanded={open === t.classId}>
+                <span class="c-name clip">{t.name}</span>
+                <span class="muted trade-pct">{num(t.pct)}% → {num(t.adjustedPct)}%</span>
+                <Trade delta={t.delta} hidden={hidden} onTarget={t.onTarget} />
+                <span class="c-chevron" aria-hidden="true">{open === t.classId ? <ChevronDownIcon /> : <ChevronRightIcon />}</span>
               </button>
               {open === t.classId && (t.values.length > 0 || t.assets.length > 0) && (
                 <ul class="rows sub-rows">
                   {t.values.map((l) => (
-                    <li key={`${l.dimension}${l.id}`}>
-                      <span class="grow clip muted">{l.dimension}: {l.name}</span>
-                      <span>{l.delta > 0 ? 'Comprar' : 'Vender'} {brl(Math.abs(l.delta), hidden)}</span>
+                    <li key={`${l.dimension}${l.id}`} class="trade-sub">
+                      <span class="c-name clip muted">{l.dimension}: {l.name}</span>
+                      <Trade delta={l.delta} hidden={hidden} />
                     </li>
                   ))}
                   {t.assets.map((l) => (
-                    <li key={l.id}>
-                      <span class="grow clip muted">Ativo: {l.name}</span>
-                      <span>{l.delta > 0 ? 'Comprar' : 'Vender'} {brl(Math.abs(l.delta), hidden)}</span>
+                    <li key={l.id} class="trade-sub">
+                      <span class="c-name clip muted">Ativo: {l.name}</span>
+                      <Trade delta={l.delta} hidden={hidden} />
                     </li>
                   ))}
                 </ul>
@@ -655,7 +675,7 @@ export function AllocationPage({ hidden, now }: { hidden: boolean; now: Date }) 
                   <h3>Alocação por classe (atual / meta)</h3>
                   <span class="icon-row">
                     <Info label="Sobre a alocação" tip={'A barra mostra o peso atual da classe no patrimônio analisado, e o traço mostra a meta. A meta pode ser ajustada para o tamanho do patrimônio: uma classe com patrimônio mínimo fica em 0% abaixo dele, e a parte dela se divide entre as outras na proporção das metas, sem passar do limite de cada uma.\n"Parar de aportar": já está na meta ou acima. "Continuar aportando": falta para a meta.'} />
-                    {draft === null && <button class="chip" onClick={() => setDraft(structuredClone(view.config))}>Editar metas e divisões</button>}
+                    {draft === null && <button class="chip with-icon" onClick={() => setDraft(structuredClone(view.config))}><PencilIcon />Editar metas e divisões</button>}
                   </span>
                 </div>
                 <ul class="rows alloc-classes">
@@ -675,7 +695,7 @@ export function AllocationPage({ hidden, now }: { hidden: boolean; now: Date }) 
                     {view.attention.map((a) => (
                       <li key={`${a.classId}${a.name}`}>
                         <span class="grow clip">{a.name} <span class="muted">{a.className}</span></span>
-                        <span class={a.reason === 'avoid' ? 'badge bad' : 'badge warn'}>{a.reason === 'avoid' ? 'Não recomendada' : 'Fora da lista'}</span>
+                        <Mark tone={a.reason === 'avoid' ? 'bad' : 'warn'} label={a.reason === 'avoid' ? 'Não recomendada' : 'Fora da lista'}>{a.reason === 'avoid' ? <BanIcon /> : <AlertIcon />}</Mark>
                         <strong>{brl(a.value, hidden)}</strong>
                       </li>
                     ))}

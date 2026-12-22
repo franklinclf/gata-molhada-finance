@@ -1,5 +1,6 @@
 import { createPortal } from 'preact/compat';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
+import { SparkIcon } from './icons.tsx';
 import { canCreate, enterChoice, filterOptions, step, toRows, type Option } from './select-model.ts';
 
 export type { Option } from './select-model.ts';
@@ -131,7 +132,8 @@ export function Select({ value, onChange, options, placeholder = 'Escolher', ari
           }
         }}
       >
-        <span class={current ? 'select-value clip' : 'select-value clip muted'}>{current ? current.label : value !== '' ? value : placeholder}</span>
+        {current?.auto && <span class="select-auto" role="img" aria-label="Escolhido pelo app" data-tip="Escolhido pelo app"><SparkIcon /></span>}
+        <span class={current ? 'select-value clip' : 'select-value clip muted'}>{current ? (current.short ?? current.label) : value !== '' ? value : placeholder}</span>
         <span aria-hidden="true" class="select-chevron">▾</span>
       </button>
       {open &&
