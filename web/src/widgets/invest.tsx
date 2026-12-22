@@ -1,5 +1,5 @@
 import { useState } from 'preact/hooks';
-import type { InvestmentsView, PositionRow } from '../api.ts';
+import type { InvestmentsView, PositionRow, ProceedKind } from '../api.ts';
 import { Bars, CompareChart, DivergingBars, HBars, LineChart, PALETTE, Ring } from '../charts.tsx';
 import type { CompareSeries, RankRow } from '../charts.tsx';
 import { api } from '../api.ts';
@@ -139,10 +139,24 @@ export function InvTotalWidget({ now, hidden, config, setConfig, pixels }: Widge
                 </div>
               </>
             )}
+            {data.withCost.income > 0 && data.withCost.cost > 0 && (
+              <div>
+                <span class="muted" data-tip="Resultado mais o que as posições pagaram em dividendos, JCP e rendimentos, desde que o app tem registros">Resultado com proventos</span>
+                <strong class={tone(data.withCost.result + data.withCost.income)}>
+                  {signed(data.withCost.result + data.withCost.income, hidden)} <small>({resultPercent(data.withCost.result + data.withCost.income, data.withCost.cost)})</small>
+                </strong>
+              </div>
+            )}
             <div>
-              <span class="muted">Rendimentos em 12 meses</span>
-              <strong>{brl(yieldYear, hidden)}</strong>
+              <span class="muted">Proventos em 12 meses</span>
+              <strong>{brl(data.income.last12, hidden)}</strong>
             </div>
+            {yieldYear - data.income.last12 > 0 && (
+              <div>
+                <span class="muted" data-tip="O que o banco pagou sobre o dinheiro parado na conta e no cofrinho">Juros do saldo em 12 meses</span>
+                <strong>{brl(yieldYear - data.income.last12, hidden)}</strong>
+              </div>
+            )}
             {data.withoutCost > 0 && (
               <div>
                 <span class="muted">Sem custo informado</span>
@@ -462,6 +476,12 @@ function PositionCard({ p, hidden, busy, onHide, onCost }: { p: PositionRow; hid
         </div>
           </>
         )}
+        {p.income > 0 && (
+          <div>
+            <span class="muted" data-tip="Dividendos, JCP e rendimentos que este papel pagou, desde que o app tem registros">Proventos</span>
+            <span>{brl(p.income, hidden)}{p.income12m > 0 && p.income12m !== p.income && <small class="muted"> {brl(p.income12m, hidden)} em 12 meses</small>}</span>
+          </div>
+        )}
         {quote !== null && (
           <div>
             <span class="muted">Cotação</span>
@@ -634,6 +654,86 @@ export function InvLadderWidget({ now, hidden, pixels }: WidgetProps) {
             })}
           </ul>
         </div>
+      )}
+    </Widget>
+  );
+}
+
+const PROCEED_KIND: Record<ProceedKind, string> = { dividend: 'Dividendo', jcp: 'JCP', fund: 'Rendimento', coupon: 'Cupom', other: 'Provento' };
+
+/** What the assets paid: the total of the last twelve months, the amount by month, and a list by asset or payment by payment. */
+export function InvProceedsWidget({ now, hidden, pixels, config, setConfig }: WidgetProps) {
+  const { data, error, loading } = useLoad(() => api.proceeds(), []);
+  const mode = config.view === 'payments' ? 'payments' : 'assets';
+  const any = (data?.entryCount ?? 0) > 0;
+  return (
+    <Widget
+      title="Proventos"
+      now={now}
+      loading={loading && !data}
+      error={error}
+      head={
+        data && (
+          <>
+            <div class="big">{brl(data.totals.last12, hidden)}</div>
+            <div class="muted">recebidos em 12 meses</div>
+          </>
+        )
+      }
+    >
+      {data && !any && <div class="muted">Nenhum provento nos registros. Dividendos, JCP e rendimentos de fundos aparecem aqui quando entram numa conta que o app lê.</div>}
+      {data && any && (
+        <>
+          <Bars
+            hidden={hidden}
+            height={chartHeight(pixels, 330, 70, 150, 90)}
+            data={data.months.map((m) => ({ key: m.month, label: monthName(m.month).slice(0, 3), value: m.amount, color: 'var(--good)', tip: `${monthName(m.month)}\n${hidden ? '••••' : brl(m.amount)}` }))}
+          />
+          <div class="stat-grid">
+            <div>
+              <span class="muted">No ano</span>
+              <strong>{brl(data.totals.year, hidden)}</strong>
+            </div>
+            <div>
+              <span class="muted">Desde o início dos registros</span>
+              <strong>{brl(data.totals.all, hidden)}</strong>
+            </div>
+            <div>
+              <span class="muted">Pagamentos</span>
+              <strong>{data.entryCount}</strong>
+            </div>
+          </div>
+          <Seg value={mode} label="Ver proventos" options={[['assets', 'Por ativo'], ['payments', 'Pagamentos']]} onChange={(next) => setConfig({ ...config, view: next })} />
+          {mode === 'assets' ? (
+            <ul class="rows">
+              {data.assets.map((a) => (
+                <li key={a.code ?? 'none'}>
+                  <span class="grow clip" data-tip={a.name ?? undefined}>
+                    <strong>{a.code}</strong>{a.name && <span class="muted"> {a.name}</span>}
+                  </span>
+                  {!a.held && <span class="badge muted" data-tip="Não está mais na carteira">vendido</span>}
+                  {a.yieldPct !== null && a.last12 > 0 && <span class="badge good" data-tip="O que pagou em 12 meses sobre o valor de hoje">{a.yieldPct.toFixed(1).replace('.', ',')}%</span>}
+                  <span class="muted" data-tip="Último pagamento">{fullDay(a.lastDay)}</span>
+                  <strong>{brl(a.last12 > 0 ? a.last12 : a.total, hidden)}</strong>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <ul class="rows">
+              {data.entries.map((e) => (
+                <li key={e.id}>
+                  <span class="muted">{fullDay(e.day)}</span>
+                  <span class="grow clip" data-tip={e.description}>
+                    <strong>{e.code ?? '—'}</strong> <span class="muted">{e.institution}</span>
+                  </span>
+                  <span class="badge">{PROCEED_KIND[e.kind]}</span>
+                  <strong>{brl(e.amount, hidden)}</strong>
+                </li>
+              ))}
+            </ul>
+          )}
+          {mode === 'payments' && data.entryCount > data.entries.length && <div class="muted">Os {data.entries.length} mais recentes de {data.entryCount}.</div>}
+        </>
       )}
     </Widget>
   );

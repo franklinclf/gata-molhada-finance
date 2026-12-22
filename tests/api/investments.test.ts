@@ -51,7 +51,7 @@ test('positions with a balance are totalled, sold ones are left out, and the res
   const view = investmentsView(seeded(), NOW);
   assert.deepEqual(view.positions.map((p) => p.name), ['Tesouro Selic 2029', 'FII X', 'Tesouro velho', 'Tesouro 2060']);
   assert.equal(view.total, 105000 + 40000 + 20000 + 10000);
-  assert.deepEqual(view.withCost, { cost: 100000 + 25000 + 10000, value: 105000 + 20000 + 10000, result: 5000 - 5000 + 0, positions: 3 });
+  assert.deepEqual(view.withCost, { cost: 100000 + 25000 + 10000, value: 105000 + 20000 + 10000, result: 5000 - 5000 + 0, income: 0, positions: 3 });
   assert.equal(view.withoutCost, 1);
   assert.equal(view.positions.find((p) => p.name === 'FII X')!.result, null);
   assert.deepEqual(view.positions.map((p) => p.stale), [false, false, true, false]);

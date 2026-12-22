@@ -10,6 +10,7 @@ import { listCategories } from '../api/mutations.ts';
 import { allocationView } from '../api/allocation.ts';
 import { rebalanceView } from '../api/rebalance.ts';
 import { investmentsView } from '../api/investments.ts';
+import { proceedsView } from '../api/proceeds.ts';
 import { netWorth } from '../api/networth.ts';
 import { outlook } from '../api/outlook.ts';
 import { detectRecurring } from '../api/recurring.ts';
@@ -349,16 +350,32 @@ export const TOOLS: Tool[] = [
       return {
         total: reais(v.total),
         caixaEmContaDeInvestimento: reais(v.cash),
-        resultado: v.withCost.positions > 0 ? { custo: reais(v.withCost.cost), valor: reais(v.withCost.value), ganho: reais(v.withCost.result), posicoes: v.withCost.positions } : null,
+        resultado: v.withCost.positions > 0 ? { custo: reais(v.withCost.cost), valor: reais(v.withCost.value), ganho: reais(v.withCost.result), proventosRecebidos: reais(v.withCost.income), ganhoComProventos: reais(v.withCost.result + v.withCost.income), posicoes: v.withCost.positions } : null,
+        proventos: { desdeOsRegistros: reais(v.income.all), ultimos12Meses: reais(v.income.last12), noAno: reais(v.income.year) },
         posicoesSemCusto: v.withoutCost,
         haDadosDesatualizados: v.stale,
         porTipo: v.byKind.map((k) => ({ tipo: k.kind, valor: reais(k.value) })),
         porInstituicao: v.byInstitution.map((i) => ({ instituicao: i.institution, valor: reais(i.value) })),
         porIndexador: v.byIndexer.map((i) => ({ indexador: i.indexer, valor: reais(i.value) })),
         maiores: v.top.map((t) => ({ nome: t.name, valor: reais(t.value), parte: Math.round(t.share * 100) })),
-        posicoes: v.positions.map((p) => ({ nome: p.name, instituicao: p.institution, tipo: p.kind, valor: reais(p.value), custo: p.cost === null ? null : reais(p.cost), ganho: p.result === null ? null : reais(p.result), vence: p.dueDay, dadosDe: p.referenceDay, desatualizada: p.stale })),
+        posicoes: v.positions.map((p) => ({ nome: p.name, instituicao: p.institution, tipo: p.kind, valor: reais(p.value), custo: p.cost === null ? null : reais(p.cost), ganho: p.result === null ? null : reais(p.result), proventos: p.income > 0 ? reais(p.income) : undefined, proventos12m: p.income12m > 0 ? reais(p.income12m) : undefined, vence: p.dueDay, dadosDe: p.referenceDay, desatualizada: p.stale })),
         vencimentos: v.maturities.map((m) => ({ nome: m.name, dia: m.dueDay, valor: reais(m.value) })),
         meses: v.months.map((m) => ({ mes: m.month, aplicado: reais(m.applied), resgatado: reais(m.redeemed), rendimentos: reais(m.yield) })),
+      };
+    },
+  },
+  {
+    name: 'proceeds',
+    help: 'proceeds {} : os proventos recebidos (dividendos, JCP, rendimentos de fundos imobiliários, cupons): totais, por mês, por ativo (com o rendimento de 12 meses sobre o valor atual, se ainda está na carteira) e os últimos pagamentos. Não inclui o rendimento do saldo da conta.',
+    run: (store, now) => {
+      const v = proceedsView(store, now);
+      const kind = { dividend: 'dividendo', jcp: 'JCP', fund: 'rendimento de fundo', coupon: 'cupom', other: 'provento' } as const;
+      return {
+        total: { desdeOsRegistros: reais(v.totals.all), ultimos12Meses: reais(v.totals.last12), noAno: reais(v.totals.year) },
+        porMes: v.months.map((m) => ({ mes: m.month, valor: reais(m.amount) })),
+        porAtivo: v.assets.map((a) => ({ ativo: a.code, nome: a.name, ultimos12Meses: reais(a.last12), total: reais(a.total), pagamentos: a.count, ultimo: a.lastDay, naCarteira: a.held, rendimento12mPct: a.yieldPct === null ? null : Math.round(a.yieldPct * 10) / 10 })),
+        ultimos: v.entries.slice(0, 30).map((e) => ({ dia: e.day, ativo: e.code, tipo: kind[e.kind], valor: reais(e.amount), instituicao: e.institution })),
+        totalDePagamentos: v.entryCount,
       };
     },
   },

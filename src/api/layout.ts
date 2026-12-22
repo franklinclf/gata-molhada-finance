@@ -3,7 +3,7 @@ import type { Store } from '../store/store.ts';
 /** The widgets of the main dashboard. */
 export const WIDGET_IDS = ['outlook', 'balances', 'cards', 'cashflow', 'spending', 'installments', 'budget', 'networth', 'investments', 'goals', 'summary', 'calendar', 'trend', 'review', 'recent', 'freshness', 'findings'] as const;
 /** The widgets of the investments dashboard. */
-export const INVESTMENT_WIDGET_IDS = ['inv-total', 'inv-net', 'inv-costs', 'inv-alloc', 'inv-concentration', 'inv-months', 'inv-positions', 'inv-result', 'inv-ladder'] as const;
+export const INVESTMENT_WIDGET_IDS = ['inv-total', 'inv-net', 'inv-costs', 'inv-alloc', 'inv-concentration', 'inv-months', 'inv-positions', 'inv-result', 'inv-ladder', 'inv-proceeds'] as const;
 const ALL_WIDGET_IDS = [...WIDGET_IDS, ...INVESTMENT_WIDGET_IDS] as const;
 export type WidgetId = (typeof ALL_WIDGET_IDS)[number];
 
@@ -78,6 +78,7 @@ export const DEFAULT_SIZES: Record<WidgetId, Size> = {
   'inv-positions': { w: 13, h: 10 },
   'inv-result': { w: 4, h: 6 },
   'inv-ladder': { w: 9, h: 6 },
+  'inv-proceeds': { w: 13, h: 8 },
   review: { w: 2, h: 2 },
   recent: { w: 4, h: 6 },
   freshness: { w: 2, h: 2 },
@@ -115,6 +116,7 @@ export const MIN_SIZES: Record<WidgetId, Size> = {
   'inv-positions': { w: 3, h: 3 },
   'inv-result': { w: 2, h: 3 },
   'inv-ladder': { w: 2, h: 3 },
+  'inv-proceeds': { w: 3, h: 3 },
 };
 
 /** The phone stack in reading order, with each widget's width in half columns (2 = full width) and height: 2 rows or less is the compact look. */
@@ -149,6 +151,7 @@ const MOBILE_INVESTMENTS: Array<[WidgetId, number, number]> = [
   ['inv-net', 2, 5],
   ['inv-result', 2, 6],
   ['inv-ladder', 2, 5],
+  ['inv-proceeds', 2, 8],
 ];
 
 /** Size a widget starts with when it is added to the phone layout. */
@@ -236,6 +239,7 @@ const INVESTMENTS_DEFAULT: Array<[WidgetId, number, number, number, number]> = [
   ['inv-positions', 0, 15, 13, 10],
   ['inv-result', 0, 25, 4, 6],
   ['inv-ladder', 4, 25, 9, 6],
+  ['inv-proceeds', 0, 31, 13, 8],
 ];
 
 export function defaultLayout(device: Device = 'desktop', page: Page = 'dashboard'): Layout {

@@ -26,6 +26,7 @@ import type { CompareView } from '../../src/api/compare.ts';
 import type { TrendView } from '../../src/api/trends.ts';
 import type { NetWorthView } from '../../src/api/networth.ts';
 import type { InvestmentsView } from '../../src/api/investments.ts';
+import type { ProceedsView } from '../../src/api/proceeds.ts';
 import type { BudgetsView, BudgetLine, SuggestionLine } from '../../src/api/budgets.ts';
 import type { RuleSuggestion } from '../../src/api/rule-suggestions.ts';
 import type { RuleRow, RulePreview, ImportReport } from '../../src/api/rules.ts';
@@ -43,6 +44,7 @@ export type { AuvpApplyResult, AuvpTagsState, TagPlanSummary };
 export type { AccountPreview, AccountPreviewLine, ApplyResult, BillImportView, BillPreview, ImageOnly, PreviewLine };
 
 export type { InvestmentsView, PositionRow, InvestmentMonth } from '../../src/api/investments.ts';
+export type { ProceedsView, ProceedKind } from '../../src/api/proceeds.ts';
 export type { AiOutcome, ApplyOutcome, ReportComparison, TimelinePoint, ReportReview, ReportSummary, ReviewAsset, ReviewClass, ReviewValue } from '../../src/api/allocation-report.ts';
 export type { AllocationView, Plan, PlanClass, PlanDimension, PlanValue, ClassView, DimensionView, ValueView, PositionAssignment, ContributionPlan, ClassPlan, Orientation, PositionChoice, PlanAsset, AssetView, AttentionItem, AssetStatus } from '../../src/api/allocation.ts';
 export type { FillSuggestion };
@@ -251,6 +253,7 @@ export const api = {
   spendingTrend: (months: number) => request<TrendView>(`/api/spending/trend${query({ months })}`),
   netWorth: () => request<NetWorthView>('/api/networth'),
   investments: () => request<InvestmentsView>('/api/investments'),
+  proceeds: () => request<ProceedsView>('/api/proceeds'),
   allocation: (amount?: number) => request<AllocationView & { config: Plan }>(`/api/allocation${amount ? `?amount=${amount}` : ''}`),
   saveAllocation: (plan: Plan) => request<{ plan: Plan }>('/api/allocation', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(plan) }),
   importAllocationAssets: (input: { classId: string; text: string; dimensionId?: string }) => request<{ plan: Plan; report: { added: number; updated: number; skipped: string[]; createdValues: string[] } }>('/api/allocation/import', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(input) }),

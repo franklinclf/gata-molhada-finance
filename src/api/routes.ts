@@ -24,6 +24,7 @@ import { categoryTrend } from './trends.ts';
 import { benchmarkView } from './benchmarks.ts';
 import { heldNotFree, setHeldFree } from './held.ts';
 import { investmentsView, setMonthlyGoal } from './investments.ts';
+import { proceedsView } from './proceeds.ts';
 import { addAsset, deleteAsset, netWorth, setAssetValue, updateAsset, type AssetResult } from './networth.ts';
 import { budgetsFor, copyBudgets, createBudgets, setBudget, suggestBudgets, type BudgetResult } from './budgets.ts';
 import { acceptRuleSuggestion, dismissRuleSuggestion, suggestRules } from './rule-suggestions.ts';
@@ -366,6 +367,9 @@ export function apiRoute(method: string, pathname: string, params: URLSearchPara
       }
       return null;
     }
+    case 'proceeds':
+      if (parts.length !== 2) return null;
+      return method === 'GET' ? { status: 200, body: proceedsView(store, now, opts) } : methodNotAllowed();
     case 'investments': {
       if (parts.length === 2) return method === 'GET' ? { status: 200, body: investmentsView(store, now, opts) } : methodNotAllowed();
       if (parts.length === 3 && id === 'benchmarks') {
