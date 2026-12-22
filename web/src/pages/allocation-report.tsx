@@ -6,6 +6,8 @@ import { brl, parseBrl } from '../format.ts';
 import { useLoad } from '../hooks.ts';
 import { Select } from '../Select.tsx';
 import { invalidateData } from '../invalidate.ts';
+import { CheckIcon, IconButton, TrashIcon, XIcon } from '../icons.tsx';
+import { Mark, OrientationMark } from '../marks.tsx';
 
 const num = (v: number): string => (Math.round(v * 100) / 100).toString().replace('.', ',');
 const pct = (v: number | null): string => (v === null ? '—' : `${num(v)}%`);
@@ -70,7 +72,6 @@ function Qualitative({ q }: { q: NonNullable<ReportReview['qualitative']> }) {
   );
 }
 
-const ORIENTATION = { continue: ['Continuar aportando', 'badge good'], stop: ['Parar de aportar', 'badge warn'] } as const;
 
 /** The report's own table of classes, as printed, with the official target next to the adjusted one. */
 function ClassTable({ review, hidden }: { review: ReportReview; hidden: boolean }) {
@@ -97,7 +98,7 @@ function ClassTable({ review, hidden }: { review: ReportReview; hidden: boolean 
                   {c.proposed.minWealth !== null && <div class="muted">0% até {brl(c.proposed.minWealth, hidden)}</div>}
                   {c.proposed.capPct !== null && <div class="muted">teto {pct(c.proposed.capPct)}</div>}
                 </td>
-                <td>{c.reported!.orientation ? <span class={ORIENTATION[c.reported!.orientation][1]}>{ORIENTATION[c.reported!.orientation][0]}</span> : ''}</td>
+                <td><OrientationMark orientation={c.reported!.orientation ?? null} /></td>
               </tr>
             ))}
             <tr>
@@ -208,7 +209,7 @@ function EditData({ review, busy, hidden, onSave, onCancel }: { review: ReportRe
                   <Select ariaLabel={`Situação de ${a.code}`} value={a.status} onChange={(v) => setAssets(patch(assets, i, { status: v }))} options={[{ value: 'recommended', label: STATUS.recommended }, { value: 'approved', label: STATUS.approved }, { value: 'avoid', label: STATUS.avoid }]} />
                 </td>
                 <td><input class="short" aria-label={`Peso de ${a.code}`} inputMode="decimal" disabled={a.status !== 'recommended'} value={a.status === 'recommended' ? a.weight : ''} onInput={(e) => setAssets(patch(assets, i, { weight: (e.currentTarget as HTMLInputElement).value }))} /></td>
-                <td><button class="link" aria-label={`Tirar ${a.code}`} onClick={() => setAssets(assets.filter((_, at) => at !== i))}>Tirar</button></td>
+                <td><IconButton label={`Tirar ${a.code}`} onClick={() => setAssets(assets.filter((_, at) => at !== i))}><TrashIcon /></IconButton></td>
               </tr>
             ))}
           </tbody>
@@ -256,13 +257,13 @@ function ReviewView({ review, hidden, busy, onApply, onEdit }: { review: ReportR
       <ClassTable review={review} hidden={hidden} />
       <details open={failed > 0}>
         <summary>
-          <span class={failed === 0 ? 'badge good' : 'badge bad'}>{failed === 0 ? 'Confere' : `${failed} não ${failed === 1 ? 'confere' : 'conferem'}`}</span>
+          <Mark tone={failed === 0 ? 'good' : 'bad'} label={failed === 0 ? 'Confere' : `${failed} não ${failed === 1 ? 'confere' : 'conferem'}`}>{failed === 0 ? <CheckIcon /> : <XIcon />}</Mark>
           <strong>Conferências</strong> <span class="muted">{review.checks.length - failed} de {review.checks.length} passam</span>
         </summary>
         <ul class="rows">
           {review.checks.map((c) => (
             <li key={c.label}>
-              <span class={c.ok ? 'badge good' : 'badge bad'}>{c.ok ? 'Confere' : 'Não confere'}</span>
+              <Mark tone={c.ok ? 'good' : 'bad'} label={c.ok ? 'Confere' : 'Não confere'}>{c.ok ? <CheckIcon /> : <XIcon />}</Mark>
               <span class="grow">{c.label}{!c.ok && <div class="muted">{c.detail}</div>}</span>
             </li>
           ))}
@@ -495,7 +496,7 @@ export function ReportPanel({ hidden, onApplied, onError }: { hidden: boolean; o
                 <span class="grow clip">{monthOf(r.month)} <span class="muted">{r.profile ?? ''}{r.baseDay ? `, posição de ${dayOf(r.baseDay)}` : ''}</span></span>
                 <span class="muted">{r.appliedSections.length > 0 ? `aplicado: ${sectionNames(r.appliedSections)}` : 'não aplicado'}</span>
                 <button class="link" disabled={busy} onClick={() => void open(r.id)}>Abrir</button>
-                <button class="link" disabled={busy} onClick={() => window.confirm('Excluir este relatório do histórico? O plano não muda.') && void remove(r.id)}>Excluir</button>
+                <IconButton label="Excluir este relatório" disabled={busy} onClick={() => window.confirm('Excluir este relatório do histórico? O plano não muda.') && void remove(r.id)}><TrashIcon /></IconButton>
               </li>
             ))}
           </ul>

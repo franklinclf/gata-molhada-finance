@@ -97,3 +97,39 @@ export const TopIcon = () => (
     <path d="M5 4h14M12 20V9M6 14l6-6 6 6" />
   </svg>
 );
+export const ArrowUpIcon = () => (
+  <svg {...svg}>
+    <path d="M12 19V5M6 11l6-6 6 6" />
+  </svg>
+);
+export const PauseIcon = () => (
+  <svg {...svg}>
+    <path d="M8 5v14M16 5v14" />
+  </svg>
+);
+export const StarIcon = () => (
+  <svg {...svg}>
+    <path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9Z" />
+  </svg>
+);
+export const BanIcon = () => (
+  <svg {...svg}>
+    <circle cx="12" cy="12" r="9" />
+    <path d="M5.6 5.6l12.8 12.8" />
+  </svg>
+);
+export const AlertIcon = () => (
+  <svg {...svg}>
+    <path d="M12 3l10 18H2ZM12 10v5M12 18h.01" />
+  </svg>
+);
+export const ChevronRightIcon = () => (
+  <svg {...svg}>
+    <path d="M9 6l6 6-6 6" />
+  </svg>
+);
+export const ArrowDownIcon = () => (
+  <svg {...svg}>
+    <path d="M12 5v14M6 13l6 6 6-6" />
+  </svg>
+);

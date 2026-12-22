@@ -43,7 +43,7 @@ const KIND_NAME: Record<string, string> = { checking: 'Conta corrente', savings:
 /** What a connection brought: the three kinds side by side, each a list that opens on demand. */
 function Products({ c }: { c: Conn }) {
   const { accounts, positions, loans } = c.products;
-  if (accounts.length + positions.length + loans.length === 0) return <div class="muted small">Nada lido desta conexão ainda.</div>;
+  if (accounts.length + positions.length + loans.length === 0) return <div class="muted fine">Nada lido desta conexão ainda.</div>;
   const repeated = positions.filter((p) => !p.shown).length;
   return (
     <div class="conn-products">
@@ -52,14 +52,14 @@ function Products({ c }: { c: Conn }) {
           <summary>{accounts.length} {accounts.length === 1 ? 'conta ou cartão' : 'contas e cartões'}</summary>
           <ul class="plain">
             {accounts.map((a, i) => (
-              <li key={i}>{a.name} <span class="muted small">{KIND_NAME[a.kind] ?? a.kind}{a.last4 ? ` final ${a.last4}` : ''}</span></li>
+              <li key={i}>{a.name} <span class="muted fine">{KIND_NAME[a.kind] ?? a.kind}{a.last4 ? ` final ${a.last4}` : ''}</span></li>
             ))}
           </ul>
         </details>
       )}
       {positions.length > 0 && (
         <details>
-          <summary>{positions.length} {positions.length === 1 ? 'posição' : 'posições'}{repeated > 0 && <span class="muted small"> ({repeated} repetidas)</span>}</summary>
+          <summary>{positions.length} {positions.length === 1 ? 'posição' : 'posições'}{repeated > 0 && <span class="muted fine"> ({repeated} repetidas)</span>}</summary>
           <ul class="plain">
             {positions.map((p, i) => (
               <li key={i} class={p.shown ? '' : 'muted'}>{p.code ? `${p.code} · ` : ''}{p.name}{!p.shown && <span class="small"> (outra conexão da mesma conta vale no lugar)</span>}</li>
@@ -204,7 +204,7 @@ export function ConnectionsCard({ reads = [], renderRead, info, actions, footer 
                 ) : (
                   <>
                     <h3>{g.name}</h3>
-                    <span class="muted small">{g.items.length === 1 ? '1 conexão' : `${g.items.length} conexões`}</span>
+                    <span class="muted fine">{g.items.length === 1 ? '1 conexão' : `${g.items.length} conexões`}</span>
                     {g.items.filter((x) => x.saved).length > 1 && <IconButton label={`Renomear todas as conexões de ${g.name}`} onClick={() => setEditingGroup({ key: g.key, text: g.name })}><PencilIcon /></IconButton>}
                   </>
                 )}
@@ -226,7 +226,7 @@ export function ConnectionsCard({ reads = [], renderRead, info, actions, footer 
                           ) : (
                             <strong>{c.name && c.name !== c.label ? `${c.label} · ${c.name}` : c.label}</strong>
                           )}
-                          <span class="muted small conn-id" title={c.itemId}>id {c.itemId.slice(0, 8)}</span>
+                          <span class="muted fine conn-id" title={c.itemId}>id {c.itemId.slice(0, 8)}</span>
                         </div>
                         {editing?.key !== keyOf(c) && c.saved && (
                           <div class="conn-actions">
@@ -244,14 +244,14 @@ export function ConnectionsCard({ reads = [], renderRead, info, actions, footer 
                         {c.products.positions.length > 0 && c.products.positions.every((p) => !p.shown) && <span class="badge warn" data-tip="Outra conexão da mesma conta traz as mesmas posições, mais recentes. As daqui não entram no total de Investimentos.">posições repetidas</span>}
                       </div>
                       <div class="conn-use" role="group" aria-label={`O que usar de ${c.label} (${SOURCE_NAME[c.sourceId]})`}>
-                        <span class="muted small">Usar daqui:</span>
+                        <span class="muted fine">Usar daqui:</span>
                         {PRODUCT_LIST.map(([key, name]) => (
                           <button key={key} type="button" class={c.use[key] ? 'chip on' : 'chip'} aria-pressed={c.use[key]} data-tip={c.use[key] ? `${name} desta conexão entram no app. Clique para deixar de usar.` : `${name} desta conexão estão fora do app. Clique para usar.`} onClick={() => toggleProduct(c, key)}>{name}</button>
                         ))}
                       </div>
                       {!c.saved && <AddItem source={c.sourceId} itemId={c.itemId} suggestion={c.label} onDone={list.reload} />}
-                      {read && renderRead ? renderRead(read) : c.lastReadAt ? <div class="muted small">Registro visto {ago(c.lastReadAt, new Date())}</div> : null}
-                      {read && g.items.filter((x) => x.sourceId === c.sourceId && x.label === c.label).length > 1 && <div class="muted small">A hora de leitura é por banco em cada fonte e vale para as conexões do {SOURCE_NAME[c.sourceId]} com este nome.</div>}
+                      {read && renderRead ? renderRead(read) : c.lastReadAt ? <div class="muted fine">Registro visto {ago(c.lastReadAt, new Date())}</div> : null}
+                      {read && g.items.filter((x) => x.sourceId === c.sourceId && x.label === c.label).length > 1 && <div class="muted fine">A hora de leitura é por banco em cada fonte e vale para as conexões do {SOURCE_NAME[c.sourceId]} com este nome.</div>}
                       <Products c={c} />
                     </article>
                   );
