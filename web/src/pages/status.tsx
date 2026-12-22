@@ -260,15 +260,10 @@ export function StatusPage({ now, hidden, embedded = false }: { now: Date; hidde
   return (
     <div class={embedded ? 'contents' : 'page-body'}>
       {embedded ? <h2>Fontes e conferência</h2> : <h1 class="page-title">Fontes e conferência</h1>}
-      {fresh.data && (fresh.data.health.length > 0 || fresh.data.healthHidden.length > 0) && (
-        <section class={fresh.data.health.length > 0 ? 'panel health' : 'panel'} role={fresh.data.health.length > 0 ? 'alert' : undefined}>
+      {fresh.data && fresh.data.health.length > 0 && (
+        <section class="panel health" role="alert">
           <div class="panel-head">
-            <h2>{fresh.data.health.length > 0 ? 'Algo nos dados não fecha' : 'Avisos ocultos'}</h2>
-            {fresh.data.healthHidden.length > 0 && fresh.data.health.length > 0 && (
-              <button class="chip" aria-pressed={showHidden} onClick={() => setShowHidden(!showHidden)}>
-                <EyeOffIcon />{fresh.data.healthHidden.length} {fresh.data.healthHidden.length === 1 ? 'oculto' : 'ocultos'}
-              </button>
-            )}
+            <h2>Algo nos dados não fecha</h2>
           </div>
           <ul class="rows">
             {fresh.data.health.map((h) => (
@@ -277,14 +272,25 @@ export function StatusPage({ now, hidden, embedded = false }: { now: Date; hidde
                 <IconButton label="Ocultar este aviso" onClick={() => void toggleHealth(h.id, true)}><EyeOffIcon /></IconButton>
               </li>
             ))}
-            {(showHidden || fresh.data.health.length === 0) && fresh.data.healthHidden.map((h) => (
-              <li key={h.id} class="muted">
-                <span class="grow">{h.message}</span>
-                <IconButton label="Mostrar este aviso de novo" onClick={() => void toggleHealth(h.id, false)}><EyeIcon /></IconButton>
-              </li>
-            ))}
           </ul>
         </section>
+      )}
+      {fresh.data && fresh.data.healthHidden.length > 0 && (
+        <div class="hidden-health">
+          <button class="chip" aria-pressed={showHidden} onClick={() => setShowHidden(!showHidden)}>
+            <EyeOffIcon />{fresh.data.healthHidden.length} {fresh.data.healthHidden.length === 1 ? 'aviso oculto' : 'avisos ocultos'}
+          </button>
+          {showHidden && (
+            <ul class="rows">
+              {fresh.data.healthHidden.map((h) => (
+                <li key={h.id} class="muted">
+                  <span class="grow">{h.message}</span>
+                  <IconButton label="Mostrar este aviso de novo" onClick={() => void toggleHealth(h.id, false)}><EyeIcon /></IconButton>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
       )}
       {fresh.data && fresh.data.connectionAlerts.length > 0 && (
         <section class="panel health" role="alert">
