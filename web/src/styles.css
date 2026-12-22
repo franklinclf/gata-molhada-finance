@@ -1469,3 +1469,6 @@ input[type='checkbox']:indeterminate::before { transform: scale(1); clip-path: p
 .conn-use .chip:not(.on) { text-decoration: line-through; color: var(--muted); }
 .panel-head .actions .btn, .panel-head .actions button.btn, .panel-head .actions a.btn { display: inline-flex; align-items: center; gap: 6px; }
 .actions .btn svg { width: 14px; height: 14px; flex: none; }
+
+.hidden-health { display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
+.hidden-health .rows { align-self: stretch; }
