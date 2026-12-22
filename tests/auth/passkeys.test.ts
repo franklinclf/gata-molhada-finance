@@ -279,15 +279,20 @@ test('failed passkey attempts never lock the password login, and the pile of cha
   assert.equal(passkeyLogin(flood, jar(), device).status, 200);
 });
 
-test('adding or removing ways to sign in needs a recent sign-in, not just any session', () => {
+test('adding or removing ways to sign in needs a session that started with a password or passkey, however long ago', () => {
   const t = setup();
   const j = jar();
   passwordLogin(t, j);
   t.clock.ms += 20 * 60_000;
   assert.equal(call(t.deps, j, 'GET', '/api/balances').status, 200);
-  assert.equal(call(t.deps, j, 'POST', '/api/auth/passkey/register/options', {}).status, 403);
-  assert.equal(call(t.deps, j, 'POST', '/api/auth/devices/trust', { name: 'x' }).status, 403);
-  assert.equal(call(t.deps, j, 'DELETE', '/api/auth/passkeys/x').status, 403);
+  assert.equal(call(t.deps, j, 'POST', '/api/auth/passkey/register/options', {}).status, 200);
+  assert.equal(call(t.deps, j, 'POST', '/api/auth/devices/trust', { name: 'x' }).status, 200);
+  assert.equal(call(t.deps, j, 'DELETE', '/api/auth/passkeys/x').status, 404);
+  // A session restored from a trusted device cannot do it.
+  const restored = jar();
+  restored.set('gmf_device', j.get('gmf_device')!);
+  assert.equal(call(t.deps, restored, 'GET', '/api/balances').status, 200);
+  assert.equal(call(t.deps, restored, 'POST', '/api/auth/passkey/register/options', {}).status, 403);
 });
 
 test('requests sent in parallel with the old device cookie still work, and the old cookie later means theft', () => {

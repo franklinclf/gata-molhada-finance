@@ -185,7 +185,7 @@ test('the chat needs a session, answers through a deferred result, and takes one
   assert.deepEqual(JSON.parse(handle(get('/api/chat/status', { cookie }), armed).body ?? ''), { available: true });
 });
 
-test('the version route tells what is running, and checking for a new version needs a recent sign-in and is rate limited', () => {
+test('the version route tells what is running, and checking for a new version is rate limited', () => {
   const { deps, code } = setup();
   let asked = 0;
   const armed: AppDeps = { ...deps, version: 'abc1234', startedAt: '2026-10-29T16:24:00.000Z', deployNow: () => (asked++ === 0) };
@@ -224,7 +224,7 @@ test('the chat conversation list, the card bills and the bill check are served t
   assert.equal(handle({ ...get('/api/chat', { cookie }), method: 'GET' }, deps).status, 405);
 });
 
-test('the backup needs a recent sign-in and a passphrase of at least 12 characters', () => {
+test('the backup needs a passphrase of at least 12 characters', () => {
   const { deps, cookie } = signedIn();
   assert.equal(handle(post('/api/backup', { passphrase: 'long enough passphrase' }), deps).status, 401);
   const noBackup = handle(post('/api/backup', { passphrase: 'long enough passphrase' }, { cookie }), deps);
@@ -257,7 +257,7 @@ test('failed sign-ins from one address lock that address and leave another free'
   assert.equal(attempt('198.51.100.7', PASSWORD).status, 200);
 });
 
-test('the reset route needs a recent sign-in, takes soft or hard, and 409s while one is running', () => {
+test('the reset route takes soft or hard, and 409s while one is running', () => {
   const { deps, cookie } = signedIn();
   assert.equal(handle(get('/api/reset'), deps).status, 401);
   assert.deepEqual(JSON.parse(handle(get('/api/reset', { cookie }), deps).body as string), { available: false });
@@ -283,7 +283,7 @@ test('asking a source to list its connections again needs a session and answers 
   assert.deepEqual(asked, ['auvp']);
 });
 
-test('the connections are listed, changed and removed only with a recent sign-in', () => {
+test('the connections are listed, changed and removed only with a session', () => {
   const { deps, cookie } = signedIn();
   const item = '44444444-4444-4444-8444-444444444444';
   assert.equal(handle(get('/api/connections'), deps).status, 401);

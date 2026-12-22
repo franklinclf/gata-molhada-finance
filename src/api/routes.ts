@@ -549,6 +549,12 @@ export function apiRoute(method: string, pathname: string, params: URLSearchPara
       if (parts.length === 3 && id === 'products') return fromMutation(setProducts(store, input, now));
       return null;
     }
+    case 'health': {
+      if (parts.length !== 3 || (id !== 'hide' && id !== 'show') || method !== 'POST') return null;
+      const input = parseBody(body);
+      const target = typeof input?.id === 'string' ? input.id : '';
+      return views.setHealthHidden(store, target, id === 'hide', now) ? { status: 200, body: { ok: true } } : badRequest('id is required');
+    }
     case 'freshness':
       if (parts.length !== 2) return null;
       return method === 'GET' ? { status: 200, body: views.freshness(store, now) } : methodNotAllowed();

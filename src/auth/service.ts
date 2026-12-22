@@ -53,8 +53,6 @@ export interface AuthOptions {
   deviceMaxDays: number;
   /** Passkey ceremonies must finish within this time. */
   challengeMinutes: number;
-  /** Adding or removing ways to sign in needs a sign-in this recent. */
-  freshMinutes: number;
   /** How long the device token from before a rotation still works. */
   graceSeconds: number;
 }
@@ -62,7 +60,7 @@ export interface AuthOptions {
 /** The shared counter locks everyone after this many times the per-address limit (a spread-out attack). */
 const GLOBAL_FACTOR = 6;
 
-const DEFAULTS: AuthOptions = { sessionHours: 12, maxFailures: 5, lockMinutes: 15, deviceDays: 30, deviceMaxDays: 90, challengeMinutes: 5, freshMinutes: 15, graceSeconds: 60 };
+const DEFAULTS: AuthOptions = { sessionHours: 12, maxFailures: 5, lockMinutes: 15, deviceDays: 30, deviceMaxDays: 90, challengeMinutes: 5, graceSeconds: 60 };
 const LAST_TOTP_KEY = 'last_totp_counter';
 const MAX_CHALLENGES = 100;
 const MAX_PASSKEY_FAILURES = 30;
@@ -197,13 +195,11 @@ export class AuthService {
 
   /**
    * Changing how you can sign in (passkeys, trusted devices) needs a session that started with a password or a passkey,
-   * not one restored from a trusted device, and started recently. Someone holding a copied session cookie then cannot
-   * turn a few hours of access into permanent access.
+   * not one restored from a trusted device. How long ago it started does not matter.
    */
   isFullSession(token: string | null): boolean {
     const info = this.sessionInfo(token);
-    if (info === null || info.strength === 'device') return false;
-    return this.now().getTime() - Date.parse(info.createdAt) <= this.options.freshMinutes * 60_000;
+    return info !== null && info.strength !== 'device';
   }
 
   logout(token: string | null, deviceToken?: string | null): void {

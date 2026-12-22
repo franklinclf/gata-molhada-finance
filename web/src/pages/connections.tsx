@@ -2,7 +2,7 @@ import type { ComponentChildren } from 'preact';
 import { useState } from 'preact/hooks';
 import { Button } from '../ds.tsx';
 import { ApiError, api } from '../api.ts';
-import { CheckIcon, IconButton, PencilIcon, TrashIcon, XIcon } from '../icons.tsx';
+import { CheckIcon, IconButton, PauseIcon, PencilIcon, PlayIcon, RefreshIcon, TrashIcon, XIcon } from '../icons.tsx';
 import { Info } from '../Info.tsx';
 import { invalidateData } from '../invalidate.ts';
 import { ago } from '../format.ts';
@@ -43,7 +43,7 @@ const KIND_NAME: Record<string, string> = { checking: 'Conta corrente', savings:
 /** What a connection brought: the three kinds side by side, each a list that opens on demand. */
 function Products({ c }: { c: Conn }) {
   const { accounts, positions, loans } = c.products;
-  if (accounts.length + positions.length + loans.length === 0) return <div class="muted fine">Nada lido desta conexão ainda.</div>;
+  if (accounts.length + positions.length + loans.length === 0) return null;
   const repeated = positions.filter((p) => !p.shown).length;
   return (
     <div class="conn-products">
@@ -83,7 +83,6 @@ function Products({ c }: { c: Conn }) {
 
 /** What to tell the owner when a write is refused. Changing the connections needs a recent sign-in. */
 export function explain(error: unknown): string {
-  if (error instanceof ApiError && error.message === 'reauth_required') return 'Para mexer nas conexões, entre de novo com a senha e o código ou com uma passkey (use "Sair" e entre).';
   if (error instanceof ApiError && error.status === 409) return 'Essa conexão já existe, ou o limite de conexões foi atingido.';
   return error instanceof Error ? error.message : 'Não foi possível concluir.';
 }
@@ -113,13 +112,22 @@ export function AddItem({ source, itemId, suggestion = '', onDone }: { source: S
   );
 }
 
+/** What the tile shows about the last read of its bank, drawn by the page that follows the refreshes. */
+export interface ReadParts {
+  /** State and times, for the line under the name. */
+  text: ComponentChildren;
+  /** Icon buttons for the head of the tile. */
+  actions: ComponentChildren;
+  /** Anything that needs a line of its own (a form). */
+  extra?: ComponentChildren;
+}
+
 /**
- * `reads` are the last-read rows of the sources; each connection shows the one with its source and name, and `renderRead` draws it
- * (state, time, refresh actions). `actions` and `footer` sit in the head and at the end of the card.
+ * `reads` are the last-read rows of the sources; each connection shows the one with its source and name, and `readParts` draws it.
+ * `actions` and `footer` sit in the head and at the end of the card.
  */
-export function ConnectionsCard({ reads = [], renderRead, info, actions, footer }: { reads?: Read[]; renderRead?: (read: Read) => ComponentChildren; info?: string; actions?: ComponentChildren; footer?: ComponentChildren }) {
+export function ConnectionsCard({ reads = [], readParts, info, actions, footer }: { reads?: Read[]; readParts?: (read: Read) => ReadParts; info?: string; actions?: ComponentChildren; footer?: ComponentChildren }) {
   const list = useLoad(() => api.connections(), []);
-  const [editing, setEditing] = useState<{ key: string; text: string } | null>(null);
   const [editingGroup, setEditingGroup] = useState<{ key: string; text: string } | null>(null);
   const [adding, setAdding] = useState<{ source: Source; itemId: string } | null>(null);
   const [draft, setDraft] = useState<{ source: Source; itemId: string }>({ source: 'pluggy', itemId: '' });
@@ -141,13 +149,11 @@ export function ConnectionsCard({ reads = [], renderRead, info, actions, footer 
     setMessage(null);
     try {
       await api.checkSource('auvp');
-      setMessage('Pedido enviado. O app lista de novo as conexões do AUVP e lê as que já entram aqui; a lista atualiza sozinha.');
       for (const wait of [8_000, 25_000, 60_000]) {
         await new Promise((resolve) => setTimeout(resolve, wait));
         invalidateData();
         list.reload();
       }
-      setMessage(null);
     } catch (e) {
       setMessage(e instanceof ApiError && e.status === 429 ? 'O pedido anterior foi há pouco. Espere meio minuto.' : explain(e));
     } finally {
@@ -157,22 +163,19 @@ export function ConnectionsCard({ reads = [], renderRead, info, actions, footer 
   /** Turns one product of a connection on or off. Turning off removes what the app saved of it, so it asks first. */
   const toggleProduct = (c: Conn, product: (typeof PRODUCT_LIST)[number][0]) => {
     const next = { ...c.use, [product]: !c.use[product] };
-    if (c.use[product] && !window.confirm(`Deixar de usar ${PRODUCT_LIST.find(([k]) => k === product)![1].toLowerCase()} de “${c.label}” (${SOURCE_NAME[c.sourceId]})? O que o app guardou disso nesta conexão sai agora e não volta nas próximas leituras. Se outra fonte trouxer o mesmo, ela continua valendo.`)) return;
+    if (c.use[product] && !window.confirm(`Deixar de usar ${PRODUCT_LIST.find(([k]) => k === product)![1].toLowerCase()} desta conexão do ${SOURCE_NAME[c.sourceId]}? O que o app guardou disso nela sai agora e não volta nas próximas leituras. Se outra fonte trouxer o mesmo, ela continua valendo.`)) return;
     void run(() => api.setConnectionProducts(c.sourceId, c.itemId, PRODUCT_LIST.filter(([k]) => next[k]).map(([k]) => k)));
   };
   const keyOf = (c: { sourceId: Source; itemId: string }) => `${c.sourceId}|${c.itemId}`;
-  const remove = (c: { sourceId: Source; itemId: string; label: string }) => {
-    if (window.confirm(`Tirar “${c.label}” (${SOURCE_NAME[c.sourceId]}) da lista de conexões? Os dados já lidos continuam no app.`)) void run(() => api.removeConnection(c.sourceId, c.itemId));
+  const remove = (c: Conn, group: string) => {
+    if (window.confirm(`Tirar a conexão ${SOURCE_NAME[c.sourceId]} de ${group} (id ${c.itemId.slice(0, 8)}) da lista? Os dados já lidos continuam no app.`)) void run(() => api.removeConnection(c.sourceId, c.itemId));
   };
   const renameAll = async (g: Group, text: string) => {
     for (const c of g.items.filter((x) => x.saved)) await api.changeConnection(c.sourceId, c.itemId, { label: text.trim() });
   };
   const readOf = (c: Conn): Read | undefined => reads.find((r) => r.sourceId === c.sourceId && r.institution === c.label);
   const idOk = ID_SHAPE.test(draft.itemId.trim());
-  const saveName = (c: Conn) => void run(async () => {
-    await api.changeConnection(c.sourceId, c.itemId, { label: editing!.text.trim() });
-    setEditing(null);
-  });
+  const counts = (c: Conn): Record<(typeof PRODUCT_LIST)[number][0], number> => ({ accounts: c.products.accounts.filter((a) => a.kind !== 'credit_card').length, cards: c.products.accounts.filter((a) => a.kind === 'credit_card').length, investments: c.products.positions.length, loans: c.products.loans.length });
   return (
     <section class="panel connections-card">
       <div class="panel-head">
@@ -180,7 +183,7 @@ export function ConnectionsCard({ reads = [], renderRead, info, actions, footer 
         <div class="actions">
           <Info label="Sobre as conexões" tip={info ? `${INFO}\n${info}` : INFO} />
           <Button size="sm" disabled={checking} title="Lista de novo as conexões que o AUVP tem e lê as que já entram aqui. Não pede ao AUVP que atualize os bancos." onClick={() => void checkAuvp()}>
-            {checking ? 'Verificando…' : 'Verificar o AUVP'}
+            <RefreshIcon />{checking ? 'Sincronizando…' : 'Sincronizar AUVP'}
           </Button>
           {actions}
         </div>
@@ -192,87 +195,93 @@ export function ConnectionsCard({ reads = [], renderRead, info, actions, footer 
         <>
           {list.data.connections.length === 0 && <div class="muted">Nenhuma conexão cadastrada. Adicione abaixo o id de um item do Pluggy ou do AUVP.</div>}
           <div class="conn-groups">
-          {groups(list.data.connections).map((g) => (
-            <div key={g.key} class="conn-group">
-              <div class="conn-group-head">
-                {editingGroup?.key === g.key ? (
-                  <form class="recat" onSubmit={(e) => { e.preventDefault(); void run(async () => { await renameAll(g, editingGroup.text); setEditingGroup(null); }); }}>
-                    <input aria-label={`Nome de ${g.name}`} value={editingGroup.text} maxLength={60} onInput={(e) => setEditingGroup({ key: g.key, text: (e.currentTarget as HTMLInputElement).value })} />
-                    <IconButton label="Salvar o nome" onClick={() => void run(async () => { await renameAll(g, editingGroup.text); setEditingGroup(null); })}><CheckIcon /></IconButton>
-                    <IconButton label="Cancelar" onClick={() => setEditingGroup(null)}><XIcon /></IconButton>
-                  </form>
-                ) : (
-                  <>
-                    <h3>{g.name}</h3>
-                    <span class="muted fine">{g.items.length === 1 ? '1 conexão' : `${g.items.length} conexões`}</span>
-                    {g.items.filter((x) => x.saved).length > 1 && <IconButton label={`Renomear todas as conexões de ${g.name}`} onClick={() => setEditingGroup({ key: g.key, text: g.name })}><PencilIcon /></IconButton>}
-                  </>
-                )}
+            {groups(list.data.connections).map((g) => (
+              <div key={g.key} class="conn-group">
+                <div class="conn-group-head">
+                  {editingGroup?.key === g.key ? (
+                    <form class="recat" onSubmit={(e) => { e.preventDefault(); void run(async () => { await renameAll(g, editingGroup.text); setEditingGroup(null); }); }}>
+                      <input aria-label={`Nome de ${g.name}`} value={editingGroup.text} maxLength={60} onInput={(e) => setEditingGroup({ key: g.key, text: (e.currentTarget as HTMLInputElement).value })} />
+                      <IconButton label="Salvar o nome" onClick={() => void run(async () => { await renameAll(g, editingGroup.text); setEditingGroup(null); })}><CheckIcon /></IconButton>
+                      <IconButton label="Cancelar" onClick={() => setEditingGroup(null)}><XIcon /></IconButton>
+                    </form>
+                  ) : (
+                    <>
+                      <h3>{g.name}</h3>
+                      {g.items.some((x) => x.saved) && <IconButton label={`Renomear ${g.name}`} onClick={() => setEditingGroup({ key: g.key, text: g.name })}><PencilIcon /></IconButton>}
+                    </>
+                  )}
+                </div>
+                <div class="conn-tiles">
+                  {g.items.map((c) => {
+                    const read = readOf(c);
+                    const parts = read && readParts ? readParts(read) : null;
+                    const n = counts(c);
+                    const total = c.products.accounts.length + c.products.positions.length + c.products.loans.length;
+                    return (
+                      <article key={keyOf(c)} class={c.saved ? 'conn-tile' : 'conn-tile unsaved'}>
+                        <header class="conn-tile-head">
+                          <div class="conn-title">
+                            <div class="conn-line">
+                              <span class={`badge src-${c.sourceId}`}>{SOURCE_NAME[c.sourceId]}</span>
+                              {!c.saved && c.name && <strong>{c.name}</strong>}
+                              <span class="muted fine" title={c.itemId}>id {c.itemId.slice(0, 8)}</span>
+                              {!c.saved && <span class="badge warn" data-tip="O AUVP lista esta conexão e o app já lê os dados dela, mas o nome é um palpite. Salve o nome para ela casar com a do outro lado.">sem nome salvo</span>}
+                              {c.sourceId === 'pluggy' && !c.enabled && <span class="badge warn">pausada</span>}
+                              {c.listed === false && <span class="badge bad" data-tip="O AUVP não lista mais esta conexão na última leitura. Se você a encerrou lá, pode tirá-la daqui.">não existe mais no AUVP</span>}
+                              {total > 0 && c.products.positions.length > 0 && c.products.positions.every((p) => !p.shown) && <span class="badge warn" data-tip="Outra conexão da mesma conta traz as mesmas posições, mais recentes. As daqui não entram no total de Investimentos.">repetida</span>}
+                            </div>
+                            <div class="conn-line muted fine">{parts ? parts.text : c.lastReadAt ? `Visto ${ago(c.lastReadAt, new Date())}` : 'Nada lido ainda'}</div>
+                          </div>
+                          <div class="conn-actions">
+                            {parts?.actions}
+                            {c.saved && c.sourceId === 'pluggy' && (
+                              <IconButton label={c.enabled ? 'Pausar a leitura' : 'Voltar a ler'} onClick={() => void run(() => api.changeConnection(c.sourceId, c.itemId, { enabled: !c.enabled }))}>
+                                {c.enabled ? <PauseIcon /> : <PlayIcon />}
+                              </IconButton>
+                            )}
+                            {c.saved && c.listed === false && <IconButton label="Remover daqui" onClick={() => void run(() => api.removeConnection(c.sourceId, c.itemId))}><XIcon /></IconButton>}
+                            {c.saved && <IconButton label="Remover a conexão" onClick={() => remove(c, g.name)}><TrashIcon /></IconButton>}
+                          </div>
+                        </header>
+                        {!c.saved && <AddItem source={c.sourceId} itemId={c.itemId} suggestion={c.label} onDone={list.reload} />}
+                        {parts?.extra}
+                        <div class="conn-use" role="group" aria-label="O que usar desta conexão">
+                          {PRODUCT_LIST.map(([key, name]) => (
+                            <button key={key} type="button" class={c.use[key] ? 'chip on' : 'chip'} aria-pressed={c.use[key]} data-tip={c.use[key] ? `${name}: em uso. Clique para deixar de usar.` : `${name}: fora do app. Clique para usar.`} onClick={() => toggleProduct(c, key)}>
+                              {name}{n[key] > 0 && <b>{n[key]}</b>}
+                            </button>
+                          ))}
+                        </div>
+                        <Products c={c} />
+                      </article>
+                    );
+                  })}
+                </div>
               </div>
+            ))}
+          </div>
+          {readParts && orphans(list.data.connections, reads).length > 0 && (
+            <div class="conn-group conn-add">
+              <div class="conn-group-head"><h3>Leituras sem conexão salva</h3></div>
               <div class="conn-tiles">
-                {g.items.map((c) => {
-                  const read = readOf(c);
+                {orphans(list.data.connections, reads).map((r) => {
+                  const parts = readParts(r);
                   return (
-                    <article key={keyOf(c)} class={c.saved ? 'conn-tile' : 'conn-tile unsaved'}>
+                    <article key={`${r.sourceId}${r.institution}`} class="conn-tile">
                       <header class="conn-tile-head">
                         <div class="conn-title">
-                          <span class={`badge ${c.sourceId === 'auvp' ? 'info' : ''}`}>{SOURCE_NAME[c.sourceId]}</span>
-                          {editing?.key === keyOf(c) ? (
-                            <form class="recat" onSubmit={(e) => { e.preventDefault(); saveName(c); }}>
-                              <input aria-label={`Nome de ${c.label}`} value={editing.text} maxLength={60} onInput={(e) => setEditing({ key: editing.key, text: (e.currentTarget as HTMLInputElement).value })} />
-                              <IconButton label="Salvar o nome" onClick={() => saveName(c)}><CheckIcon /></IconButton>
-                              <IconButton label="Cancelar" onClick={() => setEditing(null)}><XIcon /></IconButton>
-                            </form>
-                          ) : (
-                            <strong>{c.name && c.name !== c.label ? `${c.label} · ${c.name}` : c.label}</strong>
-                          )}
-                          <span class="muted fine conn-id" title={c.itemId}>id {c.itemId.slice(0, 8)}</span>
+                          <div class="conn-line"><span class={`badge src-${r.sourceId}`}>{SOURCE_NAME[r.sourceId as Source] ?? r.sourceId}</span><strong>{r.institution}</strong></div>
+                          <div class="conn-line muted fine">{parts.text}</div>
                         </div>
-                        {editing?.key !== keyOf(c) && c.saved && (
-                          <div class="conn-actions">
-                            {c.listed === false && <Button size="sm" onClick={() => void run(() => api.removeConnection(c.sourceId, c.itemId))}>Remover daqui</Button>}
-                            {c.sourceId === 'pluggy' && <Button size="sm" onClick={() => void run(() => api.changeConnection(c.sourceId, c.itemId, { enabled: !c.enabled }))}>{c.enabled ? 'Pausar' : 'Ativar'}</Button>}
-                            <IconButton label={`Renomear ${c.label}`} onClick={() => setEditing({ key: keyOf(c), text: c.label })}><PencilIcon /></IconButton>
-                            <IconButton label={`Remover ${c.label}`} onClick={() => remove(c)}><TrashIcon /></IconButton>
-                          </div>
-                        )}
+                        <div class="conn-actions">{parts.actions}</div>
                       </header>
-                      <div class="conn-flags">
-                        {!c.saved && <span class="badge warn" data-tip="O AUVP lista esta conexão e o app já lê os dados dela, mas o nome é um palpite. Salve o nome para ela casar com a do outro lado.">sem nome salvo</span>}
-                        {c.sourceId === 'pluggy' && !c.enabled && <span class="badge warn">pausada</span>}
-                        {c.listed === false && <span class="badge bad" data-tip="O AUVP não lista mais esta conexão na última leitura. Se você a encerrou lá, pode tirá-la daqui.">não existe mais no AUVP</span>}
-                        {c.products.positions.length > 0 && c.products.positions.every((p) => !p.shown) && <span class="badge warn" data-tip="Outra conexão da mesma conta traz as mesmas posições, mais recentes. As daqui não entram no total de Investimentos.">posições repetidas</span>}
-                      </div>
-                      <div class="conn-use" role="group" aria-label={`O que usar de ${c.label} (${SOURCE_NAME[c.sourceId]})`}>
-                        <span class="muted fine">Usar daqui:</span>
-                        {PRODUCT_LIST.map(([key, name]) => (
-                          <button key={key} type="button" class={c.use[key] ? 'chip on' : 'chip'} aria-pressed={c.use[key]} data-tip={c.use[key] ? `${name} desta conexão entram no app. Clique para deixar de usar.` : `${name} desta conexão estão fora do app. Clique para usar.`} onClick={() => toggleProduct(c, key)}>{name}</button>
-                        ))}
-                      </div>
-                      {!c.saved && <AddItem source={c.sourceId} itemId={c.itemId} suggestion={c.label} onDone={list.reload} />}
-                      {read && renderRead ? renderRead(read) : c.lastReadAt ? <div class="muted fine">Registro visto {ago(c.lastReadAt, new Date())}</div> : null}
-                      {read && g.items.filter((x) => x.sourceId === c.sourceId && x.label === c.label).length > 1 && <div class="muted fine">A hora de leitura é por banco em cada fonte e vale para as conexões do {SOURCE_NAME[c.sourceId]} com este nome.</div>}
-                      <Products c={c} />
+                      {parts.extra}
                     </article>
                   );
                 })}
               </div>
             </div>
-          ))}
-          {renderRead && orphans(list.data.connections, reads).length > 0 && (
-            <div class="conn-group">
-              <div class="conn-group-head"><h3>Leituras sem conexão salva</h3></div>
-              <div class="conn-tiles">
-                {orphans(list.data.connections, reads).map((r) => (
-                  <article key={`${r.sourceId}${r.institution}`} class="conn-tile">
-                    <header class="conn-tile-head"><div class="conn-title"><span class="badge">{SOURCE_NAME[r.sourceId as Source] ?? r.sourceId}</span><strong>{r.institution}</strong></div></header>
-                    {renderRead(r)}
-                  </article>
-                ))}
-              </div>
-            </div>
           )}
-          </div>
           <div class="conn-group conn-add">
             <div class="conn-group-head"><h3>Adicionar conexão</h3></div>
             <form class="recat" onSubmit={(e) => { e.preventDefault(); if (idOk) setAdding({ source: draft.source, itemId: draft.itemId.trim().toLowerCase() }); }}>

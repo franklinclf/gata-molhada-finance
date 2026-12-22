@@ -512,7 +512,41 @@ export interface HealthIssue {
   message: string;
 }
 
+/** Setting that holds the ids of the notices the owner chose to hide (JSON list). */
+export const HEALTH_HIDDEN_KEY = 'health_hidden';
+
+function hiddenHealthIds(store: Store): Set<string> {
+  try {
+    const parsed: unknown = JSON.parse(store.getSetting(HEALTH_HIDDEN_KEY) ?? '[]');
+    return new Set(Array.isArray(parsed) ? parsed.filter((x): x is string => typeof x === 'string') : []);
+  } catch {
+    return new Set();
+  }
+}
+
+/** The notices about the data, without the ones the owner hid (a card that really has no purchases, for example). */
 export function dataHealth(store: Store, now: Date): HealthIssue[] {
+  const hidden = hiddenHealthIds(store);
+  return allHealth(store, now).filter((i) => !hidden.has(i.id));
+}
+
+/** The notices that apply now and that the owner hid, so they can be shown again. */
+export function hiddenHealth(store: Store, now: Date): HealthIssue[] {
+  const hidden = hiddenHealthIds(store);
+  return allHealth(store, now).filter((i) => hidden.has(i.id));
+}
+
+/** Hides a notice, or shows it again. The id stays across reads: it names what the notice is about (an account, an institution), not the wording. */
+export function setHealthHidden(store: Store, id: string, hide: boolean, now: Date): boolean {
+  if (id === '' || id.length > 200) return false;
+  const ids = hiddenHealthIds(store);
+  if (hide) ids.add(id);
+  else ids.delete(id);
+  store.setSetting(HEALTH_HIDDEN_KEY, JSON.stringify([...ids].slice(-500)), now.toISOString());
+  return true;
+}
+
+function allHealth(store: Store, now: Date): HealthIssue[] {
   const issues: HealthIssue[] = [];
   const view = cards(store, now);
   for (const row of view.cards) {
@@ -681,6 +715,8 @@ const CONSENT_WARNING_DAYS = 30;
 export interface FreshnessView {
   generatedAt: string;
   health: HealthIssue[];
+  /** Notices the owner hid that still apply. */
+  healthHidden: HealthIssue[];
   sources: Array<{ sourceId: string; institution: string; lastUpdatedAt: string; observedAt: string; quotaExhausted: boolean; consentExpiresAt: string | null; nextSyncAt: string | null; /** Hours between reads the source is expected to keep. */ expectedEveryHours: number; /** The last read is older than the expected rhythm allows: the sync is stuck, not just a day old. */ late: boolean; /** A change was seen and the app is still reading it. */ syncing: boolean; /** The page of this connection at Meu Pluggy, where the owner can update it. */ link: string; /** The owner gave this bank's own page, so the link opens its connection (otherwise it is the general list). */ hasLink: boolean }>;
   /** Sources whose refresh the owner can ask for through the API (POST /api/sources/refresh). Empty when there is none. */
   refreshOnDemand: string[];
@@ -709,6 +745,7 @@ export function freshness(store: Store, now: Date, refreshOnDemand: string[] = [
     generatedAt: now.toISOString(),
     refreshOnDemand,
     health: dataHealth(store, now),
+    healthHidden: hiddenHealth(store, now),
     sources: store.listFreshness().map((f) => ({ sourceId: f.sourceId, institution: f.institution, lastUpdatedAt: f.lastUpdatedAt, observedAt: f.observedAt, quotaExhausted: f.quotaExhausted === true, consentExpiresAt: f.consentExpiresAt ?? null, nextSyncAt: f.nextSyncAt ?? null, expectedEveryHours: EXPECTED_READ_HOURS, late: isLate(f.lastUpdatedAt, now), syncing: store.getSetting(pendingSyncKey(f.sourceId)) === '1', link: savedLinks[f.institution] ?? MEU_PLUGGY_CONNECTIONS, hasLink: savedLinks[f.institution] !== undefined })),
     connectionAlerts: Object.values(readAlerts(store)).sort((a, b) => a.institution.localeCompare(b.institution)),
     quota: quotaReport(store, now),

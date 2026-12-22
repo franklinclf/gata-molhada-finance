@@ -212,7 +212,7 @@ export const api = {
     const response = await fetch('/api/backup', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ passphrase }) });
     if (!response.ok) {
       const body = (await response.json().catch(() => null)) as { message?: string; error?: string } | null;
-      throw new ApiError(response.status, body?.error === 'reauth_required' ? 'Entre de novo com a senha ou a passkey (nos últimos 15 minutos) para baixar o backup.' : (body?.message ?? body?.error ?? response.statusText));
+      throw new ApiError(response.status, (body?.message ?? body?.error ?? response.statusText));
     }
     return response.blob();
   },
@@ -340,6 +340,7 @@ export const api = {
     request<{ ok: true }>('/api/cycles/edit', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ accountId, cycleKey, ...edit }) }),
   cycles: (accountId: string) => request<{ accountId: string; cycles: Cycle[] }>(`/api/cycles${query({ accountId })}`),
   freshness: () => request<FreshnessView>('/api/freshness'),
+  hideHealth: (id: string, hide: boolean) => request<{ ok: true }>(`/api/health/${hide ? 'hide' : 'show'}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id }) }),
   commitments: () => request<CommitmentsView>('/api/commitments'),
   saveCommitment: (id: number | null, input: { day?: string; amount?: number; direction?: 'in' | 'out'; description?: string; category?: string | null; accountId?: string | null; matchText?: string | null; cancelled?: boolean }) =>
     request<Record<string, unknown>>(id === null ? '/api/commitments' : `/api/commitments/${id}`, { method: id === null ? 'POST' : 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(input) }),

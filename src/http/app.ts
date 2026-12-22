@@ -267,8 +267,6 @@ export function handle(request: AppRequest, deps: AppDeps): RouteResult {
       if (method === 'GET') return done(json(200, { available: deps.resetter !== undefined, ...(deps.resetter?.state() ?? {}) }));
       if (method !== 'POST') return done(notAllowed('GET, POST'));
       if (!deps.resetter) return done(json(503, { error: 'unavailable' }));
-      // Rebuilding everything from the source changes what every screen shows, so it needs a recent password or passkey sign-in.
-      if (!deps.auth.isFullSession(token)) return done(json(403, { error: 'reauth_required' }));
       const input = parseJson(request);
       if (input?.mode !== 'soft' && input?.mode !== 'hard') return done(json(400, { error: 'bad_request', message: 'mode must be soft or hard' }));
       const started = deps.resetter.start(input.mode);
@@ -282,8 +280,6 @@ export function handle(request: AppRequest, deps: AppDeps): RouteResult {
     if (pathname === '/api/deploy/check') {
       if (method !== 'POST') return done(notAllowed('POST'));
       if (!deps.deployNow) return done(json(503, { error: 'unavailable' }));
-      // Starting a deploy is not dangerous in itself (it adopts the newest image that passed CI), but it restarts the app, so it needs a recent sign-in.
-      if (!deps.auth.isFullSession(token)) return done(json(403, { error: 'reauth_required' }));
       return done(deps.deployNow() ? json(202, { asked: true }) : json(429, { error: 'too_soon' }));
     }
     if (pathname === '/api/sources/watch') {
@@ -327,8 +323,6 @@ export function handle(request: AppRequest, deps: AppDeps): RouteResult {
       if (!options) return done(json(404, { error: 'not_found' }));
       if (method === 'GET') return done(json(200, options.view()));
       if (method !== 'POST') return done(notAllowed('GET, POST'));
-      // Turning the AI on or raising the budget spends money, so it needs a recent sign-in.
-      if (!deps.auth.isFullSession(token)) return done(json(403, { error: 'reauth_required' }));
       const input = parseJson(request);
       if (!input) return done(json(400, { error: 'bad_request', message: 'body must be a JSON object' }));
       const saved = options.save(input);
@@ -361,8 +355,6 @@ export function handle(request: AppRequest, deps: AppDeps): RouteResult {
       const kind = input?.scope;
       const id = typeof input?.transactionId === 'string' ? input.transactionId : '';
       if (kind !== 'pending' && kind !== 'all' && !(kind === 'transaction' && id !== '')) return done(json(400, { error: 'bad_request', message: 'scope must be pending, all or transaction (with transactionId)' }));
-      // Asking again about everything spends money and replaces the model's earlier answers, so it needs a recent sign-in.
-      if (kind === 'all' && !deps.auth.isFullSession(token)) return done(json(403, { error: 'reauth_required' }));
       if (categorizeBusy) return done(json(429, { error: 'busy', message: 'a IA já está trabalhando' }));
       const categorize = deps.categorize;
       const scope: AiRunScope = kind === 'transaction' ? { kind, id } : { kind };
@@ -425,8 +417,6 @@ export function handle(request: AppRequest, deps: AppDeps): RouteResult {
     if (pathname === '/api/backup') {
       if (method !== 'POST') return done(notAllowed('POST'));
       if (!deps.backup) return done(json(503, { error: 'unavailable' }));
-      // A copy of everything leaves the server, so it needs a recent password or passkey sign-in, like changing how you sign in.
-      if (!deps.auth.isFullSession(token)) return done(json(403, { error: 'reauth_required' }));
       const input = parseJson(request);
       const passphrase = typeof input?.passphrase === 'string' ? input.passphrase : '';
       if (passphrase.length < 12) return done(json(400, { error: 'bad_request', message: 'the passphrase needs at least 12 characters' }));
@@ -448,8 +438,6 @@ export function handle(request: AppRequest, deps: AppDeps): RouteResult {
     }
 
     const now = deps.now();
-    // Which items are read decides what the whole app shows, so changing a connection needs a recent sign-in.
-    if (pathname.startsWith('/api/connections') && method !== 'GET' && !deps.auth.isFullSession(token)) return done(json(403, { error: 'reauth_required' }));
     // Which sources can be refreshed is known to the process, not the database, so it is added to the freshness view here.
     const withRefreshable = (body: unknown): unknown => (pathname === '/api/freshness' && typeof body === 'object' && body !== null ? { ...body, refreshOnDemand: deps.refreshSources?.sources ?? [] } : body);
     // A view is computed from the whole database, so it is kept until the data changes or a minute passes (dates and "ago" texts move with the clock).
@@ -513,7 +501,7 @@ function auvpTagsRoute(request: AppRequest, deps: AppDeps, tagging: AuvpTagging)
   };
 }
 
-/** Passkey and device management. Changes need a session that started with a password or passkey. */
+/** Passkey and device management. Changes need a session that started with a password or passkey, not one restored from a trusted device. */
 function securityRoute(request: AppRequest, deps: AppDeps, token: string | null, deviceId: string | null): RouteResult {
   const { method, pathname } = request;
   const parts = pathname.split('/').filter(Boolean); // api, auth, ...

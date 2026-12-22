@@ -324,7 +324,7 @@ span.clip, a.clip, div.clip { min-width: 0; }
 .tip.on { opacity: 1; }
 
 /* Info (Info.tsx): a few words or an "i" that open the long explanation on hover, keyboard focus or a tap. */
-.info-btn { position: relative; display: inline-flex; align-items: center; background: none; border: 0; padding: 0; color: inherit; font-size: inherit; cursor: help; vertical-align: middle; }
+.info-btn { position: relative; display: inline-flex; align-items: center; align-self: center; background: none; border: 0; padding: 0; color: inherit; font-size: inherit; cursor: help; vertical-align: middle; }
 .info-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
 .info-text { text-decoration: underline dotted; text-underline-offset: 3px; text-align: left; }
 .info-text:hover, .info-text:focus-visible { color: var(--text); }
@@ -622,7 +622,7 @@ body.wide .main { max-width: none; }
 .btn-link:hover:not(:disabled) { text-decoration: underline; border-color: transparent; }
 .btn-danger { color: var(--bad); border-color: color-mix(in srgb, var(--bad) 50%, transparent); }
 .btn-sm, button.small:not(.primary), a.small:not(.primary) { padding: 4px 12px; font-size: 13px; }
-.actions { display: inline-flex; gap: 8px; flex-wrap: wrap; }
+.actions { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .palette-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
 .palette-card { display: flex; flex-direction: column; gap: 8px; padding: 10px; border-radius: var(--radius-md); background: var(--card-2); border: 2px solid transparent; cursor: pointer; text-align: left; color: var(--text); }
 .palette-card[aria-pressed='true'] { border-color: var(--accent); }
@@ -1453,19 +1453,19 @@ input[type='checkbox']:indeterminate::before { transform: scale(1); clip-path: p
 .conn-tile { display: flex; flex-direction: column; gap: 8px; min-width: 0; padding: 12px; border: 1px solid var(--track); border-radius: var(--radius-md); background: var(--card-2); }
 .conn-tile.unsaved { border-style: dashed; }
 .conn-tile-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 10px; }
-.conn-title { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; min-width: 0; flex: 1 1 200px; }
+.conn-title { display: flex; flex-direction: column; gap: 4px; min-width: 0; flex: 1 1 220px; }
+.conn-line { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
 .conn-title strong { overflow-wrap: anywhere; }
-.conn-title .recat { flex: 1 1 180px; }
+.conn-tile .link-form { margin: 0; }
+.badge.src-auvp { background: color-mix(in srgb, var(--accent) 14%, transparent); color: var(--accent); }
+.badge.src-pluggy { background: color-mix(in srgb, var(--chart-2) 18%, transparent); color: var(--chart-2); }
 .conn-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
-.conn-flags { display: flex; flex-wrap: wrap; gap: 4px 6px; }
-.conn-flags:empty { display: none; }
-.conn-read { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
-.conn-read .source-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
-.conn-read .source-actions { display: flex; align-items: center; gap: 6px; margin-left: auto; }
-.conn-read .source-next, .conn-read .link-form { flex: 1 1 100%; margin: 0; white-space: normal; }
 .conn-products { display: flex; flex-direction: column; gap: 4px; }
 .conn-products summary { cursor: pointer; }
 .conn-products ul.plain { list-style: none; margin: 4px 0 4px 16px; padding: 0; display: flex; flex-direction: column; gap: 2px; max-height: 220px; overflow-y: auto; }
 .conn-use { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
-.conn-use .chip { padding: 2px 10px; font-size: 12px; }
+.conn-use .chip { display: inline-flex; align-items: center; gap: 6px; padding: 2px 10px; font-size: 12px; }
+.conn-use .chip b { font-weight: 600; opacity: 0.8; }
 .conn-use .chip:not(.on) { text-decoration: line-through; color: var(--muted); }
+.panel-head .actions .btn, .panel-head .actions button.btn, .panel-head .actions a.btn { display: inline-flex; align-items: center; gap: 6px; }
+.actions .btn svg { width: 14px; height: 14px; flex: none; }

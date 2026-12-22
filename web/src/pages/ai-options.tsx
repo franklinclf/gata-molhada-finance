@@ -33,7 +33,7 @@ export function AiOptionsCard({ onSaved }: { onSaved: () => void }) {
       onSaved();
       setMessage('Salvo. Vale a partir da próxima rodada.');
     } catch (e) {
-      setMessage(e instanceof ApiError && e.message === 'reauth_required' ? 'Para mudar a IA, entre de novo com a senha e o código ou com uma passkey (use "Sair" e entre).' : e instanceof Error ? e.message : 'Não foi possível salvar.');
+      setMessage(e instanceof Error ? e.message : 'Não foi possível salvar.');
     } finally {
       setBusy(false);
     }
