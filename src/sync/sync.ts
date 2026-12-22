@@ -1,5 +1,6 @@
 import type { SourceAdapter, TransactionRead } from '../core/adapter.ts';
 import { SourceHttpError, type SnapshotSink } from '../core/http.ts';
+import { institutionKey, normalizeName } from '../core/names.ts';
 import { localDay } from '../core/time.ts';
 import type { SourceId } from '../core/types.ts';
 import { exclusionsOf, PRODUCTS_KEY, productOfAccount, type Product } from '../core/products.ts';
@@ -41,6 +42,20 @@ export function createSnapshotSink(store: Store, sourceId: SourceId, now: () => 
       body: snapshot.body,
     });
   };
+}
+
+/**
+ * A reconnected item comes back with new account ids. The old ones are no longer listed, but pruning keeps them when most of a source
+ * changes at once (a read that lost most accounts looks like a failed read), and an old and a new copy of one account would both count.
+ * An account that this read did not list, while another account of the same source, institution and kind with the same name and
+ * last digits was listed, was replaced by it, so it goes with its transactions and bills.
+ */
+export function supersededAccounts(store: Store, sourceId: SourceId, seenAt: string): number {
+  const all = store.listSourceAccounts(sourceId);
+  const fresh = all.filter((a) => a.lastSeenAt >= seenAt);
+  const stale = all.filter((a) => a.lastSeenAt < seenAt);
+  const gone = stale.filter((old) => fresh.some((a) => a.kind === old.kind && institutionKey(a.institution) === institutionKey(old.institution) && normalizeName(a.name) === normalizeName(old.name) && a.last4 === old.last4));
+  return gone.length === 0 ? 0 : store.deleteSourceAccounts(sourceId, gone.map((a) => a.externalId));
 }
 
 function describe(error: unknown): string {
@@ -109,6 +124,7 @@ async function runSync(adapter: SourceAdapter, deps: SyncDeps, since: Date, opti
     // A read that missed an institution cannot say what is gone, so nothing is removed from this source this time.
     if (!incomplete) store.retainFreshness(adapter.id, freshness.map((f) => f.institution));
     if (accounts.length > 0 && !incomplete) {
+      supersededAccounts(store, adapter.id, seenAt);
       const pruned = store.pruneUnseenSourceAccounts(adapter.id, seenAt, options.fullWindow === true);
       if (pruned.skipped) result.warnings.push('accounts: several saved accounts were not listed this time, so none were removed');
     }

@@ -34,6 +34,7 @@ export function normalizeAccount(raw: unknown, institution: string): SourceAccou
     availableLimit: available === null ? null : toCents(available),
     minimumPayment: minimum === null ? null : toCents(minimum),
     dueDate: credit ? optDay(credit, 'balanceDueDate') : null,
+    accountNumber: kind === 'credit_card' ? null : ((optString(r, 'number') ?? '').replace(/\D/g, '').length >= 3 ? (optString(r, 'number') ?? '').replace(/\D/g, '') : null),
     investedBalance: kind === 'credit_card' ? null : (heldOutside(r.bankData, toCents(reqNumber(r, 'balance', path)), 'closingBalance') ?? reservedInvestment(r.bankData)),
   };
 }

@@ -594,6 +594,8 @@ export interface Store {
   /** Removes the accounts of a source that have no transaction and no bill left. Returns how many went. */
   deleteEmptySourceAccounts(sourceId: SourceId): number;
   /** Removes what one connection brought for the given products: its accounts (with their transactions and bills), positions or contracts. Returns how many records went. */
+  /** Removes the given accounts of a source with their transactions and bills. Returns how many accounts went. */
+  deleteSourceAccounts(sourceId: SourceId, externalIds: string[]): number;
   purgeSourceItemProducts(sourceId: SourceId, itemId: string, products: Array<'accounts' | 'cards' | 'investments' | 'loans'>): number;
   listBillImportAccounts(): BillImportAccount[];
   setBillImportAccount(pin: BillImportAccount, now: string): void;

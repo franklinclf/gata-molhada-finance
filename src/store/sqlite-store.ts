@@ -78,6 +78,7 @@ interface SourceAccountRow {
   minimum_payment: number | null;
   due_date: string | null;
   invested_balance: number | null;
+  account_number?: string | null;
   first_seen_at: string;
   last_seen_at: string;
 }
@@ -372,8 +373,8 @@ export function openSqliteStore(path: string, migrationsDir: string): Store {
     upsertSourceAccounts(sourceId: SourceId, accounts: SourceAccount[], seenAt: string): void {
       const statement = db.prepare(
         `INSERT INTO source_accounts (source_id, external_id, external_item_id, institution, kind, name, last4, balance,
-           credit_limit, available_limit, minimum_payment, due_date, invested_balance, first_seen_at, last_seen_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+           credit_limit, available_limit, minimum_payment, due_date, invested_balance, account_number, first_seen_at, last_seen_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT (source_id, external_id) DO UPDATE SET
            external_item_id = excluded.external_item_id, institution = excluded.institution, kind = excluded.kind,
            name = excluded.name, last4 = COALESCE(excluded.last4, last4), balance = excluded.balance,
@@ -381,12 +382,12 @@ export function openSqliteStore(path: string, migrationsDir: string): Store {
            available_limit = COALESCE(excluded.available_limit, available_limit),
            minimum_payment = COALESCE(excluded.minimum_payment, minimum_payment),
            due_date = COALESCE(excluded.due_date, due_date), invested_balance = excluded.invested_balance,
-           last_seen_at = excluded.last_seen_at`,
+           account_number = COALESCE(excluded.account_number, account_number), last_seen_at = excluded.last_seen_at`,
       );
       inTransaction(() => {
         for (const a of accounts) {
           statement.run(sourceId, a.externalId, a.externalItemId, a.institution, a.kind, a.name, a.last4, a.balance,
-            a.creditLimit, a.availableLimit, a.minimumPayment, a.dueDate, a.investedBalance ?? null, seenAt, seenAt);
+            a.creditLimit, a.availableLimit, a.minimumPayment, a.dueDate, a.investedBalance ?? null, a.accountNumber ?? null, seenAt, seenAt);
         }
       });
     },
@@ -614,6 +615,7 @@ export function openSqliteStore(path: string, migrationsDir: string): Store {
         minimumPayment: r.minimum_payment,
         dueDate: r.due_date,
         investedBalance: r.invested_balance,
+        accountNumber: r.account_number ?? null,
         firstSeenAt: r.first_seen_at,
         lastSeenAt: r.last_seen_at,
       }));
@@ -1522,6 +1524,18 @@ export function openSqliteStore(path: string, migrationsDir: string): Store {
         bills = Number(db.prepare('DELETE FROM source_bills WHERE source_id = ? AND external_id = ?').run(sourceId, billId).changes);
       });
       return { transactions, bills };
+    },
+
+    deleteSourceAccounts(sourceId, externalIds): number {
+      let removed = 0;
+      inTransaction(() => {
+        for (const id of externalIds) {
+          db.prepare('DELETE FROM source_transactions WHERE source_id = ? AND account_external_id = ?').run(sourceId, id);
+          db.prepare('DELETE FROM source_bills WHERE source_id = ? AND account_external_id = ?').run(sourceId, id);
+          removed += Number(db.prepare('DELETE FROM source_accounts WHERE source_id = ? AND external_id = ?').run(sourceId, id).changes);
+        }
+      });
+      return removed;
     },
 
     purgeSourceItemProducts(sourceId, itemId, products): number {

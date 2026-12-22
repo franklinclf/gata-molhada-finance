@@ -300,3 +300,21 @@ test('cards of one statement tied to a card that no longer exists still end up t
   // Without the pins the second card has nothing to follow.
   assert.equal(run([]).accounts.length, 2);
 });
+
+test('the same bank account named differently by two sources is one account when the numbers match and nothing else can tell', () => {
+  const result = reconcileAccounts([
+    view('pluggy', 1, { accounts: [account({ externalId: 'g-bank', name: 'Conta do banco', accountNumber: '3141', balance: 0 }), account({ externalId: 'g-broker', name: 'Conta da corretora', accountNumber: '3141', balance: 2200 })] }),
+    view('auvp', 2, { accounts: [account({ externalId: 'a1', name: 'Conta Corrente', accountNumber: '0001093141', balance: 2200 })] }),
+  ]);
+  assert.equal(result.accounts.length, 2, 'the broker account took the AUVP copy, the bank one stays alone');
+  const broker = result.accounts.find((a) => a.name === 'Conta da corretora')!;
+  assert.deepEqual(broker.refs.map((r) => `${r.sourceId}:${r.externalId}`).sort(), ['auvp:a1', 'pluggy:g-broker']);
+});
+
+test('accounts whose numbers differ stay apart even with the same name', () => {
+  const result = reconcileAccounts([
+    view('pluggy', 1, { accounts: [account({ externalId: 'g1', name: 'Conta', accountNumber: '27711', balance: 100 })] }),
+    view('auvp', 2, { accounts: [account({ externalId: 'a1', name: 'Conta Principal', accountNumber: '90822', balance: 100 })] }),
+  ]);
+  assert.equal(result.accounts.length, 2);
+});

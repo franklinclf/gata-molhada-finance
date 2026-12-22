@@ -88,3 +88,8 @@ test('an AUVP bank account that holds money outside the balance reports it, and 
   assert.equal(normalizeAccount({ ...held, banking_account_data: null }, 'Bank').investedBalance, null);
   assert.equal(normalizeAccount(auvpCard, 'Bank').investedBalance, null);
 });
+
+test('an AUVP bank account keeps its number as digits for matching with the other source', () => {
+  assert.equal(normalizeAccount({ ...auvpBank, number: '00012345-6' }, 'Bank A').accountNumber, '000123456');
+  assert.equal(normalizeAccount({ ...auvpCard, number: '4321' }, 'Bank A').accountNumber, null);
+});

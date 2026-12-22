@@ -81,6 +81,13 @@ function groupDuplicates(accounts: SourceAccount[]): SourceAccount[][] {
   });
 }
 
+/** Two account numbers are the same account when one ends with the other and they share at least three digits. */
+function sameNumber(a: string | null | undefined, b: string | null | undefined): boolean {
+  if (!a || !b) return false;
+  const [short, long] = a.length <= b.length ? [a, b] : [b, a];
+  return short.length >= 3 && long.endsWith(short);
+}
+
 function freshnessOf(view: SourceView, institution: string): string | null {
   const wanted = institutionKey(institution);
   return view.freshness.find((f) => institutionKey(f.institution) === wanted)?.lastUpdatedAt ?? null;
@@ -134,6 +141,23 @@ function bestPlacement(clusters: Cluster[], group: SourceAccount[], sourceId: So
     }
   }
   if (best) return best.placement;
+
+  // No shared transactions (an account that has none, or whose history one source lacks): the account number, which both sources show
+  // even when they name the account differently. A masked number counts by the digits it shows. When several accounts of the bank
+  // end in the same digits (a broker and a bank account share one number), the one with the same balance is the match.
+  for (const member of group) {
+    if (member.kind === 'credit_card' || !member.accountNumber) continue;
+    const candidates = clusters.filter(
+      (c) =>
+        c.kind === member.kind &&
+        c.institutionKey === institutionKey(member.institution) &&
+        !c.members.some((m) => m.sourceId === sourceId) &&
+        c.members.some((m) => sameNumber(m.account.accountNumber, member.accountNumber)),
+    );
+    const equalBalance = candidates.filter((c) => c.members.some((m) => m.account.balance === member.balance));
+    const only = candidates.length === 1 ? candidates : equalBalance.length === 1 ? equalBalance : [];
+    if (only.length === 1) return { cluster: only[0] as Cluster, member };
+  }
 
   // No shared transactions (for example an empty savings account): fall back to institution, kind and name.
   for (const cluster of clusters) {

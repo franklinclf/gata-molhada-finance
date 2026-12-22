@@ -25,6 +25,12 @@ function lastFour(number: string | null): string | null {
   return digits.length >= 4 ? digits.slice(-4) : null;
 }
 
+/** The digits of an account number, or null when there are fewer than three. */
+function digitsOrNull(number: string | null): string | null {
+  const digits = (number ?? '').replace(/\D/g, '');
+  return digits.length >= 3 ? digits : null;
+}
+
 /** Numbers in these payloads come as JSON numbers or decimal strings. */
 function centsOrNull(record: Record<string, unknown>, key: string): number | null {
   const value = optNumber(record, key);
@@ -52,6 +58,7 @@ export function normalizeAccount(raw: unknown, institution: string): SourceAccou
     availableLimit: credit ? centsOrNull(credit, 'available_limit') : null,
     minimumPayment: credit ? centsOrNull(credit, 'balance_minimum_payment') : null,
     dueDate: credit ? optDay(credit, 'balance_due_date') : null,
+    accountNumber: kind === 'credit_card' ? null : digitsOrNull(optString(r, 'number')),
     investedBalance: kind === 'credit_card' ? null : heldOutside(r.banking_account_data, toCents(reqNumber(r, 'balance', path)), 'closing_balance'),
   };
 }

@@ -35,6 +35,8 @@ export interface SourceAccount {
   dueDate: string | null;
   /** Money the bank holds for the owner outside the available balance (automatic investments, boxes). Null when the source does not say. */
   investedBalance?: Cents | null;
+  /** The account number as digits only, or just the last ones when the source masks it. Null for cards and when the source gives none. */
+  accountNumber?: string | null;
 }
 
 /** A position the owner holds in an investment, as the source reports it. A sold position stays listed with no balance. */
