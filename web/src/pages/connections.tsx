@@ -225,12 +225,12 @@ export function ConnectionsCard({ reads = [], readParts, info, actions, footer }
                               <span class={`badge src-${c.sourceId}`}>{SOURCE_NAME[c.sourceId]}</span>
                               {!c.saved && c.name && <strong>{c.name}</strong>}
                               <span class="muted fine" title={c.itemId}>id {c.itemId.slice(0, 8)}</span>
+                              <span class="muted fine conn-read">{parts ? parts.text : c.lastReadAt ? `Visto ${ago(c.lastReadAt, new Date())}` : 'Nada lido ainda'}</span>
                               {!c.saved && <span class="badge warn" data-tip="O AUVP lista esta conexão e o app já lê os dados dela, mas o nome é um palpite. Salve o nome para ela casar com a do outro lado.">sem nome salvo</span>}
                               {c.sourceId === 'pluggy' && !c.enabled && <span class="badge warn">pausada</span>}
                               {c.listed === false && <span class="badge bad" data-tip="O AUVP não lista mais esta conexão na última leitura. Se você a encerrou lá, pode tirá-la daqui.">não existe mais no AUVP</span>}
                               {total > 0 && c.products.positions.length > 0 && c.products.positions.every((p) => !p.shown) && <span class="badge warn" data-tip="Outra conexão da mesma conta traz as mesmas posições, mais recentes. As daqui não entram no total de Investimentos.">repetida</span>}
                             </div>
-                            <div class="conn-line muted fine">{parts ? parts.text : c.lastReadAt ? `Visto ${ago(c.lastReadAt, new Date())}` : 'Nada lido ainda'}</div>
                           </div>
                           <div class="conn-actions">
                             {parts?.actions}
@@ -270,8 +270,7 @@ export function ConnectionsCard({ reads = [], readParts, info, actions, footer }
                     <article key={`${r.sourceId}${r.institution}`} class="conn-tile">
                       <header class="conn-tile-head">
                         <div class="conn-title">
-                          <div class="conn-line"><span class={`badge src-${r.sourceId}`}>{SOURCE_NAME[r.sourceId as Source] ?? r.sourceId}</span><strong>{r.institution}</strong></div>
-                          <div class="conn-line muted fine">{parts.text}</div>
+                          <div class="conn-line"><span class={`badge src-${r.sourceId}`}>{SOURCE_NAME[r.sourceId as Source] ?? r.sourceId}</span><strong>{r.institution}</strong><span class="muted fine conn-read">{parts.text}</span></div>
                         </div>
                         <div class="conn-actions">{parts.actions}</div>
                       </header>
