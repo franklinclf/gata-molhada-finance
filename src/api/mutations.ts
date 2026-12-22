@@ -91,7 +91,7 @@ export function listCategories(store: Store): CategoryRow[] {
   const parents = categoryParents(store);
   for (const t of effectiveTransactions(store, { includeHidden: true })) {
     if (t.category === null) continue;
-    const row = rows.get(t.category) ?? { name: t.category, count: 0, custom: custom.has(t.category), builtin: CATEGORY_NAMES.includes(t.category), fromSource: !custom.has(t.category) && !CATEGORY_NAMES.includes(t.category), amount: 0, parent: parents.get(t.category) ?? null };
+    const row = rows.get(t.category) ?? { name: t.category, count: 0, custom: custom.has(t.category), builtin: CATEGORY_NAMES.includes(t.category), fromSource: !custom.has(t.category) && !CATEGORY_NAMES.includes(t.category) && !FIXED_NAMES.has(t.category), amount: 0, parent: parents.get(t.category) ?? null };
     row.count += 1;
     row.amount += -t.amount;
     rows.set(t.category, row);
