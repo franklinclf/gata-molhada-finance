@@ -293,7 +293,7 @@ test('the connections are listed, changed and removed only with a recent sign-in
   assert.equal(handle(post('/api/connections', { sourceId: 'pluggy', itemId: item, label: 'Banco A' }, { cookie }), deps).status, 409);
   assert.equal(handle(post('/api/connections/update', { sourceId: 'pluggy', itemId: item, label: 'Banco B', enabled: false }, { cookie }), deps).status, 200);
   const list = JSON.parse(handle(get('/api/connections', { cookie }), deps).body as string);
-  assert.deepEqual(list.connections, [{ sourceId: 'pluggy', itemId: item, label: 'Banco B', enabled: false, listed: null, saved: true, name: null, institutionKey: 'banco b', products: { accounts: [], positions: [], loans: [] }, lastReadAt: null }]);
+  assert.deepEqual(list.connections, [{ sourceId: 'pluggy', itemId: item, label: 'Banco B', enabled: false, listed: null, saved: true, use: { accounts: true, cards: true, investments: true, loans: true }, name: null, institutionKey: 'banco b', products: { accounts: [], positions: [], loans: [] }, lastReadAt: null }]);
   assert.equal(handle(post('/api/connections/remove', { sourceId: 'pluggy', itemId: item }, { cookie }), deps).status, 200);
   assert.equal(handle(post('/api/connections/remove', { sourceId: 'pluggy', itemId: item }, { cookie }), deps).status, 404);
 });

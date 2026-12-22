@@ -3,6 +3,8 @@ import type { Store } from '../store/store.ts';
 import { AUVP_ITEMS_KEY } from '../core/sources.ts';
 import { institutionKey } from '../core/names.ts';
 import { mergePositions, positionId, SOURCE_PRIORITY } from '../core/position-merge.ts';
+import { PRODUCTS, PRODUCTS_KEY, parseExclusions, productsKeyOf, type Product } from '../core/products.ts';
+import { runReconciliation } from '../reconcile/run.ts';
 import { addConnection, changeConnection, removeConnection, type ConnectionResult } from '../sync/connections.ts';
 
 export interface ConnectionsView {
@@ -17,6 +19,8 @@ export interface ConnectionsView {
     saved: boolean;
     /** The institution name AUVP gives the item, to recognise it. Null for Pluggy and when AUVP gives none. */
     name: string | null;
+    /** What the owner takes from this connection. A product that is off is neither read nor shown; its saved records were removed. */
+    use: Record<Product, boolean>;
     /** The name without bank-word variants, so "BTG" and "BTGPactual" fall in the same institution. */
     institutionKey: string;
     /** What this connection brought at its last reads. `shown` on a position is false when another connection of the same account has it and that one is used instead. */
@@ -85,6 +89,7 @@ export function connectionsView(store: Store): ConnectionsView {
   const seen = auvpItems(store);
   const listed = seen && seen.length > 0 ? new Set(seen.map((i) => i.itemId)) : null;
   const rows = store.listConnections();
+  const left = parseExclusions(store.getSetting(PRODUCTS_KEY));
   const nameOf = (c: { sourceId: string; itemId: string }): string | null => (c.sourceId === 'auvp' ? seen?.find((i) => i.itemId === c.itemId)?.name ?? null : null);
   const build = (c: { sourceId: 'pluggy' | 'auvp'; itemId: string; label: string; enabled: boolean }, saved: boolean): ConnectionsView['connections'][number] => {
     const t = counted.get(`${c.sourceId}|${c.itemId}`);
@@ -95,6 +100,7 @@ export function connectionsView(store: Store): ConnectionsView {
       enabled: c.enabled,
       listed: c.sourceId === 'auvp' && listed ? listed.has(c.itemId) : null,
       saved,
+      use: Object.fromEntries(PRODUCTS.map((p) => [p, left.get(productsKeyOf(c.sourceId, c.itemId))?.has(p) !== true])) as Record<Product, boolean>,
       name: nameOf(c),
       institutionKey: institutionKey(c.label),
       products: t?.products ?? { accounts: [], positions: [], loans: [] },
@@ -127,4 +133,29 @@ export function remove(store: Store, input: Record<string, unknown>, now: Date):
   const result = removeConnection(store, input);
   if (result.ok) afterChange(store, now);
   return result;
+}
+
+/**
+ * Chooses which products of one connection the app takes. The ones turned off are removed from what was saved (accounts with their
+ * purchases and bills, positions, contracts) and left out of the next reads; turning one back on brings it with the next read.
+ * The numbers are rebuilt at once, so the screens do not wait for a read.
+ */
+export function setProducts(store: Store, input: Record<string, unknown>, now: Date): ConnectionResult {
+  const sourceId = input.sourceId === 'pluggy' || input.sourceId === 'auvp' ? input.sourceId : null;
+  const itemId = typeof input.itemId === 'string' ? input.itemId.trim().toLowerCase() : '';
+  const use = Array.isArray(input.use) ? input.use : null;
+  if (!sourceId || itemId === '' || itemId.length > 80 || !use || !use.every((p) => (PRODUCTS as readonly unknown[]).includes(p))) return { ok: false, status: 400, error: 'sourceId, itemId and use (a list of products) are required' };
+  const all = parseExclusions(store.getSetting(PRODUCTS_KEY));
+  const key = productsKeyOf(sourceId, itemId);
+  const before = all.get(key) ?? new Set<Product>();
+  const after = new Set(PRODUCTS.filter((p) => !use.includes(p)));
+  if (after.size === 0) all.delete(key);
+  else all.set(key, after);
+  store.setSetting(PRODUCTS_KEY, JSON.stringify(Object.fromEntries([...all].map(([k, v]) => [k, [...v]]))), now.toISOString());
+  const added = [...after].filter((p) => !before.has(p));
+  if (added.length > 0) {
+    store.purgeSourceItemProducts(sourceId, itemId, added);
+    runReconciliation(store);
+  }
+  return { ok: true };
 }

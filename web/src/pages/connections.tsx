@@ -36,6 +36,8 @@ function orphans(connections: Conn[], reads: Read[]): Read[] {
   return reads.filter((r) => !connections.some((c) => c.sourceId === r.sourceId && c.label === r.institution));
 }
 
+const PRODUCT_LIST = [['accounts', 'Contas'], ['cards', 'Cartões'], ['investments', 'Investimentos'], ['loans', 'Empréstimos']] as const;
+
 const KIND_NAME: Record<string, string> = { checking: 'Conta corrente', savings: 'Poupança', credit_card: 'Cartão' };
 
 /** What a connection brought: the three kinds side by side, each a list that opens on demand. */
@@ -152,6 +154,12 @@ export function ConnectionsCard({ reads = [], renderRead, info, actions, footer 
       setChecking(false);
     }
   };
+  /** Turns one product of a connection on or off. Turning off removes what the app saved of it, so it asks first. */
+  const toggleProduct = (c: Conn, product: (typeof PRODUCT_LIST)[number][0]) => {
+    const next = { ...c.use, [product]: !c.use[product] };
+    if (c.use[product] && !window.confirm(`Deixar de usar ${PRODUCT_LIST.find(([k]) => k === product)![1].toLowerCase()} de “${c.label}” (${SOURCE_NAME[c.sourceId]})? O que o app guardou disso nesta conexão sai agora e não volta nas próximas leituras. Se outra fonte trouxer o mesmo, ela continua valendo.`)) return;
+    void run(() => api.setConnectionProducts(c.sourceId, c.itemId, PRODUCT_LIST.filter(([k]) => next[k]).map(([k]) => k)));
+  };
   const keyOf = (c: { sourceId: Source; itemId: string }) => `${c.sourceId}|${c.itemId}`;
   const remove = (c: { sourceId: Source; itemId: string; label: string }) => {
     if (window.confirm(`Tirar “${c.label}” (${SOURCE_NAME[c.sourceId]}) da lista de conexões? Os dados já lidos continuam no app.`)) void run(() => api.removeConnection(c.sourceId, c.itemId));
@@ -234,6 +242,12 @@ export function ConnectionsCard({ reads = [], renderRead, info, actions, footer 
                         {c.sourceId === 'pluggy' && !c.enabled && <span class="badge warn">pausada</span>}
                         {c.listed === false && <span class="badge bad" data-tip="O AUVP não lista mais esta conexão na última leitura. Se você a encerrou lá, pode tirá-la daqui.">não existe mais no AUVP</span>}
                         {c.products.positions.length > 0 && c.products.positions.every((p) => !p.shown) && <span class="badge warn" data-tip="Outra conexão da mesma conta traz as mesmas posições, mais recentes. As daqui não entram no total de Investimentos.">posições repetidas</span>}
+                      </div>
+                      <div class="conn-use" role="group" aria-label={`O que usar de ${c.label} (${SOURCE_NAME[c.sourceId]})`}>
+                        <span class="muted small">Usar daqui:</span>
+                        {PRODUCT_LIST.map(([key, name]) => (
+                          <button key={key} type="button" class={c.use[key] ? 'chip on' : 'chip'} aria-pressed={c.use[key]} data-tip={c.use[key] ? `${name} desta conexão entram no app. Clique para deixar de usar.` : `${name} desta conexão estão fora do app. Clique para usar.`} onClick={() => toggleProduct(c, key)}>{name}</button>
+                        ))}
                       </div>
                       {!c.saved && <AddItem source={c.sourceId} itemId={c.itemId} suggestion={c.label} onDone={list.reload} />}
                       {read && renderRead ? renderRead(read) : c.lastReadAt ? <div class="muted small">Registro visto {ago(c.lastReadAt, new Date())}</div> : null}

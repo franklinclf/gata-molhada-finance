@@ -2,6 +2,7 @@ import type { SourceAdapter, TransactionRead } from '../core/adapter.ts';
 import { SourceHttpError, type SnapshotSink } from '../core/http.ts';
 import { localDay } from '../core/time.ts';
 import type { SourceId } from '../core/types.ts';
+import { exclusionsOf, PRODUCTS_KEY, productOfAccount, type Product } from '../core/products.ts';
 import type { Store } from '../store/store.ts';
 
 export interface SyncDeps {
@@ -86,8 +87,19 @@ async function runSync(adapter: SourceAdapter, deps: SyncDeps, since: Date, opti
     errors: [],
   };
 
+  // What the owner left out of each connection (a source can be good at cards and poor at investments): never stored, whatever the source returns.
+  const left = exclusionsOf(store.getSetting(PRODUCTS_KEY), adapter.id);
+  const isLeftOut = (itemId: string | null, product: Product): boolean => itemId !== null && left.get(itemId)?.has(product) === true;
+  const leftOutAccounts = new Set<string>();
+
   try {
-    const { accounts, freshness, incomplete } = await adapter.fetchAccounts();
+    const fetched = await adapter.fetchAccounts();
+    const { freshness, incomplete } = fetched;
+    const accounts = fetched.accounts.filter((a) => {
+      if (!isLeftOut(a.externalItemId, productOfAccount(a.kind))) return true;
+      leftOutAccounts.add(a.externalId);
+      return false;
+    });
     const seenAt = now().toISOString();
     store.upsertSourceAccounts(adapter.id, accounts, seenAt);
     for (const entry of freshness) store.upsertFreshness(entry);
@@ -107,8 +119,10 @@ async function runSync(adapter: SourceAdapter, deps: SyncDeps, since: Date, opti
   try {
     const read = await readTransactions(adapter, store, since);
     const seenAt = now().toISOString();
-    store.upsertSourceTransactions(adapter.id, read.transactions, seenAt);
-    result.transactions = read.transactions.length;
+    const transactions = read.transactions.filter((t) => !leftOutAccounts.has(t.accountExternalId));
+    read.readAccountIds = read.readAccountIds.filter((id) => !leftOutAccounts.has(id));
+    store.upsertSourceTransactions(adapter.id, transactions, seenAt);
+    result.transactions = transactions.length;
     // An account that failed keeps what it had, and the note says which one it was, so the owner knows why its numbers are old.
     for (const failure of read.failed) result.failedAccounts.push(failure.label);
     for (const failure of read.failed) result.warnings.push(`${failure.label}: não foi possível ler as transações (${describe(failure.error)}), então esta conta ficou como estava`);
@@ -137,7 +151,7 @@ async function runSync(adapter: SourceAdapter, deps: SyncDeps, since: Date, opti
   }
 
   try {
-    const bills = await adapter.fetchBills();
+    const bills = (await adapter.fetchBills()).filter((b) => !leftOutAccounts.has(b.accountExternalId));
     store.upsertSourceBills(adapter.id, bills, now().toISOString());
     result.bills = bills.length;
   } catch (error) {
@@ -147,9 +161,11 @@ async function runSync(adapter: SourceAdapter, deps: SyncDeps, since: Date, opti
   // Positions come last and never fail the sync: a source without them is the common case.
   if (adapter.fetchInvestments) {
     try {
-      const { investments, readItemIds, itemIds } = await adapter.fetchInvestments();
-      store.replaceSourceInvestments(adapter.id, readItemIds, investments, now().toISOString());
-      if (itemIds) store.pruneSourceInvestmentsExcept(adapter.id, itemIds);
+      const fetched = await adapter.fetchInvestments();
+      const wanted = (id: string): boolean => !isLeftOut(id, 'investments');
+      const investments = fetched.investments.filter((p) => p.externalItemId === null || wanted(p.externalItemId));
+      store.replaceSourceInvestments(adapter.id, fetched.readItemIds.filter(wanted), investments, now().toISOString());
+      if (fetched.itemIds) store.pruneSourceInvestmentsExcept(adapter.id, fetched.itemIds.filter(wanted));
       store.savePositionSnapshot(localDay(now().toISOString()));
     } catch (error) {
       result.warnings.push(`posições de investimento: ${describe(error)}`);
@@ -159,9 +175,11 @@ async function runSync(adapter: SourceAdapter, deps: SyncDeps, since: Date, opti
   // Loan contracts are optional too: a failure here costs the loans view some freshness, never the sync.
   if (adapter.fetchLoans) {
     try {
-      const { loans, readItemIds, itemIds } = await adapter.fetchLoans();
-      store.replaceSourceLoans(adapter.id, readItemIds, loans, now().toISOString());
-      if (itemIds) store.pruneSourceLoansExcept(adapter.id, itemIds);
+      const fetched = await adapter.fetchLoans();
+      const wanted = (id: string): boolean => !isLeftOut(id, 'loans');
+      const loans = fetched.loans.filter((l) => l.externalItemId === null || wanted(l.externalItemId));
+      store.replaceSourceLoans(adapter.id, fetched.readItemIds.filter(wanted), loans, now().toISOString());
+      if (fetched.itemIds) store.pruneSourceLoansExcept(adapter.id, fetched.itemIds.filter(wanted));
     } catch (error) {
       result.warnings.push(`empréstimos: ${describe(error)}`);
     }

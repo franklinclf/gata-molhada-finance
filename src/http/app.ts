@@ -460,6 +460,11 @@ export function handle(request: AppRequest, deps: AppDeps): RouteResult {
     const cached = cacheKey === null ? undefined : VIEW_CACHE.get(cacheKey);
     if (cached && cached.changes === changes && now.getTime() - cached.at < 60_000) return done(json(200, withRefreshable(cached.body)));
     const result = apiRoute(method, pathname, new URLSearchParams(request.search ?? ''), deps.store, now, request.body);
+    // Turning a product back on needs a read to bring it, so the source is asked to read now.
+    if (pathname === '/api/connections/products' && result?.status === 200) {
+      const asked = parseJson(request)?.sourceId;
+      if (typeof asked === 'string') deps.checkSource?.(asked);
+    }
     if (cacheKey !== null && result?.status === 200 && deps.store.changeCount() === changes) {
       if (VIEW_CACHE.size >= 300) VIEW_CACHE.delete(VIEW_CACHE.keys().next().value as string);
       VIEW_CACHE.set(cacheKey, { changes, at: now.getTime(), body: result.body });
