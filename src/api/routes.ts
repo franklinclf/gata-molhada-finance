@@ -14,7 +14,7 @@ import { parseRebalanceParams, rebalanceView } from './rebalance.ts';
 import { allocationView, applyFill, importAssets, MAX_PLAN_AMOUNT, readPlan, savePlan, starterPlan, type AllocationResult } from './allocation.ts';
 import { applyReport, compareReports, deleteReport, editReport, listReports, reportTimeline, reviewSaved } from './allocation-report.ts';
 import { commitmentsView, createCommitment, deleteCommitment, updateCommitment, type CommitmentResult } from './commitments.ts';
-import { add as addConn, change as changeConn, connectionsView, remove as removeConn } from './connections.ts';
+import { add as addConn, change as changeConn, connectionsView, remove as removeConn, setProducts } from './connections.ts';
 import { outlook } from './outlook.ts';
 import { detectRecurring, ignoredRecurring, ignoreRecurring, markRecurring, mergeRecurring, overrideRecurring } from './recurring.ts';
 import { createLoan, deleteLoan, loansView, type LoanResult } from './loans.ts';
@@ -542,6 +542,7 @@ export function apiRoute(method: string, pathname: string, params: URLSearchPara
       if (parts.length === 2) return fromMutation(addConn(store, input, now));
       if (parts.length === 3 && id === 'update') return fromMutation(changeConn(store, input, now));
       if (parts.length === 3 && id === 'remove') return fromMutation(removeConn(store, input, now));
+      if (parts.length === 3 && id === 'products') return fromMutation(setProducts(store, input, now));
       return null;
     }
     case 'freshness':

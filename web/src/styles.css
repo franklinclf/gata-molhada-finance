@@ -1418,3 +1418,6 @@ input[type='checkbox']:indeterminate::before { transform: scale(1); clip-path: p
 .conn-products { display: flex; flex-direction: column; gap: 4px; }
 .conn-products summary { cursor: pointer; }
 .conn-products ul.plain { list-style: none; margin: 4px 0 4px 16px; padding: 0; display: flex; flex-direction: column; gap: 2px; max-height: 220px; overflow-y: auto; }
+.conn-use { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.conn-use .chip { padding: 2px 10px; font-size: 12px; }
+.conn-use .chip:not(.on) { text-decoration: line-through; color: var(--muted); }

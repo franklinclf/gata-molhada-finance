@@ -1524,6 +1524,24 @@ export function openSqliteStore(path: string, migrationsDir: string): Store {
       return { transactions, bills };
     },
 
+    purgeSourceItemProducts(sourceId, itemId, products): number {
+      let removed = 0;
+      inTransaction(() => {
+        const kinds = [...(products.includes('accounts') ? ["'checking'", "'savings'"] : []), ...(products.includes('cards') ? ["'credit_card'"] : [])];
+        if (kinds.length > 0) {
+          const ids = db.prepare(`SELECT external_id FROM source_accounts WHERE source_id = ? AND external_item_id = ? AND kind IN (${kinds.join(', ')})`).all(sourceId, itemId) as Array<{ external_id: string }>;
+          for (const { external_id } of ids) {
+            removed += Number(db.prepare('DELETE FROM source_transactions WHERE source_id = ? AND account_external_id = ?').run(sourceId, external_id).changes);
+            removed += Number(db.prepare('DELETE FROM source_bills WHERE source_id = ? AND account_external_id = ?').run(sourceId, external_id).changes);
+            removed += Number(db.prepare('DELETE FROM source_accounts WHERE source_id = ? AND external_id = ?').run(sourceId, external_id).changes);
+          }
+        }
+        if (products.includes('investments')) removed += Number(db.prepare('DELETE FROM source_investments WHERE source_id = ? AND external_item_id = ?').run(sourceId, itemId).changes);
+        if (products.includes('loans')) removed += Number(db.prepare('DELETE FROM source_loans WHERE source_id = ? AND external_item_id = ?').run(sourceId, itemId).changes);
+      });
+      return removed;
+    },
+
     deleteEmptySourceAccounts(sourceId: SourceId): number {
       return Number(
         db
