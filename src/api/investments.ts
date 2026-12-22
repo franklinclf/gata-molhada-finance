@@ -3,6 +3,7 @@ import { localDay } from '../core/time.ts';
 import { mergePositions, positionId, SOURCE_PRIORITY } from '../core/position-merge.ts';
 import type { Store, StoredSourceInvestment } from '../store/store.ts';
 import { heldOf } from './held.ts';
+import { collectProceeds, totalsOf, type ProceedsTotals } from './proceeds.ts';
 import { estimateCosts, type CostEstimate } from './position-cost.ts';
 import { isApplication, isSweep, isYield } from './roles.ts';
 import { effectiveTransactions, visibleAccounts, type ViewOptions } from './scope.ts';
@@ -32,6 +33,9 @@ export interface PositionRow {
   costQuantity: number | null;
   /** Value minus cost, when the cost is known. */
   result: number | null;
+  /** What this position's ticker paid (dividends, JCP, income of a fund) since the app has records, and in the last twelve months. Zero when it paid nothing or has no ticker. */
+  income: number;
+  income12m: number;
   quantity: number | null;
   purchaseDay: string | null;
   dueDay: string | null;
@@ -60,7 +64,9 @@ export interface InvestmentsView {
   /** Cash in the accounts marked as investment accounts: money waiting to be invested. */
   cash: number;
   /** Of the positions whose cost is known: the cost, the value and the difference. */
-  withCost: { cost: number; value: number; result: number; positions: number };
+  withCost: { cost: number; value: number; result: number; /** What those positions paid out since the app has records. */ income: number; positions: number };
+  /** Everything the held assets and the sold ones paid (dividends, JCP, fund income, coupons): the total over the records, the last twelve months and this year. */
+  income: ProceedsTotals;
   /** Positions whose cost the source does not give (stocks and funds from some brokers). */
   withoutCost: number;
   /** The part of `total` that is money held outside an account's balance, which can be taken back at once. */
@@ -161,7 +167,7 @@ export function indexerOf(p: { type: string; subtype: string | null; name: strin
   return 'Renda fixa';
 }
 
-function toRow(p: StoredSourceInvestment, today: string, costs: Map<string, { cost: number; quantity: number | null }>, estimates: Map<string, CostEstimate> = new Map()): PositionRow {
+function toRow(p: StoredSourceInvestment, today: string, costs: Map<string, { cost: number; quantity: number | null }>, estimates: Map<string, CostEstimate> = new Map(), paid: Map<string, { total: number; last12: number }> = new Map()): PositionRow {
   const id = `${p.sourceId}:${p.externalId}`;
   const typed = costs.get(id);
   const own = typed?.cost;
@@ -182,6 +188,8 @@ function toRow(p: StoredSourceInvestment, today: string, costs: Map<string, { co
     costStale: typed !== undefined && typed.quantity !== null && p.quantity !== null && Math.abs(typed.quantity - p.quantity) > 1e-6,
     costQuantity: typed?.quantity ?? null,
     result: cost !== null ? p.balance - cost : null,
+    income: paid.get((p.code ?? '').trim().toUpperCase())?.total ?? 0,
+    income12m: paid.get((p.code ?? '').trim().toUpperCase())?.last12 ?? 0,
     quantity: p.quantity,
     purchaseDay: p.purchaseDate,
     dueDay: p.dueDate,
@@ -195,7 +203,7 @@ function toRow(p: StoredSourceInvestment, today: string, costs: Map<string, { co
 function heldRow(account: { id: string; institution: string; balanceAsOf: string | null }, value: number, today: string): PositionRow {
   return {
     id: `held:${account.id}`, institution: account.institution, name: 'Cofrinho', kind: 'Liquidez imediata', indexer: 'Liquidez diária', code: null, value,
-    cost: value, costFrom: 'source', costStale: false, costQuantity: null, result: 0, quantity: null, purchaseDay: null, dueDay: null,
+    cost: value, costFrom: 'source', costStale: false, costQuantity: null, result: 0, income: 0, income12m: 0, quantity: null, purchaseDay: null, dueDay: null,
     referenceDay: account.balanceAsOf ? localDay(account.balanceAsOf) : today, stale: false, liquid: true,
   };
 }
@@ -282,8 +290,10 @@ export function investmentsView(store: Store, now: Date, options: ViewOptions = 
   const costs = costsWithAliases(store.listInvestmentCosts(), active.aliases);
   const estimates = estimateCosts(store, [...active.visible, ...active.hidden].filter((p) => !costs.has(positionId(p))));
   const held = heldOf(accounts, investmentIds).map(({ account, value }) => heldRow(account, value, today));
-  const positions = [...active.visible.map((p) => toRow(p, today, costs, estimates)), ...held].sort(byValue);
-  const hiddenPositions = active.hidden.map((p) => toRow(p, today, costs, estimates)).sort(byValue);
+  const transactions = effectiveTransactions(store, options, accounts);
+  const proceeds = totalsOf(collectProceeds(transactions, accounts), today);
+  const positions = [...active.visible.map((p) => toRow(p, today, costs, estimates, proceeds.byCode)), ...held].sort(byValue);
+  const hiddenPositions = active.hidden.map((p) => toRow(p, today, costs, estimates, proceeds.byCode)).sort(byValue);
 
   const sumBy = <K extends string>(key: (p: PositionRow) => string, label: K): Array<Record<K, string> & { value: number }> => {
     const totals = new Map<string, number>();
@@ -300,7 +310,7 @@ export function investmentsView(store: Store, now: Date, options: ViewOptions = 
   const first = addMonths(currentMonth, -(MONTHS_SHOWN - 1));
   const months = new Map<string, InvestmentMonth>();
   for (let m = first; m <= currentMonth; m = addMonths(m, 1)) months.set(m, { month: m, applied: 0, redeemed: 0, yield: 0 });
-  for (const t of effectiveTransactions(store, options)) {
+  for (const t of transactions) {
     if (t.excluded || t.status !== 'posted') continue;
     const row = months.get(localDay(t.occurredAt).slice(0, 7));
     if (!row) continue;
@@ -316,7 +326,8 @@ export function investmentsView(store: Store, now: Date, options: ViewOptions = 
     generatedAt: now.toISOString(),
     total: positions.reduce((s, p) => s + p.value, 0),
     cash,
-    withCost: { cost: known.reduce((s, p) => s + p.cost!, 0), value: known.reduce((s, p) => s + p.value, 0), result: known.reduce((s, p) => s + p.result!, 0), positions: known.length },
+    withCost: { cost: known.reduce((s, p) => s + p.cost!, 0), value: known.reduce((s, p) => s + p.value, 0), result: known.reduce((s, p) => s + p.result!, 0), income: known.reduce((s, p) => s + p.income, 0), positions: known.length },
+    income: proceeds.totals,
     withoutCost: positions.filter((p) => !p.liquid && p.cost === null).length,
     liquid: held.reduce((s, p) => s + p.value, 0),
     stale: positions.some((p) => p.stale),

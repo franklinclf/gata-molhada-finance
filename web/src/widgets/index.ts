@@ -18,7 +18,7 @@ import { ReviewWidget } from './review.tsx';
 import { SummaryWidget } from './summary.tsx';
 import { TrendWidget } from './trend.tsx';
 import { SpendingWidget } from './spending.tsx';
-import { InvAllocWidget, InvConcentrationWidget, InvCostsWidget, InvLadderWidget, InvMonthsWidget, InvNetWidget, InvPositionsWidget, InvResultWidget, InvTotalWidget } from './invest.tsx';
+import { InvAllocWidget, InvConcentrationWidget, InvCostsWidget, InvLadderWidget, InvMonthsWidget, InvNetWidget, InvPositionsWidget, InvProceedsWidget, InvResultWidget, InvTotalWidget } from './invest.tsx';
 
 export interface WidgetProps {
   item: LayoutItem;
@@ -59,4 +59,5 @@ export const WIDGETS: Record<WidgetId, { title: string; component: FunctionCompo
   'inv-positions': { title: 'Posições', component: InvPositionsWidget },
   'inv-result': { title: 'Resultado por posição', component: InvResultWidget },
   'inv-ladder': { title: 'Vencimentos', component: InvLadderWidget },
+  'inv-proceeds': { title: 'Proventos', component: InvProceedsWidget },
 };

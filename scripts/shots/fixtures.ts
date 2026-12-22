@@ -118,6 +118,9 @@ export function buildFixtures(now = new Date(), variant: FixtureVariant = 'defau
     add('chk1', addDays(first, 8), -50000, 'Transferência mesma titularidade', 'Same person transfer');
     add('chk2', addDays(first, 8), 50000, 'Transferência mesma titularidade', 'Same person transfer');
     add('chk1', addDays(first, 10), -28570, 'Aplicação APL APLIC AUT MAIS', 'Automatic investment');
+    add('chk1', addDays(first, 12), 3100 + m * 40, 'Entrada COR RENDIMENTO XPTO11', 'Proceeds interests and dividends');
+    if (m % 3 === 0) add('chk1', addDays(first, 13), 4800, 'Entrada COR DIVIDENDOS ABCD3', 'Proceeds interests and dividends');
+    if (m % 3 === 1) add('chk1', addDays(first, 13), 1700, 'Entrada COR JSCP ABCD3', 'Proceeds interests and dividends');
     for (const card of cards) {
       add(card, addDays(first, 3), -3990, 'NETFLIX.COM', 'Video streaming');
       add(card === 'cardA2' ? 'cardA' : card, addDays(first, 2), -2390, 'EBN*SPOTIFY CU', 'Music streaming');
@@ -171,8 +174,8 @@ export function buildFixtures(now = new Date(), variant: FixtureVariant = 'defau
     position('p1', 'Tesouro Selic 2029', 'FIXED_INCOME', 'TREASURY', 1052000, 1000000, { dueDate: addDays(today, 800) }),
     position('p2', 'Tesouro IPCA+ 2035', 'FIXED_INCOME', 'TREASURY', 908000, 960000, { dueDate: addDays(today, 3000) }),
     position('p3', 'CDB Banco Exemplo 2027', 'FIXED_INCOME', 'CDB', 500000, 480000, { dueDate: addDays(today, 330) }),
-    position('p4', 'FII Exemplo XPTO11', 'EQUITY', 'REAL_ESTATE_FUND', 387000, null),
-    position('p5', 'Ação Exemplo ABCD3', 'EQUITY', 'STOCK', 214000, null),
+    position('p4', 'FII Exemplo XPTO11', 'EQUITY', 'REAL_ESTATE_FUND', 387000, null, { code: 'XPTO11' }),
+    position('p5', 'Ação Exemplo ABCD3', 'EQUITY', 'STOCK', 214000, null, { code: 'ABCD3' }),
     position('p6', 'Tesouro Prefixado 2027', 'FIXED_INCOME', 'TREASURY', 130000, 125000, { institution: 'Banco Exemplo', referenceDate: addDays(today, -90), dueDate: addDays(today, 250) }),
   ], at);
   // An invented division of the portfolio: classes with targets, and sectors and indexers inside them.
@@ -314,6 +317,7 @@ function screenResponses(store: Store, now: Date, pick: { detailId: string | nul
     '/api/budgets': call('/api/budgets'),
     '/api/networth': call('/api/networth'),
     '/api/investments': call('/api/investments'),
+    '/api/proceeds': call('/api/proceeds'),
     '/api/allocation': call('/api/allocation'),
     '/api/allocation/reports': { reports: [
       { id: 'rep2', importedAt: '2026-12-04T12:00:00Z', month: '2026-12', baseDay: '2026-12-03', profile: 'Moderado | Acumulação', wealth: 21000000, appliedAt: null, appliedSections: [], classes: 4, assets: 8 },
@@ -382,7 +386,7 @@ function emptyFixtures(now: Date): Fixtures {
   const range = monthRange(now);
   const before = previousMonth(range.from);
   const call = (path: string, query = '') => apiRoute('GET', path, new URLSearchParams(query), store, now, '')?.body;
-  const paths = ['/api/layout', '/api/balances', '/api/cards', '/api/cards/bills', '/api/cards/forecast', '/api/installments', '/api/freshness', '/api/connections', '/api/commitments', '/api/bill-check', '/api/rules', '/api/budgets', '/api/networth', '/api/investments', '/api/allocation', '/api/goals', '/api/chat/conversations', '/api/calendar', '/api/findings', '/api/categories', '/api/accounts', '/api/ai', '/api/income', '/api/rules/suggestions', '/api/budgets/suggestions'];
+  const paths = ['/api/layout', '/api/proceeds', '/api/balances', '/api/cards', '/api/cards/bills', '/api/cards/forecast', '/api/installments', '/api/freshness', '/api/connections', '/api/commitments', '/api/bill-check', '/api/rules', '/api/budgets', '/api/networth', '/api/investments', '/api/allocation', '/api/goals', '/api/chat/conversations', '/api/calendar', '/api/findings', '/api/categories', '/api/accounts', '/api/ai', '/api/income', '/api/rules/suggestions', '/api/budgets/suggestions'];
   const responses: Record<string, unknown> = Object.fromEntries(paths.map((p) => [p, call(p)]));
   Object.assign(responses, {
     '/api/layout?device=desktop': call('/api/layout', 'device=desktop'),
