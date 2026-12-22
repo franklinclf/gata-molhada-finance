@@ -133,3 +133,32 @@ export const ArrowDownIcon = () => (
     <path d="M12 5v14M6 13l6 6 6-6" />
   </svg>
 );
+export const RefreshIcon = () => (
+  <svg {...svg}>
+    <path d="M21 12a9 9 0 1 1-3-6.7M21 3v6h-6" />
+  </svg>
+);
+export const PlayIcon = () => (
+  <svg {...svg}>
+    <path d="M7 4.5v15l12-7.5Z" />
+  </svg>
+);
+export const SearchIcon = () => (
+  <svg {...svg}>
+    <circle cx="11" cy="11" r="7" />
+    <path d="M21 21l-4.3-4.3" />
+  </svg>
+);
+export const DownloadIcon = () => (
+  <svg {...svg}>
+    <path d="M12 3v12M7 10l5 5 5-5M4 20h16" />
+  </svg>
+);
+/** Like IconButton, but a link: it opens another page. */
+export function IconLink({ label, href, onClick, children }: { label: string; href: string; onClick?: (e: MouseEvent) => void; children: ComponentChildren }) {
+  return (
+    <a class="icon-btn sm" href={href} target="_blank" rel="noreferrer noopener" aria-label={label} data-tip={label} onClick={onClick}>
+      {children}
+    </a>
+  );
+}

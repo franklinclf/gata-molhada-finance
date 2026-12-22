@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
 import type { CanonicalAccount, CanonicalTransaction } from '../../src/core/canonical.ts';
 import { indexerOf, investmentsView, kindOf } from '../../src/api/investments.ts';
-import { balances, cashFlow, dataHealth } from '../../src/api/views.ts';
+import { balances, cashFlow, dataHealth, freshness, hiddenHealth } from '../../src/api/views.ts';
 import { apiRoute } from '../../src/api/routes.ts';
 import { openSqliteStore } from '../../src/store/sqlite-store.ts';
 
@@ -191,6 +191,19 @@ test('old positions and cash left in an investment account raise a notice the ow
   assert.ok(issues.includes('stale-positions-Outro'));
   // Cash waiting in an investment account is shown on the page, not raised as a notice.
   assert.equal(issues.includes('idle-investment-cash'), false);
+});
+
+test('a notice the owner hid leaves the list, stays findable, and comes back when shown again', () => {
+  const store = seeded();
+  const post = (path: string, id: string) => apiRoute('POST', path, new URLSearchParams(), store, NOW, JSON.stringify({ id }));
+  assert.equal(post('/api/health/hide', 'stale-positions-Outro')?.status, 200);
+  assert.equal(dataHealth(store, NOW).some((i) => i.id === 'stale-positions-Outro'), false);
+  assert.deepEqual(hiddenHealth(store, NOW).map((i) => i.id), ['stale-positions-Outro']);
+  const view = freshness(store, NOW);
+  assert.deepEqual([view.health.some((i) => i.id === 'stale-positions-Outro'), view.healthHidden.length], [false, 1]);
+  assert.equal(post('/api/health/show', 'stale-positions-Outro')?.status, 200);
+  assert.ok(dataHealth(store, NOW).some((i) => i.id === 'stale-positions-Outro'));
+  assert.equal(post('/api/health/hide', '')?.status, 400);
 });
 
 test('the analyst can read the investments in reais', async () => {

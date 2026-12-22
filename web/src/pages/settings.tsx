@@ -602,7 +602,7 @@ function AiTab({ hidden }: { hidden: boolean }) {
       setRunning(r.asked === 0 && !r.stoppedBy ? 'Nada novo para perguntar.' : `Perguntadas ${r.asked}, aplicadas ${r.applied}, para você decidir ${r.suggested}, custo US$ ${r.costUsd.toFixed(4)}${r.stoppedBy === 'budget' ? ' (parou: orçamento do mês)' : r.stoppedBy === 'error' ? ' (parou: erro do modelo)' : ''}.`);
       reload();
     } catch (e) {
-      setRunning(e instanceof ApiError && e.message === 'reauth_required' ? 'Para reanalisar tudo, entre de novo com a senha e o código ou com uma passkey (use "Sair" e entre).' : e instanceof Error ? e.message : 'Não foi possível concluir.');
+      setRunning(e instanceof Error ? e.message : 'Não foi possível concluir.');
     } finally {
       setBusy(false);
     }
@@ -728,22 +728,22 @@ function ResetPanel() {
     try {
       await api.startReset(mode);
     } catch (e) {
-      setMessage(e instanceof ApiError && e.status === 403 ? 'Entre de novo com a senha ou a passkey (nos últimos 15 minutos) para fazer isso.' : e instanceof Error ? e.message : 'Não foi possível começar.');
+      setMessage(e instanceof Error ? e.message : 'Não foi possível começar.');
     }
     state.reload();
   };
   if (state.data && !state.data.available) return null;
   return (
     <section class="panel">
-      <h2>Reler tudo do Meu Pluggy</h2>
-      <p class="muted">
-        Lê de novo todas as transações, contas e faturas desde o início dos dados, e passa tudo outra vez pela reconciliação, pela conferência de duplicatas e pela categorização. Na releitura, a IA refaz o que decidiu sozinha e some o que o Meu Pluggy não devolve mais, a não ser que sumisse mais da metade de uma vez (parece leitura ruim, e fica um aviso). No recomeço completo, depois de uma cópia do banco, some tudo o que ele não devolve, sem essa trava. Suas escolhas e regras ficam nos dois.
-      </p>
+      <div class="panel-head">
+        <h2>Reler tudo</h2>
+        <Info label="Sobre a releitura" tip={'Lê de novo todas as transações, contas e faturas desde o início dos dados e refaz a reconciliação, a conferência de duplicatas e a categorização.\nReler: a IA refaz o que decidiu sozinha e some o que a fonte não devolve mais, a não ser que sumisse mais da metade de uma vez (parece leitura ruim, e fica um aviso).\nRecomeço completo: depois de uma cópia do banco, some tudo o que a fonte não devolve, sem essa trava.\nSuas escolhas e regras ficam nos dois.'} />
+      </div>
       <div class="links">
-        <button class="icon small" disabled={running} onClick={() => void start('soft')}>
-          Reler tudo
+        <button class="icon small" disabled={running} data-tip="Lê tudo de novo e refaz a categorização" onClick={() => void start('soft')}>
+          Reler
         </button>
-        <button class="icon small" disabled={running} onClick={() => void start('hard')}>
+        <button class="icon small" disabled={running} data-tip="Reler e remover o que a fonte não devolve, depois de uma cópia do banco" onClick={() => void start('hard')}>
           Recomeço completo
         </button>
       </div>
@@ -792,8 +792,10 @@ function AuvpTagsPanel({ hidden, now }: { hidden: boolean; now: Date }) {
   const last = state.data.lastRun;
   return (
     <section class="panel">
-      <h2>Tags no AUVP</h2>
-      <p class="muted">O app escreve a categoria de cada transação como tag no AUVP, sem mexer em nenhuma tag que você mesmo pôs.</p>
+      <div class="panel-head">
+        <h2>Tags no AUVP</h2>
+        <Info label="Sobre as tags" tip="O app escreve a categoria de cada transação como tag no AUVP, sem mexer em nenhuma tag que você mesmo pôs." />
+      </div>
       <div class="links">
         <button class="icon small" disabled={busy !== null} onClick={() => void preview()}>
           {busy === 'plan' ? 'Lendo o AUVP…' : 'Ver o que seria aplicado'}
@@ -904,7 +906,7 @@ function DataTab({ hidden, now }: { hidden: boolean; now: Date }) {
       }
       setUpdating('Já está na versão mais recente.');
     } catch (e) {
-      setUpdating(e instanceof ApiError && e.status === 403 ? 'Entre de novo com a senha ou a passkey (nos últimos 15 minutos) para pedir a atualização.' : e instanceof ApiError && e.status === 429 ? 'Pedido recente demais; espere meio minuto.' : e instanceof Error ? e.message : 'Não foi possível pedir a atualização.');
+      setUpdating(e instanceof ApiError && e.status === 429 ? 'Pedido recente demais; espere meio minuto.' : e instanceof Error ? e.message : 'Não foi possível pedir a atualização.');
     }
   };
   return (
@@ -945,7 +947,7 @@ function DataTab({ hidden, now }: { hidden: boolean; now: Date }) {
       <section class="panel">
         <div class="panel-head">
           <h2>Backup</h2>
-          <Info label="Sobre o backup" tip={'Baixa uma cópia de todo o banco (transações, regras, orçamentos, escolhas suas, login), cifrada com uma frase-senha que só você sabe (AES-256, chave derivada com scrypt).\nPeça o backup logo depois de entrar: ele exige um login recente.\nPara abrir: pare o app e rode GMF_BACKUP_PASSPHRASE=… npm run restore:backup -- arquivo.gmfbak novo.sqlite. O comando cria um arquivo novo e nunca sobrescreve o banco.'} />
+          <Info label="Sobre o backup" tip={'Baixa uma cópia de todo o banco (transações, regras, orçamentos, escolhas suas, login), cifrada com uma frase-senha que só você sabe (AES-256, chave derivada com scrypt).\nPara abrir: pare o app e rode GMF_BACKUP_PASSPHRASE=… npm run restore:backup -- arquivo.gmfbak novo.sqlite. O comando cria um arquivo novo e nunca sobrescreve o banco.'} />
         </div>
         <div class="pass-pair">
           <input class="search" type="password" autocomplete="new-password" aria-label="Frase-senha do backup" placeholder="Frase-senha (12 ou mais caracteres)" value={passphrase} onInput={(e) => setPassphrase((e.currentTarget as HTMLInputElement).value)} />

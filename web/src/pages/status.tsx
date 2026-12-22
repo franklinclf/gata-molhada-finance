@@ -1,4 +1,5 @@
-import { CheckIcon, IconButton, LinkIcon, XIcon } from '../icons.tsx';
+import { Info } from '../Info.tsx';
+import { CheckIcon, EyeIcon, EyeOffIcon, IconButton, IconLink, LinkIcon, RefreshIcon, XIcon } from '../icons.tsx';
 import { useEffect, useState } from 'preact/hooks';
 import { Button, ButtonLink } from '../ds.tsx';
 import { api, type FreshnessView } from '../api.ts';
@@ -9,7 +10,7 @@ import { invalidateData } from '../invalidate.ts';
 import { patchParams } from '../router.ts';
 import { Loading } from '../ui.tsx';
 import { availableAgain, whenAhead } from './page-logic.ts';
-import { AddItem, ConnectionsCard } from './connections.tsx';
+import { AddItem, ConnectionsCard, type ReadParts } from './connections.tsx';
 
 type Source = FreshnessView['sources'][number];
 
@@ -197,67 +198,90 @@ export function StatusPage({ now, hidden, embedded = false }: { now: Date; hidde
       fresh.reload();
     }).catch((err) => setRefreshNote(err instanceof Error ? err.message : 'Não foi possível salvar o link.'));
   };
+  const [showHidden, setShowHidden] = useState(false);
+  const toggleHealth = async (id: string, hide: boolean) => {
+    try {
+      await api.hideHealth(id, hide);
+      invalidateData();
+      fresh.reload();
+    } catch (e) {
+      setRefreshNote(e instanceof Error ? e.message : 'Não foi possível mudar o aviso.');
+    }
+  };
   const rowState = (src: Source): string | null => {
     if (apiWatch?.sources.includes(src.sourceId)) return src.syncing ? 'lendo os dados' : apiRefreshed(src) ? 'lido agora' : 'esperando o AUVP';
     if (!mpRows.includes(src) || !watch?.institutions.includes(src.institution)) return null;
     return src.syncing ? 'lendo os dados' : refreshed(src) ? 'lido agora' : 'esperando o Meu Pluggy';
   };
-  const renderRead = (s: Source) => (
-    <div class="conn-read">
-                <div class="source-meta">
-                  {s.quotaExhausted && <span class="badge bad">limite do banco</span>}
-                  {rowState(s) && <span class={rowState(s) === 'lido agora' ? 'badge good' : 'badge'}>{rowState(s)}</span>}
-                  <span class={s.late ? 'bad-text' : 'muted'}>Lido {ago(s.lastUpdatedAt, now)}</span>
-                </div>
-                <div class="source-actions">
-                  {mpRows.includes(s) && (
-                    <>
-                      {s.hasLink ? (
-                        <ButtonLink size="sm" href={s.link} target="_blank" rel="noreferrer noopener" title="Abre a conexão no Meu Pluggy numa janela pequena; toque em Atualizar lá e o app acompanha" onClick={(e) => startRefresh(e, [{ link: s.link, institutions: [s.institution] }])}>
-                          Atualizar
-                        </ButtonLink>
-                      ) : (
-                        <span class="badge warn" data-tip="O app não sabe a página desta conexão no Meu Pluggy, então não abre a lista geral no lugar. Informe o link pelo ícone ao lado.">sem link</span>
-                      )}
-                      <IconButton label={s.hasLink ? 'Corrigir o link do Meu Pluggy' : 'Informar o link do Meu Pluggy'} onClick={() => setLinking(linking?.institution === s.institution ? null : { institution: s.institution, text: s.hasLink ? s.link : '' })}>
-                        <LinkIcon />
-                      </IconButton>
-                    </>
-                  )}
-                </div>
-                {s.nextSyncAt && (
-                  <div class="muted fine source-next" data-tip={s.consentExpiresAt ? `Consentimento até ${localDay(s.consentExpiresAt).split('-').reverse().join('/')}` : undefined}>
-                    Próxima leitura: {whenAhead(s.nextSyncAt, now)}
-                  </div>
-                )}
-                {mpRows.includes(s) && linking?.institution === s.institution && (
-                  <form
-                    class="recat link-form"
-                    onSubmit={(e) => {
-                      e.preventDefault();
-                      saveLink();
-                    }}
-                  >
-                    <input aria-label={`Link de ${s.institution} no Meu Pluggy`} placeholder="Link ou id da conexão no Meu Pluggy" value={linking.text} onInput={(e) => setLinking({ institution: s.institution, text: (e.currentTarget as HTMLInputElement).value })} />
-                    <IconButton label="Salvar o link" onClick={saveLink}>
-                      <CheckIcon />
-                    </IconButton>
-                    <IconButton label="Cancelar" onClick={() => setLinking(null)}>
-                      <XIcon />
-                    </IconButton>
-                  </form>
-                )}
-    </div>
-  );
+  const readParts = (s: Source): ReadParts => ({
+    text: (
+      <>
+        {s.quotaExhausted && <span class="badge bad">limite do banco</span>}
+        {rowState(s) && <span class={rowState(s) === 'lido agora' ? 'badge good' : 'badge'}>{rowState(s)}</span>}
+        <span class={s.late ? 'bad-text' : 'muted'}>Lido {ago(s.lastUpdatedAt, now)}</span>
+        {s.nextSyncAt && (
+          <span class="muted" data-tip={s.consentExpiresAt ? `Consentimento até ${localDay(s.consentExpiresAt).split('-').reverse().join('/')}` : undefined}>
+            · próxima {whenAhead(s.nextSyncAt, now)}
+          </span>
+        )}
+      </>
+    ),
+    actions: mpRows.includes(s) ? (
+      <>
+        {s.hasLink && (
+          <IconLink label="Atualizar no Meu Pluggy (abre a conexão numa janela pequena; toque em Atualizar lá e o app acompanha)" href={s.link} onClick={(e) => startRefresh(e, [{ link: s.link, institutions: [s.institution] }])}>
+            <RefreshIcon />
+          </IconLink>
+        )}
+        <IconButton label={s.hasLink ? 'Corrigir o link do Meu Pluggy' : 'Informar o link do Meu Pluggy (sem ele, Atualizar não abre a conexão)'} onClick={() => setLinking(linking?.institution === s.institution ? null : { institution: s.institution, text: s.hasLink ? s.link : '' })}>
+          <LinkIcon />
+        </IconButton>
+      </>
+    ) : null,
+    extra:
+      mpRows.includes(s) && linking?.institution === s.institution ? (
+        <form
+          class="recat link-form"
+          onSubmit={(e) => {
+            e.preventDefault();
+            saveLink();
+          }}
+        >
+          <input aria-label={`Link de ${s.institution} no Meu Pluggy`} placeholder="Link ou id da conexão no Meu Pluggy" value={linking.text} onInput={(e) => setLinking({ institution: s.institution, text: (e.currentTarget as HTMLInputElement).value })} />
+          <IconButton label="Salvar o link" onClick={saveLink}>
+            <CheckIcon />
+          </IconButton>
+          <IconButton label="Cancelar" onClick={() => setLinking(null)}>
+            <XIcon />
+          </IconButton>
+        </form>
+      ) : null,
+  });
   return (
     <div class={embedded ? 'contents' : 'page-body'}>
       {embedded ? <h2>Fontes e conferência</h2> : <h1 class="page-title">Fontes e conferência</h1>}
-      {fresh.data && fresh.data.health.length > 0 && (
-        <section class="panel health" role="alert">
-          <h2>Algo nos dados não fecha</h2>
+      {fresh.data && (fresh.data.health.length > 0 || fresh.data.healthHidden.length > 0) && (
+        <section class={fresh.data.health.length > 0 ? 'panel health' : 'panel'} role={fresh.data.health.length > 0 ? 'alert' : undefined}>
+          <div class="panel-head">
+            <h2>{fresh.data.health.length > 0 ? 'Algo nos dados não fecha' : 'Avisos ocultos'}</h2>
+            {fresh.data.healthHidden.length > 0 && fresh.data.health.length > 0 && (
+              <button class="chip" aria-pressed={showHidden} onClick={() => setShowHidden(!showHidden)}>
+                <EyeOffIcon />{fresh.data.healthHidden.length} {fresh.data.healthHidden.length === 1 ? 'oculto' : 'ocultos'}
+              </button>
+            )}
+          </div>
           <ul class="rows">
             {fresh.data.health.map((h) => (
-              <li key={h.id}>{h.message}</li>
+              <li key={h.id}>
+                <span class="grow">{h.message}</span>
+                <IconButton label="Ocultar este aviso" onClick={() => void toggleHealth(h.id, true)}><EyeOffIcon /></IconButton>
+              </li>
+            ))}
+            {(showHidden || fresh.data.health.length === 0) && fresh.data.healthHidden.map((h) => (
+              <li key={h.id} class="muted">
+                <span class="grow">{h.message}</span>
+                <IconButton label="Mostrar este aviso de novo" onClick={() => void toggleHealth(h.id, false)}><EyeIcon /></IconButton>
+              </li>
             ))}
           </ul>
         </section>
@@ -286,17 +310,17 @@ export function StatusPage({ now, hidden, embedded = false }: { now: Date; hidde
       <div class="contents">
       <ConnectionsCard
         reads={fresh.data?.sources ?? []}
-        renderRead={renderRead}
+        readParts={readParts}
         info={INFO_READ}
         actions={
           <>
             {onDemand.length > 0 && (
-              <Button variant="primary" size="sm" disabled={apiBusy || apiWatch !== null || blocked !== null} title="Pede ao AUVP que leia todos os bancos agora. O AUVP aceita um pedido por dia." onClick={() => void refreshNow()}>
-                Atualizar agora
+              <Button size="sm" disabled={apiBusy || apiWatch !== null || blocked !== null} title="Pede ao AUVP que leia todos os bancos agora. O AUVP aceita um pedido por dia." onClick={() => void refreshNow()}>
+                <RefreshIcon />Atualizar bancos (AUVP)
               </Button>
             )}
-            <ButtonLink variant={onDemand.length > 0 ? 'secondary' : 'primary'} size="sm" href="https://meu.pluggy.ai/connections" target="_blank" rel="noreferrer noopener" onClick={(e) => startRefresh(e, targetsOf(meuPluggyRows(fresh.data?.sources ?? [])))}>
-              Atualizar todos
+            <ButtonLink size="sm" href="https://meu.pluggy.ai/connections" target="_blank" rel="noreferrer noopener" title="Abre cada conexão no Meu Pluggy; toque em Atualizar lá e o app acompanha" onClick={(e) => startRefresh(e, targetsOf(meuPluggyRows(fresh.data?.sources ?? [])))}>
+              <RefreshIcon />Atualizar bancos (Meu Pluggy)
             </ButtonLink>
           </>
         }
@@ -313,7 +337,6 @@ export function StatusPage({ now, hidden, embedded = false }: { now: Date; hidde
             ))}
           </div>
         )}
-        {onDemand.length > 0 && <div class="note">"Atualizar agora" pede ao AUVP que leia todos os bancos de uma vez, no máximo uma vez por dia. Para um banco que o AUVP não cobre, use "Atualizar" no Meu Pluggy.</div>}
           </>
         }
       />
@@ -340,9 +363,9 @@ export function StatusPage({ now, hidden, embedded = false }: { now: Date; hidde
       </section>
       </div>
       <section class="panel">
-        <h2>Para conferir ({findings.data?.items.length ?? 0})</h2>
-        <div class="muted">
-          Uma fonte não ter uma transação é normal e não aparece aqui. Aqui ficam só os pares que parecem ser a mesma transação com data ou descrição diferente. Se for a mesma, junte; se não for, descarte.
+        <div class="panel-head">
+          <h2>Para conferir ({findings.data?.items.length ?? 0})</h2>
+          <Info label="Sobre a conferência" tip="Pares que parecem ser a mesma transação, com data ou descrição diferente entre as fontes. Se for a mesma, junte; se não for, descarte. Uma fonte não ter uma transação é normal e não aparece aqui." />
         </div>
         {!findings.data ? (
           <Loading error={findings.error} />

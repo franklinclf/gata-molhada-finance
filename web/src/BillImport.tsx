@@ -2,6 +2,7 @@ import { useState } from 'preact/hooks';
 import { api, ApiError, type AccountPreview, type ApplyResult, type BillPreview, type ImageOnly, type PreviewLine } from './api.ts';
 import { gapText } from './bill-check.ts';
 import { Badge, Button } from './ds.tsx';
+import { Info } from './Info.tsx';
 import { brl, dayMonth } from './format.ts';
 import { useLoad } from './hooks.ts';
 import { cardName } from './names.ts';
@@ -157,10 +158,10 @@ export function BillImportPanel({ hidden }: { hidden: boolean }) {
   const past = imports.data?.items ?? [];
   return (
     <section class="panel">
-      <h2>Importar fatura em PDF</h2>
-      <p class="muted">
-        Envie a fatura mensal em PDF do Bradescard, do Bradesco, do Nubank ou do Itaú, ou o extrato da conta 99Pay (o PDF que tem texto, até 6 MB). O app lê o arquivo aqui mesmo, mostra o que entraria e só grava quando você aplica: as compras e movimentações que o Meu Pluggy já tem continuam valendo uma vez, e as que faltam passam a contar. Do arquivo ficam só os lançamentos e uma impressão digital (hash); o PDF, seu nome, CPF e endereço não são guardados.
-      </p>
+      <div class="panel-head">
+        <h2>Importar fatura em PDF</h2>
+        <Info label="Sobre a importação" tip={'Fatura mensal em PDF do Bradescard, Bradesco, Nubank ou Itaú, ou extrato da conta 99Pay (PDF com texto, até 6 MB).\nO app lê o arquivo, mostra o que entraria e só grava quando você aplica: o que as fontes já têm continua valendo uma vez, e o que falta passa a contar.\nFicam só os lançamentos e uma impressão digital (hash); o PDF, seu nome, CPF e endereço não são guardados.'} />
+      </div>
       <div class="links">
         <label class="primary small file-pick">
           Escolher PDFs
