@@ -1518,3 +1518,39 @@ input[type='checkbox']:indeterminate::before { transform: scale(1); clip-path: p
 }
 .rows.alloc-summary { gap: 6px; }
 .rows.alloc-summary li > .grow.muted { flex: 1; }
+
+/* Positions table of the investments page. */
+.pcols { margin-bottom: 8px; }
+.ptable-wrap { overflow: auto; max-height: 100%; }
+.ptable { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 13px; font-variant-numeric: tabular-nums; }
+.ptable th, .ptable td { padding: 7px 10px; white-space: nowrap; text-align: right; border-bottom: 1px solid var(--track); }
+.ptable thead th { position: sticky; top: 0; z-index: 2; background: var(--card); font-weight: 500; color: var(--muted); font-size: 12px; }
+.ptable .pname { text-align: left; }
+.ptable .pname-box { display: flex; flex-direction: column; gap: 1px; align-items: flex-start; min-width: 170px; max-width: 260px; }
+.ptable .pname-main { font-weight: 600; max-width: 100%; }
+.ptable .pname-box .fine { max-width: 100%; }
+.ptable td.ptext { text-align: center; }
+.ptable td.ptext .mark { margin: 0 auto; }
+.ptable .popts { width: 1%; text-align: right; }
+.ptable .popts .icon-btn, .ptable .popts button { vertical-align: middle; }
+.ptable tbody tr:not(.pgroup):not(.pedit):hover td { background: color-mix(in srgb, var(--text) 4%, var(--card)); }
+.ptable tr.stale td { opacity: 0.75; }
+.psort { background: none; border: 0; padding: 0; color: inherit; font: inherit; cursor: pointer; display: inline-flex; align-items: center; gap: 4px; }
+.psort svg { width: 12px; height: 12px; }
+.pgroup th { text-align: left; padding: 0; background: var(--card-2); }
+.pgroup-btn { position: sticky; left: 0; width: 100%; max-width: calc(100vw - 64px); display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 9px 10px; background: none; border: 0; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.pgroup-btn > strong { font-size: 14px; }
+.pgroup-facts { margin-left: auto; display: flex; flex-wrap: wrap; gap: 4px 18px; align-items: center; font-weight: 400; }
+.pgroup-facts > span { display: inline-flex; align-items: center; gap: 6px; }
+.pmove { display: inline-flex; align-items: center; gap: 3px; padding: 1px 7px; border-radius: var(--radius-pill); font-weight: 500; }
+.pmove svg { width: 11px; height: 11px; }
+.pmove.good { color: var(--good); background: color-mix(in srgb, var(--good) 13%, transparent); }
+.pmove.bad { color: var(--bad); background: color-mix(in srgb, var(--bad) 13%, transparent); }
+.pmove.flat { color: var(--muted); background: color-mix(in srgb, var(--text) 6%, transparent); }
+.pedit td { text-align: left; background: var(--card-2); white-space: normal; }
+@media (max-width: 680px) {
+  .ptable .pname-box { min-width: 120px; max-width: 140px; }
+  .ptable .pname { position: sticky; left: 0; z-index: 1; background: var(--card); }
+  .ptable thead .pname { z-index: 3; }
+  .pgroup-facts { margin-left: 0; gap: 2px 12px; font-size: 12px; }
+}

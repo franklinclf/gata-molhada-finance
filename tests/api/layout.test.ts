@@ -204,3 +204,16 @@ test('the investments page has its own widgets and layout, apart from the dashbo
   assert.equal(loadLayout(store, 'desktop').items.length, WIDGET_IDS.length, 'the dashboard keeps its own');
   assert.equal(apiRoute('GET', '/api/layout', new URLSearchParams({ page: 'nope' }), store, NOW, '')?.status, 400);
 });
+
+test('a saved Concentração becomes Alocação shown as bars, unless the page already has an Alocação', () => {
+  const alone = parseLayout({ version: 2, items: [{ id: 'c1', widget: 'inv-concentration', x: 0, y: 0, w: 4, h: 6, config: { by: 'institution' } }] }, 'desktop', 'investments')!;
+  assert.deepEqual(alone.items, [{ id: 'c1', widget: 'inv-alloc', x: 0, y: 0, w: 4, h: 6, config: { by: 'institution', view: 'bars' } }]);
+  const noConfig = parseLayout({ version: 2, items: [{ id: 'c1', widget: 'inv-concentration', x: 0, y: 0, w: 4, h: 6 }] }, 'desktop', 'investments')!;
+  assert.deepEqual(noConfig.items[0]!.config, { view: 'bars', by: 'indexer' });
+  const both = parseLayout({ version: 2, items: [
+    { id: 'a1', widget: 'inv-alloc', x: 0, y: 0, w: 4, h: 6 },
+    { id: 'c1', widget: 'inv-concentration', x: 4, y: 0, w: 4, h: 6 },
+  ] }, 'desktop', 'investments')!;
+  assert.deepEqual(both.items.map((i) => i.widget), ['inv-alloc']);
+  assert.equal(INVESTMENT_WIDGET_IDS.includes('inv-concentration' as never), false);
+});
