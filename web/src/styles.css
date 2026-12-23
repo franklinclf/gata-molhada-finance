@@ -1554,3 +1554,8 @@ input[type='checkbox']:indeterminate::before { transform: scale(1); clip-path: p
   .ptable thead .pname { z-index: 3; }
   .pgroup-facts { margin-left: 0; gap: 2px 12px; font-size: 12px; }
 }
+.manual-form { display: flex; flex-direction: column; gap: 10px; padding: 12px; margin-bottom: 10px; background: var(--card-2); border-radius: var(--radius-md); }
+.manual-fields { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px 10px; align-items: end; }
+.manual-fields .field { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.manual-fields .field.grow { grid-column: span 2; }
+.manual-fields input, .manual-fields .select { width: 100%; }

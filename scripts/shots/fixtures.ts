@@ -16,6 +16,7 @@ import { addDays, addMonthsToDay } from '../../src/api/cycles.ts';
 import { localDay } from '../../src/core/time.ts';
 import { saveIncome } from '../../src/api/income.ts';
 import { savePlan } from '../../src/api/allocation.ts';
+import { addManual } from '../../src/api/manual-investments.ts';
 
 /**
  * Invented but realistic data, so the screens can be looked at without the real database or a running server.
@@ -204,6 +205,8 @@ export function buildFixtures(now = new Date(), variant: FixtureVariant = 'defau
     ],
   }, now);
   addAsset(store, { name: 'Tesouro Direto', kind: 'asset', value: 1850000, day: addDays(today, -40) }, now);
+  // An invented contribution typed by hand, still waiting for the broker to show it.
+  addManual(store, { kind: 'STOCK', code: 'EFGH3', quantity: 20, amount: 80000, day: today }, now);
   addAsset(store, { name: 'Financiamento do carro', kind: 'liability', value: 2400000, day: addDays(today, -40) }, now);
   createGoal(store, { name: 'Reserva de emergência', target: 3000000, track: 'manual', saved: 1200000, targetDay: addDays(today, 240) }, now);
   createGoal(store, { name: 'Viagem de fim de ano', target: 800000, track: 'manual', saved: 150000, targetDay: addDays(today, 60) }, now);
