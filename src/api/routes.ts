@@ -11,6 +11,7 @@ import { ESTIMATED_PREFIX, estimatedDetail, installments } from './installments.
 import { createGoal, deleteGoal, listGoals, updateGoal, type GoalResult } from './goals.ts';
 import { calendar } from './calendar.ts';
 import { parseBalanceParams, balanceView } from './balance.ts';
+import { addManual, readManual, removeManual, settleByOwner, type ManualInvestmentResult } from './manual-investments.ts';
 import { allocationView, applyFill, importAssets, MAX_PLAN_AMOUNT, readPlan, savePlan, starterPlan, type AllocationResult } from './allocation.ts';
 import { applyReport, compareReports, deleteReport, editReport, listReports, reportTimeline, reviewSaved } from './allocation-report.ts';
 import { commitmentsView, createCommitment, deleteCommitment, updateCommitment, type CommitmentResult } from './commitments.ts';
@@ -376,6 +377,19 @@ export function apiRoute(method: string, pathname: string, params: URLSearchPara
         if (method !== 'GET') return methodNotAllowed();
         const from = params.get('from') ?? '';
         return /^\d{4}-\d{2}-\d{2}$/.test(from) ? { status: 200, body: benchmarkView(store, from) } : badRequest('from must be YYYY-MM-DD');
+      }
+      if (id === 'manual') {
+        const asResult = <T,>(r: ManualInvestmentResult<T>): ApiResult => (r.ok ? { status: 200, body: r.value ?? { ok: true } } : { status: r.status, body: { error: r.error } });
+        if (parts.length === 3) {
+          if (method === 'GET') return { status: 200, body: { items: readManual(store) } };
+          if (method !== 'POST') return methodNotAllowed();
+          const input = parseBody(body);
+          return input ? asResult(addManual(store, input, now)) : badRequest('body must be { kind, name?, code?, institution?, quantity?, amount, day?, rateType? }');
+        }
+        const entryId = sub === undefined ? '' : decodeURIComponent(sub);
+        if (parts.length === 4) return method === 'DELETE' ? asResult(removeManual(store, entryId, now)) : methodNotAllowed();
+        if (parts.length === 5 && parts[4] === 'settle') return method === 'POST' ? asResult(settleByOwner(store, entryId, now)) : methodNotAllowed();
+        return null;
       }
       if (parts.length === 3 && id === 'goal') {
         if (method !== 'PUT') return methodNotAllowed();

@@ -5,7 +5,7 @@ import type { AllocationView, PositionRow } from '../../web/src/api.ts';
 
 const row = (id: string, value: number, extra: Partial<PositionRow> = {}): PositionRow => ({
   id, institution: 'Corretora', name: id.toUpperCase(), kind: 'Ações', code: id.toUpperCase(), indexer: 'Ações', value, cost: null, costFrom: null, costStale: false, costQuantity: null,
-  result: null, income: 0, income12m: 0, quantity: null, priceChange: null, priceChangeSince: null, purchaseDay: null, dueDay: null, referenceDay: null, stale: false, liquid: false, ...extra,
+  result: null, income: 0, income12m: 0, quantity: null, priceChange: null, priceChangeSince: null, purchaseDay: null, dueDay: null, referenceDay: null, stale: false, liquid: false, manualSince: null, ...extra,
 });
 
 const view = {

@@ -4,7 +4,9 @@ import { api } from '../api.ts';
 import { brl, percent } from '../format.ts';
 import { useLoad } from '../hooks.ts';
 import { CostForm, EyeIcon, EyeOffIcon, fullDay, IconButton, PencilIcon, signed, tone, useInvestmentActions, useInvestments } from '../invest-parts.tsx';
-import { AlertIcon, ArrowDownIcon, ArrowUpIcon, BanIcon, ChevronDownIcon, ChevronRightIcon, PauseIcon } from '../icons.tsx';
+import { AlertIcon, ArrowDownIcon, ArrowUpIcon, BanIcon, CheckIcon, ChevronDownIcon, ChevronRightIcon, PauseIcon, PlusIcon, TrashIcon } from '../icons.tsx';
+import { invalidateData } from '../invalidate.ts';
+import { ManualInvestmentForm } from './manual-investment.tsx';
 import { Mark } from '../marks.tsx';
 import { Select } from '../Select.tsx';
 import { Widget } from '../Widget.tsx';
@@ -78,6 +80,17 @@ export function InvPositionsWidget({ now, hidden, config, setConfig }: WidgetPro
   const [picking, setPicking] = useState(false);
   const [closed, setClosed] = useState<Set<string>>(new Set());
   const [editing, setEditing] = useState<string | null>(null);
+  const [adding, setAdding] = useState(false);
+  const [manualError, setManualError] = useState<string | null>(null);
+  const manualAction = async (work: () => Promise<unknown>) => {
+    setManualError(null);
+    try {
+      await work();
+      invalidateData();
+    } catch (e) {
+      setManualError(e instanceof Error ? e.message : 'Não foi possível salvar.');
+    }
+  };
   const columns = columnsOf(config.cols);
   const group: Grouping = GROUPINGS.some(([k]) => k === config.group) ? (config.group as Grouping) : 'kind';
   const sortKey = config.sort && (config.sort === 'name' || COLUMNS.some(([k]) => k === config.sort)) ? config.sort : 'val';
@@ -108,9 +121,10 @@ export function InvPositionsWidget({ now, hidden, config, setConfig }: WidgetPro
       title="Posições"
       now={now}
       loading={loading && !data}
-      error={error ?? actions.error}
+      error={error ?? actions.error ?? manualError}
       actions={
         <span class="icon-row">
+          <button class={adding ? 'chip with-icon on' : 'chip with-icon'} aria-pressed={adding} onClick={() => setAdding(!adding)} data-tip="Lançar um aporte que as fontes ainda não mostram"><PlusIcon />Aporte</button>
           <Select ariaLabel="Agrupar por" value={group} options={GROUPINGS.map(([value, label]) => ({ value, label: `Agrupar por ${label.toLowerCase()}`, short: label }))} onChange={(next) => save({ group: next })} />
           <button class={picking ? 'chip on' : 'chip'} aria-pressed={picking} onClick={() => setPicking(!picking)}>Colunas</button>
         </span>
@@ -118,6 +132,7 @@ export function InvPositionsWidget({ now, hidden, config, setConfig }: WidgetPro
     >
       {data && (
         <>
+          {adding && <ManualInvestmentForm institutions={[...new Set(data.positions.filter((p) => p.manualSince === null && !p.liquid).map((p) => p.institution))].sort()} today={new Date(now.getTime() - now.getTimezoneOffset() * 60_000).toISOString().slice(0, 10)} onDone={() => setAdding(false)} />}
           {picking && (
             <div class="chips pcols" role="group" aria-label="Colunas visíveis">
               {COLUMNS.map(([key, label]) => (
@@ -165,18 +180,25 @@ export function InvPositionsWidget({ now, hidden, config, setConfig }: WidgetPro
                             <div class="pname-box">
                               <span class="pname-main clip" data-tip={p.name}>{p.code ?? p.name}</span>
                               <span class="muted fine clip">{p.code ? `${p.name} · ${p.institution}` : p.institution}</span>
+                              {p.manualSince !== null && <span class="badge info" data-tip={`Lançado à mão, de ${fullDay(p.manualSince)}. Sai sozinho quando a fonte mostrar a posição.`}>aguardando liquidação</span>}
                               {p.stale && <span class="badge warn" data-tip={`Dados de ${fullDay(p.referenceDay!)}`}>desatualizada</span>}
                               {p.costStale && <span class="badge warn" data-tip="A quantidade mudou depois do custo informado">custo antigo</span>}
                             </div>
                           </td>
                           {columns.map((key) => <td key={key} class={key === 'idx' || key === 'buy' ? 'ptext' : 'num'}>{cell(key, p, total, f, hidden)}</td>)}
                           <td class="popts">
-                            {!p.liquid && p.costFrom !== 'source' && (
+                            {p.manualSince !== null && (
+                              <>
+                                <IconButton label="Já está na fonte: parar de contar este aporte" onClick={() => void manualAction(() => api.settleManualInvestment(p.id.slice('manual:'.length)))}><CheckIcon /></IconButton>
+                                <IconButton label="Apagar este aporte" onClick={() => window.confirm(`Apagar o aporte manual de ${p.name}?`) && void manualAction(() => api.removeManualInvestment(p.id.slice('manual:'.length)))}><TrashIcon /></IconButton>
+                              </>
+                            )}
+                            {p.manualSince === null && !p.liquid && p.costFrom !== 'source' && (
                               <IconButton label={p.costFrom === 'owner' || p.costFrom === 'estimate' ? 'Corrigir custo' : 'Informar custo'} disabled={actions.busy} onClick={() => setEditing(editing === p.id ? null : p.id)}>
                                 <PencilIcon />
                               </IconButton>
                             )}
-                            {!p.liquid && (
+                            {p.manualSince === null && !p.liquid && (
                               <IconButton label="Ocultar da carteira" disabled={actions.busy} onClick={() => void actions.setHidden([p.id], true)}>
                                 <EyeOffIcon />
                               </IconButton>

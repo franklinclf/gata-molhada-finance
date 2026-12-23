@@ -5,6 +5,7 @@ import { localDay } from '../core/time.ts';
 import type { SourceId } from '../core/types.ts';
 import { exclusionsOf, PRODUCTS_KEY, productOfAccount, type Product } from '../core/products.ts';
 import type { Store } from '../store/store.ts';
+import { settleManual } from '../api/manual-investments.ts';
 
 export interface SyncDeps {
   store: Store;
@@ -183,6 +184,8 @@ async function runSync(adapter: SourceAdapter, deps: SyncDeps, since: Date, opti
       store.replaceSourceInvestments(adapter.id, fetched.readItemIds.filter(wanted), investments, now().toISOString());
       if (fetched.itemIds) store.pruneSourceInvestmentsExcept(adapter.id, fetched.itemIds.filter(wanted));
       store.savePositionSnapshot(localDay(now().toISOString()));
+      // A contribution typed by hand stops counting once the real position is in.
+      settleManual(store, now());
     } catch (error) {
       result.warnings.push(`posições de investimento: ${describe(error)}`);
     }

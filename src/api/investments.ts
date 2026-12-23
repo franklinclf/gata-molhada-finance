@@ -1,6 +1,7 @@
 import { addMonths, dayNumber } from '../core/dates.ts';
 import { localDay } from '../core/time.ts';
 import { mergePositions, positionId, SOURCE_PRIORITY } from '../core/position-merge.ts';
+import { MANUAL_SOURCE, pendingPositions } from './manual-investments.ts';
 import type { Store, StoredSourceInvestment } from '../store/store.ts';
 import { heldOf } from './held.ts';
 import { collectProceeds, totalsOf, type ProceedsTotals } from './proceeds.ts';
@@ -49,6 +50,8 @@ export interface PositionRow {
   stale: boolean;
   /** Money a bank keeps outside the balance (a piggy bank), which can be taken back at once. It has no cost of its own and no maturity. */
   liquid: boolean;
+  /** A contribution the owner typed by hand, counted until a source shows the real position: the day of the purchase. Null for real positions. */
+  manualSince: string | null;
 }
 
 export interface InvestmentMonth {
@@ -146,6 +149,8 @@ export function activeInvestments(store: Store): { visible: StoredSourceInvestme
     const id = positionId(p);
     (hiddenKeys.has(id) || (aliases.get(id) ?? []).some((a) => hiddenKeys.has(a)) ? hidden : visible).push(p);
   }
+  // Contributions typed by hand count like positions until a source shows the real ones.
+  for (const p of pendingPositions(store)) (hiddenKeys.has(positionId(p)) ? hidden : visible).push(p);
   return { visible, hidden, aliases, dropped: dropped.length };
 }
 
@@ -200,8 +205,9 @@ function toRow(p: StoredSourceInvestment, today: string, costs: Map<string, { co
     purchaseDay: p.purchaseDate,
     dueDay: p.dueDate,
     referenceDay: p.referenceDate,
-    stale: p.referenceDate !== null && dayNumber(today) - dayNumber(p.referenceDate) > STALE_POSITION_DAYS,
+    stale: p.sourceId !== MANUAL_SOURCE && p.referenceDate !== null && dayNumber(today) - dayNumber(p.referenceDate) > STALE_POSITION_DAYS,
     liquid: false,
+    manualSince: p.sourceId === MANUAL_SOURCE ? p.purchaseDate : null,
   };
 }
 
@@ -210,7 +216,7 @@ function heldRow(account: { id: string; institution: string; balanceAsOf: string
   return {
     id: `held:${account.id}`, institution: account.institution, name: 'Cofrinho', kind: 'Liquidez imediata', indexer: 'Liquidez diária', code: null, value,
     cost: value, costFrom: 'source', costStale: false, costQuantity: null, result: 0, income: 0, income12m: 0, quantity: null, priceChange: null, priceChangeSince: null, purchaseDay: null, dueDay: null,
-    referenceDay: account.balanceAsOf ? localDay(account.balanceAsOf) : today, stale: false, liquid: true,
+    referenceDay: account.balanceAsOf ? localDay(account.balanceAsOf) : today, stale: false, liquid: true, manualSince: null,
   };
 }
 

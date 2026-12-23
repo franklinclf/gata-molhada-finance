@@ -8,6 +8,7 @@ import type { LoansView } from '../../src/api/loans.ts';
 import type { AllocationView, Plan } from '../../src/api/allocation.ts';
 import type { AiOutcome, ApplyOutcome, ReportComparison, ReportReview, ReportSummary, TimelinePoint } from '../../src/api/allocation-report.ts';
 import type { BalanceView } from '../../src/api/balance.ts';
+import type { ManualInvestment } from '../../src/api/manual-investments.ts';
 import type { Suggestion as FillSuggestion } from '../../src/ai/classify-positions.ts';
 import type { ForecastView } from '../../src/api/forecast.ts';
 import type { Candidate, CategoryRow } from '../../src/api/mutations.ts';
@@ -48,6 +49,8 @@ export type { ProceedsView, ProceedKind } from '../../src/api/proceeds.ts';
 export type { AiOutcome, ApplyOutcome, ReportComparison, TimelinePoint, ReportReview, ReportSummary, ReviewAsset, ReviewClass, ReviewValue } from '../../src/api/allocation-report.ts';
 export type { AllocationView, Plan, PlanClass, PlanDimension, PlanValue, ClassView, DimensionView, ValueView, PositionAssignment, ContributionPlan, ClassPlan, Orientation, PositionChoice, PlanAsset, AssetView, AttentionItem, AssetStatus } from '../../src/api/allocation.ts';
 export type { FillSuggestion };
+export type { ManualInvestment } from '../../src/api/manual-investments.ts';
+export { MANUAL_KINDS } from '../../src/core/manual-kinds.ts';
 export type { BalanceView, BalanceNode, Projection, ProjectionPoint, Warning as BalanceWarning } from '../../src/api/balance.ts';
 export type { LoansView, LoanView, BankLoan, DetectedLoan, OverdraftView, LoanInstallment, InstallmentStatus } from '../../src/api/loans.ts';
 export type { CommitmentsView, ConnectionsView, AiOptionsView, BillCheckView, RuleSuggestion, AnalystReply, ChatConversation, ChatMessage, ChangeView, ChatMessageView, GoalView, CalendarView, CalendarDay, OutlookView, RecurringItem, TrendView, CompareView, NetWorthView, BudgetLine, BudgetsView, SuggestionLine, ImportReport, Rule, RuleConditions, RulePreview, RuleRow, AiView, Decision, DecisionStatus, ForecastView, Suggestion, InstallmentPurchase, InstallmentSlot, Candidate, BalancesView, BillsView, CardsView, CashFlowView, CategoryRow, Cycle, ExplorerResult, FreshnessView, InstallmentsView, Device, Layout, LayoutItem, SpendingView, TransactionDetail, WidgetId };
@@ -107,6 +110,18 @@ export class ApiError extends Error {
 let onUnauthorized: () => void = () => {};
 export function setUnauthorizedHandler(handler: () => void): void {
   onUnauthorized = handler;
+}
+
+/** A contribution typed by hand: what the form sends. Money in cents. */
+export interface ManualInvestmentInput {
+  kind: string;
+  name?: string;
+  code?: string;
+  institution?: string | null;
+  quantity?: number | null;
+  amount: number;
+  day?: string;
+  rateType?: string | null;
 }
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
@@ -276,6 +291,11 @@ export const api = {
   setInvestmentCost: (id: string, cost: number | null) =>
     request<{ ok: true }>(`/api/investments/${encodeURIComponent(id)}`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ cost }) }),
   investmentBenchmarks: (from: string) => request<{ fetchedAt: string | null; series: Array<{ key: string; label: string; points: Array<{ day: string; index: number }> }> }>(`/api/investments/benchmarks?from=${from}`),
+  addManualInvestment: (entry: ManualInvestmentInput) =>
+    request<ManualInvestment>('/api/investments/manual', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(entry) }),
+  removeManualInvestment: (id: string) => request<{ ok: true }>(`/api/investments/manual/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+  settleManualInvestment: (id: string) =>
+    request<{ ok: true }>(`/api/investments/manual/${encodeURIComponent(id)}/settle`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' }),
   setInvestmentGoal: (goal: number | null) =>
     request<{ ok: true }>('/api/investments/goal', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ goal }) }),
   addAsset: (name: string, kind: 'asset' | 'liability', value: number | null) =>

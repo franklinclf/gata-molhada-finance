@@ -3,7 +3,7 @@ import { formatBRL, type Cents } from '../core/money.ts';
 import { institutionKey } from '../core/names.ts';
 import { categoryParents } from './category-groups.ts';
 import { merchantOf } from '../core/merchant.ts';
-import { addDays } from '../core/dates.ts';
+import { addDays, dayNumber } from '../core/dates.ts';
 import { DATA_START, DATA_START_MONTH, localDay } from '../core/time.ts';
 import { summarizeAccounts } from '../reconcile/accounts.ts';
 import { addMonthsToDay, cyclesFor, type Cycle } from './cycles.ts';
@@ -12,6 +12,7 @@ import { estimatedTransactions, installments } from './installments.ts';
 import { quotaReport } from '../scheduler/quota.ts';
 import { pendingSyncKey } from '../scheduler/defaults.ts';
 import { AUVP_SOURCE, connectionIssuesKey } from '../core/sources.ts';
+import { MANUAL_LATE_DAYS, readManual } from './manual-investments.ts';
 import type { Store } from '../store/store.ts';
 import { readAlerts } from '../http/pluggy-hook.ts';
 import { investmentsView } from './investments.ts';
@@ -766,6 +767,11 @@ function investmentIssues(store: Store, now: Date): Array<{ id: string; message:
   const missing = view.positions.filter((p) => p.costFrom === null).length;
   const outdated = view.positions.filter((p) => p.costStale).length;
   if (missing > 0) issues.push({ id: 'investment-cost-missing', message: `${missing} ${missing === 1 ? 'posição não tem' : 'posições não têm'} custo, então ${missing === 1 ? 'fica' : 'ficam'} fora do resultado dos investimentos. Informe o preço médio na aba Investimentos.` });
+  // A contribution typed by hand that no source shows after some days: the purchase may have failed, or the source reads it in another way.
+  for (const e of readManual(store)) {
+    if (e.settledAt !== null || dayNumber(localDay(now.toISOString())) - dayNumber(e.day) <= MANUAL_LATE_DAYS) continue;
+    issues.push({ id: `manual-investment-${e.id}`, message: `O aporte manual de ${e.name} (${formatBRL(e.amount)}, de ${e.day.split('-').reverse().join('/')}) ainda não apareceu nas fontes. Se a posição já está lá com outro nome, marque o aporte como liquidado na aba Investimentos; se a compra não aconteceu, apague-o.` });
+  }
   if (outdated > 0) issues.push({ id: 'investment-cost-outdated', message: `A quantidade de ${outdated} ${outdated === 1 ? 'posição mudou' : 'posições mudaram'} depois de você informar o custo (uma compra ou venda nova). Atualize o custo na aba Investimentos.` });
   return issues;
 }
