@@ -8,7 +8,7 @@ import { listGoals } from '../api/goals.ts';
 import { unregisteredIncome } from '../api/income.ts';
 import { listCategories } from '../api/mutations.ts';
 import { allocationView } from '../api/allocation.ts';
-import { rebalanceView } from '../api/rebalance.ts';
+import { balanceView, type BalanceNode } from '../api/balance.ts';
 import { investmentsView } from '../api/investments.ts';
 import { proceedsView } from '../api/proceeds.ts';
 import { netWorth } from '../api/networth.ts';
@@ -401,26 +401,31 @@ export const TOOLS: Tool[] = [
   },
   {
     name: 'rebalance',
-    help: 'rebalance {amount?, monthly?, months?, returnPct?, tolerance?} : o que comprar e vender em cada classe para chegar nas metas (com aporte agora opcional, em reais), quanto aportar para nenhuma classe ficar acima da meta sem vender, e a projeção mês a mês com aporte mensal, retorno anual e tolerância em pontos percentuais.',
+    help: 'rebalance {amount?, monthly?, months?, returnPct?, tolerance?, sell?} : como um aporte agora (em reais) se divide entre as classes, primeiro para equilibrar e depois o excedente pelas metas, e dentro de cada classe por ativo ou divisão; com sell=true permite vender o que passou da meta. Traz também quanto aportar para nenhuma classe ficar acima da meta sem vender, a projeção mês a mês com aporte mensal, retorno anual e tolerância em pontos percentuais, e avisos.',
     run: (store, now, args) => {
       const reaisArg = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? Math.round(v * 100) : null);
       const months = typeof args.months === 'number' && Number.isInteger(args.months) && args.months > 0 ? Math.min(args.months, 240) : 0;
-      const v = rebalanceView(store, now, {
+      const v = balanceView(store, now, {
         amount: reaisArg(args.amount) ?? 0,
         monthly: reaisArg(args.monthly),
         months,
         returnPct: typeof args.returnPct === 'number' && Number.isFinite(args.returnPct) ? Math.max(-50, Math.min(100, args.returnPct)) : 0,
         tolerancePp: typeof args.tolerance === 'number' && Number.isFinite(args.tolerance) && args.tolerance >= 0 ? Math.min(args.tolerance, 50) : 2,
         wealth: null,
+        sell: args.sell === true,
+        sellTo: 'edge',
       });
       if (!v.configured) return { configurada: false, aviso: 'O dono ainda não dividiu a carteira em classes (página Alocação e metas).' };
+      const line = (n: BalanceNode) => ({ nome: n.name, atualPct: Math.round(n.currentPct * 10) / 10, metaPct: Math.round(n.targetPct * 10) / 10, equilibrar: reais(n.phase1), excedente: reais(n.phase2), vender: reais(n.sell), fica: Math.round(n.afterPct * 10) / 10 });
       return {
         patrimonioDepoisDoAporte: reais(v.afterWealth),
-        comprar: reais(v.buyTotal),
-        vender: reais(v.sellTotal),
-        classes: v.trades.map((t) => ({ classe: t.name, atualPct: Math.round(t.pct * 10) / 10, metaPct: Math.round(t.adjustedPct * 10) / 10, operacao: t.delta === 0 ? 'nenhuma' : t.delta > 0 ? 'comprar' : 'vender', valor: reais(Math.abs(t.delta)), naMeta: t.onTarget })),
+        comprar: reais(v.totals.buy),
+        vender: reais(v.totals.sell),
+        distanciaDasMetasPp: { antes: Math.round(v.totals.distanceBefore * 10) / 10, depois: Math.round(v.totals.distanceAfter * 10) / 10 },
+        classes: v.classes.map((c) => ({ ...line(c), dividePor: c.split ?? null, linhas: c.children.map(line) })),
         soComprando: { aporteNecessario: v.buyOnly.contribution === null ? null : reais(v.buyOnly.contribution), meses: v.buyOnly.months, soVendendo: v.buyOnly.blockers.map((b) => b.name) },
-        projecao: v.projection === null ? null : { chegaNasMetasNoMes: v.projection.reachedAt, classesQuePassamAValer: v.projection.activations.map((a) => ({ classe: a.name, mes: a.month })), ultimoMes: { patrimonio: reais(v.projection.points.at(-1)!.wealth), maiorDesvioPp: Math.round(v.projection.points.at(-1)!.worst * 10) / 10 } },
+        avisos: v.warnings.map((w) => w.code),
+        projecao: v.projection === null ? null : { chegaNasMetasNoMes: v.projection.reachedAt, classesQuePassamAValer: v.projection.activations.map((a) => ({ classe: a.name, mes: a.month })), vendidoNoPeriodo: reais(v.projection.sold), ultimoMes: { patrimonio: reais(v.projection.points.at(-1)!.wealth), maiorDesvioPp: Math.round(v.projection.points.at(-1)!.worst * 10) / 10 } },
       };
     },
   },

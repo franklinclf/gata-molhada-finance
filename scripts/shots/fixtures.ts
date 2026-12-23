@@ -327,7 +327,7 @@ function screenResponses(store: Store, now: Date, pick: { detailId: string | nul
       { id: 'rep1', month: '2026-11', baseDay: '2026-11-03', wealth: 20000000, classes: [{ name: 'Renda Fixa', pct: 50, targetPct: 53.3 }, { name: 'Ações Brasil', pct: 30, targetPct: 26.7 }] },
       { id: 'rep2', month: '2026-12', baseDay: '2026-12-03', wealth: 21000000, classes: [{ name: 'Renda Fixa', pct: 52, targetPct: 53.3 }, { name: 'Ações Brasil', pct: 29, targetPct: 26.7 }] },
     ] },
-    '/api/allocation/rebalance': call('/api/allocation/rebalance', 'months=36&monthly=200000'),
+    '/api/allocation/balance': call('/api/allocation/balance', 'amount=4000000&months=36&monthly=200000'),
     '/api/goals': call('/api/goals'),
     '/api/chat/status': { available: true },
     '/api/chat/conversations': conversations,

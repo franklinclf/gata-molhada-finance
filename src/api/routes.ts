@@ -10,7 +10,7 @@ import { forecast } from './forecast.ts';
 import { ESTIMATED_PREFIX, estimatedDetail, installments } from './installments.ts';
 import { createGoal, deleteGoal, listGoals, updateGoal, type GoalResult } from './goals.ts';
 import { calendar } from './calendar.ts';
-import { parseRebalanceParams, rebalanceView } from './rebalance.ts';
+import { parseBalanceParams, balanceView } from './balance.ts';
 import { allocationView, applyFill, importAssets, MAX_PLAN_AMOUNT, readPlan, savePlan, starterPlan, type AllocationResult } from './allocation.ts';
 import { applyReport, compareReports, deleteReport, editReport, listReports, reportTimeline, reviewSaved } from './allocation-report.ts';
 import { commitmentsView, createCommitment, deleteCommitment, updateCommitment, type CommitmentResult } from './commitments.ts';
@@ -324,10 +324,10 @@ export function apiRoute(method: string, pathname: string, params: URLSearchPara
         const input = parseBody(body);
         return input ? asResult(savePlan(store, input, now)) : badRequest('body must be { classes, positions }');
       }
-      if (parts.length === 3 && id === 'rebalance') {
+      if (parts.length === 3 && id === 'balance') {
         if (method !== 'GET') return methodNotAllowed();
-        const parsed = parseRebalanceParams((name) => params.get(name));
-        return parsed.ok ? { status: 200, body: rebalanceView(store, now, parsed.value) } : { status: parsed.status, body: { error: parsed.error } };
+        const parsed = parseBalanceParams((name) => params.get(name));
+        return parsed.ok ? { status: 200, body: balanceView(store, now, parsed.value) } : { status: parsed.status, body: { error: parsed.error } };
       }
       if (parts.length === 3 && id === 'apply') {
         if (method !== 'POST') return methodNotAllowed();
