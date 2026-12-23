@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
 import type { CanonicalAccount, CanonicalTransaction } from '../../src/core/canonical.ts';
-import { indexerOf, investmentsView, kindOf } from '../../src/api/investments.ts';
+import { priceChanges, indexerOf, investmentsView, kindOf } from '../../src/api/investments.ts';
 import { balances, cashFlow, dataHealth, freshness, hiddenHealth } from '../../src/api/views.ts';
 import { apiRoute } from '../../src/api/routes.ts';
 import { openSqliteStore } from '../../src/store/sqlite-store.ts';
@@ -426,3 +426,26 @@ test('a later snapshot of the same day replaces the earlier one instead of addin
   assert.deepEqual(store.listPositionSnapshots().filter((s) => s.day === '2026-12-07').map((s) => s.externalId), ['a-a']);
 });
 
+
+test('the price change of a position compares what the source says now with the latest reading from an earlier source date', () => {
+  const row = (day: string, referenceDate: string | null, balance: number, quantity: number | null, externalId = 'a') => ({ day, sourceId: 'pluggy', externalId, referenceDate, balance, quantity });
+  const now = (externalId: string, referenceDate: string | null, balance: number, quantity: number | null) => ({ sourceId: 'pluggy', externalId, referenceDate, balance, quantity });
+  const moves = priceChanges(
+    [
+      row('2026-12-01', '2026-11-30', 10_000, 10),
+      row('2026-12-02', '2026-12-01', 10_200, 10),
+      // Read again with the same source date as now: the same price, so it is not the one to compare with.
+      row('2026-12-03', '2026-12-02', 10_000, 10),
+      row('2026-12-01', '2026-11-30', 5_000, 5, 'b'),
+      row('2026-12-02', '2026-12-01', 5_000, null, 'c'),
+    ],
+    [now('a', '2026-12-02', 10_404, 10), now('b', '2026-12-01', 9_900, 10), now('c', '2026-12-02', 5_000, 5), now('d', '2026-12-02', 5_000, 5)],
+    '2026-12-03',
+  );
+  assert.ok(Math.abs(moves.get('pluggy:a')!.change - 0.02) < 1e-9, 'against the reading of 2026-12-01');
+  assert.equal(moves.get('pluggy:a')!.since, '2026-12-01');
+  // A purchase doubled the quantity: the unit price is what counts.
+  assert.ok(Math.abs(moves.get('pluggy:b')!.change - -0.01) < 1e-9);
+  assert.equal(moves.has('pluggy:c'), false, 'the earlier reading has no quantity');
+  assert.equal(moves.has('pluggy:d'), false, 'no earlier reading');
+});

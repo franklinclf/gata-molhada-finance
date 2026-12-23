@@ -3,7 +3,7 @@ import type { Store } from '../store/store.ts';
 /** The widgets of the main dashboard. */
 export const WIDGET_IDS = ['outlook', 'balances', 'cards', 'cashflow', 'spending', 'installments', 'budget', 'networth', 'investments', 'goals', 'summary', 'calendar', 'trend', 'review', 'recent', 'freshness', 'findings'] as const;
 /** The widgets of the investments dashboard. */
-export const INVESTMENT_WIDGET_IDS = ['inv-total', 'inv-net', 'inv-costs', 'inv-alloc', 'inv-concentration', 'inv-months', 'inv-positions', 'inv-result', 'inv-ladder', 'inv-proceeds'] as const;
+export const INVESTMENT_WIDGET_IDS = ['inv-total', 'inv-net', 'inv-costs', 'inv-alloc', 'inv-months', 'inv-positions', 'inv-result', 'inv-ladder', 'inv-proceeds'] as const;
 const ALL_WIDGET_IDS = [...WIDGET_IDS, ...INVESTMENT_WIDGET_IDS] as const;
 export type WidgetId = (typeof ALL_WIDGET_IDS)[number];
 
@@ -73,7 +73,6 @@ export const DEFAULT_SIZES: Record<WidgetId, Size> = {
   'inv-net': { w: 5, h: 5 },
   'inv-costs': { w: 13, h: 4 },
   'inv-alloc': { w: 4, h: 6 },
-  'inv-concentration': { w: 4, h: 6 },
   'inv-months': { w: 5, h: 6 },
   'inv-positions': { w: 13, h: 10 },
   'inv-result': { w: 4, h: 6 },
@@ -111,7 +110,6 @@ export const MIN_SIZES: Record<WidgetId, Size> = {
   'inv-net': { w: 2, h: 2 },
   'inv-costs': { w: 3, h: 2 },
   'inv-alloc': { w: 2, h: 3 },
-  'inv-concentration': { w: 2, h: 3 },
   'inv-months': { w: 2, h: 3 },
   'inv-positions': { w: 3, h: 3 },
   'inv-result': { w: 2, h: 3 },
@@ -147,7 +145,6 @@ const MOBILE_INVESTMENTS: Array<[WidgetId, number, number]> = [
   ['inv-positions', 2, 9],
   ['inv-alloc', 2, 6],
   ['inv-months', 2, 6],
-  ['inv-concentration', 2, 6],
   ['inv-net', 2, 5],
   ['inv-result', 2, 6],
   ['inv-ladder', 2, 5],
@@ -179,6 +176,9 @@ const KEYS: Record<Page, Record<Device, string>> = {
   dashboard: { desktop: 'dashboard_layout', mobile: 'dashboard_layout_mobile' },
   investments: { desktop: 'investments_layout', mobile: 'investments_layout_mobile' },
 };
+/** The widget Concentração, which is now Alocação shown as bars. */
+const LEGACY_CONCENTRATION = 'inv-concentration';
+const isRecord = (value: unknown): value is Record<string, unknown> => value !== null && typeof value === 'object' && !Array.isArray(value);
 const isWidgetId = (value: unknown): value is WidgetId => typeof value === 'string' && (ALL_WIDGET_IDS as readonly string[]).includes(value);
 const isInt = (value: unknown, min: number, max: number): value is number => typeof value === 'number' && Number.isInteger(value) && value >= min && value <= max;
 
@@ -233,8 +233,7 @@ const INVESTMENTS_DEFAULT: Array<[WidgetId, number, number, number, number]> = [
   ['inv-total', 0, 0, 8, 5],
   ['inv-net', 8, 0, 5, 5],
   ['inv-costs', 0, 5, 13, 4],
-  ['inv-alloc', 0, 9, 4, 6],
-  ['inv-concentration', 4, 9, 4, 6],
+  ['inv-alloc', 0, 9, 8, 6],
   ['inv-months', 8, 9, 5, 6],
   ['inv-positions', 0, 15, 13, 10],
   ['inv-result', 0, 25, 4, 6],
@@ -285,12 +284,22 @@ export function parseLayout(value: unknown, device: Device = 'desktop', page: Pa
   }
 
   if (record.version !== 2 || !Array.isArray(record.items) || record.items.length > MAX_ITEMS) return null;
+  // Concentração became a way to show Alocação: a saved one turns into Alocação in bars, unless the page already has an Alocação.
+  const hasAlloc = record.items.some((raw) => raw !== null && typeof raw === 'object' && (raw as { widget?: unknown }).widget === 'inv-alloc');
   const ids = new Set<string>();
   const items: LayoutItem[] = [];
   let dropped = false;
   for (const raw of record.items) {
     if (raw === null || typeof raw !== 'object') return null;
-    const { id, widget, x, y, w, h, config } = raw as Record<string, unknown>;
+    const fields = raw as Record<string, unknown>;
+    const legacy = page === 'investments' && fields.widget === LEGACY_CONCENTRATION;
+    if (legacy && hasAlloc) {
+      dropped = true;
+      continue;
+    }
+    const { id, x, y, w, h } = fields;
+    const widget = legacy ? 'inv-alloc' : fields.widget;
+    const config = legacy ? { ...(isRecord(fields.config) ? fields.config : {}), view: 'bars', by: isRecord(fields.config) && typeof fields.config.by === 'string' ? fields.config.by : 'indexer' } : fields.config;
     if (typeof id !== 'string' || !/^[A-Za-z0-9_-]{1,40}$/.test(id) || ids.has(id)) return null;
     if (!isInt(x, 0, columns - 1) || !isInt(y, 0, MAX_ROWS) || !isInt(w, 1, columns) || !isInt(h, 1, MAX_HEIGHT) || x + w > columns) return null;
     const parsedConfig = parseConfig(config);

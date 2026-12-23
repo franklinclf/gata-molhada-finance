@@ -37,6 +37,10 @@ export interface PositionRow {
   income: number;
   income12m: number;
   quantity: number | null;
+  /** How much the price of one unit moved between the two latest readings of the source with different dates (a fraction: 0.01 is 1%). Null without a quantity or a second reading. */
+  priceChange: number | null;
+  /** The date of the earlier reading `priceChange` is measured from. */
+  priceChangeSince: string | null;
   purchaseDay: string | null;
   dueDay: string | null;
   /** The day the source's figures are from. */
@@ -167,7 +171,7 @@ export function indexerOf(p: { type: string; subtype: string | null; name: strin
   return 'Renda fixa';
 }
 
-function toRow(p: StoredSourceInvestment, today: string, costs: Map<string, { cost: number; quantity: number | null }>, estimates: Map<string, CostEstimate> = new Map(), paid: Map<string, { total: number; last12: number }> = new Map()): PositionRow {
+function toRow(p: StoredSourceInvestment, today: string, costs: Map<string, { cost: number; quantity: number | null }>, estimates: Map<string, CostEstimate> = new Map(), paid: Map<string, { total: number; last12: number }> = new Map(), moves: Map<string, PriceChange> = new Map()): PositionRow {
   const id = `${p.sourceId}:${p.externalId}`;
   const typed = costs.get(id);
   const own = typed?.cost;
@@ -191,6 +195,8 @@ function toRow(p: StoredSourceInvestment, today: string, costs: Map<string, { co
     income: paid.get((p.code ?? '').trim().toUpperCase())?.total ?? 0,
     income12m: paid.get((p.code ?? '').trim().toUpperCase())?.last12 ?? 0,
     quantity: p.quantity,
+    priceChange: moves.get(id)?.change ?? null,
+    priceChangeSince: moves.get(id)?.since ?? null,
     purchaseDay: p.purchaseDate,
     dueDay: p.dueDate,
     referenceDay: p.referenceDate,
@@ -203,7 +209,7 @@ function toRow(p: StoredSourceInvestment, today: string, costs: Map<string, { co
 function heldRow(account: { id: string; institution: string; balanceAsOf: string | null }, value: number, today: string): PositionRow {
   return {
     id: `held:${account.id}`, institution: account.institution, name: 'Cofrinho', kind: 'Liquidez imediata', indexer: 'Liquidez diária', code: null, value,
-    cost: value, costFrom: 'source', costStale: false, costQuantity: null, result: 0, income: 0, income12m: 0, quantity: null, purchaseDay: null, dueDay: null,
+    cost: value, costFrom: 'source', costStale: false, costQuantity: null, result: 0, income: 0, income12m: 0, quantity: null, priceChange: null, priceChangeSince: null, purchaseDay: null, dueDay: null,
     referenceDay: account.balanceAsOf ? localDay(account.balanceAsOf) : today, stale: false, liquid: true,
   };
 }
@@ -252,6 +258,40 @@ const byValue = (a: PositionRow, b: PositionRow) => b.value - a.value || a.name.
  * between the days change nothing. The day's return is that gain over what those positions were worth the day before. A day with
  * nothing in common with the one before it (a position that appeared, or the first day) adds no return and keeps the index.
  */
+export interface PriceChange {
+  change: number;
+  since: string;
+}
+
+/**
+ * The move in the price of one unit of each position: what the source says now against the latest saved daily reading with an earlier
+ * source date (a reading of the same source date is the same price read again). Positions without a quantity have none.
+ */
+export function priceChanges(
+  rows: Array<{ day: string; sourceId: string; externalId: string; referenceDate: string | null; balance: number; quantity: number | null }>,
+  current: Array<{ sourceId: string; externalId: string; referenceDate: string | null; balance: number; quantity: number | null }>,
+  today: string,
+): Map<string, PriceChange> {
+  const byKey = new Map<string, typeof rows>();
+  for (const r of rows) {
+    if (r.quantity === null || r.quantity <= 0 || r.balance <= 0) continue;
+    const key = `${r.sourceId}:${r.externalId}`;
+    byKey.set(key, [...(byKey.get(key) ?? []), r]);
+  }
+  const out = new Map<string, PriceChange>();
+  for (const p of current) {
+    if (p.quantity === null || p.quantity <= 0 || p.balance <= 0) continue;
+    const key = `${p.sourceId}:${p.externalId}`;
+    const now = p.referenceDate ?? today;
+    const dateOf = (r: (typeof rows)[number]) => r.referenceDate ?? r.day;
+    const before = (byKey.get(key) ?? []).filter((r) => dateOf(r) < now).sort((x, y) => dateOf(y).localeCompare(dateOf(x)) || y.day.localeCompare(x.day))[0];
+    if (!before) continue;
+    const unitBefore = before.balance / before.quantity!;
+    if (unitBefore > 0) out.set(key, { change: p.balance / p.quantity / unitBefore - 1, since: dateOf(before) });
+  }
+  return out;
+}
+
 export function quotaReturn(rows: Array<{ day: string; sourceId: string; externalId: string; balance: number; quantity: number | null }>): Array<{ day: string; index: number }> {
   const byDay = new Map<string, Map<string, { balance: number; quantity: number | null }>>();
   for (const r of rows) {
@@ -292,8 +332,10 @@ export function investmentsView(store: Store, now: Date, options: ViewOptions = 
   const held = heldOf(accounts, investmentIds).map(({ account, value }) => heldRow(account, value, today));
   const transactions = effectiveTransactions(store, options, accounts);
   const proceeds = totalsOf(collectProceeds(transactions, accounts), today);
-  const positions = [...active.visible.map((p) => toRow(p, today, costs, estimates, proceeds.byCode)), ...held].sort(byValue);
-  const hiddenPositions = active.hidden.map((p) => toRow(p, today, costs, estimates, proceeds.byCode)).sort(byValue);
+  const snapshots = store.listPositionSnapshots();
+  const moves = priceChanges(snapshots, [...active.visible, ...active.hidden], today);
+  const positions = [...active.visible.map((p) => toRow(p, today, costs, estimates, proceeds.byCode, moves)), ...held].sort(byValue);
+  const hiddenPositions = active.hidden.map((p) => toRow(p, today, costs, estimates, proceeds.byCode, moves)).sort(byValue);
 
   const sumBy = <K extends string>(key: (p: PositionRow) => string, label: K): Array<Record<K, string> & { value: number }> => {
     const totals = new Map<string, number>();
@@ -351,7 +393,7 @@ export function investmentsView(store: Store, now: Date, options: ViewOptions = 
     months: [...months.values()],
     monthlyGoal: monthlyGoalOf(store),
     history: store.positionHistory().map((h) => ({ day: h.day, total: h.total })),
-    quotaReturn: quotaReturn(store.listPositionSnapshots()),
+    quotaReturn: quotaReturn(snapshots),
     invested: investedByDay(positions, today, store.positionHistory()[0]?.day ?? null),
   };
 }

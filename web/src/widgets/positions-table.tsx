@@ -1,0 +1,222 @@
+import { useState } from 'preact/hooks';
+import type { AllocationView, PositionRow } from '../api.ts';
+import { api } from '../api.ts';
+import { brl, percent } from '../format.ts';
+import { useLoad } from '../hooks.ts';
+import { CostForm, EyeIcon, EyeOffIcon, fullDay, IconButton, PencilIcon, signed, tone, useInvestmentActions, useInvestments } from '../invest-parts.tsx';
+import { AlertIcon, ArrowDownIcon, ArrowUpIcon, BanIcon, ChevronDownIcon, ChevronRightIcon, PauseIcon } from '../icons.tsx';
+import { Mark } from '../marks.tsx';
+import { Select } from '../Select.tsx';
+import { Widget } from '../Widget.tsx';
+import type { WidgetProps } from './index.ts';
+import { averagePrice, COLUMNS, columnsOf, DEFAULT_COLUMNS, GROUPINGS, groupPositions, planFacts, returnOf, sortPositions, unitPrice, type ColumnKey, type Grouping, type PlanFacts } from './positions-table-logic.ts';
+
+const LABEL = Object.fromEntries(COLUMNS) as Record<ColumnKey, string>;
+const TIP: Partial<Record<ColumnKey, string>> = {
+  mv: 'Quanto o preço de uma unidade mudou entre as duas últimas leituras da fonte com datas diferentes.',
+  ret: 'Resultado sobre o que foi aplicado.',
+  pct: 'Parte do total investido.',
+  ideal: 'Parte do total que a carteira recomendada dá a esta posição (peso do ativo vezes a meta da classe). Só para ativos com peso na lista do consultor.',
+  buy: 'O que a página Alocação diz: continuar aportando, parar, fora da lista da classe ou não recomendado.',
+  inc: 'Dividendos, JCP e rendimentos que o papel pagou desde que o app tem registros.',
+};
+
+const pctText = (fraction: number, digits = 2): string => `${fraction > 0 ? '+' : fraction < 0 ? '−' : ''}${Math.abs(fraction * 100).toFixed(digits).replace('.', ',')}%`;
+
+/** A signed percentage with an arrow, green up and red down. */
+function Move({ value, tip }: { value: number | null; tip?: string }) {
+  if (value === null) return <span class="muted">—</span>;
+  const cls = value > 0.00005 ? 'good' : value < -0.00005 ? 'bad' : 'flat';
+  return (
+    <span class={`pmove ${cls}`} data-tip={tip}>
+      {pctText(value)}
+      {cls === 'good' ? <ArrowUpIcon /> : cls === 'bad' ? <ArrowDownIcon /> : null}
+    </span>
+  );
+}
+
+function BuyMark({ facts }: { facts: PlanFacts | undefined }) {
+  const buy = facts?.buy ?? null;
+  if (buy === null) return <span class="muted">—</span>;
+  if (buy === 'continue') return <Mark tone="good" label="Continuar aportando"><ArrowUpIcon /></Mark>;
+  if (buy === 'stop') return <Mark tone="warn" label="Parar de aportar"><PauseIcon /></Mark>;
+  if (buy === 'avoid') return <Mark tone="bad" label="Não recomendado"><BanIcon /></Mark>;
+  return <Mark tone="warn" label="Fora da lista da classe"><AlertIcon /></Mark>;
+}
+
+function cell(key: ColumnKey, p: PositionRow, total: number, facts: PlanFacts | undefined, hidden: boolean) {
+  const dash = <span class="muted">—</span>;
+  switch (key) {
+    case 'q': return p.quantity === null ? dash : p.quantity.toLocaleString('pt-BR', { maximumFractionDigits: 4 });
+    case 'avg': {
+      const v = averagePrice(p);
+      return v === null ? dash : <>{brl(v, hidden)}{p.costFrom === 'estimate' && <small class="muted" data-tip="Custo estimado pelo histórico de compras e vendas"> est.</small>}</>;
+    }
+    case 'px': {
+      const v = unitPrice(p);
+      return v === null ? dash : brl(v, hidden);
+    }
+    case 'mv': return <Move value={p.priceChange} tip={p.priceChangeSince ? `Desde ${fullDay(p.priceChangeSince)}` : undefined} />;
+    case 'ret': return p.liquid ? dash : <Move value={returnOf(p)} />;
+    case 'res': return p.liquid || p.result === null ? dash : <span class={tone(p.result)}>{signed(p.result, hidden)}</span>;
+    case 'cost': return p.liquid || p.cost === null ? dash : brl(p.cost, hidden);
+    case 'val': return <strong>{brl(p.value, hidden)}</strong>;
+    case 'inc': return p.income > 0 ? <span data-tip={p.income12m > 0 ? `${brl(p.income12m, hidden)} nos últimos 12 meses` : undefined}>{brl(p.income, hidden)}</span> : dash;
+    case 'pct': return percent(total > 0 ? p.value / total : 0);
+    case 'ideal': return facts?.ideal != null && total > 0 ? percent(facts.ideal / total) : dash;
+    case 'buy': return <BuyMark facts={facts} />;
+    case 'idx': return p.indexer;
+    case 'due': return p.dueDay ? fullDay(p.dueDay) : dash;
+  }
+}
+
+/** Every position in a table, split by kind (or class, institution, what it follows), with the columns the owner picks and an order by any of them. */
+export function InvPositionsWidget({ now, hidden, config, setConfig }: WidgetProps) {
+  const { data, error, loading } = useInvestments();
+  const actions = useInvestmentActions();
+  const [showHidden, setShowHidden] = useState(false);
+  const [picking, setPicking] = useState(false);
+  const [closed, setClosed] = useState<Set<string>>(new Set());
+  const [editing, setEditing] = useState<string | null>(null);
+  const columns = columnsOf(config.cols);
+  const group: Grouping = GROUPINGS.some(([k]) => k === config.group) ? (config.group as Grouping) : 'kind';
+  const sortKey = config.sort && (config.sort === 'name' || COLUMNS.some(([k]) => k === config.sort)) ? config.sort : 'val';
+  const dir: 'asc' | 'desc' = config.dir === 'asc' ? 'asc' : 'desc';
+  const needsPlan = group === 'class' || columns.includes('ideal') || columns.includes('buy');
+  const plan = useLoad<AllocationView | null>(() => (needsPlan ? api.allocation() : Promise.resolve(null)), [needsPlan]);
+  const facts = planFacts(plan.data);
+  const save = (patch: Record<string, string>) => setConfig({ ...config, ...patch });
+  const sortBy = (key: string) => save({ sort: key, dir: sortKey === key && dir === 'desc' ? 'asc' : 'desc' });
+  const toggleColumn = (key: ColumnKey) => {
+    const next = columns.includes(key) ? columns.filter((c) => c !== key) : [...columns, key];
+    save({ cols: COLUMNS.map(([k]) => k).filter((k) => next.includes(k)).join(',') });
+  };
+  const total = data?.total ?? 0;
+  const groups = data ? groupPositions(data.positions, group, facts) : [];
+  const hiddenList = data?.hiddenPositions ?? [];
+  const span = columns.length + 2;
+  const head = (key: string, label: string, tip?: string) => (
+    <th key={key} class={key === 'name' ? 'pname' : ''} aria-sort={sortKey === key ? (dir === 'asc' ? 'ascending' : 'descending') : undefined}>
+      <button class="psort" onClick={() => sortBy(key)} data-tip={tip}>
+        {label}
+        {sortKey === key && (dir === 'asc' ? <ArrowUpIcon /> : <ArrowDownIcon />)}
+      </button>
+    </th>
+  );
+  return (
+    <Widget
+      title="Posições"
+      now={now}
+      loading={loading && !data}
+      error={error ?? actions.error}
+      actions={
+        <span class="icon-row">
+          <Select ariaLabel="Agrupar por" value={group} options={GROUPINGS.map(([value, label]) => ({ value, label: `Agrupar por ${label.toLowerCase()}`, short: label }))} onChange={(next) => save({ group: next })} />
+          <button class={picking ? 'chip on' : 'chip'} aria-pressed={picking} onClick={() => setPicking(!picking)}>Colunas</button>
+        </span>
+      }
+    >
+      {data && (
+        <>
+          {picking && (
+            <div class="chips pcols" role="group" aria-label="Colunas visíveis">
+              {COLUMNS.map(([key, label]) => (
+                <button key={key} class={columns.includes(key) ? 'chip on' : 'chip'} aria-pressed={columns.includes(key)} onClick={() => toggleColumn(key)}>{label}</button>
+              ))}
+              {columns.join(',') !== DEFAULT_COLUMNS.join(',') && <button class="link" onClick={() => save({ cols: '' })}>Padrão</button>}
+            </div>
+          )}
+          <div class="table-scroll ptable-wrap">
+            <table class="ptable">
+              <thead>
+                <tr>
+                  {head('name', 'Ativo')}
+                  {columns.map((key) => head(key, LABEL[key], TIP[key]))}
+                  <th class="popts" aria-label="Opções" />
+                </tr>
+              </thead>
+              {groups.map((g) => {
+                const open = !closed.has(g.key);
+                const ret = g.cost > 0 ? g.result / g.cost : null;
+                return (
+                  <tbody key={g.key}>
+                    {group !== 'none' && (
+                      <tr class="pgroup">
+                        <th colSpan={span}>
+                          <button class="pgroup-btn" aria-expanded={open} onClick={() => { const next = new Set(closed); if (open) next.add(g.key); else next.delete(g.key); setClosed(next); }}>
+                            <span class="c-chevron" aria-hidden="true">{open ? <ChevronDownIcon /> : <ChevronRightIcon />}</span>
+                            <strong class="clip">{g.label}</strong>
+                            <span class="pgroup-facts">
+                              <span><span class="muted">Ativos</span> {g.positions.length}</span>
+                              <span><span class="muted">Total</span> <strong>{brl(g.value, hidden)}</strong></span>
+                              {ret !== null && <span><span class="muted">Rentabilidade</span> <Move value={ret} /></span>}
+                              {g.income > 0 && <span><span class="muted">Proventos</span> {brl(g.income, hidden)}</span>}
+                              <span><span class="muted">% carteira</span> {percent(total > 0 ? g.value / total : 0)}{g.ideal !== null && total > 0 && <span class="muted"> / {percent(g.ideal / total)}</span>}</span>
+                            </span>
+                          </button>
+                        </th>
+                      </tr>
+                    )}
+                    {open && sortPositions(g.positions, sortKey, dir, facts).flatMap((p) => {
+                      const f = facts.get(p.id);
+                      const rows = [
+                        <tr key={p.id} class={p.stale ? 'stale' : ''}>
+                          <td class="pname">
+                            <div class="pname-box">
+                              <span class="pname-main clip" data-tip={p.name}>{p.code ?? p.name}</span>
+                              <span class="muted fine clip">{p.code ? `${p.name} · ${p.institution}` : p.institution}</span>
+                              {p.stale && <span class="badge warn" data-tip={`Dados de ${fullDay(p.referenceDay!)}`}>desatualizada</span>}
+                              {p.costStale && <span class="badge warn" data-tip="A quantidade mudou depois do custo informado">custo antigo</span>}
+                            </div>
+                          </td>
+                          {columns.map((key) => <td key={key} class={key === 'idx' || key === 'buy' ? 'ptext' : 'num'}>{cell(key, p, total, f, hidden)}</td>)}
+                          <td class="popts">
+                            {!p.liquid && p.costFrom !== 'source' && (
+                              <IconButton label={p.costFrom === 'owner' || p.costFrom === 'estimate' ? 'Corrigir custo' : 'Informar custo'} disabled={actions.busy} onClick={() => setEditing(editing === p.id ? null : p.id)}>
+                                <PencilIcon />
+                              </IconButton>
+                            )}
+                            {!p.liquid && (
+                              <IconButton label="Ocultar da carteira" disabled={actions.busy} onClick={() => void actions.setHidden([p.id], true)}>
+                                <EyeOffIcon />
+                              </IconButton>
+                            )}
+                          </td>
+                        </tr>,
+                      ];
+                      if (editing === p.id) {
+                        rows.push(
+                          <tr key={`${p.id}-cost`} class="pedit">
+                            <td colSpan={span}><CostForm p={p} busy={actions.busy} onCost={actions.saveCost} onDone={() => setEditing(null)} /></td>
+                          </tr>,
+                        );
+                      }
+                      return rows;
+                    })}
+                  </tbody>
+                );
+              })}
+            </table>
+          </div>
+          {data.positions.length === 0 && <div class="muted">Nenhuma posição.</div>}
+          {hiddenList.length > 0 && (
+            <div class="pos-filters">
+              <button class="icon small" aria-pressed={showHidden} onClick={() => setShowHidden(!showHidden)}>
+                {showHidden ? 'Esconder' : 'Mostrar'} posições ocultas ({hiddenList.length})
+              </button>
+              {showHidden &&
+                hiddenList.map((p) => (
+                  <span key={p.id} class="badge muted">
+                    {p.name} {brl(p.value, hidden)}
+                    <IconButton label="Voltar para a carteira" disabled={actions.busy} onClick={() => void actions.setHidden([p.id], false)}>
+                      <EyeIcon />
+                    </IconButton>
+                  </span>
+                ))}
+            </div>
+          )}
+        </>
+      )}
+    </Widget>
+  );
+}
