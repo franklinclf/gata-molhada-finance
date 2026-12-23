@@ -12,6 +12,7 @@ import { AlertIcon, BanIcon, CheckIcon, ChevronDownIcon, ChevronRightIcon, IconB
 import { ReportPanel } from './allocation-report.tsx';
 import { BalancePanel } from './allocation-balance.tsx';
 import { PositionsPanel } from './allocation-positions.tsx';
+import { summarize } from './allocation-summary.ts';
 
 const num = (v: number): string => (Math.round(v * 10) / 10).toString().replace('.', ',');
 const FAMILY_OPTIONS = ['Renda fixa', 'Ações', 'Fundos imobiliários', 'BDRs', 'ETFs', 'Fundos', 'COE', 'Previdência', 'Outros'];
@@ -303,6 +304,48 @@ function GapsPanel({ view, onApplied, onError }: { view: AllocationView; onAppli
   );
 }
 
+/** Where the portfolio stands: its size, how far the classes are from their targets, and what needs the owner's hand. */
+function SummaryPanel({ view, hidden }: { view: AllocationView; hidden: boolean }) {
+  const s = summarize(view);
+  const sumOff = Math.abs(view.targetSum - 100) > 0.01;
+  const sign = (v: number): string => `${v > 0 ? '+' : v < 0 ? '−' : ''}${num(Math.abs(v))}`;
+  return (
+    <div class="panel">
+      <div class="panel-head">
+        <h3>Resumo</h3>
+        <Info label="Sobre o resumo" tip={'A distância é a parte da carteira que teria de mudar de mãos para tudo ficar na meta: metade da soma dos desvios das classes, em pontos percentuais. Uma classe está na meta quando fica a até 2 p.p. dela.\nO patrimônio analisado deixa de fora a reserva e as posições sem classe.'} />
+      </div>
+      <ul class="rows alloc-summary">
+        <li><span class="grow muted">Patrimônio analisado</span><strong>{brl(view.wealth, hidden)}</strong></li>
+        {view.outside > 0 && <li><span class="grow muted">Fora da análise (reserva)</span><strong>{brl(view.outside, hidden)}</strong></li>}
+        <li><span class="grow muted">Distância das metas</span><strong>{num(s.distance)} p.p.</strong></li>
+        <li><span class="grow muted">Classes na meta</span><strong>{s.onTarget} de {s.total}</strong></li>
+        {s.worst && (
+          <li>
+            <span class="grow muted">Maior desvio</span>
+            <span class="clip">{s.worst.name}</span>
+            <strong class={s.worst.delta > 0 ? 'warn-text' : ''} data-tip={s.worst.delta > 0 ? 'Acima da meta' : 'Abaixo da meta'}>{sign(s.worst.delta)} p.p.</strong>
+          </li>
+        )}
+        {sumOff && (
+          <li data-tip="As metas das classes deveriam somar 100%. Ajuste em Editar metas e divisões.">
+            <span class="grow muted">Metas somam</span>
+            <Mark tone="bad" label="As metas deveriam somar 100%"><AlertIcon /></Mark>
+            <strong class="bad-text">{num(view.targetSum)}%</strong>
+          </li>
+        )}
+        {view.unassigned.count > 0 && (
+          <li data-tip="Posições sem classe ficam fora da análise. Escolha uma classe para elas em Posições.">
+            <span class="grow muted">Sem classe</span>
+            <Mark tone="warn" label="Fora da análise"><AlertIcon /></Mark>
+            <strong>{view.unassigned.count} · {brl(view.unassigned.value, hidden)}</strong>
+          </li>
+        )}
+      </ul>
+    </div>
+  );
+}
+
 /** How the owner divides the portfolio (classes, targets, sectors, indexers...), how it stands against those targets, and what a contribution would do. */
 export function AllocationPage({ hidden, now }: { hidden: boolean; now: Date }) {
   const loaded = useLoad(() => api.allocation(), []);
@@ -349,25 +392,6 @@ export function AllocationPage({ hidden, now }: { hidden: boolean; now: Date }) 
         </div>
       ) : (
         <>
-          <div class="summary">
-            <div>
-              <span class="muted">Patrimônio analisado</span>
-              <strong>{brl(view.wealth, hidden)}</strong>
-            </div>
-            <div>
-              <span class="muted">Fora da análise (reserva)</span>
-              <strong>{brl(view.outside, hidden)}</strong>
-            </div>
-            <div>
-              <span class="muted">Soma das metas</span>
-              <strong class={Math.abs(view.targetSum - 100) > 0.01 ? 'bad-text' : ''}>{num(view.targetSum)}%</strong>
-            </div>
-            <div>
-              <span class="muted">Sem classe</span>
-              <strong>{view.unassigned.count}</strong>
-            </div>
-          </div>
-          {Math.abs(view.targetSum - 100) > 0.01 && <div class="note">As metas das classes somam {num(view.targetSum)}%, e deveriam somar 100%. Ajuste em Editar.</div>}
           <div class="alloc-grid">
             <div class="alloc-col">
               <div class="panel">
@@ -386,6 +410,7 @@ export function AllocationPage({ hidden, now }: { hidden: boolean; now: Date }) 
               </div>
             </div>
             <div class="alloc-col">
+              <SummaryPanel view={view} hidden={hidden} />
               {view.gaps.length > 0 && <GapsPanel view={view} onError={setMessage} onApplied={(text) => { setNotice(text); loaded.reload(); invalidateData(); }} />}
               {view.attention.length > 0 && (
                 <div class="panel">
