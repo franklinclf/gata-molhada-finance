@@ -1516,3 +1516,5 @@ input[type='checkbox']:indeterminate::before { transform: scale(1); clip-path: p
   .pos-cols .bal-pct, .pos-cols .pos-status { display: none; }
   .pos-row .select, .pos-class-head > span.muted { grid-column: 1 / -1; }
 }
+.rows.alloc-summary { gap: 6px; }
+.rows.alloc-summary li > .grow.muted { flex: 1; }
