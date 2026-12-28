@@ -10,14 +10,16 @@ export function foreignMoney(cents: number, currency: string): string {
   }
 }
 
+/** The minus sign of every amount on screen: the typographic minus (U+2212), the one the pages that write a sign by hand already use. */
+export const MINUS = '\u2212';
+/** Intl writes a hyphen for negatives; amounts use MINUS instead, so the app never mixes two glyphs. */
+const withMinus = (text: string): string => text.replace('-', MINUS);
+
 export function brl(cents: number, hidden = false): string {
-  return hidden ? MASK : BRL.format(cents / 100);
+  return hidden ? MASK : withMinus(BRL.format(cents / 100));
 }
 
-/** The minus sign brl() prints, so a signed amount never mixes two glyphs. */
-const MINUS = BRL.formatToParts(-1).find((part) => part.type === 'minusSign')?.value ?? '-';
-
-/** An amount with its sign always shown: "+R$ 12,00", "-R$ 12,00" (same minus as brl()), "R$ 0,00" for zero. */
+/** An amount with its sign always shown: "+R$ 12,00", "−R$ 12,00" (same minus as brl()), "R$ 0,00" for zero. */
 export function signedBrl(cents: number, hidden = false): string {
   const sign = cents > 0 ? '+' : cents < 0 ? MINUS : '';
   return `${sign}${brl(Math.abs(cents), hidden)}`;
@@ -47,7 +49,7 @@ const BRL_WHOLE = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 
 export function brlCompact(cents: number, hidden = false): string {
   if (hidden) return '••••';
   const reais = cents / 100;
-  return (Math.abs(Math.round(reais)) < 1000 ? BRL_WHOLE : BRL_COMPACT).format(reais);
+  return withMinus((Math.abs(Math.round(reais)) < 1000 ? BRL_WHOLE : BRL_COMPACT).format(reais));
 }
 
 /** brlCompact without the "R$", for a bar so thin that the currency would cut the figure ("3,7 mil"). */
@@ -59,8 +61,8 @@ export function numCompact(cents: number, hidden = false): string {
 export function brlShort(cents: number, hidden = false): string {
   if (hidden) return '••••';
   const reais = cents / 100;
-  if (Math.abs(reais) >= 1000) return `${(reais / 1000).toFixed(1).replace('.', ',')} mil`;
-  return String(Math.round(reais));
+  if (Math.abs(reais) >= 1000) return withMinus(`${(reais / 1000).toFixed(1).replace('.', ',')} mil`);
+  return withMinus(String(Math.round(reais)));
 }
 
 /**
@@ -69,7 +71,7 @@ export function brlShort(cents: number, hidden = false): string {
  * ("12.50") and a dot followed by exactly 3 digits is a thousands mark ("1.234"). Anything else is rejected.
  */
 export function parseBrl(text: string, options: { allowZero?: boolean; allowNegative?: boolean } = {}): number | null {
-  let clean = text.trim().replace(/^(-?)\s*R\$\s*/, '$1').replace(/\s+/g, '');
+  let clean = text.trim().replace(/^\u2212/, '-').replace(/^(-?)\s*R\$\s*/, '$1').replace(/\s+/g, '');
   const negative = clean.startsWith('-');
   if (negative) clean = clean.slice(1);
   let normalized: string;

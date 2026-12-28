@@ -10,7 +10,7 @@ test('brlCompact writes whole reais under a thousand and keeps one decimal only 
   assert.equal(plain(brlCompact(50_032)), 'R$ 500');
   assert.equal(plain(brlCompact(92_080)), 'R$ 921');
   assert.equal(plain(brlCompact(190_000)), 'R$ 1,9 mil');
-  assert.equal(plain(brlCompact(-43_780)), '-R$ 438');
+  assert.equal(plain(brlCompact(-43_780)), '\u2212R$ 438');
 });
 
 test('numCompact is the same figure without the currency', () => {

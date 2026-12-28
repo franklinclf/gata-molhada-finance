@@ -83,7 +83,7 @@ test('axis labels are short: thousands as "mil", millions as "mi", and masked wh
   assert.equal(plain(95000), 'R$ 950');
   assert.equal(plain(1_234_500), 'R$ 12,3 mil');
   assert.equal(plain(125_000_000), 'R$ 1,3 mi');
-  assert.equal(plain(-150_000), '-R$ 1,5 mil');
+  assert.equal(plain(-150_000), '\u2212R$ 1,5 mil');
   assert.equal(brlCompact(1_234_500, true), '••••');
 });
 
