@@ -1,6 +1,7 @@
 import { useState } from 'preact/hooks';
 import { api, MANUAL_KINDS } from '../api.ts';
 import { parseBrl } from '../format.ts';
+import { Info } from '../Info.tsx';
 import { invalidateData } from '../invalidate.ts';
 import { Select } from '../Select.tsx';
 
@@ -49,21 +50,21 @@ export function ManualInvestmentForm({ institutions, today, onDone }: { institut
         {coded ? (
           <label class="field">
             <span class="muted fine">Código</span>
-            <input aria-label="Código do ativo" placeholder="ABCD3" value={code} onInput={(e) => setCode((e.currentTarget as HTMLInputElement).value.toUpperCase())} />
+            <input aria-label="Código do ativo" placeholder="Ex.: ABCD3" value={code} onInput={(e) => setCode((e.currentTarget as HTMLInputElement).value.toUpperCase())} />
           </label>
         ) : (
-          <label class="field grow">
+          <label class="field">
             <span class="muted fine">Nome</span>
-            <input aria-label="Nome do título" placeholder="Tesouro IPCA+ 2035" value={name} onInput={(e) => setName((e.currentTarget as HTMLInputElement).value)} />
+            <input aria-label="Nome do título" placeholder="Ex.: Tesouro IPCA+ 2035" value={name} onInput={(e) => setName((e.currentTarget as HTMLInputElement).value)} />
           </label>
         )}
         <label class="field">
           <span class="muted fine">{coded ? 'Quantidade' : 'Quantidade (opcional)'}</span>
-          <input aria-label="Quantidade" inputMode="decimal" placeholder={coded ? '10' : '—'} value={quantity} onInput={(e) => setQuantity((e.currentTarget as HTMLInputElement).value)} />
+          <input aria-label="Quantidade" inputMode="decimal" placeholder={coded ? 'Ex.: 10' : '—'} value={quantity} onInput={(e) => setQuantity((e.currentTarget as HTMLInputElement).value)} />
         </label>
         <label class="field">
           <span class="muted fine">Valor total (R$)</span>
-          <input aria-label="Valor total" inputMode="decimal" placeholder="1.000,00" value={amount} onInput={(e) => setAmount((e.currentTarget as HTMLInputElement).value)} />
+          <input aria-label="Valor total" inputMode="decimal" placeholder="0,00" value={amount} onInput={(e) => setAmount((e.currentTarget as HTMLInputElement).value)} />
         </label>
         <label class="field">
           <span class="muted fine">Data da compra</span>
@@ -82,7 +83,8 @@ export function ManualInvestmentForm({ institutions, today, onDone }: { institut
       </div>
       {error && <div class="error">{error}</div>}
       <div class="loan-actions">
-        <span class="muted fine grow">Conta na carteira até a fonte mostrar a posição de verdade, depois sai sozinho.</span>
+        <Info tip="Conta na carteira até a fonte mostrar a posição de verdade, depois sai sozinho." />
+        <span class="grow" />
         <button class="link" onClick={onDone}>Cancelar</button>
         <button class="primary" disabled={!ready || busy} onClick={() => void save()}>Lançar</button>
       </div>

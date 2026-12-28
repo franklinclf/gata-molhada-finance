@@ -1239,6 +1239,15 @@ input[type='checkbox']:indeterminate::before { transform: scale(1); clip-path: p
 .chart-grid > .panel { margin: 0; }
 .alloc { display: flex; gap: 18px; align-items: center; flex-wrap: wrap; }
 .alloc .rows { flex: 1 1 220px; min-width: 0; }
+/* Alocação: a small ring beside a legend that gets the rest of the width, both starting at the top. */
+.alloc.alloc-legend { gap: 14px; align-items: flex-start; }
+.alloc.alloc-legend .rows { flex: 1 1 200px; }
+.alloc.alloc-legend .rows li { gap: 8px; }
+/* Resultado por posição: one line per name, the full name is in the tip of the row. */
+.result-bars .hbar-label { white-space: nowrap; }
+/* Carteira: the range of the scale is not a date, so the axis row keeps the two dates only. */
+.carteira-chart .compare-axis > :nth-child(2) { display: none; }
+.due-meta { white-space: nowrap; }
 
 .cost-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr)); column-gap: 28px; }
 .chart-legend .dot { display: inline-block; width: 10px; height: 10px; margin: 0 5px 0 12px; vertical-align: -1px; }
@@ -1783,7 +1792,6 @@ input[type='checkbox']:indeterminate::before { transform: scale(1); clip-path: p
 
 /* Positions table of the investments page. */
 .pcols { margin-bottom: 8px; }
-.ptable-wrap { overflow: auto; max-height: 100%; }
 .ptable { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 13px; font-variant-numeric: tabular-nums; }
 .ptable th, .ptable td { padding: 7px 10px; white-space: nowrap; text-align: right; border-bottom: 1px solid var(--track); }
 .ptable tr.phead th { position: sticky; top: 0; z-index: 2; background: var(--card); font-weight: 500; color: var(--muted); font-size: 12px; }
@@ -1810,16 +1818,23 @@ input[type='checkbox']:indeterminate::before { transform: scale(1); clip-path: p
 .pmove.bad { color: var(--bad); background: color-mix(in srgb, var(--bad) 13%, transparent); }
 .pmove.flat { color: var(--muted); background: color-mix(in srgb, var(--text) 6%, transparent); }
 .pedit td { text-align: left; background: var(--card-2); white-space: normal; }
+/* The sticky first column (ScrollX) paints the card color: group rows and the cost editor keep their own. */
+.scroll-x.sticky-first .ptable tr.pgroup th:first-child, .scroll-x.sticky-first .ptable tr.pedit td:first-child { background: var(--card-2); }
+.popts-gap { display: inline-block; width: 28px; height: 28px; vertical-align: middle; }
 @media (max-width: 680px) {
-  .ptable .pname-box { min-width: 120px; max-width: 140px; }
-  .ptable .pname { position: sticky; left: 0; z-index: 1; background: var(--card); }
+  .ptable .pname-box { min-width: 100px; max-width: 112px; }
+  .ptable th, .ptable td { padding: 7px 8px; }
   .ptable tr.phead .pname { z-index: 3; }
-  .pgroup-facts { margin-left: 0; gap: 2px 12px; font-size: 12px; }
+  /* One line per group: the name, then the total and the return. The rest is in the tip of the facts. */
+  .pgroup-btn { flex-wrap: nowrap; gap: 8px; }
+  .pgroup-btn > strong { flex: 1 1 0; min-width: 0; }
+  .pgroup-facts { margin-left: auto; flex-wrap: nowrap; gap: 2px 10px; font-size: 12px; flex: none; }
+  .pgroup-facts > span > .muted { display: none; }
 }
 .manual-form { display: flex; flex-direction: column; gap: 10px; padding: 12px; margin-bottom: 10px; background: var(--card-2); border-radius: var(--radius-md); }
-.manual-fields { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px 10px; align-items: end; }
+.manual-fields { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px 10px; align-items: end; }
+@media (max-width: 680px) { .manual-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .manual-fields .field { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
-.manual-fields .field.grow { grid-column: span 2; }
 .manual-fields input, .manual-fields .select { width: 100%; }
 
 /* ---------- ScrollX (ui.tsx): wide tables and toolbars that scroll sideways inside their card ---------- */

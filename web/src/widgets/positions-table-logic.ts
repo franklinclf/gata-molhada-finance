@@ -19,10 +19,12 @@ export const COLUMNS = [
 ] as const;
 export type ColumnKey = (typeof COLUMNS)[number][0];
 export const DEFAULT_COLUMNS: ColumnKey[] = ['q', 'avg', 'px', 'mv', 'ret', 'val', 'pct', 'ideal', 'buy'];
+/** What a phone shows until the owner picks columns: the balance and the result, which are what the owner opens the table for. */
+export const PHONE_COLUMNS: ColumnKey[] = ['val', 'ret'];
 
-/** The columns in the widget's settings (a comma list), in the table's order; unknown keys are dropped. */
-export function columnsOf(saved: string | undefined): ColumnKey[] {
-  if (saved === undefined || saved === '') return DEFAULT_COLUMNS;
+/** The columns in the widget's settings (a comma list), in the table's order; unknown keys are dropped. Nothing saved gives the default of the screen size. */
+export function columnsOf(saved: string | undefined, narrow = false): ColumnKey[] {
+  if (saved === undefined || saved === '') return narrow ? PHONE_COLUMNS : DEFAULT_COLUMNS;
   const keys = new Set(saved.split(','));
   return COLUMNS.map(([key]) => key).filter((key) => keys.has(key));
 }

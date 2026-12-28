@@ -1,7 +1,7 @@
-import { useState } from 'preact/hooks';
+import { useEffect, useState } from 'preact/hooks';
 import type { AllocationView, PositionRow } from '../api.ts';
 import { api } from '../api.ts';
-import { brl, percent } from '../format.ts';
+import { brl, count, percent, plural } from '../format.ts';
 import { useLoad } from '../hooks.ts';
 import { CostForm, EyeIcon, EyeOffIcon, fullDay, IconButton, PencilIcon, signed, tone, useInvestmentActions, useInvestments } from '../invest-parts.tsx';
 import { AlertIcon, ArrowDownIcon, ArrowUpIcon, BanIcon, CheckIcon, ChevronDownIcon, ChevronRightIcon, PauseIcon, PlusIcon, TrashIcon } from '../icons.tsx';
@@ -9,6 +9,7 @@ import { invalidateData } from '../invalidate.ts';
 import { ManualInvestmentForm } from './manual-investment.tsx';
 import { Mark } from '../marks.tsx';
 import { Select } from '../Select.tsx';
+import { ScrollX } from '../ui.tsx';
 import { Widget } from '../Widget.tsx';
 import type { WidgetProps } from './index.ts';
 import { averagePrice, COLUMNS, columnsOf, DEFAULT_COLUMNS, GROUPINGS, groupPositions, planFacts, returnOf, sortPositions, unitPrice, type ColumnKey, type Grouping, type PlanFacts } from './positions-table-logic.ts';
@@ -23,16 +24,36 @@ const TIP: Partial<Record<ColumnKey, string>> = {
   inc: 'Dividendos, JCP e rendimentos que o papel pagou desde que o app tem registros.',
 };
 
+const NARROW = '(max-width: 680px)';
+/** True on a phone-sized screen, where the table shows fewer columns and the group headers only their key figures. */
+function useNarrow(): boolean {
+  const [narrow, setNarrow] = useState(() => window.matchMedia(NARROW).matches);
+  useEffect(() => {
+    const query = window.matchMedia(NARROW);
+    const onChange = () => setNarrow(query.matches);
+    query.addEventListener('change', onChange);
+    return () => query.removeEventListener('change', onChange);
+  }, []);
+  return narrow;
+}
+
+const columnsIcon = { width: 16, height: 16, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-width': 2, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'aria-hidden': true } as const;
+const ColumnsIcon = () => (
+  <svg {...columnsIcon}>
+    <rect x="3" y="4" width="18" height="16" rx="2" />
+    <path d="M9 4v16M15 4v16" />
+  </svg>
+);
+
 const pctText = (fraction: number, digits = 2): string => `${fraction > 0 ? '+' : fraction < 0 ? '−' : ''}${Math.abs(fraction * 100).toFixed(digits).replace('.', ',')}%`;
 
-/** A signed percentage with an arrow, green up and red down. */
+/** A signed percentage, in a green pill up and a red one down. */
 function Move({ value, tip }: { value: number | null; tip?: string }) {
   if (value === null) return <span class="muted">—</span>;
   const cls = value > 0.00005 ? 'good' : value < -0.00005 ? 'bad' : 'flat';
   return (
     <span class={`pmove ${cls}`} data-tip={tip}>
       {pctText(value)}
-      {cls === 'good' ? <ArrowUpIcon /> : cls === 'bad' ? <ArrowDownIcon /> : null}
     </span>
   );
 }
@@ -91,7 +112,8 @@ export function InvPositionsWidget({ now, hidden, config, setConfig }: WidgetPro
       setManualError(e instanceof Error ? e.message : 'Não foi possível salvar.');
     }
   };
-  const columns = columnsOf(config.cols);
+  const narrow = useNarrow();
+  const columns = columnsOf(config.cols, narrow);
   const group: Grouping = GROUPINGS.some(([k]) => k === config.group) ? (config.group as Grouping) : 'kind';
   const sortKey = config.sort && (config.sort === 'name' || COLUMNS.some(([k]) => k === config.sort)) ? config.sort : 'val';
   const dir: 'asc' | 'desc' = config.dir === 'asc' ? 'asc' : 'desc';
@@ -132,9 +154,9 @@ export function InvPositionsWidget({ now, hidden, config, setConfig }: WidgetPro
       error={error ?? actions.error ?? manualError}
       actions={
         <span class="icon-row">
-          <button class={adding ? 'chip with-icon on' : 'chip with-icon'} aria-pressed={adding} onClick={() => setAdding(!adding)} data-tip="Lançar um aporte que as fontes ainda não mostram"><PlusIcon />Aporte</button>
+          <button type="button" class={adding ? 'icon-btn sm on' : 'icon-btn sm'} aria-label="Lançar aporte" aria-pressed={adding} onClick={() => setAdding(!adding)} data-tip="Lançar um aporte que as fontes ainda não mostram"><PlusIcon /></button>
           <Select ariaLabel="Agrupar por" value={group} options={GROUPINGS.map(([value, label]) => ({ value, label: `Agrupar por ${label.toLowerCase()}`, short: label }))} onChange={(next) => save({ group: next })} />
-          <button class={picking ? 'chip on' : 'chip'} aria-pressed={picking} onClick={() => setPicking(!picking)}>Colunas</button>
+          <button type="button" class={picking ? 'icon-btn sm on' : 'icon-btn sm'} aria-label="Colunas" aria-pressed={picking} onClick={() => setPicking(!picking)} data-tip="Escolher as colunas"><ColumnsIcon /></button>
         </span>
       }
     >
@@ -149,12 +171,14 @@ export function InvPositionsWidget({ now, hidden, config, setConfig }: WidgetPro
               {columns.join(',') !== DEFAULT_COLUMNS.join(',') && <button class="link" onClick={() => save({ cols: '' })}>Padrão</button>}
             </div>
           )}
-          <div class="table-scroll ptable-wrap">
+          <ScrollX stickyFirst minWidth={narrow ? 0 : 560}>
             <table class="ptable">
               {group === 'none' && <thead>{headRow}</thead>}
               {groups.map((g) => {
                 const open = !closed.has(g.key);
                 const ret = g.cost > 0 ? g.result / g.cost : null;
+                // On a phone the header keeps the name, the total and the return; the rest is in its tip.
+                const summary = [`${count(g.positions.length)} ${plural(g.positions.length, 'ativo', 'ativos')}`, g.income > 0 ? `Proventos ${brl(g.income, hidden)}` : null, `${percent(total > 0 ? g.value / total : 0)} da carteira${g.ideal !== null && total > 0 ? ` (ideal ${percent(g.ideal / total)})` : ''}`].filter(Boolean).join('\n');
                 return (
                   <tbody key={g.key}>
                     {group !== 'none' && (
@@ -163,12 +187,12 @@ export function InvPositionsWidget({ now, hidden, config, setConfig }: WidgetPro
                           <button class="pgroup-btn" aria-expanded={open} onClick={() => { const next = new Set(closed); if (open) next.add(g.key); else next.delete(g.key); setClosed(next); }}>
                             <span class="c-chevron" aria-hidden="true">{open ? <ChevronDownIcon /> : <ChevronRightIcon />}</span>
                             <strong class="clip">{g.label}</strong>
-                            <span class="pgroup-facts">
-                              <span><span class="muted">Ativos</span> {g.positions.length}</span>
+                            <span class="pgroup-facts" data-tip={narrow ? summary : undefined}>
+                              {!narrow && <span><span class="muted">Ativos</span> {count(g.positions.length)}</span>}
                               <span><span class="muted">Total</span> <strong>{brl(g.value, hidden)}</strong></span>
                               {ret !== null && <span><span class="muted">Rentabilidade</span> <Move value={ret} /></span>}
-                              {g.income > 0 && <span><span class="muted">Proventos</span> {brl(g.income, hidden)}</span>}
-                              <span><span class="muted">% carteira</span> {percent(total > 0 ? g.value / total : 0)}{g.ideal !== null && total > 0 && <span class="muted"> / {percent(g.ideal / total)}</span>}</span>
+                              {!narrow && g.income > 0 && <span><span class="muted">Proventos</span> {brl(g.income, hidden)}</span>}
+                              {!narrow && <span><span class="muted">% carteira</span> {percent(total > 0 ? g.value / total : 0)}{g.ideal !== null && total > 0 && <span class="muted"> / {percent(g.ideal / total)}</span>}</span>}
                             </span>
                           </button>
                         </th>
@@ -196,11 +220,13 @@ export function InvPositionsWidget({ now, hidden, config, setConfig }: WidgetPro
                                 <IconButton label="Apagar este aporte" onClick={() => window.confirm(`Apagar o aporte manual de ${p.name}?`) && void manualAction(() => api.removeManualInvestment(p.id.slice('manual:'.length)))}><TrashIcon /></IconButton>
                               </>
                             )}
-                            {p.manualSince === null && !p.liquid && p.costFrom !== 'source' && (
+                            {p.manualSince === null && !p.liquid && (p.costFrom !== 'source' ? (
                               <IconButton label={p.costFrom === 'owner' || p.costFrom === 'estimate' ? 'Corrigir custo' : 'Informar custo'} disabled={actions.busy} onClick={() => setEditing(editing === p.id ? null : p.id)}>
                                 <PencilIcon />
                               </IconButton>
-                            )}
+                            ) : (
+                              <span class="popts-gap" aria-hidden="true" />
+                            ))}
                             {p.manualSince === null && !p.liquid && (
                               <IconButton label="Ocultar da carteira" disabled={actions.busy} onClick={() => void actions.setHidden([p.id], true)}>
                                 <EyeOffIcon />
@@ -222,7 +248,7 @@ export function InvPositionsWidget({ now, hidden, config, setConfig }: WidgetPro
                 );
               })}
             </table>
-          </div>
+          </ScrollX>
           {data.positions.length === 0 && <div class="muted">Nenhuma posição.</div>}
           {hiddenList.length > 0 && (
             <div class="pos-filters">
