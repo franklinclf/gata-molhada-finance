@@ -4,10 +4,13 @@ import { MonthGrid } from './MonthGrid.tsx';
 import { activePreset, coverage, dayBounds, daysInMonth, FIRST_YEAR, isWholeYear, pickMonth, rangeLabel, RANGE_PRESETS, type Range, withDay, yearRange } from './month-range.ts';
 import { shiftRange } from './range.ts';
 import { Popover } from './Popover.tsx';
+import { Info } from './Info.tsx';
+
+const PERIOD_TIP = 'Clique em um mês; um segundo clique amplia o período até ele. O número do ano escolhe o ano inteiro. Com meses escolhidos, aparece a escolha do dia inicial e final.';
 
 /**
  * The day inside the chosen months, one side at a time (De / Até) as a small 7 column grid of 1..31 limited to the real length of the
- * month. Off until a month is chosen; a click applies at once.
+ * month. It shows only while a month is chosen; a click applies at once.
  */
 function DayPicker({ range, today, onChange }: { range: Range; today: string; onChange: (range: Range) => void }) {
   const [side, setSide] = useState<'from' | 'to'>('from');
@@ -16,8 +19,9 @@ function DayPicker({ range, today, onChange }: { range: Range; today: string; on
   const current = bounds ? Number((side === 'from' ? range.from! : range.to!).slice(8, 10)) : null;
   const length = bounds ? daysInMonth((side === 'from' ? range.from! : range.to!).slice(0, 7)) : 31;
   const text = (r: 'from' | 'to') => (range[r] ? range[r]!.slice(8, 10) : '--');
+  if (!sides.from && !sides.to) return null;
   return (
-    <div class={bounds ? 'day-picker' : 'day-picker off'}>
+    <div class="day-picker">
       <div class="seg" role="group" aria-label="Dia do período">
         {(['from', 'to'] as const).map((r) => (
           <button key={r} type="button" class={side === r ? 'tab on' : 'tab'} aria-pressed={side === r} disabled={!sides[r]} onClick={() => setSide(r)}>
@@ -57,6 +61,9 @@ function DatePanel({ range, today, maxYear, onChange, close }: { range: Range; t
             {p.label}
           </button>
         ))}
+        <span class="presets-info">
+          <Info tip={PERIOD_TIP} label="Como escolher o período" />
+        </span>
       </div>
       <MonthGrid
         year={year}
@@ -76,7 +83,7 @@ function DatePanel({ range, today, maxYear, onChange, close }: { range: Range; t
           if (next.anchor === null) close();
         }}
       />
-      <div class="muted pick-hint">{anchor ? 'Clique em outro mês para incluir os meses até ele.' : 'Clique em um mês; um segundo clique amplia o período.'}</div>
+      {anchor && <div class="muted pick-hint">Clique em outro mês para incluir os meses até ele.</div>}
       <DayPicker range={range} today={today} onChange={onChange} />
     </div>
   );

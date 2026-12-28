@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { api, type ExplorerResult } from '../api.ts';
-import { brl, monthName } from '../format.ts';
+import { brl, count, monthName, plural } from '../format.ts';
 import { accountLabel } from '../names.ts';
 import { useLoad } from '../hooks.ts';
 import { ManualForm } from '../ManualForm.tsx';
@@ -16,6 +16,7 @@ import { patchParams, type Route } from '../router.ts';
 import { Checkbox } from '../Checkbox.tsx';
 import { boxState } from '../checkbox.ts';
 import { CategorySelect } from '../CategorySelect.tsx';
+import { EyeOffIcon, PlusIcon, UndoIcon } from '../icons.tsx';
 import { CheckList, Go, Loading, Section, STATE_LABEL, Switch, TxRow } from '../ui.tsx';
 import { BILL_TIP, billPaymentNote, countNote, ESTIMATED_TIP, estimatedNote, INTERNAL_TIP, internalNote, tileSums } from './page-logic.ts';
 
@@ -42,6 +43,37 @@ const Icon = ({ children }: { children: preact.ComponentChildren }) => (
   <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
     {children}
   </svg>
+);
+
+const TagIcon = () => (
+  <Icon>
+    <path d="M20.6 13.4l-7.2 7.2a2 2 0 0 1-2.8 0L3 13V3h10l7.6 7.6a2 2 0 0 1 0 2.8Z" />
+    <path d="M7.5 7.5h.01" />
+  </Icon>
+);
+const StatusIcon = () => (
+  <Icon>
+    <circle cx="12" cy="12" r="9" />
+    <path d="M8 12l3 3 5-6" />
+  </Icon>
+);
+const CardIcon = () => (
+  <Icon>
+    <rect x="3" y="5" width="18" height="14" rx="2.5" />
+    <path d="M3 10h18M7 15h3" />
+  </Icon>
+);
+const MoreIcon = () => (
+  <Icon>
+    <path d="M5 12h.01M12 12h.01M19 12h.01" stroke-width="3" />
+  </Icon>
+);
+const FilterIcon = () => (
+  <Icon>
+    <path d="M4 7h10M18 7h2M4 17h2M10 17h10" />
+    <circle cx="16" cy="7" r="2" />
+    <circle cx="8" cy="17" r="2" />
+  </Icon>
 );
 
 /** Transaction explorer. Every filter lives in the URL, so a link from a widget opens it already scoped. */
@@ -315,7 +347,9 @@ export function TransactionsPage({ route, now, hidden }: { route: Route; now: Da
           <span class="muted">Fonte</span>
           <CheckList options={(data?.facets.sources ?? []).map((f) => ({ value: f.name, label: SOURCE_LABEL[f.name] ?? f.name, count: f.count }))} selected={sources} onChange={(v) => set({ source: v })} searchable={false} clearable={false} />
         </div>
-        <div class="switches">
+        <div class="ffield">
+          <span class="muted">Opções</span>
+          <div class="switches">
           <Switch label="Só gastos reais" checked={flag('spendingOnly')} onChange={toggleFlag('spendingOnly')} title="Sem pagar fatura, transferir entre contas ou investir" />
           <Switch label="Só investimentos" checked={flag('investmentsOnly')} onChange={toggleFlag('investmentsOnly')} title="Aportes, resgates, compras e vendas de papéis e rendimentos" />
           <Switch label="Incluir datas futuras" checked={flag('future')} onChange={toggleFlag('future')} title="Mostra parcelas previstas" />
@@ -326,6 +360,7 @@ export function TransactionsPage({ route, now, hidden }: { route: Route; now: Da
             onChange={(on) => set({ state: [...states.filter((s) => !HIDDEN_STATES.includes(s)), ...(on ? HIDDEN_STATES : [])] })}
             title="Ignoradas por você e pendentes que o banco não mostra mais"
           />
+          </div>
         </div>
         <div class="ffield">
           <span class="muted">Mais filtros</span>
@@ -375,21 +410,29 @@ export function TransactionsPage({ route, now, hidden }: { route: Route; now: Da
   const some = picked.length > 0;
   const bulkBar = (
     <div class="bulk-bar" role="toolbar" aria-label="Ações nas selecionadas">
+      <button type="button" class="icon-btn bulk-exit" aria-label="Sair da seleção" data-tip="Sair da seleção (Esc)" onClick={leave}>
+        <Icon>
+          <path d="M6 6l12 12M18 6L6 18" />
+        </Icon>
+      </button>
       <Checkbox state={boxState(picked.length, pickable.length)} label="Selecionar todas as carregadas" onChange={(on) => setPicked(on ? order : [])} />
-      <span class="bulk-count" data-tip={data && data.total > rows.length ? `${rows.length} de ${data.total} no filtro; role a lista para carregar mais.` : undefined}>
-        {picked.length} selecionada{picked.length === 1 ? '' : 's'}
+      <span class="bulk-count" aria-label={`${picked.length} ${plural(picked.length, 'selecionada', 'selecionadas')}`} data-tip={data && data.total > rows.length ? `${count(rows.length)} de ${count(data.total)} no filtro; role a lista para carregar mais.` : undefined}>
+        {count(picked.length)}
+        <span class="bulk-word"> {plural(picked.length, 'selecionada', 'selecionadas')}</span>
       </span>
       {picked.length < pickable.length && (
         <button type="button" class="link bulk-all" onClick={() => setPicked(order)}>
-          Todas as {pickable.length}
+          Todas as {count(pickable.length)} carregadas
         </button>
       )}
       <span class="grow" />
-      <CategorySelect class="bulk-select" ariaLabel="Categoria das selecionadas" placeholder="Categoria" value="" onChange={(category) => category !== '' && some && void bulk({ category })} />
+      <CategorySelect class="bulk-select" ariaLabel="Categoria das selecionadas" placeholder="Categoria" icon={<TagIcon />} tip="Mudar a categoria" disabled={!some} value="" onChange={(category) => category !== '' && some && void bulk({ category })} />
       <Select
         class="bulk-select"
         ariaLabel="Status das selecionadas"
         placeholder="Status"
+        icon={<StatusIcon />}
+        tip="Mudar o status"
         value=""
         disabled={!some}
         options={[{ value: 'posted', label: 'Marcar lançadas' }, { value: 'pending', label: 'Marcar pendentes' }, { value: 'source', label: 'Status como a fonte diz' }]}
@@ -399,25 +442,42 @@ export function TransactionsPage({ route, now, hidden }: { route: Route; now: Da
         class="bulk-select"
         ariaLabel="Mover as selecionadas para a fatura"
         placeholder="Fatura"
+        icon={<CardIcon />}
+        tip="Mover para uma fatura"
         value=""
         disabled={!some}
         options={[{ value: 'auto', label: 'Voltar ao automático' }, ...(cards.data?.cycles ?? []).map((c) => ({ value: c, label: `Fatura com venc. ${monthName(c)}` }))]}
         onChange={(value) => value !== '' && void bulk({ cycleKey: value === 'auto' ? null : value })}
       />
-      <button type="button" class="chip" disabled={!some} onClick={() => (picked.length <= 20 || window.confirm(`Ignorar ${picked.length} transações? Elas saem dos totais até você restaurar.`)) && void bulk({ ignored: true })}>
-        Ignorar
+      <button type="button" class="chip with-icon" aria-label="Ignorar" data-tip="Ignorar: sai dos totais até você restaurar" disabled={!some} onClick={() => (picked.length <= 20 || window.confirm(`Ignorar ${count(picked.length)} transações? Elas saem dos totais até você restaurar.`)) && void bulk({ ignored: true })}>
+        <EyeOffIcon />
+        <span class="bulk-label">Ignorar</span>
       </button>
-      <button type="button" class="chip" disabled={!some} onClick={() => void bulk({ ignored: false })}>
-        Restaurar
+      <button type="button" class="chip with-icon" aria-label="Restaurar" data-tip="Restaurar: volta aos totais" disabled={!some} onClick={() => void bulk({ ignored: false })}>
+        <UndoIcon />
+        <span class="bulk-label">Restaurar</span>
       </button>
-      <Popover menu align="right" class="chip" label="Mais ações" trigger="Mais">
+      <Popover
+        menu
+        align="right"
+        class="chip with-icon"
+        label="Mais ações"
+        trigger={
+          <>
+            <MoreIcon />
+            <span class="bulk-label">Mais</span>
+          </>
+        }
+      >
         {(close) => (
           <div class="menu" role="menu" aria-label="Mais ações">
             <button type="button" role="menuitemcheckbox" aria-checked={similar} class={similar ? 'menu-item on' : 'menu-item'} onClick={() => setSimilar(!similar)}>
               Valer também para as de mesma descrição
-              <svg class="menu-check" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <path d="M3 8.5l3.2 3L13 4.5" />
-              </svg>
+              <span class="menu-box" aria-hidden="true">
+                <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M3 8.5l3.2 3L13 4.5" />
+                </svg>
+              </span>
             </button>
             <button
               type="button"
@@ -431,26 +491,9 @@ export function TransactionsPage({ route, now, hidden }: { route: Route; now: Da
             >
               Voltar à categoria da fonte
             </button>
-            <button
-              type="button"
-              role="menuitem"
-              class="menu-item"
-              disabled={!some}
-              onClick={() => {
-                close();
-                setPicked([]);
-              }}
-            >
-              Limpar seleção
-            </button>
           </div>
         )}
       </Popover>
-      <button type="button" class="icon-btn bulk-exit" aria-label="Sair da seleção" data-tip="Sair da seleção (Esc)" onClick={leave}>
-        <Icon>
-          <path d="M6 6l12 12M18 6L6 18" />
-        </Icon>
-      </button>
     </div>
   );
   return (
@@ -476,11 +519,12 @@ export function TransactionsPage({ route, now, hidden }: { route: Route; now: Da
       </div>
       <div class="searchbar">
         <input class="search grow" placeholder="Buscar por descrição, categoria ou valor" value={text} onInput={(e) => setText((e.currentTarget as HTMLInputElement).value)} />
-        <button class={active.length > 0 ? 'chip on filter-toggle' : 'chip filter-toggle'} onClick={() => setSheet(true)}>
-          Filtros{active.length > 0 ? ` (${active.length})` : ''}
+        <button type="button" class={active.length > 0 ? 'icon-btn on filter-toggle' : 'icon-btn filter-toggle'} aria-label="Filtros" data-tip={active.length > 0 ? `Filtros (${active.length} ativos)` : 'Filtros'} onClick={() => setSheet(true)}>
+          <FilterIcon />
+          {active.length > 0 && <span class="icon-count">{active.length}</span>}
         </button>
-        <button class="chip" onClick={() => setAdding(!adding)}>
-          + Nova
+        <button type="button" class={adding ? 'icon-btn on' : 'icon-btn'} aria-label="Nova transação" aria-pressed={adding} data-tip="Nova transação" onClick={() => setAdding(!adding)}>
+          <PlusIcon />
         </button>
       </div>
 
@@ -510,12 +554,17 @@ export function TransactionsPage({ route, now, hidden }: { route: Route; now: Da
               <>
               <div class="summary">
                 <div>
-                  <span class="muted">Transações</span>
-                  <strong>{data.total}</strong>
-                  {countNote(data.total, data.sums.count) && <span class="muted tile-note">{countNote(data.total, data.sums.count)}</span>}
+                  <span class="muted tile-label">
+                    Transações
+                    {countNote(data.total, data.sums.count) && <Info tip={countNote(data.total, data.sums.count)!} label="Sobre a contagem" />}
+                  </span>
+                  <strong>{count(data.total)}</strong>
                 </div>
                 <div>
-                  <span class="muted">Entradas</span>
+                  <span class="muted tile-label">
+                    Entradas
+                    {resultNote && <Info tip={`${resultNote} ${byBill ? BILL_TIP : INTERNAL_TIP}`} label="Sobre as entradas" />}
+                  </span>
                   <strong class="good-text">{brl(sums.income, hidden)}</strong>
                 </div>
                 <div>
@@ -535,7 +584,7 @@ export function TransactionsPage({ route, now, hidden }: { route: Route; now: Da
               </div>
               <div class={picking ? 'list-head picking' : 'list-head'}>
               <div class="list-bar">
-                <span class="muted">{rows.length < data.total ? `${rows.length} de ${data.total}` : `${data.total}`} {data.total === 1 ? 'transação' : 'transações'}</span>
+                <span class="muted">{rows.length < data.total ? `${count(rows.length)} de ${count(data.total)}` : count(data.total)} {plural(data.total, 'transação', 'transações')}</span>
                 <span class="grow" />
                 <Popover
                   menu
@@ -596,7 +645,7 @@ export function TransactionsPage({ route, now, hidden }: { route: Route; now: Da
                 </div>
               ) : (
                 <ul
-                  class="rows tall tx-list panel"
+                  class={picking ? 'rows tall tx-list panel picking' : 'rows tall tx-list panel'}
                   onKeyDown={onListKey}
                   onPointerOver={(e) => (hovered.current = (e.target as HTMLElement).closest<HTMLElement>('li.tx')?.dataset.id ?? null)}
                   onPointerLeave={() => (hovered.current = null)}
@@ -625,7 +674,7 @@ export function TransactionsPage({ route, now, hidden }: { route: Route; now: Da
             <div class="row-head">
               <h2>Filtros</h2>
               <button class="primary" onClick={() => setSheet(false)}>
-                Ver {data?.total ?? ''} resultados
+                Ver {data ? count(data.total) : ''} {data ? plural(data.total, 'resultado', 'resultados') : 'resultados'}
               </button>
             </div>
             {panel}

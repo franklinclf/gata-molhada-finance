@@ -3,6 +3,7 @@ import { localDay, monthName } from './format.ts';
 import { MonthGrid } from './MonthGrid.tsx';
 import { FIRST_YEAR } from './month-range.ts';
 import { Popover } from './Popover.tsx';
+import { Info } from './Info.tsx';
 
 /** Card bill (`cycle` param: `open` or the due month YYYY-MM) as a month grid; months with no bill known are dimmed, not blocked. */
 export function CycleSelect({ value, cycles, now, onChange }: { value: string | null; cycles: readonly string[]; now: Date; onChange: (value: string | null) => void }) {
@@ -27,8 +28,10 @@ function CyclePanel({ value, cycles, today, maxYear, onChange }: { value: string
         <button type="button" class={value === null ? 'chip on' : 'chip'} onClick={() => onChange(null)}>
           Qualquer
         </button>
+        <span class="presets-info">
+          <Info tip="Escolha o mês do vencimento da fatura. Meses sem fatura conhecida aparecem mais claros." label="Sobre a fatura" />
+        </span>
       </div>
-      <div class="muted pick-hint">Mês do vencimento da fatura.</div>
       <MonthGrid year={year} onNavigate={setYear} maxYear={maxYear} cell={(key) => ({ state: value === key ? 'full' : 'none', dim: !cycles.includes(key) && value !== key })} onPick={onChange} />
     </div>
   );

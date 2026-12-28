@@ -1,6 +1,7 @@
+import type { ComponentChildren } from 'preact';
 import { createPortal } from 'preact/compat';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
-import { SparkIcon } from './icons.tsx';
+import { SparkIcon, XIcon } from './icons.tsx';
 import { canCreate, enterChoice, filterOptions, step, toRows, type Option } from './select-model.ts';
 
 export type { Option } from './select-model.ts';
@@ -21,6 +22,11 @@ interface Props {
   emptyLabel?: string;
   disabled?: boolean;
   class?: string;
+  /** A symbol before the value, for a control that works as a toolbar button; with it, `tip` names the button on hover and long press. */
+  icon?: ComponentChildren;
+  tip?: string;
+  /** The value to mark with a check in the list when the button itself shows something else (a placeholder). */
+  current?: string;
 }
 
 const PANEL_MAX = 340;
@@ -30,10 +36,12 @@ const PANEL_MAX = 340;
  * keyboard use (arrows, Enter, Esc, type to search) and, when asked, a way to create a new option. On a phone it opens
  * as a sheet from the bottom.
  */
-export function Select({ value, onChange, options, placeholder = 'Escolher', ariaLabel, searchable, creatable = false, createNoun, emptyLabel, disabled = false, class: className }: Props) {
+export function Select({ value, onChange, options, placeholder = 'Escolher', ariaLabel, searchable, creatable = false, createNoun, emptyLabel, disabled = false, class: className, icon, tip, current: marked }: Props) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
   const [at, setAt] = useState(0);
+  // The highlight shows only once the pointer or the keys have moved it, so the first row does not look chosen.
+  const [moved, setMoved] = useState(false);
   const [place, setPlace] = useState<{ top?: number; bottom?: number; left: number; width: number }>({ left: 0, width: 240 });
   const trigger = useRef<HTMLButtonElement>(null);
   const search = useRef<HTMLInputElement>(null);
@@ -46,6 +54,8 @@ export function Select({ value, onChange, options, placeholder = 'Escolher', ari
   const rows = toRows(shown);
   const count = shown.length + (make ? 1 : 0);
   const current = all.find((o) => o.value === value);
+  const mark = marked ?? value;
+  const hasMark = all.some((o) => o.value === mark);
 
   const close = (refocus = true) => {
     setOpen(false);
@@ -57,6 +67,8 @@ export function Select({ value, onChange, options, placeholder = 'Escolher', ari
     close();
   };
   const pick = (index: number) => {
+    // Nothing looks chosen yet (no key pressed, no letter typed), so Enter has nothing to take.
+    if (!moved && !hasMark && query === '' && (search.current?.value ?? '') === '') return;
     // A key can arrive before the list has redrawn for the last letter typed, so the text in the search box counts, not the old highlight.
     const choice = enterChoice(all, query, search.current?.value ?? query, index, creatable);
     if (choice !== null) choose(choice);
@@ -69,7 +81,8 @@ export function Select({ value, onChange, options, placeholder = 'Escolher', ari
     const width = Math.max(box.width, 240);
     const left = Math.max(8, Math.min(box.left, window.innerWidth - width - 8));
     setPlace(below < PANEL_MAX && box.top > below ? { bottom: window.innerHeight - box.top + 4, left, width } : { top: box.bottom + 4, left, width });
-    setAt(Math.max(0, shown.findIndex((o) => o.value === value)));
+    setAt(Math.max(0, shown.findIndex((o) => o.value === mark)));
+    setMoved(false);
     setTimeout(() => (showSearch ? search.current?.focus() : list.current?.focus()), 0);
   }, [open]);
   useEffect(() => setAt(0), [query]);
@@ -84,6 +97,7 @@ export function Select({ value, onChange, options, placeholder = 'Escolher', ari
   }, [open]);
 
   const onKeyDown = (e: KeyboardEvent) => {
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp' || e.key === 'Home' || e.key === 'End') setMoved(true);
     if (e.key === 'ArrowDown') {
       e.preventDefault();
       setAt((a) => step(a, 1, count));
@@ -124,6 +138,7 @@ export function Select({ value, onChange, options, placeholder = 'Escolher', ari
         aria-expanded={open}
         aria-label={ariaLabel}
         disabled={disabled}
+        data-tip={tip}
         onClick={() => setOpen(!open)}
         onKeyDown={(e) => {
           if (!open && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
@@ -132,6 +147,7 @@ export function Select({ value, onChange, options, placeholder = 'Escolher', ari
           }
         }}
       >
+        {icon && <span class="select-icon" aria-hidden="true">{icon}</span>}
         {current?.auto && <span class="select-auto" role="img" aria-label="Escolhido pelo app" data-tip="Escolhido pelo app"><SparkIcon /></span>}
         <span class={current ? 'select-value clip' : 'select-value clip muted'}>{current ? (current.short ?? current.label) : value !== '' ? value : placeholder}</span>
         <span aria-hidden="true" class="select-chevron">▾</span>
@@ -141,6 +157,12 @@ export function Select({ value, onChange, options, placeholder = 'Escolher', ari
           <>
             <div class="select-backdrop" onClick={() => close()} />
             <div class="select-panel" style={{ top: place.top, bottom: place.bottom, left: place.left, width: place.width }} onKeyDown={onKeyDown}>
+              <div class="select-sheet-head">
+                <span class="clip">{ariaLabel ?? placeholder}</span>
+                <button type="button" class="icon-btn sm" aria-label="Fechar" onClick={() => close()}>
+                  <XIcon />
+                </button>
+              </div>
               {showSearch && (
                 <input ref={search} class="select-search" aria-label="Buscar" placeholder={creatable ? 'Buscar ou criar…' : 'Buscar…'} value={query} onInput={(e) => setQuery((e.currentTarget as HTMLInputElement).value)} />
               )}
@@ -155,10 +177,10 @@ export function Select({ value, onChange, options, placeholder = 'Escolher', ari
                   }
                   optionIndex++;
                   const index = optionIndex;
-                  const selected = row.option.value === value;
+                  const selected = hasMark && row.option.value === mark;
                   return (
-                    <li key={`o${row.option.group ?? ''}|${row.option.value}`} role="option" aria-selected={selected} data-active={index === at} class={`select-option${index === at ? ' active' : ''}${row.option.group ? ' nested' : ''}`} onMouseEnter={() => setAt(index)} onClick={() => choose(row.option.value)}>
-                      <span class="select-check" aria-hidden="true">{selected ? '✓' : ''}</span>
+                    <li key={`o${row.option.group ?? ''}|${row.option.value}`} role="option" aria-selected={selected} data-active={index === at} class={`select-option${index === at && (moved || hasMark || query !== '') ? ' active' : ''}${row.option.group ? ' nested' : ''}`} onMouseEnter={() => (setMoved(true), setAt(index))} onClick={() => choose(row.option.value)}>
+                      {hasMark && <span class="select-check" aria-hidden="true">{selected ? '✓' : ''}</span>}
                       <span class="grow clip">{row.option.label}</span>
                       {row.option.hint && <span class="muted">{row.option.hint}</span>}
                     </li>
