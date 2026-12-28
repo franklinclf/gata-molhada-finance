@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { ago, brl, brlCompact, brlShort, cumulative, dayMonth, isStale, localDay, MASK, maskMoney, parseBrl, periodRange } from '../../web/src/format.ts';
+import { ago, brl, brlCompact, brlShort, count, cumulative, dayMonth, isStale, localDay, MASK, maskMoney, parseBrl, periodRange, plural, signedBrl } from '../../web/src/format.ts';
 
 const NOW = new Date('2026-10-27T15:00:00Z');
 
@@ -85,4 +85,29 @@ test('axis labels are short: thousands as "mil", millions as "mi", and masked wh
   assert.equal(plain(125_000_000), 'R$ 1,3 mi');
   assert.equal(plain(-150_000), '-R$ 1,5 mil');
   assert.equal(brlCompact(1_234_500, true), '••••');
+});
+
+test('signedBrl always shows the sign and uses the same minus as brl', () => {
+  const minus = brl(-100).replace(/\d.*$/, '').replace(/R\$\s?$/, '');
+  assert.equal(signedBrl(250_00), `+${brl(250_00)}`);
+  assert.equal(signedBrl(-250_00), `${minus}${brl(250_00)}`);
+  assert.ok(signedBrl(-250_00).startsWith(brl(-250_00).slice(0, 1)), 'same glyph as brl()');
+  assert.equal(signedBrl(0), brl(0));
+  assert.equal(signedBrl(250_00, true), `+${MASK}`);
+  assert.equal(signedBrl(-250_00, true), `${minus}${MASK}`);
+});
+
+test('plural picks the word for a count and count writes the thousands mark', () => {
+  assert.equal(plural(1, 'transação', 'transações'), 'transação');
+  assert.equal(plural(0, 'transação', 'transações'), 'transações');
+  assert.equal(plural(2, 'transação', 'transações'), 'transações');
+  assert.equal(plural(-1, 'dia', 'dias'), 'dia');
+  assert.equal(count(7), '7');
+  assert.equal(count(1234), '1.234');
+  assert.equal(count(1234567), '1.234.567');
+});
+
+test('brlCompact keeps the currency on chart labels, small and large', () => {
+  assert.match(brlCompact(43_800), /^R\$\s?438$/);
+  assert.match(brlCompact(190_000), /^R\$\s?1,9\smil$/);
 });

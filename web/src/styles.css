@@ -73,7 +73,6 @@ h1, h2, h3 { margin: 0; }
 
 .tabs { display: flex; gap: 6px; }
 .tab { background: var(--card-2); border: 0; border-radius: var(--radius-pill); padding: 4px 12px; cursor: pointer; color: var(--muted); }
-.tab.on { background: var(--accent); color: var(--accent-ink); }
 .select { background: var(--card-2); border: 1px solid var(--track); border-radius: var(--radius-pill); padding: 4px 10px; }
 .link { background: none; border: 0; color: var(--accent); cursor: pointer; padding: 0; text-align: left; }
 
@@ -138,7 +137,9 @@ a.go.title { color: inherit; }
 .filters { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
 .seg { display: flex; gap: 4px; }
 .chip { background: var(--card-2); border: 1px solid var(--track); border-radius: var(--radius-pill); padding: 4px 12px; cursor: pointer; list-style: none; white-space: nowrap; }
-.chip.on { border-color: var(--accent); color: var(--accent); }
+/* The one selected look of choice chips and tabs (DateRangePicker, CycleSelect, filters, segments): filled accent with dark text. */
+.chip.on, .tab.on { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+.chip.on strong, .chip.on b, .tab.on strong { color: inherit; }
 summary.chip::-webkit-details-marker { display: none; }
 .multi { position: relative; }
 .popover { position: absolute; z-index: 20; top: calc(100% + 6px); left: 0; width: 300px; max-height: 360px; background: var(--card); border: 1px solid var(--track); border-radius: 16px; padding: 10px; display: flex; flex-direction: column; gap: 8px; box-shadow: var(--shadow-1); }
@@ -605,7 +606,9 @@ body.wide .main { max-width: none; }
 
 .bar-track { gap: 2px; }
 .bar-track .bar-fill { flex: 1; width: auto; min-width: 0; }
-.section-title { font-size: 16px; margin: 10px 0 0; color: var(--muted); }
+/* The two heading levels for content that is not a widget: a card title inside a card or panel, and a section title on the page between cards. */
+.card-title { font-size: 15px; font-weight: 600; line-height: 1.25; margin: 0; color: var(--text); }
+.section-title { font-size: 13px; font-weight: 600; line-height: 1.25; margin: 14px 0 0; color: var(--muted); }
 
 .navlink.dragging { opacity: 0.4; }
 .navlink[draggable=true] { cursor: grab; }
@@ -617,6 +620,9 @@ body.wide .main { max-width: none; }
 .btn:disabled, button.small:disabled { opacity: 0.5; cursor: default; }
 .btn-primary { background: var(--accent); color: var(--accent-ink); border-color: transparent; font-weight: 700; }
 .btn-primary:hover:not(:disabled) { filter: brightness(1.1); }
+/* A disabled primary button or selected tab turns neutral like a disabled secondary button, not a faded lime that reads as another style. */
+.primary:disabled, .btn-primary:disabled, .tab.on:disabled, .chip.on:disabled { background: var(--card-2); border-color: var(--track); color: var(--text); opacity: 0.5; cursor: default; filter: none; }
+.tab.on:disabled { border-color: transparent; }
 .btn-ghost { background: transparent; border-color: transparent; color: var(--accent); }
 .btn-link { background: none; border-color: transparent; color: var(--accent); padding-left: 0; padding-right: 0; }
 .btn-link:hover:not(:disabled) { text-decoration: underline; border-color: transparent; }
@@ -1095,10 +1101,10 @@ input[type='checkbox']:indeterminate::before { transform: scale(1); clip-path: p
 }
 
 /* A text field with no class of its own looks like the others, so a new input follows the design system by default. Classes with more weight (.search, .recat input ...) still win. */
-:where(input:not([type]), input[type='text'], input[type='search'], input[type='number'], input[type='password'], input[type='email'], input[type='url'], textarea) {
+:where(input:not([type]), input[type='text'], input[type='search'], input[type='number'], input[type='password'], input[type='email'], input[type='url'], input[type='date'], input[type='month'], input[type='time'], textarea) {
   background: var(--card-2); border: 1px solid var(--track); border-radius: 10px; padding: 6px 10px; color: inherit; font: inherit;
 }
-:where(input:not([type]), input[type='text'], input[type='search'], input[type='number'], input[type='password'], input[type='email'], input[type='url'], textarea):focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+:where(input:not([type]), input[type='text'], input[type='search'], input[type='number'], input[type='password'], input[type='email'], input[type='url'], input[type='date'], input[type='month'], input[type='time'], textarea):focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 @media (max-width: 640px) { .cost-row .inline-edit > .seg { justify-content: flex-start; } }
 .hbars li.clickable { cursor: pointer; border-radius: 8px; padding: 2px 4px; margin: -2px -4px; transition: opacity 0.12s, background 0.12s; }
 .hbars li.clickable:hover, .hbars li.clickable:focus-visible { background: color-mix(in srgb, var(--text) 6%, transparent); outline: none; }
@@ -1583,3 +1589,17 @@ input[type='checkbox']:indeterminate::before { transform: scale(1); clip-path: p
 .manual-fields .field { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
 .manual-fields .field.grow { grid-column: span 2; }
 .manual-fields input, .manual-fields .select { width: 100%; }
+
+/* ---------- ScrollX (ui.tsx): wide tables and toolbars that scroll sideways inside their card ---------- */
+.scroll-x { position: relative; min-width: 0; max-width: 100%; --sx-bg: var(--card); }
+.scroll-x-body { overflow-x: auto; overscroll-behavior-x: contain; -webkit-overflow-scrolling: touch; scrollbar-width: none; }
+.scroll-x-body::-webkit-scrollbar { display: none; }
+.scroll-x-body > table { min-width: max(100%, var(--sx-min, 0px)); }
+.scroll-x-row .scroll-x-body { display: flex; flex-wrap: nowrap; align-items: center; gap: 8px; }
+.scroll-x-row .scroll-x-body > * { flex: none; }
+/* Right-edge fade while there is more to see; a tap or a drag moves past it. */
+.scroll-x::after { content: ''; position: absolute; top: 0; right: 0; bottom: 0; width: 28px; pointer-events: none; opacity: 0; transition: opacity 0.15s; background: linear-gradient(to right, transparent, var(--sx-bg)); }
+.scroll-x.more::after { opacity: 1; }
+/* First column that stays while the rest scrolls: the first cell of every table row, or any cell marked .sx-sticky. */
+.scroll-x.sticky-first :is(th, td):first-child, .scroll-x .sx-sticky { position: sticky; left: 0; z-index: 1; background: var(--sx-bg); }
+.scroll-x.sticky-first.moved :is(th, td):first-child, .scroll-x.moved .sx-sticky { box-shadow: 8px 0 8px -8px rgb(0 0 0 / 0.5); }

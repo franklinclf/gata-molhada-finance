@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { labelPlan, lineExtent } from './chart-scale.ts';
-import { brl, brlCompact, brlShort, dayMonth } from './format.ts';
+import { brl, brlCompact, dayMonth } from './format.ts';
 
 /** Chart colors come from the palette (--chart-1 is the accent), so slices stay visible on light and dark cards. */
 export const PALETTE = Array.from({ length: 8 }, (_, i) => `var(--chart-${i + 1})`);
@@ -69,11 +69,16 @@ export function StackBar({ parts }: { parts: Array<{ value: number; color: strin
   );
 }
 
+/** The color for a meter that fills up toward a limit (a card limit, a quota): the alert color from 85%, the default before. The caller passes it as `color`; Meter itself never changes it. */
+export function usageColor(fraction: number): string | undefined {
+  return fraction > 0.85 ? 'var(--bad)' : undefined;
+}
+
 export function Meter({ fraction, color = 'var(--accent)', tip }: { fraction: number; color?: string; tip?: string }) {
   const clamped = Math.min(1, Math.max(0, fraction));
   return (
     <div class="meter" data-tip={tip}>
-      <span style={{ width: `${clamped * 100}%`, background: clamped > 0.85 ? 'var(--bad)' : color }} />
+      <span style={{ width: `${clamped * 100}%`, background: color }} />
     </div>
   );
 }
@@ -138,7 +143,7 @@ export function Bars({ data, hidden, selected, onSelect, height = 130, valueOnSe
             aria-pressed={onSelect ? selected === id : undefined}
           >
             {/* A month with nothing keeps the row, so the bars line up, but shows no "0". */}
-            {!paired && <span class="bar-value">{first.value > 0 ? brlShort(first.value, hidden) : '\u00a0'}</span>}
+            {!paired && <span class="bar-value">{first.value > 0 ? brlCompact(first.value, hidden) : '\u00a0'}</span>}
             <span class="bar-track">
               {column.map((d) => (
                 <span key={d.key} class="bar-fill" style={{ height: `${(d.value / max) * 100}%`, background: d.color ?? 'var(--accent)', opacity: on ? 1 : 0.35 }} />
@@ -247,7 +252,7 @@ export function StackedBars({ data, hidden, height = 150, selected, onSelect, va
             onClick={() => onSelect?.(d.key)}
             aria-pressed={onSelect ? selected === d.key : undefined}
           >
-            <span class="bar-value">{brlShort(total, hidden)}</span>
+            <span class="bar-value">{brlCompact(total, hidden)}</span>
             <span class="bar-track">
               <span class="stacked" style={{ height: `${(total / max) * 100}%`, opacity: on ? 1 : 0.35 }}>
                 {d.parts.map((p, i) => (

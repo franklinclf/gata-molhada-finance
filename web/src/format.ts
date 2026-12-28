@@ -14,6 +14,27 @@ export function brl(cents: number, hidden = false): string {
   return hidden ? MASK : BRL.format(cents / 100);
 }
 
+/** The minus sign brl() prints, so a signed amount never mixes two glyphs. */
+const MINUS = BRL.formatToParts(-1).find((part) => part.type === 'minusSign')?.value ?? '-';
+
+/** An amount with its sign always shown: "+R$ 12,00", "-R$ 12,00" (same minus as brl()), "R$ 0,00" for zero. */
+export function signedBrl(cents: number, hidden = false): string {
+  const sign = cents > 0 ? '+' : cents < 0 ? MINUS : '';
+  return `${sign}${brl(Math.abs(cents), hidden)}`;
+}
+
+/** The word that goes with a count: plural(1, 'transação', 'transações') is "transação", and zero takes the plural as well. */
+export function plural(n: number, one: string, many: string): string {
+  return Math.abs(n) === 1 ? one : many;
+}
+
+const COUNT = new Intl.NumberFormat('pt-BR');
+
+/** A whole number with the pt-BR thousands mark: 1234 is "1.234". */
+export function count(n: number): string {
+  return COUNT.format(n);
+}
+
 /** Hides the amounts written inside a sentence ("R$ 1.234,56") when values are hidden. */
 export function maskMoney(text: string, hidden: boolean): string {
   return hidden ? text.replace(/-?R\$\s?-?\d+(?:\.\d{3})*(?:,\d{1,2})?/g, MASK) : text;
@@ -26,7 +47,7 @@ export function brlCompact(cents: number, hidden = false): string {
   return hidden ? '••••' : BRL_COMPACT.format(cents / 100);
 }
 
-/** Whole reais, for chart labels. */
+/** Whole reais without the currency, for a figure beside a name that already says what it is. Chart labels use brlCompact. */
 export function brlShort(cents: number, hidden = false): string {
   if (hidden) return '••••';
   const reais = cents / 100;

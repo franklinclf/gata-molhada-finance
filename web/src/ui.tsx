@@ -1,10 +1,11 @@
 import type { ComponentChildren } from 'preact';
-import { useRef, useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import { brl, dayMonth, foreignMoney, localDay } from './format.ts';
 import { sourceLabel, theSource } from './names.ts';
 import { hrefFor } from './router.ts';
 import { Checkbox } from './Checkbox.tsx';
 import { HOLD_MS, movedTooFar } from './row-selection.ts';
+import { moreToRight, scrolledFromLeft } from './scroll-x.ts';
 
 export function Loading({ error }: { error?: string | null }) {
   return error ? <div class="error">Não foi possível carregar: {error}</div> : <div class="empty">Carregando…</div>;
@@ -34,6 +35,48 @@ export function RangeBar({ label, value, min = 0, max, step, valueText, onInput 
       <i />
       <input type="range" aria-label={label} min={min} max={max} step={step} value={value} aria-valuetext={valueText} onInput={(e) => onInput(Number((e.currentTarget as HTMLInputElement).value))} />
     </span>
+  );
+}
+
+/**
+ * A wide table or toolbar that scrolls sideways inside its card on a phone, instead of clipping or stretching the page. A fade on the
+ * right edge says there is more while it overflows, and `stickyFirst` keeps the first column of a table (or any `.sx-sticky` cell) in view.
+ * `minWidth` (px) is the width a table needs before it starts to scroll; `row` lays loose children (chips, buttons) in one line.
+ * `fade` names the color behind it when that is not the card color (for example `var(--card-2)`).
+ */
+export function ScrollX({ children, stickyFirst = false, row = false, minWidth, fade, class: cls }: { children: ComponentChildren; stickyFirst?: boolean; row?: boolean; minWidth?: number; fade?: string; class?: string }) {
+  const body = useRef<HTMLDivElement>(null);
+  const [more, setMore] = useState(false);
+  const [moved, setMoved] = useState(false);
+  useEffect(() => {
+    const el = body.current;
+    if (!el) return;
+    const measure = () => {
+      setMore(moreToRight(el.scrollLeft, el.clientWidth, el.scrollWidth));
+      setMoved(scrolledFromLeft(el.scrollLeft));
+    };
+    measure();
+    el.addEventListener('scroll', measure, { passive: true });
+    if (typeof ResizeObserver === 'undefined') return () => el.removeEventListener('scroll', measure);
+    // The box changes with the window and the content with the data, so both are watched.
+    const watch = new ResizeObserver(measure);
+    watch.observe(el);
+    for (const child of Array.from(el.children)) watch.observe(child);
+    return () => {
+      el.removeEventListener('scroll', measure);
+      watch.disconnect();
+    };
+  }, []);
+  const classes = ['scroll-x', stickyFirst ? 'sticky-first' : '', row ? 'scroll-x-row' : '', more ? 'more' : '', moved ? 'moved' : '', cls ?? ''].filter(Boolean).join(' ');
+  const style: Record<string, string> = {};
+  if (minWidth) style['--sx-min'] = `${minWidth}px`;
+  if (fade) style['--sx-bg'] = fade;
+  return (
+    <div class={classes} style={style}>
+      <div class="scroll-x-body" ref={body}>
+        {children}
+      </div>
+    </div>
   );
 }
 
