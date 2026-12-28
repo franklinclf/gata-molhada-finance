@@ -208,7 +208,7 @@ export function InvNetWidget({ now, hidden, pixels }: WidgetProps) {
     >
       {data && any && (
         <>
-          <LineChart points={net} days={data.months.map((m) => `${m.month}-01`)} hidden={hidden} label="Aporte líquido" axis scale="fit" height={chartHeight(pixels, 130, 70, 200, 110)} />
+          <LineChart points={net} days={data.months.map((m) => `${m.month}-01`)} hidden={hidden} label="Aporte líquido" axis scale="fit" height={chartHeight(pixels, 155, 70, 200, 110)} />
           <div class="chart-range with-axis muted">
             <span>{monthName(data.months[0]!.month).slice(0, 3)}</span>
             <span>{monthName(data.months.at(-1)!.month).slice(0, 3)}</span>
@@ -535,7 +535,7 @@ export function InvLadderWidget({ now, hidden, pixels }: WidgetProps) {
                     <div class="clip" data-tip={`${p.name} · ${p.institution}`}>{p.name}</div>
                     <div class="muted fine due-meta">{fullDay(p.dueDay!)} · {timeLeft(days)}</div>
                   </div>
-                  <strong>{brlCompact(p.value, hidden)}</strong>
+                  <strong>{brl(p.value, hidden)}</strong>
                 </li>
               );
             })}

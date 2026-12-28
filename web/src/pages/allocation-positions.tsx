@@ -194,7 +194,10 @@ function PositionsTable({ groups, groupBy, hidden, view, config, onChoose, focus
           <div class="pos-cols pos-class-head">
             <span class="clip">
               <strong>{g.name}</strong>
-              <span class="muted fine">{g.outside && g.id !== null ? ' · fora da análise' : g.targetPct !== null && g.analysedPct !== null ? ` · hoje ${num(g.analysedPct)}%, meta ${num(g.targetPct)}%` : g.id === null ? ' · escolha uma classe' : ''}</span>
+              <span class="muted fine pos-class-note">
+                {g.outside && g.id !== null ? <><span class="sep"> · </span>fora da análise</> : g.targetPct !== null && g.analysedPct !== null ? <><span class="sep"> · </span>hoje {num(g.analysedPct)}%, meta {num(g.targetPct)}%</> : g.id === null ? <><span class="sep"> · </span>escolha uma classe</> : null}
+                <span class="pos-share"> · {num(g.pctOfTotal)}% do total</span>
+              </span>
             </span>
             <strong class="bal-money">{brl(g.value, hidden)}</strong>
             <span class="bal-pct muted" data-tip="Parte do total das posições">{num(g.pctOfTotal)}%</span>
