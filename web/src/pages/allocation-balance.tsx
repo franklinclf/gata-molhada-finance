@@ -1,4 +1,4 @@
-import { useState } from 'preact/hooks';
+import { useEffect, useState } from 'preact/hooks';
 import { api } from '../api.ts';
 import type { BalanceNode, BalanceView, BalanceWarning } from '../api.ts';
 import { Info } from '../Info.tsx';
@@ -6,7 +6,8 @@ import { brl, parseBrl } from '../format.ts';
 import { useLoad } from '../hooks.ts';
 import { Select } from '../Select.tsx';
 import { Loading, Switch } from '../ui.tsx';
-import { AlertIcon, ArrowDownIcon, ArrowUpIcon, ChevronDownIcon, ChevronRightIcon } from '../icons.tsx';
+import { AlertIcon, ChevronDownIcon, ChevronRightIcon, IconButton, XIcon } from '../icons.tsx';
+import { editPlan, maxFor, takesMoney } from './balance-edit.ts';
 
 const num = (v: number): string => (Math.round(v * 10) / 10).toString().replace('.', ',');
 const cents = (text: string): number | null => (text.trim() === '' ? null : parseBrl(text, { allowZero: true }));
@@ -39,29 +40,66 @@ function warningText(w: BalanceWarning, nameOf: (id: string | undefined) => stri
   }
 }
 
-/** One row of the plan: name, share now and target, what is bought to balance, what is bought beyond that, what is sold, share after. */
-function Row({ n, hidden, depth = 0, open, onToggle }: { n: BalanceNode; hidden: boolean; depth?: number; open?: boolean; onToggle?: () => void }) {
-  const expandable = onToggle !== undefined;
-  const label = (
-    <>
-      <span class={`c-name clip ${depth > 0 ? 'muted' : ''}`} data-tip={n.name}>
-        {n.name}
-        {n.isNew && <span class="muted fine"> · novo</span>}
-        {n.frozen === 'avoid' && <span class="muted fine"> · fora da carteira</span>}
-        {n.frozen === 'kept' && <span class="muted fine"> · ainda não vale</span>}
-      </span>
-      <span class="bal-pct muted">{num(n.currentPct)}% → {n.frozen ? '—' : `${num(n.targetPct)}%`}</span>
-      <Money value={n.phase1} hidden={hidden} tone="good" label="Equilibrar" />
-      <Money value={n.phase2} hidden={hidden} tone="good" label="Excedente" />
-      <Money value={n.sell} hidden={hidden} tone="bad" label="Vender" />
-      <span class="bal-pct bal-after">{num(n.afterPct)}%</span>
-      <span class="c-chevron" aria-hidden="true">{expandable ? open ? <ChevronDownIcon /> : <ChevronRightIcon /> : null}</span>
-    </>
+/** The share now and the target, then the share after. */
+function Shares({ n }: { n: BalanceNode }) {
+  return <span class="bal-pct muted">{num(n.currentPct)}% → {n.frozen ? '—' : `${num(n.targetPct)}%`}</span>;
+}
+
+function NameOf({ n, muted }: { n: BalanceNode; muted?: boolean }) {
+  return (
+    <span class={`c-name clip ${muted ? 'muted' : ''}`} data-tip={n.name}>
+      {n.name}
+      {n.isNew && <span class="muted fine"> · novo</span>}
+      {n.frozen === 'avoid' && <span class="muted fine"> · fora da carteira</span>}
+      {n.frozen === 'kept' && <span class="muted fine"> · ainda não vale</span>}
+    </span>
   );
-  return expandable ? (
-    <button class="row-btn bal-cols" onClick={onToggle} aria-expanded={open}>{label}</button>
-  ) : (
-    <div class={`bal-cols bal-sub depth-${depth}`}>{label}</div>
+}
+
+/** A line inside a class: what it gets follows the class. */
+function SubRow({ n, hidden }: { n: BalanceNode; hidden: boolean }) {
+  return (
+    <div class="bal-cols bal-sub">
+      <NameOf n={n} muted />
+      <Shares n={n} />
+      <Money value={n.buy} hidden={hidden} tone="good" label="Aportar" />
+      <Money value={n.sell} hidden={hidden} tone="bad" label="Vender" />
+      <span class="bal-pct bal-after" data-label="Depois">{num(n.afterPct)}%</span>
+    </div>
+  );
+}
+
+/** A class: the slider moves what it gets, and the free classes share what is left. */
+function ClassRow({ n, hidden, open, onToggle, max, step, locked, onMove, onFree }: {
+  n: BalanceNode; hidden: boolean; open: boolean; onToggle: () => void; max: number; step: number; locked: boolean; onMove: (cents: number) => void; onFree: () => void;
+}) {
+  const movable = takesMoney(n) && max > 0;
+  return (
+    <div class={`bal-cols bal-class ${locked ? 'locked' : ''}`}>
+      <button class="bal-name" onClick={onToggle} aria-expanded={open}>
+        <span class="c-chevron" aria-hidden="true">{open ? <ChevronDownIcon /> : <ChevronRightIcon />}</span>
+        <NameOf n={n} />
+      </button>
+      <Shares n={n} />
+      <span class="bal-give" data-label="Aportar">
+        {movable ? (
+          <input
+            type="range"
+            aria-label={`Aporte em ${n.name}`}
+            min={0}
+            max={max}
+            step={step}
+            value={Math.min(n.buy, max)}
+            aria-valuetext={brl(n.buy, hidden)}
+            onInput={(e) => onMove(Number((e.currentTarget as HTMLInputElement).value))}
+          />
+        ) : <span class="bal-slot" />}
+        <span class={`bal-money ${n.buy > 0 ? 'good-text' : 'muted'}`}>{n.buy > 0 ? brl(n.buy, hidden) : '—'}</span>
+        <span class="bal-lock">{locked && <IconButton label="Soltar: volta a seguir o cálculo" onClick={onFree}><XIcon /></IconButton>}</span>
+      </span>
+      <Money value={n.sell} hidden={hidden} tone="bad" label="Vender" />
+      <span class="bal-pct bal-after" data-label="Depois">{num(n.afterPct)}%</span>
+    </div>
   );
 }
 
@@ -70,13 +108,19 @@ function PlanHead() {
     <div class="bal-cols bal-head muted fine" aria-hidden="true">
       <span />
       <span class="bal-pct">Hoje → meta</span>
-      <span class="bal-money" data-tip="Compra que leva o que está abaixo da meta até ela">Equilibrar</span>
-      <span class="bal-money" data-tip="O que sobra depois de tudo na meta, dividido pelas metas">Excedente</span>
+      <span class="bal-give" data-tip="Arraste para escolher quanto vai para a classe; as outras dividem o resto">Aportar</span>
       <span class="bal-money">Vender</span>
       <span class="bal-pct bal-after">Depois</span>
-      <span />
     </div>
   );
+}
+
+/** A slider step that keeps round amounts: about 1/200 of the money, at least R$ 1. */
+function stepOf(pool: number): number {
+  const raw = Math.max(100, pool / 200);
+  const power = Math.pow(10, Math.floor(Math.log10(raw)));
+  const nice = [1, 2, 5, 10].map((m) => m * power).find((x) => x >= raw) ?? raw;
+  return Math.max(100, Math.round(nice / 100) * 100);
 }
 
 /** Contribution, rebalancing and projection in one place: the same engine answers all three. */
@@ -108,8 +152,13 @@ export function BalancePanel({ hidden, now }: { hidden: boolean; now: Date }) {
   }
   const qs = query.toString();
   const loaded = useLoad(() => api.balance(qs === '' ? '' : `?${qs}`), [qs]);
+  // Amounts the owner set by hand, by class. A new calculation starts from the suggestion again.
+  const [locks, setLocks] = useState<Record<string, number>>({});
+  useEffect(() => setLocks({}), [qs]);
   const v: BalanceView | null = loaded.data;
   if (!v) return <div class="panel"><Loading error={loaded.error} /></div>;
+  const plan = editPlan(v, locks);
+  const step = stepOf(plan.pool);
   const projection = v.projection;
   const shown = projection ? projection.points.filter((p) => p.month === 1 || p.month % (projection.points.length > 48 ? 12 : 6) === 0 || p.month === projection.reachedAt || p.month === projection.points.length) : [];
   const nameOf = (id: string | undefined) => v.classes.find((c) => c.id === id)?.name ?? 'A classe';
@@ -127,7 +176,7 @@ export function BalancePanel({ hidden, now }: { hidden: boolean; now: Date }) {
         <h3>Aportar e rebalancear</h3>
         <Info
           label="Sobre aportar e rebalancear"
-          tip={'O aporte primeiro equilibra: vai para o que está mais abaixo da meta. Quando tudo chega na meta, o que sobra se divide pelas metas, em todas as classes e dentro delas (ativos, ou os valores de uma divisão).\nCom "Permitir vender", o que passou da meta (além da tolerância) e o que não é recomendado são vendidos, e o dinheiro entra no mesmo cálculo. Nenhuma linha compra e vende ao mesmo tempo.\nA projeção repete o plano todo mês, com o aporte mensal e o retorno ao ano. Todas as posições rendem o mesmo: ela mostra como os pesos se movem, não quanto você vai ganhar.'}
+          tip={'O aporte primeiro equilibra: fecha as maiores diferenças até a meta, em reais, e elas diminuem juntas. Assim o maior desvio fica o menor possível para o valor. Quando tudo chega na meta, o que sobra se divide pelas metas, em todas as classes e dentro delas (ativos, ou os valores de uma divisão).\nArraste o aporte de uma classe para fixar o valor: as outras dividem o resto pela mesma regra.\nCom "Permitir vender", o que passou da meta (além da tolerância) e o que não é recomendado são vendidos, e o dinheiro entra no mesmo cálculo. Nenhuma linha compra e vende ao mesmo tempo.\nA projeção repete o plano todo mês, com o aporte mensal e o retorno ao ano. Todas as posições rendem o mesmo: ela mostra como os pesos se movem, não quanto você vai ganhar.'}
         />
       </div>
       <div class="alloc-params">
@@ -150,8 +199,15 @@ export function BalancePanel({ hidden, now }: { hidden: boolean; now: Date }) {
       <div class="summary">
         <div>
           <span class="muted">Comprar</span>
-          <strong class="good-text">{brl(v.totals.buy, hidden)}</strong>
-          <span class="muted fine">{v.totals.phase2 > 0 ? `${brl(v.totals.phase1, hidden)} equilibrando, ${brl(v.totals.phase2, hidden)} de excedente` : 'tudo para equilibrar'}</span>
+          <strong class="good-text">{brl(plan.buy, hidden)}</strong>
+          <span class="muted fine">
+            {plan.edited ? (
+              <>
+                {plan.unplaced > 0 ? `${brl(plan.unplaced, hidden)} sem destino · ` : 'ajustado à mão · '}
+                <button class="link" onClick={() => setLocks({})}>Voltar ao sugerido</button>
+              </>
+            ) : v.totals.phase2 > 0 ? `${brl(v.totals.phase1, hidden)} equilibrando, ${brl(v.totals.phase2, hidden)} de excedente` : 'tudo para equilibrar'}
+          </span>
         </div>
         <div>
           <span class="muted">Vender</span>
@@ -160,8 +216,8 @@ export function BalancePanel({ hidden, now }: { hidden: boolean; now: Date }) {
         </div>
         <div>
           <span class="muted">Distância das metas</span>
-          <strong>{num(v.totals.distanceBefore)} → {num(v.totals.distanceAfter)} p.p.</strong>
-          <span class="muted fine">parte que ainda tem de mudar de mãos</span>
+          <strong>{num(v.totals.distanceBefore)} → {num(plan.distanceAfter)} p.p.</strong>
+          <span class="muted fine">maior desvio depois: {num(plan.worstAfter)} p.p.</span>
         </div>
         <div>
           <span class="muted">Sem vender</span>
@@ -194,17 +250,27 @@ export function BalancePanel({ hidden, now }: { hidden: boolean; now: Date }) {
           <div class="bal-table">
             <PlanHead />
             <ul class="rows tall">
-              {v.classes.map((c) => (
+              {plan.classes.map((c) => (
                 <li key={c.id} class="expandable">
-                  <Row n={c} hidden={hidden} open={open === c.id} onToggle={() => setOpen(open === c.id ? null : c.id)} />
+                  <ClassRow
+                    n={c}
+                    hidden={hidden}
+                    open={open === c.id}
+                    onToggle={() => setOpen(open === c.id ? null : c.id)}
+                    max={maxFor(v, locks, c.id)}
+                    step={step}
+                    locked={c.id in locks}
+                    onMove={(cents) => setLocks({ ...locks, [c.id]: Math.min(cents, maxFor(v, locks, c.id)) })}
+                    onFree={() => { const next = { ...locks }; delete next[c.id]; setLocks(next); }}
+                  />
                   {open === c.id && (
                     <div class="bal-children">
                       {c.children.length > 0 && <div class="muted fine bal-split">Por {c.split === 'Ativos' ? 'ativo' : c.split}</div>}
-                      {c.children.map((x) => <Row key={x.id} n={x} hidden={hidden} depth={1} />)}
+                      {c.children.map((x) => <SubRow key={x.id} n={x} hidden={hidden} />)}
                       {c.views.map((view) => (
                         <div key={view.dimension}>
                           <div class="muted fine bal-split">Mesmo valor visto por {view.dimension}</div>
-                          {view.lines.map((x) => <Row key={x.id} n={x} hidden={hidden} depth={1} />)}
+                          {view.lines.map((x) => <SubRow key={x.id} n={x} hidden={hidden} />)}
                         </div>
                       ))}
                       {c.children.length === 0 && c.views.length === 0 && <div class="muted fine">Sem meta por ativo nem por divisão: o valor fica na classe.</div>}
