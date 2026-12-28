@@ -47,18 +47,19 @@ export function CardsWidget({ now, hidden, size, pixels }: WidgetProps) {
       now={now}
       loading={(loading || cycle === undefined) && !data}
       error={error}
-      actions={<Select ariaLabel="Outros ciclos" value={/^\d{4}-\d{2}$/.test(choice) ? choice : ''} placeholder="Outros ciclos" options={options} onChange={(value) => value !== '' && setChoice(choiceOf(value, currentKey))} />}
+      actions={
+        <span data-tip={choice === CURRENT_CYCLE ? CURRENT_TIP : choice === 'open' ? OPEN_TIP : undefined}>
+          <Select
+            ariaLabel="Faturas em exibição"
+            value={choice}
+            options={[{ value: CURRENT_CYCLE, label: currentLabel(currentKey, today) }, { value: 'open', label: 'Em aberto' }, ...options]}
+            onChange={(value) => setChoice(value === CURRENT_CYCLE || value === 'open' ? value : choiceOf(value, currentKey))}
+          />
+        </span>
+      }
       head={
         data && (
           <>
-            <div class="seg" role="group" aria-label="Faturas em exibição">
-              <button class={choice === CURRENT_CYCLE ? 'tab on' : 'tab'} aria-pressed={choice === CURRENT_CYCLE} onClick={() => setChoice(CURRENT_CYCLE)} data-tip={CURRENT_TIP}>
-                {currentLabel(currentKey, today)}
-              </button>
-              <button class={choice === 'open' ? 'tab on' : 'tab'} aria-pressed={choice === 'open'} onClick={() => setChoice('open')} data-tip={OPEN_TIP}>
-                Em aberto
-              </button>
-            </div>
             <div class="big" data-tip={closedUnpaid > 0 || data.totals.futureInstallments > 0 ? `${brl(data.totals.toPay - closedUnpaid, hidden)} em fatura aberta + ${brl(closedUnpaid, hidden)} em faturas fechadas não pagas${cycle === 'open' && data.totals.futureInstallments > 0 ? `\nFora do total: ${brl(data.totals.futureInstallments, hidden)} de parcelas de faturas futuras` : ''}` : undefined}>{brl(byMonth ? data.totals.cycleTotal : data.totals.toPay, hidden)}</div>
             {size !== 'sm' && bills.data && (pixels === undefined || pixels.height >= 430) && (
               <>
@@ -117,6 +118,9 @@ export function CardsWidget({ now, hidden, size, pixels }: WidgetProps) {
                     const dueDay = c.nextDueDate ?? c.cycle?.dueDate ?? null;
                     const unpaid = cycle === 'open' && c.outstanding > 0;
                     const inOpen = c.toPay - c.outstanding;
+                    // The usual state ("em aberto") is the title of the list, so only a bill that differs from it gets a badge.
+                    const status = unpaid ? (late(dueDay) ? 'overdue' : 'unpaid') : c.cycle?.status;
+                    const badge = status !== undefined && status !== 'open' ? status : null;
                     return (
                       <li key={c.id}>
                         <div class="grow">
@@ -127,7 +131,7 @@ export function CardsWidget({ now, hidden, size, pixels }: WidgetProps) {
                           {cycle === 'open' && <Meter fraction={c.creditLimit ? 1 - (c.availableLimit ?? c.creditLimit - c.balance) / c.creditLimit : 0} tip="Limite usado" />}
                           <div class="muted">
                             {/* The badge and the date belong to the bill behind the amount: a closed unpaid one first, otherwise the open one. */}
-                            {unpaid ? <StatusBadge status={late(dueDay) ? 'overdue' : 'unpaid'} /> : c.cycle ? <StatusBadge status={c.cycle.status} /> : null} {dueDay ? `${late(dueDay) ? 'venceu em' : 'vence'} ${dayMonth(dueDay)}` : ''}
+                            {badge && <StatusBadge status={badge} />} {dueDay ? `${late(dueDay) ? 'venceu em' : 'vence'} ${dayMonth(dueDay)}` : ''}
                             {unpaid && inOpen > 0 ? ` · mais ${brl(inOpen, hidden)} na aberta` : ''}
                             {c.cycle?.adjusted ? (c.cycle.adjusted.by === 'auto' ? ' · sobra rolou' : ' · ajustada') : ''}
                           </div>

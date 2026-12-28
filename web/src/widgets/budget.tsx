@@ -30,10 +30,9 @@ export function BudgetWidget({ now, hidden, size, pixels }: WidgetProps) {
           <div class="muted">Sem orçamento neste mês</div>
         ) : (
           <>
-            <div class="muted">Restam este mês</div>
             <div class={remaining === 0 ? 'big bad-text' : 'big'}>{brl(remaining, hidden)}</div>
             <div class="muted">
-              de {brl(data.totals.budget, hidden)} orçados · gasto {brl(data.totals.actual, hidden)} ({shareLabel(data.totals.budget > 0 ? data.totals.actual / data.totals.budget : 0)})
+              restam este mês, de {brl(data.totals.budget, hidden)} orçados · gasto {brl(data.totals.actual, hidden)} ({shareLabel(data.totals.budget > 0 ? data.totals.actual / data.totals.budget : 0)})
             </div>
             {over > 0 && (
               <div class="bad-text" data-tip="Soma do que passou do orçamento em cada categoria que estourou. O que ainda resta nas outras categorias não cobre esse valor.">
@@ -49,7 +48,7 @@ export function BudgetWidget({ now, hidden, size, pixels }: WidgetProps) {
         <FitList
           rows={budgeted.map((l) => {
             const passed = l.budget !== null && l.actual > l.budget;
-            const figure = passed ? <span class="bad-text">passou {brl(l.actual - l.budget!, hidden)}</span> : <span class="muted">{shareLabel(l.used ?? 0)}</span>;
+            const figure = passed ? <span class="bad-text" data-tip={`Passou ${hidden ? '••••' : brl(l.actual - l.budget!)} do orçado`}>+{brl(l.actual - l.budget!, hidden)}</span> : <span class="muted">{shareLabel(l.used ?? 0)}</span>;
             return detailed ? (
               <li key={`${l.scope}${l.name}`} class="budget-line">
                 <div class="budget-head">

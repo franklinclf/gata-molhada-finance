@@ -65,27 +65,43 @@ export function safeBalanceTip(data: OutlookView, hidden: boolean): string {
   return lines.join('\n');
 }
 
-/** The two headline balances side by side, equal in size, each with the full account on hover. */
+/** The two headline balances side by side, equal in size, each with the full account on hover. When they are the same amount, one figure carries both explanations. */
 export function OutlookTotals({ data, hidden }: { data: OutlookView; hidden: boolean }) {
   const finalTip = finalBalanceTip(data, hidden);
   const safeTip = safeBalanceTip(data, hidden);
-  const finalLabel = `Saldo em ${dayMonth(data.monthEnd)}`;
-  const safeLabel = `Saldo livre até ${dayMonth(data.free.safe.until)}`;
+  const end = dayMonth(data.monthEnd);
+  const until = dayMonth(data.free.safe.until);
+  const same = data.free.value === data.free.safe.value;
+  const figure = (value: number) => <div class={value < 0 ? 'big bad-text' : 'big'}>{brl(value, hidden)}</div>;
+  if (same) {
+    const tip = `${finalTip}\n\n${safeTip}`;
+    return (
+      <div class="outlook-totals one">
+        <div class="outlook-total" data-tip={tip}>
+          <div class="muted outlook-total-label">
+            <span class="clip">Saldo em {end}</span>
+            <Info tip={tip} label={`Como o saldo em ${end} e o saldo livre até ${until} são calculados`} />
+          </div>
+          {figure(data.free.value)}
+        </div>
+      </div>
+    );
+  }
   return (
     <div class="outlook-totals big-pair">
       <div class="outlook-total" data-tip={finalTip}>
         <div class="muted outlook-total-label">
-          <span class="clip">{finalLabel}</span>
-          <Info tip={finalTip} label={`Como o ${finalLabel.toLowerCase()} é calculado`} />
+          <span class="clip">Fim do mês</span>
+          <Info tip={finalTip} label={`Como o saldo em ${end} é calculado`} />
         </div>
-        <div class={data.free.value < 0 ? 'big bad-text' : 'big'}>{brl(data.free.value, hidden)}</div>
+        {figure(data.free.value)}
       </div>
       <div class="outlook-total" data-tip={safeTip}>
         <div class="muted outlook-total-label">
-          <span class="clip">{safeLabel}</span>
-          <Info tip={safeTip} label={`Como o ${safeLabel.toLowerCase()} é calculado`} />
+          <span class="clip">Livre até {until}</span>
+          <Info tip={safeTip} label={`Como o saldo livre até ${until} é calculado`} />
         </div>
-        <div class={data.free.safe.value < 0 ? 'big bad-text' : 'big'}>{brl(data.free.safe.value, hidden)}</div>
+        {figure(data.free.safe.value)}
       </div>
     </div>
   );
@@ -159,8 +175,10 @@ export function OutlookTimeline({ data, hidden, limit, detail = false, linkMore 
         {items.map((e, i) => (
           <li key={`${e.day}-${e.name}-${i}`} class={e.covered ? 'outlook-row' : 'outlook-row short'}>
             <span class="muted outlook-day">{dayMonth(e.day)}</span>
-            <span class="grow clip outlook-name">
-              {e.name}
+            <span class="grow outlook-name">
+              <span class="outlook-line">
+              <span class="outlook-text" title={e.name}>{e.name}</span>
+              <span class="outlook-icons">
               {e.late && <span class="badge bad">{e.direction === 'out' ? 'vencida' : 'atrasada'}</span>}
               {!e.covered && <span class="badge bad">não cobre</span>}
               {e.estimate && (
@@ -178,6 +196,8 @@ export function OutlookTimeline({ data, hidden, limit, detail = false, linkMore 
                   <path d="M12 7v5l3 2M21 12a9 9 0 1 1-3-6.7M21 4v5h-5" />
                 </Flag>
               )}
+              </span>
+              </span>
               {detail && <small class="muted outlook-origin">{e.origin}</small>}
               {/* A detected income only knows the day the bank posted it; the owner can say the real payment day. */}
               {e.direction === 'in' && data.expectedIn.source === 'recurring' && (

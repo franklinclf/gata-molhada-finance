@@ -2,6 +2,7 @@ import { api } from '../api.ts';
 import { brl, dayMonth, localDay } from '../format.ts';
 import { useLoad } from '../hooks.ts';
 import { Go } from '../ui.tsx';
+import { COLUMN_HEIGHT } from '../grid.ts';
 import { Widget } from '../Widget.tsx';
 import type { WidgetProps } from './index.ts';
 
@@ -9,7 +10,8 @@ import type { WidgetProps } from './index.ts';
  * The month in a few numbers. The top figure is what came in minus what went out, and only what moved through the bank accounts (card purchases are not in it),
  * so the card side comes from the outlook: bills due by the end of the month and what is left after them.
  */
-export function SummaryWidget({ now, hidden, size }: WidgetProps) {
+export function SummaryWidget({ now, hidden, size, pixels }: WidgetProps) {
+  const column = size === 'sm' && pixels !== undefined && pixels.height >= COLUMN_HEIGHT;
   const today = localDay(now.toISOString());
   const from = `${today.slice(0, 7)}-01`;
   const flow = useLoad(() => api.cashflow(from, today), [from, today], 120_000);
@@ -19,6 +21,7 @@ export function SummaryWidget({ now, hidden, size }: WidgetProps) {
   return (
     <Widget
       title="Entrou menos saiu"
+      column={column}
       to={{ page: 'cashflow' }}
       now={now}
       loading={!flow.data && flow.loading}
@@ -29,7 +32,7 @@ export function SummaryWidget({ now, hidden, size }: WidgetProps) {
             <div class="big">{brl(flow.data.net, hidden)}</div>
             {/* A small widget keeps the short reading; the numbers behind it are in the tooltip. */}
             <div class="muted" data-tip={`Entrou ${brl(flow.data.inflow, hidden)}, saiu ${brl(flow.data.outflow, hidden)}`}>
-              {size === 'sm' ? 'no mês, só contas, sem cartão' : `no mês, só em contas bancárias, sem compras no cartão (${brl(flow.data.inflow, hidden)} − ${brl(flow.data.outflow, hidden)})`}
+              {column ? 'no mês' : size === 'sm' ? 'no mês, só contas, sem cartão' : `no mês, só em contas bancárias, sem compras no cartão (${brl(flow.data.inflow, hidden)} − ${brl(flow.data.outflow, hidden)})`}
             </div>
           </>
         )

@@ -122,8 +122,8 @@ export function PurchaseRow({ p, hidden, detailed = false }: { p: InstallmentPur
             {p.customName ?? p.description}
           </div>
           <SlotStrip p={p} hidden={hidden} />
-          <div class="muted clip">
-            {p.card} · {p.finished ? `quitada (${p.total}x)` : `${p.paid} de ${p.total} pagas${next ? ` · próxima na fatura de ${monthName(next.cycle)}` : ''}`}
+          <div class="muted clip" data-tip={next && !p.finished ? `Próxima na fatura de ${monthName(next.cycle)}` : undefined}>
+            {p.finished ? `quitada (${p.total}x)` : `${p.paid} de ${p.total} pagas`} · {p.card}
           </div>
         </div>
         <div class="right">

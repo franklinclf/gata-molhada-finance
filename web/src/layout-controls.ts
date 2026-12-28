@@ -8,6 +8,8 @@ export interface PanelRow {
   id: string | null;
   /** Value of the size list, '' when the widget has a size that is not in the list. */
   size: string;
+  /** What the list shows while `size` is '': the real size, such as "3 × 6". */
+  sizeLabel: string;
   sizes: Array<[string, string]>;
   canUp: boolean;
   canDown: boolean;

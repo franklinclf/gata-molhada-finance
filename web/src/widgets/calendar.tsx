@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'preact/hooks';
 import { api } from '../api.ts';
 import type { CalendarDay } from '../api.ts';
-import { brl, dayMonth, localDay, monthName } from '../format.ts';
+import { brl, count, dayMonth, localDay, monthName, plural } from '../format.ts';
 import { useLoad } from '../hooks.ts';
 import { navigate, patchParams } from '../router.ts';
 import { Select } from '../Select.tsx';
@@ -25,7 +25,7 @@ function Selection({ picked, days, hidden, month, rows }: { picked: { from: stri
         <strong>{title}</strong>
         {list.data && (
           <span class="muted">
-            {list.data.total} {list.data.total === 1 ? 'transação' : 'transações'} · saiu {brl(list.data.sums.expense, hidden)}
+            {count(list.data.total)} {plural(list.data.total, 'transação', 'transações')} · saiu {brl(list.data.sums.expense, hidden)}
             {list.data.sums.income > 0 ? ` · entrou ${brl(list.data.sums.income, hidden)}` : ''}
           </span>
         )}
@@ -127,11 +127,14 @@ export function CalendarWidget({ now, size, hidden, pixels, config, setConfig }:
   const extra = useLoad(() => Promise.all(later.map((m) => api.calendar(m))), [later.join(',')], 300_000);
   const next = data ? upcomingItems([...data.days, ...(extra.data ?? []).flatMap((c) => c.days)], data.today, windowDays) : [];
   const total = upcomingTotals(next);
+  // With room to spare the days grow, up to a size that still looks like a calendar, instead of leaving an empty band under the grid.
+  const weeks = Math.ceil((first + (data?.days.length ?? 30)) / 7);
+  const cell = pixels && !picked && size !== 'sm' ? Math.min(64, Math.floor((pixels.height - 36 - 28 - 20 - 14 - (next.length > 0 ? 130 : 40)) / weeks) - 2) : 0;
   return (
     <Widget title={`Calendário · ${monthName(month)}`} to={{ page: 'calendar' }} now={now} loading={loading && !data} error={error}>
       {data && (
         <>
-          <div class="mini-cal" role="grid">
+          <div class={cell > 30 ? 'mini-cal fill' : 'mini-cal'} role="grid" style={cell > 30 ? { '--mini-h': `${cell}px` } : undefined}>
             {WEEKDAYS.map((w, i) => (
               <span key={i} class="mini-head">
                 {w}
@@ -159,18 +162,23 @@ export function CalendarWidget({ now, size, hidden, pixels, config, setConfig }:
             <div class="upcoming">
               <div class="upcoming-head">
                 <div class="grow">
-                  <strong>{brl(total.out, hidden)}</strong> <span class="muted">a pagar em {windowLabel(windowDays)}</span>
-                  <div class="muted">
-                    {total.count} {total.count === 1 ? 'item' : 'itens'}
-                    {total.in > 0 ? ` · ${brl(total.in, hidden)} a receber` : ''}
-                    {extra.loading && !extra.data && later.length > 0 ? ' · carregando…' : ''}
-                  </div>
+                  {next.length === 0 ? (
+                    <span class="muted">Nada esperado em {windowLabel(windowDays)}.</span>
+                  ) : (
+                    <>
+                      <strong>{brl(total.out, hidden)}</strong> <span class="muted">a pagar em {windowLabel(windowDays)}</span>
+                      <span class="muted">
+                        {' · '}
+                        {count(total.count)} {plural(total.count, 'item', 'itens')}
+                        {total.in > 0 ? ` · ${brl(total.in, hidden)} a receber` : ''}
+                        {extra.loading && !extra.data && later.length > 0 ? ' · carregando…' : ''}
+                      </span>
+                    </>
+                  )}
                 </div>
                 <WindowPicker days={windowDays} onChange={(n) => setConfig({ days: String(n) })} />
               </div>
-              {next.length === 0 ? (
-                <div class="muted">Nada esperado em {windowLabel(windowDays)}.</div>
-              ) : (
+              {next.length > 0 && (
                 <ul class="rows upcoming-list">
                   {next.map((p, i) => (
                     <li key={`${p.day}${p.name}${i}`}>

@@ -73,7 +73,7 @@ export function CashflowWidget({ now, hidden, size, pixels, config, setConfig }:
         <dl class="facts inline">
           {prev.data && (
             <>
-              <dt>{period === 'month' ? `Saldo de ${monthName(before.from.slice(0, 7))} (mês inteiro)` : 'Saldo do período anterior'}</dt>
+              <dt data-tip={period === 'month' ? 'O mês inteiro, não só até o mesmo dia' : undefined}>{period === 'month' ? `Saldo de ${monthName(before.from.slice(0, 7))}` : 'Saldo do período anterior'}</dt>
               <dd>
                 <span class={prev.data.net < 0 ? 'bad-text' : ''}>{brl(prev.data.net, hidden)}</span>
               </dd>

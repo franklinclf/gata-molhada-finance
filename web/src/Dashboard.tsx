@@ -5,6 +5,7 @@ import { api } from './api.ts';
 import type { LayoutItem, WidgetId } from './api.ts';
 import { compact, fitToColumns, freeSlot, isTinyPx, packStack, place, reflow, shiftInStack, sizeClassPx, type Pixels } from './grid.ts';
 import { Grid, SIZES, sizeOptions } from './Grid.tsx';
+import { ChevronDownIcon, ChevronUpIcon, XIcon } from './icons.tsx';
 import { publishControls } from './layout-controls.ts';
 import { shiftReading, widgetRows } from './layout-rows.ts';
 import { useLoad, useStoredFlag } from './hooks.ts';
@@ -31,7 +32,7 @@ const DEVICE_NAME: Record<Device, string> = { desktop: 'computador', mobile: 'ce
 
 /** The size choices of a phone widget: half the width or all of it, compact (figure and one line) or complete. */
 const MOBILE_CHOICES: Array<[string, string]> = [
-  ['half', 'Metade, compacto'],
+  ['half', 'Metade'],
   ['compact', 'Compacto'],
   ['full', 'Completo'],
 ];
@@ -146,6 +147,7 @@ export function Dashboard({ hidden, now, editing, page = 'dashboard' }: { hidden
         title: WIDGETS[widget].title,
         id: item?.id ?? null,
         size: item ? (narrow ? mobileChoice(item) : sizeValue(item)) : '',
+        sizeLabel: item ? `${item.w} × ${item.h}` : '',
         sizes: narrow ? MOBILE_CHOICES : sizeOptions(MIN_SIZES[widget], columns).map(([w, h, label]): [string, string] => [`${w}x${h}`, label]),
         canUp,
         canDown,
@@ -184,14 +186,14 @@ export function Dashboard({ hidden, now, editing, page = 'dashboard' }: { hidden
                         </option>
                       ))}
                     </select>
-                    <button class="icon" disabled={n === 0} onClick={() => update(shiftInStack(items, item.id, -1))} aria-label={`Subir ${WIDGETS[item.widget].title}`}>
-                      ↑
+                    <button class="edit-btn" disabled={n === 0} onClick={() => update(shiftInStack(items, item.id, -1))} aria-label={`Subir ${WIDGETS[item.widget].title}`} data-tip="Subir">
+                      <ChevronUpIcon />
                     </button>
-                    <button class="icon" disabled={n === ordered.length - 1} onClick={() => update(shiftInStack(items, item.id, 1))} aria-label={`Descer ${WIDGETS[item.widget].title}`}>
-                      ↓
+                    <button class="edit-btn" disabled={n === ordered.length - 1} onClick={() => update(shiftInStack(items, item.id, 1))} aria-label={`Descer ${WIDGETS[item.widget].title}`} data-tip="Descer">
+                      <ChevronDownIcon />
                     </button>
-                    <button class="icon x" onClick={() => remove(item.id)} aria-label={`Remover ${WIDGETS[item.widget].title}`}>
-                      ×
+                    <button class="edit-btn" onClick={() => remove(item.id)} aria-label={`Remover ${WIDGETS[item.widget].title}`} data-tip="Remover">
+                      <XIcon />
                     </button>
                   </div>
                 )}

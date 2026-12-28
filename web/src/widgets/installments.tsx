@@ -23,8 +23,19 @@ export function InstallmentsWidget({ now, hidden, size, pixels }: WidgetProps) {
         data && (
           <>
             <div class="big">{brl(data.thisCycle, hidden)}</div>
-            <div class="muted">
-              nesta fatura · {brl(data.nextCycle, hidden)} na próxima · {brl(data.remainingTotal, hidden)} no total
+            <div class="pair three">
+              <div>
+                <span class="muted">nesta fatura</span>
+                <strong>{brl(data.thisCycle, hidden)}</strong>
+              </div>
+              <div>
+                <span class="muted">na próxima</span>
+                <strong>{brl(data.nextCycle, hidden)}</strong>
+              </div>
+              <div>
+                <span class="muted">no total</span>
+                <strong>{brl(data.remainingTotal, hidden)}</strong>
+              </div>
             </div>
             {size !== 'sm' && (pixels === undefined || pixels.height >= 400) && <MonthBars months={data.months.filter((m) => m.future + m.open + m.billed > 0).slice(0, months)} hidden={hidden} height={chartHeight(pixels, 430, 76, 140)} />}
           </>
