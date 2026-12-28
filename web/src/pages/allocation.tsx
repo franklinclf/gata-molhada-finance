@@ -147,7 +147,7 @@ function ClassRow({ c, hidden, max, open, onToggle, config, onSave, onImported, 
           ))}
           {c.assets.length > 0 && <AssetsTable c={c} hidden={hidden} onRemove={(id) => void onSave({ ...config, assets: (config.assets ?? []).filter((a) => a.id !== id) })} />}
           <div class="links">
-            <button type="button" class={`icon-btn sm${importing ? ' on' : ''}`} aria-expanded={importing} aria-label={c.assets.length > 0 ? 'Colar mais ativos do consultor' : 'Colar lista de ativos do consultor'} data-tip={c.assets.length > 0 ? 'Colar mais ativos do consultor' : 'Colar lista de ativos do consultor'} onClick={() => setImporting(!importing)}><PlusIcon /></button>
+            <button type="button" class="chip with-icon" aria-expanded={importing} aria-label={c.assets.length > 0 ? 'Colar mais ativos do consultor' : 'Colar lista de ativos do consultor'} data-tip={c.assets.length > 0 ? 'Colar mais ativos do consultor' : 'Colar lista de ativos do consultor'} onClick={() => setImporting(!importing)}><PlusIcon />{c.assets.length > 0 ? 'Colar mais' : 'Colar lista'}</button>
           </div>
           {importing && <ImportBox c={c} onError={onError} onDone={(text) => { onImported(text); setImporting(false); }} />}
         </div>
@@ -396,7 +396,7 @@ export function AllocationPage({ hidden, now }: { hidden: boolean; now: Date }) 
         </div>
       ) : (
         <>
-          <div class="alloc-grid">
+          <div class={open !== null ? 'alloc-grid open' : 'alloc-grid'}>
             <div class="alloc-col">
               <div class="panel">
                 <div class="panel-head">

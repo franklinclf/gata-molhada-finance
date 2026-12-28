@@ -232,6 +232,7 @@ summary.chip::-webkit-details-marker { display: none; }
   .recat input { flex: 1 1 120px; }
   .split > .ring { margin-inline: auto; }
   .stack-cell .widget { min-height: 200px; }
+  .stack-cell .widget.empty-state { min-height: 0; }
 }
 
 /* ---------- phone: behave like a native app ---------- */
@@ -330,8 +331,8 @@ span.clip, a.clip, div.clip { min-width: 0; }
 /* Chart with its highest and lowest value on the left; the date row under it (.chart-range.with-axis) skips the same gutter. */
 .line-axis { display: flex; gap: 6px; }
 .line-axis .line-wrap { flex: 1; min-width: 0; }
-.axis-y { display: flex; flex-direction: column; justify-content: space-between; align-items: flex-end; width: 56px; flex: none; font-size: 11px; line-height: 1; color: var(--muted); white-space: nowrap; }
-.chart-range.with-axis { margin-left: 62px; }
+.axis-y { display: flex; flex-direction: column; justify-content: space-between; align-items: flex-end; width: 72px; flex: none; font-size: 11px; line-height: 1; color: var(--muted); white-space: nowrap; }
+.chart-range.with-axis { margin-left: 78px; }
 .chart-range.with-axis > :last-child { text-align: right; }
 
 .tip { position: fixed; z-index: 100; left: 0; top: 0; pointer-events: none; background: var(--card-2); color: var(--text); border: 1px solid var(--track); border-radius: 10px; padding: 6px 10px; font-size: 12px; line-height: 1.4; white-space: pre-line; max-width: 320px; box-shadow: var(--shadow-1); opacity: 0; transition: opacity 0.08s; }
@@ -881,6 +882,11 @@ body.wide .main { max-width: none; }
   .widget.empty-state header { flex-wrap: wrap; }
   .empty-note { flex-basis: 100%; text-align: left; white-space: normal; }
 }
+/* Phone stack: the line is as tall as its content and the note wraps instead of being cut. */
+@media (max-width: 760px) {
+  .stack-cell .widget.empty-state header { flex-wrap: wrap; }
+  .stack-cell .widget.empty-state .empty-note { flex-basis: 100%; text-align: left; white-space: normal; }
+}
 /* A small widget (a cell or two wide) trades the footer and some padding for room: the title wraps and the key figure shrinks to fit instead of being cut. */
 .widget.sm { padding: 12px 14px; gap: 6px; }
 .widget.sm h2 { font-size: 14px; line-height: 1.2; white-space: normal; }
@@ -905,7 +911,7 @@ body.wide .main { max-width: none; }
 .zero-accounts { margin-top: 8px; }
 /* Net worth: month labels under the line (they skip the axis gutter, like the date row did), the subtotal rows and the manual form. */
 .chart-ticks { position: relative; height: 16px; font-size: 11px; color: var(--muted); }
-.chart-ticks.with-axis { margin-left: 62px; }
+.chart-ticks.with-axis { margin-left: 78px; }
 .chart-ticks span { position: absolute; top: 0; transform: translateX(-50%); white-space: nowrap; }
 .chart-ticks span.first { transform: none; }
 .list-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
@@ -1713,6 +1719,7 @@ input[type='checkbox']:indeterminate::before { transform: scale(1); clip-path: p
 .bal-warnings ul { list-style: none; margin: 6px 0 0; padding: 0 0 0 22px; display: flex; flex-direction: column; gap: 4px; }
 .bal-warnings li { color: var(--muted); font-size: 13px; }
 .bal-proj th { white-space: nowrap; }
+@media (max-width: 680px) { .bal-proj th { white-space: normal; } }
 .summary > div > .muted { display: inline-flex; align-items: center; gap: 4px; }
 @media (max-width: 680px) {
   .bal-cols { grid-template-columns: minmax(0, 1fr) auto; row-gap: 4px; column-gap: 8px; }
@@ -1774,6 +1781,8 @@ input[type='checkbox']:indeterminate::before { transform: scale(1); clip-path: p
 .alloc-col { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
 /* Both columns end at the same line: the last card of the shorter one stretches. */
 .alloc-col > .panel:last-child { flex: 1; }
+/* With a class open the left column is tall: the right cards keep their own height instead of stretching. */
+.alloc-grid.open { align-items: start; }
 .alloc-split { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px 28px; align-items: start; }
 .alloc-half { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
 .alloc-half > .alloc-sub:first-child { margin-top: 0; }
@@ -1859,8 +1868,13 @@ input[type='checkbox']:indeterminate::before { transform: scale(1); clip-path: p
 @media (max-width: 680px) {
   .pos-cols { grid-template-columns: minmax(0, 1fr) auto 24px; row-gap: 2px; }
   .pos-head { display: none; }
-  .pos-cols .bal-pct, .pos-cols .pos-status, .pos-cols .pos-gap, .pos-class-head .muted { display: none; }
+  .pos-cols .bal-pct, .pos-cols .pos-status, .pos-cols .pos-gap { display: none; }
+  .pos-class-head .clip { white-space: normal; }
+  .pos-class-head .pos-class-note { display: block; font-size: 11px; }
+  .pos-class-head .sep { display: none; }
 }
+.pos-class-head .pos-share { display: none; }
+@media (max-width: 680px) { .pos-class-head .pos-share { display: inline; } }
 .rows.alloc-summary { gap: 6px; }
 .rows.alloc-summary li > .grow.muted { flex: 1; }
 

@@ -318,8 +318,8 @@ export function BalancePanel({ hidden, now }: { hidden: boolean; now: Date }) {
                     <tr>
                       <th>Mês</th>
                       <th>Patrimônio</th>
-                      {projection.classes.map((c) => <th key={c.id}>{c.name}</th>)}
                       <th>Maior desvio</th>
+                      {projection.classes.map((c) => <th key={c.id}>{c.name}</th>)}
                     </tr>
                   </thead>
                   <tbody>
@@ -327,8 +327,8 @@ export function BalancePanel({ hidden, now }: { hidden: boolean; now: Date }) {
                       <tr key={p.month}>
                         <td class="num">{monthLabel(p.month, now)}</td>
                         <td class="num">{brl(p.wealth, hidden)}</td>
-                        {projection.classes.map((c) => <td key={c.id} class="num">{num(p.pct[c.id] ?? 0)}%</td>)}
                         <td class={p.worst <= v.params.tolerancePp ? 'num good-text' : 'num'}>{num(p.worst)} p.p.</td>
+                        {projection.classes.map((c) => <td key={c.id} class="num">{num(p.pct[c.id] ?? 0)}%</td>)}
                       </tr>
                     ))}
                   </tbody>
