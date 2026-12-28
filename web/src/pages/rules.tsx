@@ -1,12 +1,13 @@
-import { useState } from 'preact/hooks';
-import { ChevronDownIcon, ChevronUpIcon, EyeIcon, EyeOffIcon, GripIcon, IconButton, PencilIcon, TrashIcon, XIcon } from '../icons.tsx';
+import { useRef, useState } from 'preact/hooks';
+import { ChevronDownIcon, ChevronUpIcon, DownloadIcon, EyeIcon, EyeOffIcon, GripIcon, IconButton, PencilIcon, PlusIcon, TrashIcon, XIcon } from '../icons.tsx';
+import { Button } from '../ds.tsx';
 import { useDnd } from '../dnd.ts';
 import { Info } from '../Info.tsx';
 import { api, ApiError } from '../api.ts';
 import type { CategoryRow, RuleConditions, RulePreview, RuleRow } from '../api.ts';
 import { CategorySelect } from '../CategorySelect.tsx';
 import { Select } from '../Select.tsx';
-import { brl, dayMonth, parseBrl } from '../format.ts';
+import { brl, count, dayMonth, parseBrl, plural } from '../format.ts';
 import { useLoad } from '../hooks.ts';
 import { Loading } from '../ui.tsx';
 
@@ -39,6 +40,28 @@ const opsFor = (field: string) => (fieldOf(field).kind === 'text' ? TEXT_OPS : f
 const opLabel = (field: string, op: string) => opsFor(field).find(([id]) => id === op)?.[1] ?? op;
 
 const emptyLeaf = (): Leaf => ({ field: 'description', operator: 'contains', value: '' });
+
+const UploadIcon = () => (
+  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+    <path d="M12 15V3M7 8l5-5 5 5M4 20h16" />
+  </svg>
+);
+const ExpandIcon = () => (
+  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+    <path d="M7 4l5 5 5-5M7 14l5 5 5-5" />
+  </svg>
+);
+const CollapseIcon = () => (
+  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+    <path d="M7 9l5-5 5 5M7 19l5-5 5 5" />
+  </svg>
+);
+
+/** What a branch of the rule tree holds, short: the transactions it moves, and the number of rules only when there is more than one. */
+function treeSummary(rules: number, transactions: number): string {
+  const moved = transactions === 0 ? 'sem transações' : `${count(transactions)} ${plural(transactions, 'transação', 'transações')}`;
+  return rules > 1 ? `${rules} regras · ${moved}` : moved;
+}
 
 /** Reais typed by the owner ("-12,50") to cents. */
 function toCents(text: string): number | null {
@@ -188,7 +211,7 @@ function RuleEditor({ draft, setDraft, categories, onSaved, onCancel, hidden }: 
       {preview && (
         <div class="rule-preview">
           <div>
-            {preview.matched} transações combinam; {preview.willChange} mudariam de categoria.
+            {count(preview.matched)} {plural(preview.matched, 'transação combina', 'transações combinam')}; {count(preview.willChange)} {plural(preview.willChange, 'mudaria', 'mudariam')} de categoria.
           </div>
           <ul class="rows">
             {preview.sample.map((t) => (
@@ -213,6 +236,7 @@ export function RulesTab({ hidden }: { hidden: boolean }) {
   const categories = useLoad(() => api.categories(), []);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [message, setMessage] = useState<string | null>(null);
+  const fileInput = useRef<HTMLInputElement>(null);
   const run = async (work: () => Promise<unknown>) => {
     setMessage(null);
     try {
@@ -246,7 +270,7 @@ export function RulesTab({ hidden }: { hidden: boolean }) {
     cats.set(category, [...(cats.get(category) ?? []), r]);
     groups.set(group, cats);
   }
-  const tree = [...groups].map(([name, cats]) => ({ name, cats: [...cats].map(([category, list]) => ({ category, list })).sort((x, y) => x.category.localeCompare(y.category, 'pt-BR')), count: [...cats.values()].reduce((n, l) => n + l.length, 0) })).sort((x, y) => (x.name === 'Sem grupo' ? 1 : y.name === 'Sem grupo' ? -1 : x.name.localeCompare(y.name, 'pt-BR')));
+  const tree = [...groups].map(([name, cats]) => ({ name, cats: [...cats].map(([category, list]) => ({ category, list })).sort((x, y) => x.category.localeCompare(y.category, 'pt-BR')), count: [...cats.values()].reduce((n, l) => n + l.length, 0), matches: [...cats.values()].reduce((n, l) => n + l.reduce((m, r) => m + r.matches, 0), 0) })).sort((x, y) => (x.name === 'Sem grupo' ? 1 : y.name === 'Sem grupo' ? -1 : x.name.localeCompare(y.name, 'pt-BR')));
   const allKeys = tree.flatMap((g) => [`g:${g.name}`, ...g.cats.map((c) => `c:${c.category}`)]);
   const isOpen = (key: string) => (opened === null ? key.startsWith('g:') : opened.has(key));
   const toggle = (key: string) => {
@@ -288,16 +312,16 @@ export function RulesTab({ hidden }: { hidden: boolean }) {
   return (
     <>
       <div class="cat-toolbar">
-        <button class="primary small" onClick={() => setDraft(newDraft())}>
-          Nova regra
-        </button>
-        <button class="icon small" onClick={() => void run(download)} disabled={items.length === 0}>
-          Exportar
-        </button>
-        <label class="icon small file-pick">
-          Importar
-          <input type="file" accept="application/json,.json" hidden onChange={(e) => { const f = (e.currentTarget as HTMLInputElement).files?.[0]; (e.currentTarget as HTMLInputElement).value = ''; if (f) void upload(f); }} />
-        </label>
+        <Button variant="primary" size="sm" onClick={() => setDraft(newDraft())}>
+          <PlusIcon />Nova regra
+        </Button>
+        <IconButton label="Exportar regras (arquivo JSON)" onClick={() => void run(download)} disabled={items.length === 0}>
+          <DownloadIcon />
+        </IconButton>
+        <IconButton label="Importar regras (arquivo JSON)" onClick={() => fileInput.current?.click()}>
+          <UploadIcon />
+        </IconButton>
+        <input ref={fileInput} type="file" accept="application/json,.json" hidden onChange={(e) => { const f = (e.currentTarget as HTMLInputElement).files?.[0]; (e.currentTarget as HTMLInputElement).value = ''; if (f) void upload(f); }} />
         <Info
           label="Como as regras funcionam"
           tip={'Uma regra define a categoria de todas as transações que combinam com as condições.\nA que está mais acima vale primeiro, e a primeira que combina ganha. Arraste para mudar a ordem.\nSua escolha numa transação e o atalho "aplicar a todas com a mesma descrição" valem mais que as regras.\nPagamentos de fatura e transferências entre contas suas continuam fora dos gastos, a não ser que a regra use uma dessas categorias.'}
@@ -318,7 +342,7 @@ export function RulesTab({ hidden }: { hidden: boolean }) {
                     {s.merchant} → {s.category}
                   </div>
                   <div class="muted">
-                    {s.count} transações, {s.descriptions} {s.descriptions === 1 ? 'texto' : 'textos'} diferentes
+                    {count(s.count)} {plural(s.count, 'transação', 'transações')}, {s.descriptions} {s.descriptions === 1 ? 'texto' : 'textos'} diferentes
                     {s.differing > 0 ? ` · ${s.differing} em outra categoria` : ''}
                   </div>
                 </div>
@@ -337,22 +361,30 @@ export function RulesTab({ hidden }: { hidden: boolean }) {
       )}
       {draft && <RuleEditor draft={draft} setDraft={setDraft} categories={categories.data?.items ?? []} hidden={hidden} onCancel={() => setDraft(null)} onSaved={() => { setDraft(null); rules.reload(); }} />}
       <section class="panel">
-        <h2>Regras ({items.length})</h2>
+        <div class="panel-head">
+          <h2>Regras ({items.length})</h2>
+          {items.length > 0 && (
+            <span class="icon-row">
+              <IconButton label="Expandir tudo" onClick={() => setOpened(new Set(allKeys))}>
+                <ExpandIcon />
+              </IconButton>
+              <IconButton label="Recolher tudo" onClick={() => setOpened(new Set())}>
+                <CollapseIcon />
+              </IconButton>
+            </span>
+          )}
+        </div>
         {items.length === 0 ? (
           <div class="empty">Nenhuma regra ainda. Crie uma, por exemplo “descrição contém uber” vai para Transporte por aplicativo.</div>
         ) : (
           <>
-            <div class="icon-row tree-tools">
-              <button class="chip" onClick={() => setOpened(new Set(allKeys))}>Expandir tudo</button>
-              <button class="chip" onClick={() => setOpened(new Set())}>Recolher tudo</button>
-            </div>
             <ul class="rule-tree">
               {tree.map((g) => (
                 <li key={g.name} class="tree-node">
                   <button class="tree-head" aria-expanded={isOpen(`g:${g.name}`)} onClick={() => toggle(`g:${g.name}`)}>
                     <span class={isOpen(`g:${g.name}`) ? 'tree-caret' : 'tree-caret closed'}><ChevronDownIcon /></span>
                     <strong class="grow clip">{g.name}</strong>
-                    <span class="muted">{g.count} {g.count === 1 ? 'regra' : 'regras'}</span>
+                    <span class="muted tree-meta">{treeSummary(g.count, g.matches)}</span>
                   </button>
                   {isOpen(`g:${g.name}`) && (
                     <ul class="tree-children">
@@ -361,7 +393,7 @@ export function RulesTab({ hidden }: { hidden: boolean }) {
                           <button class="tree-head" aria-expanded={isOpen(`c:${c.category}`)} onClick={() => toggle(`c:${c.category}`)}>
                             <span class={isOpen(`c:${c.category}`) ? 'tree-caret' : 'tree-caret closed'}><ChevronDownIcon /></span>
                             <span class="grow clip">{c.category}</span>
-                            <span class="muted">{c.list.length} {c.list.length === 1 ? 'regra' : 'regras'} · {c.list.reduce((n, r) => n + r.matches, 0)} transações</span>
+                            <span class="muted tree-meta">{treeSummary(c.list.length, c.list.reduce((n, r) => n + r.matches, 0))}</span>
                           </button>
                           {isOpen(`c:${c.category}`) && (
                             <ul class="rule-list">
@@ -376,7 +408,7 @@ export function RulesTab({ hidden }: { hidden: boolean }) {
                                       <strong>{r.name}</strong> {!r.active && <span class="badge muted">desligada</span>}
                                     </div>
                                     <div class="muted rule-desc">
-                                      {describe(r.conditions)} · {r.matches} {r.matches === 1 ? 'transação' : 'transações'}
+                                      {describe(r.conditions)} · {count(r.matches)} {plural(r.matches, 'transação', 'transações')}
                                     </div>
                                   </div>
                                   <div class="icon-row" data-no-nav>
