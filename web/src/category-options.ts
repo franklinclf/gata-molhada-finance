@@ -1,3 +1,4 @@
+import { count } from './format.ts';
 import type { Option } from './select-model.ts';
 
 interface CategoryLike {
@@ -24,7 +25,7 @@ export function categoryOptions(items: readonly CategoryLike[], { suggested = []
     weight.set(key, (weight.get(key) ?? 0) + c.count);
   }
   const groups = [...weight.keys()].sort((a, b) => (a === OTHER_GROUP ? 1 : b === OTHER_GROUP ? -1 : (weight.get(b) ?? 0) - (weight.get(a) ?? 0) || a.localeCompare(b)));
-  const hint = (c: CategoryLike) => (c.count > 0 ? String(c.count) : c.custom ? 'sua' : undefined);
+  const hint = (c: CategoryLike) => (c.count > 0 ? count(c.count) : c.custom ? 'sua' : undefined);
   const listed = groups.flatMap((group) =>
     items
       .filter((c) => (c.parent ?? OTHER_GROUP) === group)

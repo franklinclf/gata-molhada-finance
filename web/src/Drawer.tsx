@@ -3,7 +3,7 @@ import { Button } from './ds.tsx';
 import { api } from './api.ts';
 import { ApiError } from './api.ts';
 import type { CategoryRow, TransactionDetail } from './api.ts';
-import { brl, dayMonth, foreignMoney, localDay, monthName } from './format.ts';
+import { brl, count, dayMonth, foreignMoney, localDay, monthName } from './format.ts';
 import { accountName, cardName, inSource, sourceLabel, theSource } from './names.ts';
 import { useLoad } from './hooks.ts';
 import { navigate, patchParams } from './router.ts';
@@ -15,7 +15,7 @@ import { Select } from './Select.tsx';
 import { Loading, StatusBadge } from './ui.tsx';
 import { SLOT_LABEL } from './installments.tsx';
 import type { ComponentChildren } from 'preact';
-import { ArrowRightIcon, CopyIcon, EyeIcon, EyeOffIcon, IconButton, LinkIcon, SparkIcon, TrashIcon, UndoIcon } from './icons.tsx';
+import { ArrowRightIcon, ChevronRightIcon, CopyIcon, EyeIcon, EyeOffIcon, IconButton, LinkIcon, SparkIcon, TrashIcon, UndoIcon } from './icons.tsx';
 import { Info } from './Info.tsx';
 
 type Detail = TransactionDetail;
@@ -52,6 +52,11 @@ function Field({ label, hint, children }: { label: string; hint?: string; childr
     </div>
   );
 }
+
+/** "Aplicar também ..." says who gets the change the same way in the button, the box and the message. */
+/** "nas 12" or "na outra". */
+const n1 = (n: number) => (n === 1 ? 'na outra' : `nas ${count(n)}`);
+const alsoTo = (n: number) => `${n === 1 ? 'à outra' : `às ${count(n)}`} com a mesma descrição`;
 
 const RECURRENCE_LABEL: Record<string, string> = { subscription: 'assinatura', recurring: 'conta recorrente', none: 'não recorrente' };
 const ORIGIN: Record<string, string> = { source: 'da fonte', override: 'escolhida por você', rule: 'regra para esta descrição', ai: 'sugerida pela IA' };
@@ -192,15 +197,17 @@ function Corrections({ id, d, manual, act }: { id: string; d: Detail; manual: bo
             options={[{ value: 'subscription', label: 'Assinatura (streaming, app, plano)' }, { value: 'recurring', label: 'Conta recorrente (aluguel, internet)' }, { value: 'none', label: 'Não é recorrente' }]}
             onChange={markRecurring}
           />
-          {r.total > 1 && (
+        </Field>
+        {r.total > 1 && (
+          <Field label="Vale para" hint="Quais cobranças deste estabelecimento recebem a marcação de assinatura ou recorrente.">
             <Select
               ariaLabel="A que cobranças vale"
               value={toAll ? 'all' : 'similar'}
-              options={[{ value: 'similar', label: `Só as parecidas com ${brl(Math.abs(d.transaction.amount))} (${r.similar})` }, { value: 'all', label: `Todas deste estabelecimento (${r.total})` }]}
+              options={[{ value: 'similar', label: `Só as parecidas com ${brl(Math.abs(d.transaction.amount))} (${count(r.similar)})` }, { value: 'all', label: `Todas deste estabelecimento (${count(r.total)})` }]}
               onChange={(value) => setWide(value === 'all')}
             />
-          )}
-        </Field>
+          </Field>
+        )}
         {!manual && (rev || d.reversalCandidates.length > 0) && (
           <Field label={credit ? 'Este crédito é estorno de' : 'Esta compra foi estornada por'} hint={rev ? `${rev.byUser ? 'Definido por você' : 'O app achou sozinho'}${rev.partial ? ' · estorno parcial' : ''}` : undefined}>
             <Select
@@ -242,7 +249,7 @@ function CategorySection({ id, d, manual, act }: { id: string; d: Detail; manual
     if (await act.run(() => api.setCategory(id, category, apply))) {
       setSimilar(false);
       if (category === null) setSaved(d.rule !== null ? 'Voltou à regra desta descrição, que continua valendo para as outras. Para tirar a regra, use “Remover a regra”.' : 'Voltou à categoria da fonte.');
-      else if (apply) setSaved(`Categoria salva também nas ${others} com a mesma descrição e nas próximas.`);
+      else if (apply) setSaved(`Categoria salva também ${n1(others)} com a mesma descrição e nas próximas.`);
       else {
         setSaved('Categoria salva só nesta transação.');
         if (others > 0) setFollowUp(category);
@@ -289,11 +296,11 @@ function CategorySection({ id, d, manual, act }: { id: string; d: Detail; manual
       {t.categoryOrigin !== 'source' && t.sourceCategory !== null && <div class="hint">A fonte diz: {t.sourceCategory}</div>}
       {aiNote && <div class="hint" role="status">{aiNote}</div>}
       {saved && <div class="hint" role="status">{saved}</div>}
-      <CategorySelect value="" onChange={pick} categories={categories.data?.items} suggested={suggestionsFor(d)} placeholder="Trocar a categoria..." />
+      <CategorySelect value="" current={t.category ?? undefined} onChange={pick} categories={categories.data?.items} suggested={suggestionsFor(d)} placeholder="Trocar a categoria..." />
       {followUp !== null && others > 0 && (
         <div class="actions">
           <Button size="sm" disabled={act.busy} onClick={() => void save(followUp, true)} title="Cria uma regra para esta descrição: vale para as que já existem e para as próximas">
-            Aplicar também às {others} com a mesma descrição
+            Aplicar também {alsoTo(others)}
           </Button>
         </div>
       )}
@@ -301,7 +308,7 @@ function CategorySection({ id, d, manual, act }: { id: string; d: Detail; manual
       {others > 0 && followUp === null && (
         <label class="check">
           <input type="checkbox" checked={similar} onChange={(e) => setSimilar((e.currentTarget as HTMLInputElement).checked)} />
-          Aplicar também às {others} iguais
+          Aplicar também {alsoTo(others)}
         </label>
       )}
       {partyRuleApplies(t) && <PartyRule key={t.counterparty!.name} d={d} categories={categories.data?.items} act={act} onSaved={setSaved} />}
@@ -473,7 +480,6 @@ function Chips({ d, manual }: { d: Detail; manual: boolean }) {
   return (
     <div class="chips">
       <span class={`badge ${t.status === 'pending' ? 'warn' : 'muted'}`}>{t.status === 'pending' ? 'Pendente' : 'Lançada'}</span>
-      {t.installment && <span class="badge">Parcela {t.installment.number}/{t.installment.total}</span>}
       {d.cycle && (
         <span class="badge">
           Fatura {dayMonth(d.cycle.dueDate)} <StatusBadge status={d.cycle.status} />
@@ -604,13 +610,15 @@ function EstimatedDrawer({ id, hidden }: { id: string; hidden: boolean }) {
             </details>
             {d.cycle && (
               <button
-                class="link"
+                type="button"
+                class="drawer-row"
                 onClick={() => {
                   patchParams({ tx: null });
                   navigate('transactions', { accountId: d.account.id, cycle: d.cycle!.key });
                 }}
               >
-                Ver a fatura de {monthName(d.cycle.key)} deste cartão
+                <span>Ver a fatura de {monthName(d.cycle.key)} deste cartão</span>
+                <ChevronRightIcon />
               </button>
             )}
           </>
@@ -648,7 +656,6 @@ function RecordDrawer({ id, hidden }: { id: string; hidden: boolean }) {
                 {d.transaction.title}
                 <CopyButton value={d.transaction.description} label="Copiar descrição" />
               </h2>
-              {!manual && d.transaction.title !== d.transaction.description && <div class="muted clip">Banco: {d.transaction.description}</div>}
             </div>
             <div class={`big ${d.transaction.amount >= 0 ? 'good-text' : ''}${d.reversal?.side === 'charge' && !d.reversal.partial ? ' struck' : ''}`}>
               {brl(d.transaction.amount, hidden)}
@@ -659,9 +666,11 @@ function RecordDrawer({ id, hidden }: { id: string; hidden: boolean }) {
               <dt>Data</dt>
               <dd>{dayMonth(localDay(d.transaction.occurredAt))}/{localDay(d.transaction.occurredAt).slice(0, 4)}</dd>
               <dt>Conta</dt>
-              <dd>
-                {d.account.kind === 'credit_card' ? cardName(d.account.institution, d.account.name) : `${d.account.institution} · ${accountName(d.account.institution, d.account.name, d.account.kind)}`}
-                {d.account.last4 ? ` •••• ${d.account.last4}` : ''}
+              <dd class="with-copy">
+                <span>
+                  {d.account.kind === 'credit_card' ? cardName(d.account.institution, d.account.name) : `${d.account.institution} · ${accountName(d.account.institution, d.account.name, d.account.kind)}`}
+                  {d.account.last4 ? ` •••• ${d.account.last4}` : ''}
+                </span>
                 {d.account.last4 && <CopyButton value={d.account.last4} label="Copiar final do cartão" />}
               </dd>
               {d.transaction.counterparty && (
@@ -735,6 +744,15 @@ function RecordDrawer({ id, hidden }: { id: string; hidden: boolean }) {
             {!manual && (
               <details>
                 <summary>Fontes e vínculos ({d.transaction.sourceIds.map(sourceLabel).join(', ')})</summary>
+                {d.transaction.title !== d.transaction.description && (
+                  <dl class="facts">
+                    <dt>Texto do banco</dt>
+                    <dd>
+                      {d.transaction.description}
+                      <CopyButton value={d.transaction.description} label="Copiar texto do banco" />
+                    </dd>
+                  </dl>
+                )}
                 <Mapping id={id} hidden={hidden} d={d} onChange={(closes) => closes && patchParams({ tx: null })} />
                 {d.sources.map((s) => (
                   <div class="source" key={`${s.sourceId}${s.externalId}`}>
@@ -777,13 +795,15 @@ function RecordDrawer({ id, hidden }: { id: string; hidden: boolean }) {
 
             {d.cycle && (
               <button
-                class="link"
+                type="button"
+                class="drawer-row"
                 onClick={() => {
                   patchParams({ tx: null });
                   navigate('transactions', { accountId: d.account.id, cycle: d.cycle!.key });
                 }}
               >
-                Ver a fatura de {monthName(d.cycle.key)} deste cartão
+                <span>Ver a fatura de {monthName(d.cycle.key)} deste cartão</span>
+                <ChevronRightIcon />
               </button>
             )}
           </>
