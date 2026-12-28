@@ -136,15 +136,6 @@ export function NetWorthPage({ now, hidden, embedded = false }: { now: Date; hid
             <ul class="rows">{owned.map(item)}</ul>
           </>
         )}
-        {owed.length > 0 && (
-          <>
-            <div class="list-head">
-              <span class="section-title">Dívidas</span>
-              <strong class="bad-text">−{brl(data.liabilities, hidden)}</strong>
-            </div>
-            <ul class="rows">{owed.map(item)}</ul>
-          </>
-        )}
         {zero.length > 0 && (
           <details class="zero-accounts">
             <summary>Contas sem saldo ({zero.length})</summary>
@@ -157,6 +148,15 @@ export function NetWorthPage({ now, hidden, embedded = false }: { now: Date; hid
               ))}
             </ul>
           </details>
+        )}
+        {owed.length > 0 && (
+          <>
+            <div class="list-head">
+              <span class="section-title">Dívidas</span>
+              <strong class="bad-text">−{brl(data.liabilities, hidden)}</strong>
+            </div>
+            <ul class="rows">{owed.map(item)}</ul>
+          </>
         )}
       </section>
       <section class="panel">

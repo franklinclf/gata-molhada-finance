@@ -506,7 +506,7 @@ function DecisionsPanel() {
   const status = chosen ?? 'applied';
   const [text, setText] = useState('');
   const [q, setQ] = useState('');
-  const { data, error, reload } = useLoad(() => api.decisions(status, q), [status, q]);
+  const { data, error, loading, reload } = useLoad(() => api.decisions(status, q), [status, q]);
   const categories = useLoad(() => api.categories(), []);
   const [choice, setChoice] = useState<Record<string, string>>({});
   const [message, setMessage] = useState<string | null>(null);
@@ -545,7 +545,7 @@ function DecisionsPanel() {
         ))}
       </div>
       <input class="search" placeholder="Buscar por descrição ou categoria" value={text} onInput={(e) => setText((e.currentTarget as HTMLInputElement).value)} />
-      {!data ? (
+      {!data || loading ? (
         <Loading error={error} />
       ) : data.items.length === 0 ? (
         <div class="empty">Nada nesta lista.</div>
@@ -1175,7 +1175,7 @@ function AppearanceTab() {
 function DataSections({ hidden, now }: { hidden: boolean; now: Date }) {
   return (
     <>
-      <div class="masonry">
+      <div class="masonry two">
         <StatusPage now={now} hidden={hidden} embedded />
       </div>
       <h2 class="section-title">Manutenção</h2>
