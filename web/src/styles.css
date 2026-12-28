@@ -1376,8 +1376,16 @@ input[type='checkbox']:indeterminate::before { transform: scale(1); clip-path: p
 .chip.with-icon svg { width: 14px; height: 14px; }
 .select-auto { display: inline-flex; color: var(--accent); margin-right: 4px; }
 .select-auto svg { width: 12px; height: 12px; }
-/* Balance rows: name, share now and target, buy to balance, buy the surplus, sell, share after, chevron. */
-.bal-cols { display: grid; grid-template-columns: minmax(0, 1fr) 118px 100px 100px 100px 58px 18px; align-items: center; column-gap: 12px; width: 100%; }
+/* Balance rows: name, share now and target, what goes in (a slider on the classes), sell, share after. */
+.bal-cols { display: grid; grid-template-columns: minmax(0, 1fr) 118px minmax(200px, 1.6fr) 100px 58px; align-items: center; column-gap: 12px; width: 100%; }
+.bal-class { padding: 6px 6px 6px 0; border-radius: var(--radius-md); }
+.bal-class.locked { background: color-mix(in srgb, var(--accent) 7%, var(--card)); }
+.bal-name { display: flex; align-items: center; gap: 6px; min-width: 0; background: none; border: 0; padding: 0; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.bal-give { display: grid; grid-template-columns: minmax(60px, 1fr) 96px 24px; align-items: center; column-gap: 8px; }
+.bal-head .bal-give { display: block; text-align: right; padding-right: 32px; }
+.bal-sub .bal-money[data-label='Aportar'] { padding-right: 32px; }
+.bal-give input[type='range'] { width: 100%; margin: 0; accent-color: var(--accent); touch-action: pan-y; }
+.bal-give .bal-lock { display: inline-flex; justify-content: center; }
 .bal-money, .bal-pct { text-align: right; white-space: nowrap; }
 .bal-sub { padding: 3px 6px 3px 0; }
 .bal-head { padding: 0 0 4px; }
@@ -1388,15 +1396,19 @@ input[type='checkbox']:indeterminate::before { transform: scale(1); clip-path: p
 .bal-warnings li { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 13px; }
 .bal-warnings svg { width: 14px; height: 14px; flex: none; color: var(--warn); }
 @media (max-width: 680px) {
-  .bal-cols { grid-template-columns: repeat(3, minmax(0, 1fr)) 18px; row-gap: 2px; column-gap: 8px; }
-  .bal-cols .c-name { grid-column: 1 / 4; grid-row: 1; }
-  .bal-cols .c-chevron { grid-column: 4; grid-row: 1; }
-  .bal-cols .bal-after { display: none; }
+  .bal-cols { grid-template-columns: repeat(2, minmax(0, 1fr)); row-gap: 4px; column-gap: 8px; }
+  .bal-cols .bal-name, .bal-cols .c-name { grid-column: 1 / -1; grid-row: 1; }
   .bal-cols .bal-pct:not(.bal-after) { grid-column: 1 / -1; grid-row: 2; text-align: left; font-size: 12px; }
-  .bal-cols .bal-money { grid-row: 3; text-align: left; }
-  .bal-cols .bal-money::before { content: attr(data-label); display: block; font-size: 11px; font-weight: 400; color: var(--muted); }
+  .bal-cols .bal-give { grid-column: 1 / -1; grid-row: 3; grid-template-columns: minmax(0, 1fr) auto 24px; }
+  .bal-cols .bal-give::before { content: attr(data-label); grid-column: 1 / -1; font-size: 11px; color: var(--muted); }
+  .bal-cols > .bal-money { grid-row: 4; text-align: left; }
+  .bal-cols .bal-after { grid-row: 4; text-align: right; }
+  .bal-cols > .bal-money::before, .bal-cols .bal-after::before { content: attr(data-label); display: block; font-size: 11px; font-weight: 400; color: var(--muted); }
+  .bal-sub > .bal-money[data-label='Aportar'] { grid-row: 3; padding-right: 0; }
+  .bal-sub > .bal-money[data-label='Vender'] { grid-row: 3; text-align: right; }
+  .bal-sub .bal-after { display: none; }
   .bal-head { display: none; }
-  .bal-sub { padding-right: 0; }
+  .bal-sub, .bal-class { padding-right: 0; }
   .alloc-cols, .rows li.alloc-cols { grid-template-columns: minmax(0, 1fr) auto 28px; row-gap: 6px; }
   .alloc-head.alloc-cols { grid-template-columns: minmax(0, 1fr) auto 28px 18px; }
   .alloc-cols .c-name { grid-column: 1; grid-row: 1; }
@@ -1524,7 +1536,7 @@ input[type='checkbox']:indeterminate::before { transform: scale(1); clip-path: p
 .ptable-wrap { overflow: auto; max-height: 100%; }
 .ptable { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 13px; font-variant-numeric: tabular-nums; }
 .ptable th, .ptable td { padding: 7px 10px; white-space: nowrap; text-align: right; border-bottom: 1px solid var(--track); }
-.ptable thead th { position: sticky; top: 0; z-index: 2; background: var(--card); font-weight: 500; color: var(--muted); font-size: 12px; }
+.ptable tr.phead th { position: sticky; top: 0; z-index: 2; background: var(--card); font-weight: 500; color: var(--muted); font-size: 12px; }
 .ptable .pname { text-align: left; }
 .ptable .pname-box { display: flex; flex-direction: column; gap: 1px; align-items: flex-start; min-width: 170px; max-width: 260px; }
 .ptable .pname-main { font-weight: 600; max-width: 100%; }
@@ -1533,7 +1545,7 @@ input[type='checkbox']:indeterminate::before { transform: scale(1); clip-path: p
 .ptable td.ptext .mark { margin: 0 auto; }
 .ptable .popts { width: 1%; text-align: right; }
 .ptable .popts .icon-btn, .ptable .popts button { vertical-align: middle; }
-.ptable tbody tr:not(.pgroup):not(.pedit):hover td { background: color-mix(in srgb, var(--text) 4%, var(--card)); }
+.ptable tbody tr:not(.pgroup):not(.pedit):not(.phead):hover td { background: color-mix(in srgb, var(--text) 4%, var(--card)); }
 .ptable tr.stale td { opacity: 0.75; }
 .psort { background: none; border: 0; padding: 0; color: inherit; font: inherit; cursor: pointer; display: inline-flex; align-items: center; gap: 4px; }
 .psort svg { width: 12px; height: 12px; }
@@ -1551,7 +1563,7 @@ input[type='checkbox']:indeterminate::before { transform: scale(1); clip-path: p
 @media (max-width: 680px) {
   .ptable .pname-box { min-width: 120px; max-width: 140px; }
   .ptable .pname { position: sticky; left: 0; z-index: 1; background: var(--card); }
-  .ptable thead .pname { z-index: 3; }
+  .ptable tr.phead .pname { z-index: 3; }
   .pgroup-facts { margin-left: 0; gap: 2px 12px; font-size: 12px; }
 }
 .manual-form { display: flex; flex-direction: column; gap: 10px; padding: 12px; margin-bottom: 10px; background: var(--card-2); border-radius: var(--radius-md); }

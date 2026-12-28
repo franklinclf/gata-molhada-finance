@@ -26,6 +26,16 @@ window.addEventListener('load', () => {
     // `__clicks=<selector>|<selector>...` clicks each one in turn, to photograph a state that takes several steps.
     const c = /__clicks=([^&]+)/.exec(location.hash);
     if (c) decodeURIComponent(c[1]).split('|').forEach((sel, i) => setTimeout(() => document.querySelector(sel)?.click(), i * 350));
+    // `__range=<selector>~<fraction>` moves a slider to that fraction of its range, to photograph a value set by hand.
+    const r = /__range=([^&]+)/.exec(location.hash);
+    if (r) {
+      const [sel, frac] = decodeURIComponent(r[1]).split('~');
+      const input = document.querySelector(sel);
+      if (input) {
+        input.value = String(Number(input.min) + (Number(input.max) - Number(input.min)) * Number(frac));
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+      }
+    }
     if (t) setTimeout(() => [...document.querySelectorAll('button, a')].find((el) => el.textContent.trim().replace(/\s*[›▾]$/, '') === decodeURIComponent(t[1]))?.click(), m ? 400 : 0);
   }, 1800);
 });

@@ -116,6 +116,14 @@ export function InvPositionsWidget({ now, hidden, config, setConfig }: WidgetPro
       </button>
     </th>
   );
+  // The column names: once at the top without groups, and at the start of every open group, so they stay in sight.
+  const headRow = (
+    <tr class="phead">
+      {head('name', 'Ativo')}
+      {columns.map((key) => head(key, LABEL[key], TIP[key]))}
+      <th class="popts" aria-label="Opções" />
+    </tr>
+  );
   return (
     <Widget
       title="Posições"
@@ -143,13 +151,7 @@ export function InvPositionsWidget({ now, hidden, config, setConfig }: WidgetPro
           )}
           <div class="table-scroll ptable-wrap">
             <table class="ptable">
-              <thead>
-                <tr>
-                  {head('name', 'Ativo')}
-                  {columns.map((key) => head(key, LABEL[key], TIP[key]))}
-                  <th class="popts" aria-label="Opções" />
-                </tr>
-              </thead>
+              {group === 'none' && <thead>{headRow}</thead>}
               {groups.map((g) => {
                 const open = !closed.has(g.key);
                 const ret = g.cost > 0 ? g.result / g.cost : null;
@@ -172,6 +174,7 @@ export function InvPositionsWidget({ now, hidden, config, setConfig }: WidgetPro
                         </th>
                       </tr>
                     )}
+                    {open && group !== 'none' && headRow}
                     {open && sortPositions(g.positions, sortKey, dir, facts).flatMap((p) => {
                       const f = facts.get(p.id);
                       const rows = [

@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { parsePlan, savePlan, type Plan } from '../../src/api/allocation.ts';
 import { apportion, balanceView, parseBalanceParams, planLevel, project, type BalanceNode, type BalanceParams, type LevelItem } from '../../src/api/balance.ts';
 import { apiRoute } from '../../src/api/routes.ts';
+import { fillDeficits, placeWithLocks } from '../../src/core/balance-level.ts';
 import { openSqliteStore } from '../../src/store/sqlite-store.ts';
 
 const MIGRATIONS = fileURLToPath(new URL('../../migrations', import.meta.url));
@@ -66,6 +67,34 @@ test('a contribution below what balancing takes goes to whoever is furthest belo
   assert.equal(sumOf([...r.lines.values()].map((l) => l.phase1 + l.phase2)), 100);
   assert.ok(r.lines.get('c')!.phase1 > r.lines.get('b')!.phase1, 'the line furthest below gets more');
   assert.equal([...r.lines.values()].every((l) => l.phase2 === 0), true, 'the surplus phase is empty while something still lacks');
+});
+
+test('a short contribution closes the largest gaps first, so the largest distance from the targets is as small as it can be', () => {
+  // Targets at 1100: 550, 330, 220. Gaps: b 30, c 120. Closing the gaps together leaves 25 short in both.
+  const r = planLevel([item('a', 600, 0.5), item('b', 300, 0.3), item('c', 100, 0.2)], 100, OFF);
+  assert.equal(r.lines.get('b')!.phase1, 5);
+  assert.equal(r.lines.get('c')!.phase1, 95);
+  // Filling by the ratio to the target would put all 100 in c and leave b 30 short: a worse largest gap.
+  const worst = Math.max(...[['b', 330], ['c', 220]].map(([id, target]) => Math.abs(r.lines.get(id as string)!.after - (target as number))));
+  assert.ok(worst <= 25 + 1e-9);
+  assert.deepEqual(fillDeficits([0, 10], [5, 30], 10).map((v) => Math.round(v * 100) / 100), [0, 10]);
+  assert.deepEqual(fillDeficits([0, 10], [50, 30], 10), [10, 0]);
+});
+
+test('with amounts fixed by hand, the free lines share the rest by their gaps, and with nothing fixed they match the plan', () => {
+  const items = [item('a', 600, 0.5), item('b', 300, 0.3), item('c', 100, 0.2)];
+  for (const amount of [100, 250, 1000]) {
+    const plan = planLevel(items, amount, OFF);
+    const free = placeWithLocks(items, amount, [null, null, null]);
+    assert.deepEqual(free.buys, items.map((i) => plan.lines.get(i.id)!.phase1 + plan.lines.get(i.id)!.phase2), `amount ${amount}`);
+  }
+  const fixed = placeWithLocks(items, 1000, [null, 400, null]);
+  assert.equal(fixed.buys[1], 400);
+  assert.equal(sumOf(fixed.buys), 1000);
+  // Targets at 2000: a 1000, c 400. a lacks 400 and c 300; the 600 left closes both to 50 short.
+  assert.deepEqual([fixed.buys[0], fixed.buys[2]], [350, 250]);
+  assert.deepEqual(placeWithLocks(items, 300, [100, 100, 50]), { buys: [100, 100, 50], unplaced: 50 });
+  assert.equal(placeWithLocks([item('a', 0, 0), item('b', 0, 1)], 100, [null, null]).buys[0], 0, 'a line without a target takes nothing');
 });
 
 test('once balanced, the surplus is spread by the targets, and every line lands on its target', () => {
