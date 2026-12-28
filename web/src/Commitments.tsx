@@ -108,7 +108,6 @@ export function Commitments({ hidden, onChanged }: { hidden: boolean; onChanged:
           {form === null && <Button size="sm" variant="primary" onClick={() => { setEditing(null); setForm({ ...EMPTY }); }}>Novo compromisso</Button>}
         </div>
       </div>
-      <div class="muted">Pagamentos e recebimentos pontuais que você já sabe que vêm e ainda não aparecem na conta. Quando a transação de verdade chega, ela toma o lugar.</div>
       {form && (
         <form class="commitment-form" onSubmit={(e) => { e.preventDefault(); void save(); }}>
           <div class="tabs" role="group" aria-label="Sentido">
@@ -128,10 +127,10 @@ export function Commitments({ hidden, onChanged }: { hidden: boolean; onChanged:
         </form>
       )}
       {message && <div class="error" role="alert">{message}</div>}
-      {!list.data ? <Loading error={list.error} /> : waiting.length === 0 ? <div class="empty">Nenhum compromisso esperado.</div> : <ul class="rows">{waiting.map(row)}</ul>}
+      {!list.data ? <Loading error={list.error} /> : waiting.length === 0 ? <div class="muted commitment-empty">Nenhum compromisso esperado.</div> : <ul class="rows">{waiting.map(row)}</ul>}
       {done.length > 0 && (
         <>
-          <button class="link" onClick={() => setShowDone(!showDone)}>{showDone ? 'Esconder' : 'Ver'} os cumpridos e cancelados ({done.length})</button>
+          <Button variant="ghost" size="sm" class="commitment-history" aria-expanded={showDone} onClick={() => setShowDone(!showDone)}>{showDone ? 'Esconder' : 'Ver'} os cumpridos e cancelados ({done.length})</Button>
           {showDone && <ul class="rows">{done.map(row)}</ul>}
         </>
       )}

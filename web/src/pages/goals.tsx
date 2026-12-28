@@ -2,6 +2,8 @@ import { useState } from 'preact/hooks';
 import { api } from '../api.ts';
 import type { GoalView } from '../api.ts';
 import { Meter } from '../charts.tsx';
+import { Button } from '../ds.tsx';
+import { Info } from '../Info.tsx';
 import { Select } from '../Select.tsx';
 import { brl, dayMonth, parseBrl, percent } from '../format.ts';
 import { accountLabel } from '../names.ts';
@@ -16,6 +18,8 @@ const STATUS: Record<GoalView['status'], [string, string]> = {
   behind: ['atrás do ritmo', 'badge bad'],
   open: ['sem prazo', 'badge muted'],
 };
+
+const PROGRESS_INFO = 'O progresso é quanto do valor da meta já está guardado.\nCom data limite, o ritmo esperado é uma reta entre hoje e a data. Quem começou com dinheiro guardado só está adiantado se andou mais que essa reta a partir do ponto de partida.';
 
 const toCents = (text: string): number | null => parseBrl(text, { allowZero: true });
 
@@ -102,39 +106,45 @@ export function GoalsPage({ now, hidden }: { now: Date; hidden: boolean }) {
     }
   };
   const tomorrow = new Date(now.getTime() + 86_400_000).toISOString().slice(0, 10);
+  const canAdd = name.trim() !== '' && toCents(target) !== null && toCents(target) !== 0 && !((track === 'account' || track === 'asset') && ref === '');
   const options = track === 'account' ? (accounts.data?.items ?? []).map((a) => [a.id, accountLabel(a)] as const) : (assets.data?.manual ?? []).filter((m) => m.kind === 'asset').map((m) => [String(m.id), m.name] as const);
   return (
     <div class="page-body">
       <h1 class="page-title">Metas</h1>
-      <section class="panel">
-        <h2>Suas metas</h2>
-        {message && <div class="error">{message}</div>}
-        {goals.data.items.length === 0 ? (
-          <div class="empty">Nenhuma meta ainda.</div>
-        ) : (
+      {message && <div class="error">{message}</div>}
+      {goals.data.items.length > 0 && (
+        <section class="panel">
+          <h2>Suas metas</h2>
           <ul class="rows tall">
             {goals.data.items.map((g) => (
               <GoalRow key={g.id} goal={g} hidden={hidden} onChanged={goals.reload} onError={setMessage} />
             ))}
           </ul>
-        )}
-      </section>
+        </section>
+      )}
       <section class="panel">
         <h2>Nova meta</h2>
-        <input class="search" aria-label="Nome da meta" placeholder="Nome (Reserva de emergência, Viagem...)" maxLength={60} value={name} onInput={(e) => setName((e.currentTarget as HTMLInputElement).value)} />
-        <div class="recat">
-          <input inputMode="decimal" aria-label="Valor da meta em reais" placeholder="Quanto quer juntar" value={target} onInput={(e) => setTarget((e.currentTarget as HTMLInputElement).value)} />
-          <input type="date" aria-label="Data limite" min={tomorrow} value={day} onInput={(e) => setDay((e.currentTarget as HTMLInputElement).value)} />
-        </div>
-        <Select ariaLabel="O que acompanha" value={track} onChange={(next) => { setTrack(next as typeof track); setRef(''); }} options={[{ value: 'manual', label: 'Um valor que eu atualizo' }, { value: 'account', label: 'O saldo de uma conta' }, { value: 'asset', label: 'Um bem lançado em Patrimônio' }, { value: 'networth', label: 'O patrimônio total' }]} />
-        {(track === 'account' || track === 'asset') && <Select ariaLabel="Qual" value={ref} onChange={setRef} placeholder="Escolher" options={options.map(([id, label]) => ({ value: id, label }))} />}
-        {track === 'manual' && <input class="search" inputMode="decimal" aria-label="Quanto já tem guardado" placeholder="Quanto já tem guardado (opcional)" value={saved} onInput={(e) => setSaved((e.currentTarget as HTMLInputElement).value)} />}
-        <div class="note">O progresso é quanto do valor da meta já está guardado. Com data limite, o ritmo esperado é uma reta entre hoje e a data, e quem começou com dinheiro guardado só está adiantado se andou mais que essa reta a partir do ponto de partida.</div>
-        <div class="links">
-          <button class="primary small" disabled={name.trim() === '' || toCents(target) === null || toCents(target) === 0 || ((track === 'account' || track === 'asset') && ref === '')} onClick={() => void add()}>
-            Criar meta
-          </button>
-        </div>
+        <form class="goal-form" onSubmit={(e) => { e.preventDefault(); if (canAdd) void add(); }}>
+          <label class="field"><span class="muted">Nome</span><input aria-label="Nome da meta" placeholder="Reserva de emergência, Viagem..." maxLength={60} value={name} onInput={(e) => setName((e.currentTarget as HTMLInputElement).value)} /></label>
+          <div class="goal-pair">
+            <label class="field"><span class="muted">Valor da meta</span><input inputMode="decimal" aria-label="Valor da meta em reais" placeholder="10.000,00" value={target} onInput={(e) => setTarget((e.currentTarget as HTMLInputElement).value)} /></label>
+            <label class="field"><span class="muted">Data limite (opcional)</span><input type="date" aria-label="Data limite" min={tomorrow} value={day} onInput={(e) => setDay((e.currentTarget as HTMLInputElement).value)} /></label>
+          </div>
+          <div class="field">
+            <span class="muted">Progresso <Info label="Como o progresso é calculado" tip={PROGRESS_INFO} /></span>
+            <Select ariaLabel="Progresso" value={track} onChange={(next) => { setTrack(next as typeof track); setRef(''); }} options={[{ value: 'manual', label: 'Um valor que eu atualizo' }, { value: 'account', label: 'O saldo de uma conta' }, { value: 'asset', label: 'Um bem lançado em Patrimônio' }, { value: 'networth', label: 'O patrimônio total' }]} />
+          </div>
+          {(track === 'account' || track === 'asset') && (
+            <div class="field">
+              <span class="muted">{track === 'account' ? 'Conta' : 'Bem'}</span>
+              <Select ariaLabel="Qual" value={ref} onChange={setRef} placeholder="Escolher" options={options.map(([id, label]) => ({ value: id, label }))} />
+            </div>
+          )}
+          {track === 'manual' && <label class="field"><span class="muted">Já guardado (opcional)</span><input inputMode="decimal" aria-label="Quanto já tem guardado" placeholder="0,00" value={saved} onInput={(e) => setSaved((e.currentTarget as HTMLInputElement).value)} /></label>}
+          <div class="actions">
+            <Button type="submit" variant="primary" size="sm" disabled={!canAdd}>Criar meta</Button>
+          </div>
+        </form>
       </section>
     </div>
   );

@@ -5,7 +5,11 @@ import { maskMoney } from '../format.ts';
 import { useLoad } from '../hooks.ts';
 import { invalidateData } from '../invalidate.ts';
 import { patchParams, type Route } from '../router.ts';
+import { Select } from '../Select.tsx';
+import { IconButton, PlusIcon, TrashIcon } from '../icons.tsx';
 import { Loading } from '../ui.tsx';
+import { parseBlocks, type Inline } from './chat-markdown.ts';
+import { localStamp } from './page-logic.ts';
 
 const EXAMPLES = ['Quanto gastei por categoria em cada um dos últimos 3 meses?', 'Corrija a categoria das compras de mercado que estão sem categoria', 'Quais sugestões do app posso aplicar agora?', 'Quanto vou pagar nas próximas faturas?'];
 
@@ -51,10 +55,40 @@ function Changes({ changes, hidden, busy, onAct }: { changes: ChangeView[]; hidd
   );
 }
 
+function Lines({ lines }: { lines: Inline[][] }) {
+  return (
+    <>
+      {lines.map((parts, i) => (
+        <>
+          {i > 0 && <br />}
+          {parts.map((p, j) => (p.kind === 'bold' ? <strong key={j}>{p.text}</strong> : p.kind === 'code' ? <code key={j}>{p.text}</code> : p.text))}
+        </>
+      ))}
+    </>
+  );
+}
+
+/** An answer with its lists and bold text laid out; the text arrives with the money already masked. */
+function Rich({ text }: { text: string }) {
+  return (
+    <>
+      {parseBlocks(text).map((b, i) =>
+        b.kind === 'paragraph' ? (
+          <p key={i}><Lines lines={b.lines} /></p>
+        ) : b.ordered ? (
+          <ol key={i}>{b.items.map((it, j) => <li key={j} value={it.number ?? undefined}><Lines lines={it.lines} /></li>)}</ol>
+        ) : (
+          <ul key={i}>{b.items.map((it, j) => <li key={j}><Lines lines={it.lines} /></li>)}</ul>
+        ),
+      )}
+    </>
+  );
+}
+
 function Bubble({ m, hidden, busy, onAct }: { m: ChatMessageView; hidden: boolean; busy: boolean; onAct: (change: ChangeView, action: 'undo' | 'confirm' | 'decline') => void }) {
   return (
     <div class={m.role === 'user' ? 'chat-msg user' : 'chat-msg'}>
-      <div class="chat-text">{maskMoney(m.content, hidden)}</div>
+      {m.role === 'user' ? <div class="chat-text">{maskMoney(m.content, hidden)}</div> : <div class="chat-text rich"><Rich text={maskMoney(m.content, hidden)} /></div>}
       {m.role === 'assistant' && <Changes changes={m.changes} hidden={hidden} busy={busy} onAct={onAct} />}
       {m.role === 'assistant' && m.steps && m.steps.length > 0 && (
         <details class="chat-steps">
@@ -81,7 +115,7 @@ export function ChatPage({ route, hidden }: { route: Route; hidden: boolean }) {
   const [busy, setBusy] = useState(false);
   const [acting, setActing] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const end = useRef<HTMLDivElement>(null);
+  const scroller = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     if (current === null) {
@@ -90,7 +124,11 @@ export function ChatPage({ route, hidden }: { route: Route; hidden: boolean }) {
     }
     api.chatMessages(current).then((r) => setMessages(r.items)).catch(() => setMessages([]));
   }, [current]);
-  useEffect(() => end.current?.scrollIntoView({ block: 'end' }), [messages.length, busy]);
+  // Only the message box scrolls to the end; scrollIntoView would also move the page.
+  useEffect(() => {
+    const box = scroller.current;
+    if (box) box.scrollTop = box.scrollHeight;
+  }, [messages.length, busy, status.data?.available]);
 
   if (!status.data) return <div class="page-body"><h1 class="page-title">Analista</h1><Loading error={status.error} /></div>;
   if (!status.data.available) {
@@ -140,29 +178,49 @@ export function ChatPage({ route, hidden }: { route: Route; hidden: boolean }) {
     }
   };
 
+  const removeChat = (id: number) => {
+    if (!window.confirm('Excluir esta conversa?')) return;
+    void api.deleteChat(id).then(() => {
+      if (id === current) patchParams({ c: null });
+      conversations.reload();
+    });
+  };
+
   return (
     <div class="page-body">
       <h1 class="page-title">Analista</h1>
       <div class="chat">
         <aside class="chat-list">
-          <button class="primary small" onClick={() => patchParams({ c: null })}>
+          <button class="primary small chat-new" onClick={() => patchParams({ c: null })}>
             Nova conversa
           </button>
           <ul class="rows">
             {(conversations.data?.items ?? []).map((c: ChatConversation) => (
-              <li key={c.id}>
-                <button class={c.id === current ? 'link on chat-title' : 'link chat-title'} title={c.title} onClick={() => patchParams({ c: String(c.id) })}>
+              <li key={c.id} class={c.id === current ? 'chat-item on' : 'chat-item'}>
+                <button class="chat-title" title={c.title} aria-current={c.id === current ? 'true' : undefined} onClick={() => patchParams({ c: String(c.id) })}>
                   <span class="clip">{c.title}</span>
+                  <small class="muted">{localStamp(c.updatedAt)}</small>
                 </button>
-                <button class="link" aria-label="Excluir conversa" onClick={() => window.confirm('Excluir esta conversa?') && void api.deleteChat(c.id).then(() => { if (c.id === current) patchParams({ c: null }); conversations.reload(); })}>
-                  ×
-                </button>
+                <IconButton label="Excluir conversa" onClick={() => removeChat(c.id)}>
+                  <TrashIcon />
+                </IconButton>
               </li>
             ))}
           </ul>
         </aside>
+        <div class="chat-picker">
+          <Select class="grow" ariaLabel="Conversa" value={current === null ? '' : String(current)} emptyLabel="Nova conversa" onChange={(v) => patchParams({ c: v === '' ? null : v })} options={(conversations.data?.items ?? []).map((c) => ({ value: String(c.id), label: `${c.title} (${localStamp(c.updatedAt)})` }))} />
+          <IconButton label="Nova conversa" onClick={() => patchParams({ c: null })}>
+            <PlusIcon />
+          </IconButton>
+          {current !== null && (
+            <IconButton label="Excluir conversa" onClick={() => removeChat(current)}>
+              <TrashIcon />
+            </IconButton>
+          )}
+        </div>
         <section class="panel chat-main">
-          <div class="chat-scroll">
+          <div class="chat-scroll" ref={scroller}>
             {messages.length === 0 && (
               <div class="chat-empty">
                 <p class="muted">Pergunte sobre as suas finanças. O analista consulta os seus dados por ferramentas e mostra o que consultou. Se você pedir uma mudança (trocar a categoria de compras, criar uma regra, ajustar um orçamento), ele aplica as pequenas na hora e lista cada uma abaixo da resposta, com o botão Desfazer. Mudanças em mais de 20 transações, apagar algo e o que não dá para desfazer esperam o seu toque em Confirmar, por até 30 minutos. As descrições e os valores das transações que ele consulta vão ao modelo de IA; documentos e números de conta não.</p>
@@ -179,7 +237,6 @@ export function ChatPage({ route, hidden }: { route: Route; hidden: boolean }) {
               <Bubble key={`${m.id}-${i}`} m={m} hidden={hidden} busy={acting} onAct={(c, a) => void act(c, a)} />
             ))}
             {busy && <div class="chat-msg"><div class="chat-text muted">Consultando seus dados…</div></div>}
-            <div ref={end} />
           </div>
           {error && <div class="error">{error}</div>}
           <form

@@ -1,8 +1,9 @@
 import { useState } from 'preact/hooks';
 import { api } from '../api.ts';
 import type { CalendarDay } from '../api.ts';
-import { brl, dayMonth, localDay, monthName } from '../format.ts';
-import { Go, TxRow } from '../ui.tsx';
+import { brl, brlShort, dayMonth, localDay, monthName } from '../format.ts';
+import { Info } from '../Info.tsx';
+import { TxRow } from '../ui.tsx';
 import { useLoad } from '../hooks.ts';
 import { navigate, patchParams, type Route } from '../router.ts';
 import { Loading } from '../ui.tsx';
@@ -11,6 +12,8 @@ import { RecurringList } from '../RecurringList.tsx';
 import { Commitments } from '../Commitments.tsx';
 
 const WEEKDAYS = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'];
+const LEGEND = 'Os números em cor forte são o que passou pela conta no dia. Em cinza claro e itálico, o que se espera a partir de hoje: contas que se repetem todo mês, os compromissos que você cadastrou e as faturas de cartão no vencimento.\nUma fatura vencida e ainda não paga aparece em hoje, marcada como atrasada, e pode somar vários cartões. Só entram cobranças que saem da conta; o que vai no cartão já está na fatura.\nNo celular, cada dia mostra só o saldo do dia.';
+const RECURRING_INFO = 'Achadas nas suas transações: pelo menos três, em três meses diferentes, com cerca de um mês entre elas e valor parecido. Cobranças a cada 2, 3, 6 ou 12 meses também entram (as de 6 e 12 meses com duas).\nDuas cobranças iguais, com um mês entre elas, aparecem como "parece recorrente" até você confirmar. As que você marcou como recorrentes ou assinatura aparecem desde a primeira cobrança.';
 const addMonths = (month: string, n: number): string => {
   const [y, m] = month.split('-').map(Number) as [number, number];
   const t = y * 12 + (m - 1) + n;
@@ -29,19 +32,33 @@ function Amount({ sign, cents, hidden, class: className }: { sign: string; cents
   );
 }
 
+/** One signed net for a phone cell: whole reais from 100 up ("−531", "+5,2 mil"), cents below that. */
+function netText(cents: number, hidden: boolean): string {
+  const sign = cents < 0 ? '−' : '+';
+  if (hidden) return `${sign}••`;
+  const abs = Math.abs(cents);
+  return `${sign}${abs >= 10_000 ? brlShort(abs) : cellMoney(abs, false).full}`;
+}
+
 function Cell({ d, today, picked, onPick, hidden }: { d: CalendarDay; today: string; picked: boolean; onPick: () => void; hidden: boolean }) {
   const out = d.projected.filter((p) => p.direction === 'out').reduce((s, p) => s + p.amount, 0);
   const inn = d.projected.filter((p) => p.direction === 'in').reduce((s, p) => s + p.amount, 0);
   const bills = d.projected.filter((p) => p.kind === 'bill').length;
   const late = d.projected.some((p) => p.kind === 'bill' && p.late);
   const className = ['cal-cell', d.day === today ? 'today' : '', picked ? 'picked' : '', d.day < today ? 'past' : ''].filter(Boolean).join(' ');
+  // A phone cell is about 40 px wide: it shows one net amount, the real one or else the expected one in the soft style.
+  const real = d.inflow - d.outflow;
+  const net = d.inflow > 0 || d.outflow > 0 ? { cents: real, soft: false } : inn > 0 || out > 0 ? { cents: inn - out, soft: true } : null;
   return (
     <button class={className} onClick={onPick} aria-label={`${dayMonth(d.day)}`} aria-pressed={picked}>
       <span class="cal-day">{Number(d.day.slice(8, 10))}</span>
-      {d.inflow > 0 && <Amount sign="+" cents={d.inflow} hidden={hidden} class="cal-in" />}
-      {d.outflow > 0 && <Amount sign="−" cents={d.outflow} hidden={hidden} class="cal-out" />}
-      {inn > 0 && <Amount sign="+" cents={inn} hidden={hidden} class="cal-in soft" />}
-      {out > 0 && <Amount sign="−" cents={out} hidden={hidden} class="cal-out soft" />}
+      <span class="cal-detail">
+        {d.inflow > 0 && <Amount sign="+" cents={d.inflow} hidden={hidden} class="cal-in" />}
+        {d.outflow > 0 && <Amount sign="−" cents={d.outflow} hidden={hidden} class="cal-out" />}
+        {inn > 0 && <Amount sign="+" cents={inn} hidden={hidden} class="cal-in soft" />}
+        {out > 0 && <Amount sign="−" cents={out} hidden={hidden} class="cal-out soft" />}
+      </span>
+      {net && <span class={`cal-net ${net.cents < 0 ? 'cal-out' : 'cal-in'}${net.soft ? ' soft' : ''}`}>{netText(net.cents, hidden)}</span>}
       {d.maturities.length > 0 && <span class="cal-tag">{d.maturities.length === 1 ? 'vence' : `${d.maturities.length} vencem`}</span>}
       {bills > 0 && (
         <span class={late ? 'cal-tag bad-text' : 'cal-tag'}>
@@ -83,6 +100,7 @@ export function CalendarPage({ route, now, hidden }: { route: Route; now: Date; 
         <button class="icon small" onClick={() => go(addMonths(month, 1))} aria-label="Próximo mês">
           ›
         </button>
+        <Info label="Como ler o calendário" tip={LEGEND} />
         {month !== current && (
           <button class="link" onClick={() => go(current)}>
             Mês atual
@@ -108,13 +126,14 @@ export function CalendarPage({ route, now, hidden }: { route: Route; now: Date; 
             Previsto de hoje até o fim do mês: saem {brl(ahead.out, hidden)} e entram {brl(ahead.in, hidden)}.
           </div>
         )}
-        <div class="note">Os números em cor forte são o que passou pela conta no dia. Em cinza claro e itálico, o que se espera a partir de hoje: contas que se repetem todo mês, os compromissos que você cadastrou e as faturas de cartão no vencimento. Uma fatura vencida e ainda não paga aparece em hoje, marcada como atrasada, e pode somar vários cartões. Só entram cobranças que saem da conta; o que vai no cartão já está na fatura.</div>
       </div>
       {picked && <Selection from={picked.from} to={picked.to} days={data.days} hidden={hidden} onClear={() => setPicked(null)} />}
       <Commitments hidden={hidden} onChanged={reload} />
       <section class="panel">
-        <h2>Contas e entradas que se repetem</h2>
-        <div class="muted">Achadas nas suas transações: pelo menos três, em três meses diferentes, com cerca de um mês entre elas e valor parecido. Cobranças a cada 2, 3, 6 ou 12 meses também entram (as de 6 e 12 meses com duas). Duas cobranças iguais, com um mês entre elas, aparecem como "parece recorrente" até você confirmar. As que você marcou como recorrentes ou assinatura aparecem desde a primeira cobrança.</div>
+        <div class="panel-head">
+          <h2>Contas e entradas que se repetem</h2>
+          <Info label="Sobre as contas que se repetem" tip={RECURRING_INFO} />
+        </div>
         <RecurringList items={data.recurring} today={data.today} hidden={hidden} onChanged={reload} />
       </section>
     </div>
