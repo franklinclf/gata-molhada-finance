@@ -35,12 +35,15 @@ function DimensionTable({ dimension, hidden }: { dimension: DimensionView; hidde
       <h4>{dimension.name}</h4>
       <ul class="rows">
         {dimension.values.map((v) => (
-          <li key={v.id ?? 'none'} class="alloc-row alloc-cols">
+          <li key={v.id ?? 'none'} class="alloc-row alloc-cols alloc-nested">
             <span class="c-name clip" data-tip={v.name}>{v.name}</span>
             <TargetBar pct={v.pct} target={v.targetPct} max={max} />
-            <span class="alloc-num">{num(v.pct)}%{v.targetPct !== null && <span class="muted"> / {num(v.targetPct)}%</span>}</span>
-            <span class="alloc-money muted">{brl(v.value, hidden)}</span>
+            <span class="alloc-figs">
+              <span class="alloc-num">{num(v.pct)}%{v.targetPct !== null && <span class="muted"> / {num(v.targetPct)}%</span>}</span>
+              <span class="alloc-money">{brl(v.value, hidden)}</span>
+            </span>
             <OrientationMark orientation={v.orientation} />
+            <span aria-hidden="true" />
           </li>
         ))}
       </ul>
@@ -76,8 +79,8 @@ function AssetsTable({ c, hidden, onRemove }: { c: ClassView; hidden: boolean; o
           </li>
         ))}
       </ul>
-      {missing.length > 0 && <div class="muted">{missing.length} {missing.length === 1 ? 'ativo recomendado ainda não está' : 'ativos recomendados ainda não estão'} na carteira: {missing.map((a) => a.code).join(', ')}.</div>}
-      {c.unlisted.length > 0 && <div class="muted">Fora da lista: {c.unlisted.map((u) => u.name).join(', ')}.</div>}
+      {missing.length > 0 && <div class="muted alloc-note">{missing.length} {missing.length === 1 ? 'ativo recomendado ainda não está' : 'ativos recomendados ainda não estão'} na carteira: {missing.map((a) => a.code).join(', ')}.</div>}
+      {c.unlisted.length > 0 && <div class="muted alloc-note">Fora da lista: {c.unlisted.map((u) => u.name).join(', ')}.</div>}
     </div>
   );
 }
@@ -123,26 +126,28 @@ function ClassRow({ c, hidden, max, open, onToggle, config, onSave, onImported, 
       <button class="alloc-head alloc-cols" onClick={onToggle} aria-expanded={open}>
         <span class="c-name clip">{c.name}</span>
         <TargetBar pct={c.pct} target={c.adjustedPct} max={max} />
-        <span class="alloc-num">
-          {num(c.pct)}%<span class="muted"> / {num(c.adjustedPct)}%</span>
+        <span class="alloc-figs">
+          <span class="alloc-num">
+            {num(c.pct)}%<span class="muted"> / {num(c.adjustedPct)}%</span>
+          </span>
+          <span class="alloc-money">{brl(c.value, hidden)}</span>
         </span>
-        <span class="alloc-money">{brl(c.value, hidden)}</span>
         <OrientationMark orientation={c.orientation} />
         <span class="c-chevron" aria-hidden="true">{open ? <ChevronDownIcon /> : <ChevronRightIcon />}</span>
       </button>
       {open && (
         <div class="alloc-body">
-          <div class="muted">
-            Meta {num(c.targetPct)}%{c.adjustedPct !== c.targetPct ? `, ajustada para ${num(c.adjustedPct)}%` : ''} · {c.gap > 0 ? `faltam ${brl(c.gap, hidden)} para a meta` : c.gap < 0 ? `${brl(-c.gap, hidden)} acima da meta` : 'na meta'} · {c.positionCount} {c.positionCount === 1 ? 'posição' : 'posições'}
+          <div class="muted alloc-note">
+            {c.adjustedPct !== c.targetPct ? <Info label={`Sobre a meta de ${c.name}`} tip={`A meta-base é ${num(c.targetPct)}%. Ela é ajustada ao tamanho do patrimônio, e a meta que vale hoje é ${num(c.adjustedPct)}%.`}>Meta {num(c.adjustedPct)}%</Info> : `Meta ${num(c.adjustedPct)}%`} · {c.gap > 0 ? `faltam ${brl(c.gap, hidden)} para a meta` : c.gap < 0 ? `${brl(-c.gap, hidden)} acima da meta` : 'na meta'} · {c.positionCount} {c.positionCount === 1 ? 'posição' : 'posições'}
           </div>
-          {note && <div class="muted">{note}</div>}
-          {c.dimensions.length === 0 && <div class="muted">Sem divisões. Em Editar, acrescente setor, indexador, emissor ou o que fizer sentido para esta classe.</div>}
+          {note && <div class="muted alloc-note">{note}</div>}
+          {c.dimensions.length === 0 && <div class="muted alloc-note">Sem divisões. Em Editar, acrescente setor, indexador, emissor ou o que fizer sentido para esta classe.</div>}
           {c.dimensions.map((d) => (
             <DimensionTable key={d.id} dimension={d} hidden={hidden} />
           ))}
           {c.assets.length > 0 && <AssetsTable c={c} hidden={hidden} onRemove={(id) => void onSave({ ...config, assets: (config.assets ?? []).filter((a) => a.id !== id) })} />}
           <div class="links">
-            <button class="chip with-icon" aria-expanded={importing} onClick={() => setImporting(!importing)}><PlusIcon />{c.assets.length > 0 ? 'Colar mais ativos' : 'Colar lista de ativos do consultor'}</button>
+            <button type="button" class={`icon-btn sm${importing ? ' on' : ''}`} aria-expanded={importing} aria-label={c.assets.length > 0 ? 'Colar mais ativos do consultor' : 'Colar lista de ativos do consultor'} data-tip={c.assets.length > 0 ? 'Colar mais ativos do consultor' : 'Colar lista de ativos do consultor'} onClick={() => setImporting(!importing)}><PlusIcon /></button>
           </div>
           {importing && <ImportBox c={c} onError={onError} onDone={(text) => { onImported(text); setImporting(false); }} />}
         </div>
@@ -319,7 +324,7 @@ function SummaryPanel({ view, hidden }: { view: AllocationView; hidden: boolean 
         <li><span class="grow muted">Patrimônio analisado</span><strong>{brl(view.wealth, hidden)}</strong></li>
         {view.outside > 0 && <li><span class="grow muted">Fora da análise (reserva)</span><strong>{brl(view.outside, hidden)}</strong></li>}
         <li><span class="grow muted">Distância das metas</span><strong>{num(s.distance)} p.p.</strong></li>
-        <li><span class="grow muted">Classes na meta</span><strong>{s.onTarget} de {s.total}</strong></li>
+        <li data-tip="Classes a até 2 p.p. da meta"><span class="grow muted">Classes na meta</span><strong>{s.onTarget} de {s.total}</strong></li>
         {s.worst && (
           <li>
             <span class="grow muted">Maior desvio</span>
@@ -379,7 +384,6 @@ export function AllocationPage({ hidden, now }: { hidden: boolean; now: Date }) 
   return (
     <div class="page-body">
       <h1 class="page-title">Alocação e metas</h1>
-      <div class="muted">Divida a carteira em classes com metas, divida cada classe em setores, indexadores, emissores ou o que fizer sentido, e veja onde ela está em relação ao que você planejou.</div>
       {message && <div class="error">{message}</div>}
       {notice && <div class="note">{notice}</div>}
       {!view.configured ? (
@@ -396,10 +400,10 @@ export function AllocationPage({ hidden, now }: { hidden: boolean; now: Date }) 
             <div class="alloc-col">
               <div class="panel">
                 <div class="panel-head">
-                  <h3>Alocação por classe (atual / meta)</h3>
+                  <h3>Alocação por classe</h3>
                   <span class="icon-row">
-                    <Info label="Sobre a alocação" tip={'A barra mostra o peso atual da classe no patrimônio analisado, e o traço mostra a meta. A meta pode ser ajustada para o tamanho do patrimônio: uma classe com patrimônio mínimo fica em 0% abaixo dele, e a parte dela se divide entre as outras na proporção das metas, sem passar do limite de cada uma.\n"Parar de aportar": já está na meta ou acima. "Continuar aportando": falta para a meta.'} />
-                    {draft === null && <button class="chip with-icon" onClick={() => setDraft(structuredClone(view.config))}><PencilIcon />Editar metas e divisões</button>}
+                    <Info label="Sobre a alocação" tip={'Divida a carteira em classes com metas, e cada classe em setores, indexadores, emissores ou o que fizer sentido, para ver onde ela está em relação ao plano.\nA barra mostra o peso atual da classe no patrimônio analisado, e o traço mostra a meta. Os números são atual / meta. A meta pode ser ajustada para o tamanho do patrimônio: uma classe com patrimônio mínimo fica em 0% abaixo dele, e a parte dela se divide entre as outras na proporção das metas, sem passar do limite de cada uma.\nO símbolo redondo vem da análise do consultor: seta para cima é continuar aportando, pausa é parar de aportar.'} />
+                    {draft === null && <IconButton label="Editar metas e divisões" onClick={() => setDraft(structuredClone(view.config))}><PencilIcon /></IconButton>}
                   </span>
                 </div>
                 <ul class="rows alloc-classes">
@@ -419,7 +423,7 @@ export function AllocationPage({ hidden, now }: { hidden: boolean; now: Date }) 
                     {view.attention.map((a) => (
                       <li key={`${a.classId}${a.name}`}>
                         <span class="grow clip">{a.name} <span class="muted">{a.className}</span></span>
-                        <Mark tone={a.reason === 'avoid' ? 'bad' : 'warn'} label={a.reason === 'avoid' ? 'Não recomendada' : 'Fora da lista'}>{a.reason === 'avoid' ? <BanIcon /> : <AlertIcon />}</Mark>
+                        <Mark tone={a.reason === 'avoid' ? 'bad' : 'warn'} label={a.reason === 'avoid' ? 'Não recomendada pelo consultor' : 'Fora da lista do consultor'}>{a.reason === 'avoid' ? <BanIcon /> : <AlertIcon />}</Mark>
                         <strong>{brl(a.value, hidden)}</strong>
                       </li>
                     ))}

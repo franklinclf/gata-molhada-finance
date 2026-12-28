@@ -1,4 +1,4 @@
-import { useState } from 'preact/hooks';
+import { useRef, useState } from 'preact/hooks';
 import { api } from '../api.ts';
 import type { ReportComparison, ReportReview, ReportSummary, TimelinePoint } from '../api.ts';
 import { Info } from '../Info.tsx';
@@ -8,6 +8,12 @@ import { Select } from '../Select.tsx';
 import { invalidateData } from '../invalidate.ts';
 import { CheckIcon, IconButton, TrashIcon, XIcon } from '../icons.tsx';
 import { Mark, OrientationMark } from '../marks.tsx';
+
+const UploadIcon = () => (
+  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+    <path d="M12 16V4M7 9l5-5 5 5M4 20h16" />
+  </svg>
+);
 
 const num = (v: number): string => (Math.round(v * 100) / 100).toString().replace('.', ',');
 const pct = (v: number | null): string => (v === null ? '—' : `${num(v)}%`);
@@ -424,6 +430,7 @@ export function ReportPanel({ hidden, onApplied, onError }: { hidden: boolean; o
   const [aiNote, setAiNote] = useState<string | null>(null);
   const reports: ReportSummary[] = history.data?.reports ?? [];
 
+  const picker = useRef<HTMLInputElement>(null);
   const guard = async (work: () => Promise<void>, fallback: string) => {
     setBusy(true);
     try {
@@ -471,13 +478,11 @@ export function ReportPanel({ hidden, onApplied, onError }: { hidden: boolean; o
     <div class="panel">
       <div class="panel-head">
         <h3>Análise do consultor</h3>
-        <Info label="Sobre a análise do consultor" tip={'Envie o PDF da análise de carteira. O app lê as tabelas que conhece e mostra o que mudaria no plano, com conferências (as metas somam 100%, a meta ajustada recalculada bate com a coluna Meta do relatório). Nada muda no plano até você aplicar, seção por seção.\nA IA lê o que o consultor diz (metas, recomendações, dicas, insights, riscos) e, se as tabelas não fecharem ou o formato for outro, lê as tabelas também. O texto vai ao modelo sem o nome do cliente, CPF, e-mail e telefone.\nSó o que foi lido fica guardado: o PDF e o nome do cliente não.'} />
-      </div>
-      <div class="links">
-        <label class="primary small file-pick">
-          {busy ? 'Lendo…' : 'Enviar PDF da análise'}
-          <input type="file" accept="application/pdf" hidden disabled={busy} onChange={(e) => { const input = e.currentTarget as HTMLInputElement; upload(input.files?.[0]); input.value = ''; }} />
-        </label>
+        <span class="icon-row">
+          <Info label="Sobre a análise do consultor" tip={'Envie o PDF da análise de carteira. O app lê as tabelas que conhece e mostra o que mudaria no plano, com conferências (as metas somam 100%, a meta ajustada recalculada bate com a coluna Meta do relatório). Nada muda no plano até você aplicar, seção por seção.\nA IA lê o que o consultor diz (metas, recomendações, dicas, insights, riscos) e, se as tabelas não fecharem ou o formato for outro, lê as tabelas também. O texto vai ao modelo sem o nome do cliente, CPF, e-mail e telefone.\nSó o que foi lido fica guardado: o PDF e o nome do cliente não.'} />
+          <IconButton label={busy ? 'Lendo o PDF…' : 'Enviar PDF da análise'} disabled={busy} onClick={() => picker.current?.click()}><UploadIcon /></IconButton>
+          <input ref={picker} type="file" accept="application/pdf" hidden disabled={busy} onChange={(e) => { const input = e.currentTarget as HTMLInputElement; upload(input.files?.[0]); input.value = ''; }} />
+        </span>
       </div>
       {current && aiNote && <div class="note">{aiNote}</div>}
       {current && (
