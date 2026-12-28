@@ -26,6 +26,9 @@ window.addEventListener('load', () => {
     // `__clicks=<selector>|<selector>...` clicks each one in turn, to photograph a state that takes several steps.
     const c = /__clicks=([^&]+)/.exec(location.hash);
     if (c) decodeURIComponent(c[1]).split('|').forEach((sel, i) => setTimeout(() => document.querySelector(sel)?.click(), i * 350));
+    // `__scroll=<selector>` scrolls that element into the middle of the screen (and of any panel that scrolls around it).
+    const sc = /__scroll=([^&]+)/.exec(location.hash);
+    if (sc) document.querySelector(decodeURIComponent(sc[1]))?.scrollIntoView({ block: 'center' });
     // `__range=<selector>~<fraction>` moves a slider to that fraction of its range, to photograph a value set by hand.
     const r = /__range=([^&]+)/.exec(location.hash);
     if (r) {

@@ -5,7 +5,7 @@ import { Info } from '../Info.tsx';
 import { brl, parseBrl } from '../format.ts';
 import { useLoad } from '../hooks.ts';
 import { Select } from '../Select.tsx';
-import { Loading, Switch } from '../ui.tsx';
+import { Loading, RangeBar, Switch } from '../ui.tsx';
 import { AlertIcon, ChevronDownIcon, ChevronRightIcon, IconButton, XIcon } from '../icons.tsx';
 import { editPlan, maxFor, takesMoney } from './balance-edit.ts';
 
@@ -83,16 +83,7 @@ function ClassRow({ n, hidden, open, onToggle, max, step, locked, onMove, onFree
       <Shares n={n} />
       <span class="bal-give" data-label="Aportar">
         {movable ? (
-          <input
-            type="range"
-            aria-label={`Aporte em ${n.name}`}
-            min={0}
-            max={max}
-            step={step}
-            value={Math.min(n.buy, max)}
-            aria-valuetext={brl(n.buy, hidden)}
-            onInput={(e) => onMove(Number((e.currentTarget as HTMLInputElement).value))}
-          />
+          <RangeBar label={`Aporte em ${n.name}`} max={max} step={step} value={Math.min(n.buy, max)} valueText={brl(n.buy, hidden)} onInput={onMove} />
         ) : <span class="bal-slot" />}
         <span class={`bal-money ${n.buy > 0 ? 'good-text' : 'muted'}`}>{n.buy > 0 ? brl(n.buy, hidden) : '—'}</span>
         <span class="bal-lock">{locked && <IconButton label="Soltar: volta a seguir o cálculo" onClick={onFree}><XIcon /></IconButton>}</span>

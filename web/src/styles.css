@@ -953,16 +953,29 @@ body.wide .main { max-width: none; }
 .amount-values { display: flex; gap: 8px; align-items: baseline; justify-content: space-between; font-size: 13px; }
 .amount-ends { display: flex; justify-content: space-between; font-size: 12px; }
 .dual { position: relative; height: 32px; }
-.dual-track, .dual-fill { position: absolute; top: 14px; height: 4px; border-radius: 2px; }
+.dual-track, .dual-fill { position: absolute; top: 11px; height: 10px; border-radius: var(--radius-pill); }
 .dual-track { left: 0; right: 0; background: var(--track); }
 .dual-fill { background: var(--accent); }
-.dual input[type='range'] { position: absolute; inset: 0; width: 100%; height: 32px; margin: 0; background: none; pointer-events: none; -webkit-appearance: none; appearance: none; touch-action: pan-y; }
-.dual input[type='range']::-webkit-slider-runnable-track { background: none; height: 32px; }
-.dual input[type='range']::-moz-range-track { background: none; }
-.dual input[type='range']::-webkit-slider-thumb { -webkit-appearance: none; pointer-events: auto; width: 22px; height: 22px; margin-top: 5px; border-radius: 50%; background: var(--accent); border: 3px solid var(--card); box-shadow: 0 0 0 1px var(--muted); cursor: grab; }
-.dual input[type='range']::-moz-range-thumb { pointer-events: auto; width: 16px; height: 16px; border-radius: 50%; background: var(--accent); border: 3px solid var(--card); box-shadow: 0 0 0 1px var(--muted); cursor: grab; }
-.dual input[type='range']:focus-visible::-webkit-slider-thumb { box-shadow: 0 0 0 3px var(--accent); }
-.dual input[type='range']:focus-visible::-moz-range-thumb { box-shadow: 0 0 0 3px var(--accent); }
+
+/* RangeBar: the look of .target-bar with a native range on top. The handle is 3px wide and white; its transparent border widens what the finger can grab. */
+.range-bar { --thumb: 19px; position: relative; display: block; height: 22px; min-width: 60px; }
+.range-bar::before, .range-bar > i { content: ''; position: absolute; left: 0; top: 6px; height: 10px; border-radius: var(--radius-pill); }
+.range-bar::before { right: 0; background: var(--track); }
+.range-bar > i { width: calc(var(--fill) * (100% - var(--thumb)) + var(--thumb) / 2); background: var(--accent); }
+.range-bar input[type='range'], .dual input[type='range'] { -webkit-appearance: none; appearance: none; background: none; margin: 0; touch-action: pan-y; }
+.range-bar input[type='range'] { position: absolute; inset: 0; width: 100%; height: 22px; cursor: pointer; }
+.range-bar input[type='range']::-webkit-slider-runnable-track, .dual input[type='range']::-webkit-slider-runnable-track { background: none; height: 22px; }
+.range-bar input[type='range']::-moz-range-track, .dual input[type='range']::-moz-range-track { background: none; }
+.range-bar input[type='range']::-webkit-slider-thumb, .dual input[type='range']::-webkit-slider-thumb { -webkit-appearance: none; width: 19px; height: 22px; border: 8px solid transparent; border-top: 3px solid transparent; border-bottom: 3px solid transparent; background: var(--text); background-clip: content-box; border-radius: 3px; box-shadow: none; cursor: grab; }
+.range-bar input[type='range']::-moz-range-thumb, .dual input[type='range']::-moz-range-thumb { width: 3px; height: 16px; border: 0; border-radius: 1px; background: var(--text); box-shadow: none; cursor: grab; }
+.range-bar input[type='range']:focus-visible, .dual input[type='range']:focus-visible { outline: none; }
+.range-bar input[type='range']:focus-visible::-webkit-slider-thumb, .dual input[type='range']:focus-visible::-webkit-slider-thumb { background: var(--accent); box-shadow: inset 0 0 0 1px var(--text); }
+.range-bar input[type='range']:focus-visible::-moz-range-thumb, .dual input[type='range']:focus-visible::-moz-range-thumb { background: var(--accent); outline: 1px solid var(--text); }
+/* The two handles of the value filter share one track: each range lets clicks through except on its handle. */
+.dual input[type='range'] { position: absolute; inset: 0; width: 100%; height: 32px; pointer-events: none; }
+.dual input[type='range']::-webkit-slider-runnable-track { height: 32px; }
+.dual input[type='range']::-webkit-slider-thumb { pointer-events: auto; height: 22px; margin-top: 5px; }
+.dual input[type='range']::-moz-range-thumb { pointer-events: auto; }
 
 .list-bar { display: flex; align-items: center; gap: 6px; }
 .icon-btn { display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 36px; background: var(--card-2); border: 1px solid var(--track); border-radius: var(--radius-pill); color: var(--text); cursor: pointer; padding: 0; }
@@ -1384,7 +1397,6 @@ input[type='checkbox']:indeterminate::before { transform: scale(1); clip-path: p
 .bal-give { display: grid; grid-template-columns: minmax(60px, 1fr) 96px 24px; align-items: center; column-gap: 8px; }
 .bal-head .bal-give { display: block; text-align: right; padding-right: 32px; }
 .bal-sub .bal-money[data-label='Aportar'] { padding-right: 32px; }
-.bal-give input[type='range'] { width: 100%; margin: 0; accent-color: var(--accent); touch-action: pan-y; }
 .bal-give .bal-lock { display: inline-flex; justify-content: center; }
 .bal-money, .bal-pct { text-align: right; white-space: nowrap; }
 .bal-sub { padding: 3px 6px 3px 0; }
