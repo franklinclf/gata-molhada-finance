@@ -10,7 +10,6 @@ import { Go, Loading, TxRow } from '../ui.tsx';
 
 export function CashflowPage({ route, now, hidden, embedded = false }: { route: Route; now: Date; hidden: boolean; embedded?: boolean }) {
   const today = localDay(now.toISOString());
-  const narrow = window.innerWidth < 600;
   const month = monthRange(today.slice(0, 7), today);
   const from = route.params.get('from') ?? month.from;
   const to = route.params.get('to') ?? month.to;
@@ -51,16 +50,16 @@ export function CashflowPage({ route, now, hidden, embedded = false }: { route: 
               <strong>{brl(flow.data.net, hidden)}</strong>
             </div>
             <div>
-              <span class="muted">Entradas</span>
+              <span class="muted">Entradas <Info label="O que entra em Entradas" tip="Só o dinheiro que entra nas contas. Transferências entre suas contas e resgates de investimento ficam de fora." /></span>
               <strong class="good-text">{brl(flow.data.inflow, hidden)}</strong>
             </div>
             <div>
-              <span class="muted">Saídas</span>
+              <span class="muted">Saídas <Info label="O que entra em Saídas" tip="Só o dinheiro que sai das contas. Compras no cartão contam quando a fatura é paga. Transferências entre suas contas e aplicações ficam de fora." /></span>
               <strong class="bad-text">{brl(flow.data.outflow, hidden)}</strong>
             </div>
             {flow.data.invested !== 0 && (
               <div>
-                <span class="muted">{flow.data.invested > 0 ? 'Investido no período' : 'Resgatado no período'}</span>
+                <span class="muted">{flow.data.invested > 0 ? 'Investido no período' : 'Resgatado no período'} <Info label="Como o investido é contado" tip="Aplicações menos resgates. Fica fora de Entradas e Saídas, por isso pode ser maior que as entradas." /></span>
                 <strong>{brl(Math.abs(flow.data.invested), hidden)}</strong>
               </div>
             )}
@@ -79,8 +78,8 @@ export function CashflowPage({ route, now, hidden, embedded = false }: { route: 
           </div>
           <div class="panel">
             <div class="panel-head">
-              <h3>Últimos 12 meses (clique em um mês)</h3>
-              <Info label="Como ler as barras" tip={'Barras verdes são o que entrou no mês e vermelhas o que saiu. Os valores aparecem ao passar o mouse ou tocar.\nConsidera só o dinheiro que entra e sai das contas. Compras no cartão entram quando a fatura é paga. Transferências entre suas contas e aplicações ou resgates de investimento ficam de fora; o líquido investido aparece à parte.'} />
+              <h3>Últimos 12 meses</h3>
+              <Info label="Como ler as barras" tip={'Barras verdes são o que entrou no mês e vermelhas o que saiu. Clique em um mês para ver só ele; os valores aparecem ao passar o mouse ou tocar.\nConsidera só o dinheiro que entra e sai das contas. Compras no cartão entram quando a fatura é paga. Transferências entre suas contas e aplicações ou resgates de investimento ficam de fora; o líquido investido aparece à parte.'} />
             </div>
             {perMonth.size > 0 && [...perMonth.values()].every((r) => r.inflow === 0 && r.outflow === 0) && !yearAgo.loading && <div class="muted chart-legend">Nenhuma entrada ou saída nas contas nestes 12 meses.</div>}
             {/* Until the year is back, bars would draw zero months as if they were facts. */}
@@ -91,7 +90,7 @@ export function CashflowPage({ route, now, hidden, embedded = false }: { route: 
                 selected={selectedMonth}
                 onSelect={(month) => patchParams({ ...Object.fromEntries(Object.entries(monthBounds(month, today))) })}
                 data={months.flatMap((m) => [
-                  { key: `${m}:in`, group: m, label: monthName(m).slice(0, narrow ? 1 : 3), value: perMonth.get(m)!.inflow, color: 'var(--good)', tip: `${monthName(m)}\nEntrou ${hidden ? '••••' : brl(perMonth.get(m)!.inflow)}` },
+                  { key: `${m}:in`, group: m, label: monthName(m).slice(0, 3), value: perMonth.get(m)!.inflow, color: 'var(--good)', tip: `${monthName(m)}\nEntrou ${hidden ? '••••' : brl(perMonth.get(m)!.inflow)}` },
                   { key: `${m}:out`, group: m, label: '', value: perMonth.get(m)!.outflow, color: 'var(--bad)', tip: `${monthName(m)}\nSaiu ${hidden ? '••••' : brl(perMonth.get(m)!.outflow)}` },
                 ])}
               />

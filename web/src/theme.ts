@@ -14,19 +14,32 @@ const mix = (a: string, b: string, t: number): string => {
   return `#${x.map((v, i) => Math.round(v + (y[i]! - v) * t).toString(16).padStart(2, '0')).join('')}`;
 };
 
-/** Hues for the charts, in order. The accent always comes first; hues too close to it are dropped so two slices never look alike. */
-const CHART_DARK = { violet: '#8b7cff', teal: '#4dd6c4', blue: '#5aa9ff', pink: '#f78fd0', grey: '#9aa4b2' };
+/** Hues for the charts, in order. The accent always comes first; hues too close to it, or to one already taken, are dropped so two slices never look alike. */
+const CHART_DARK = { violet: '#8b7cff', teal: '#4dd6c4', blue: '#5aa9ff', pink: '#f78fd0', grey: '#9aa4b2', orange: '#fb923c', magenta: '#d946ef', sand: '#d6c08a', cyan: '#22d3ee' };
 // Darker, more saturated versions so slices stay visible on a white card.
-const CHART_LIGHT = { violet: '#6d28d9', teal: '#0f766e', blue: '#1d4ed8', pink: '#be185d', grey: '#64748b' };
+const CHART_LIGHT = { violet: '#6d28d9', teal: '#0f766e', blue: '#1d4ed8', pink: '#be185d', grey: '#64748b', orange: '#c2410c', magenta: '#a21caf', sand: '#8a6d1d', cyan: '#0e7490' };
+
+/** How many chart colors a palette has: the accent and nine more, enough for the nine groups of spending without repeating the first color. */
+export const CHART_SLOTS = 10;
+
+/** The color of the i-th slice or series (from 0), as a CSS variable; past the last slot it falls back to the muted color, never back to the accent. */
+export const chartColor = (i: number): string => (i < CHART_SLOTS ? `var(--chart-${i + 1})` : 'var(--muted)');
 
 const distance = (a: string, b: string) => Math.hypot(...rgb(a).map((v, i) => v - rgb(b)[i]!));
+/** Closest two chart colors may be (RGB distance), and closest one may sit to the accent. */
+const MIN_APART = 60;
+const MIN_FROM_ACCENT = 70;
 
-/** The --chart-1..8 variables of a palette, built from its accent, its state colors and its scheme. */
+/** The --chart-1..10 variables of a palette, built from its accent, its state colors and its scheme. */
 export function chartVars(accent: string, scheme: 'dark' | 'light', warn: string, bad: string, good: string): Record<string, string> {
   const hue = scheme === 'light' ? CHART_LIGHT : CHART_DARK;
-  const candidates = [hue.violet, warn, bad, hue.teal, hue.blue, hue.pink, hue.grey, good];
-  const rest = candidates.filter((c) => distance(c, accent) > 70);
-  const colors = [accent, ...rest, ...candidates.filter((c) => !rest.includes(c))].slice(0, 8);
+  const candidates = [hue.violet, warn, bad, hue.teal, hue.blue, hue.pink, hue.grey, good, hue.orange, hue.magenta, hue.sand, hue.cyan];
+  const colors = [accent];
+  for (const c of candidates) {
+    if (colors.length < CHART_SLOTS && distance(c, accent) > MIN_FROM_ACCENT && colors.every((k) => distance(c, k) > MIN_APART || k === accent)) colors.push(c);
+  }
+  // A palette that leaves too few distinct hues is filled with the ones left out, in order, so every slot has a color.
+  for (const c of candidates) if (colors.length < CHART_SLOTS && !colors.includes(c)) colors.push(c);
   return Object.fromEntries(colors.map((c, i) => [`--chart-${i + 1}`, c]));
 }
 

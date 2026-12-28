@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { PALETTES, contrast, paletteFromColors, type CustomColors, type Palette } from '../../web/src/theme.ts';
+import { CHART_SLOTS, PALETTES, chartColor, contrast, paletteFromColors, type CustomColors, type Palette } from '../../web/src/theme.ts';
 
 // Samples of what an owner could create: light, dark and mid-tone custom palettes.
 const custom: CustomColors[] = [
@@ -30,18 +30,31 @@ test('accent-ink reads on the accent in every palette', () => {
   }
 });
 
-test('every palette defines eight chart colors, starting with the accent', () => {
+test('every palette defines ten chart colors, starting with the accent', () => {
   for (const p of all) {
-    for (let i = 1; i <= 8; i++) assert.match(p.vars[`--chart-${i}`] ?? '', /^#[0-9a-f]{6}$/i, `${p.id}: --chart-${i}`);
+    for (let i = 1; i <= CHART_SLOTS; i++) assert.match(p.vars[`--chart-${i}`] ?? '', /^#[0-9a-f]{6}$/i, `${p.id}: --chart-${i}`);
     assert.equal(p.vars['--chart-1'], p.vars['--accent']);
   }
 });
 
 test('chart colors are visible on the card of light palettes', () => {
   for (const p of all.filter((x) => x.scheme === 'light')) {
-    for (let i = 2; i <= 8; i++) {
+    for (let i = 2; i <= CHART_SLOTS; i++) {
       const ratio = contrast(p.vars[`--chart-${i}`]!, p.vars['--card']!);
       assert.ok(ratio >= 3, `${p.id}: --chart-${i} on card is ${ratio.toFixed(2)}`);
     }
   }
+});
+
+test('the colors of the nine groups of spending are all different from the accent and from each other', () => {
+  for (const p of all) {
+    const colors = Array.from({ length: CHART_SLOTS }, (_, i) => p.vars[`--chart-${i + 1}`]!);
+    assert.equal(new Set(colors).size, CHART_SLOTS, `${p.id}: repeated chart color`);
+  }
+});
+
+test('a slice past the last slot is muted, never the accent', () => {
+  assert.equal(chartColor(0), 'var(--chart-1)');
+  assert.equal(chartColor(CHART_SLOTS - 1), `var(--chart-${CHART_SLOTS})`);
+  assert.equal(chartColor(CHART_SLOTS), 'var(--muted)');
 });
