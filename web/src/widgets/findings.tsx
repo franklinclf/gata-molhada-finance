@@ -1,6 +1,7 @@
 import { api } from '../api.ts';
 import { billsToCheck } from '../bill-check.ts';
 import { ago, maskMoney } from '../format.ts';
+import { COLUMN_HEIGHT } from '../grid.ts';
 import { useLoad } from '../hooks.ts';
 import { patchParams } from '../router.ts';
 import { Go } from '../ui.tsx';
@@ -11,14 +12,18 @@ export const KIND_LABEL: Record<string, string> = {
   possible_match: 'Possível duplicata entre fontes',
 };
 
-export function FindingsWidget({ now, size, hidden }: WidgetProps) {
+export function FindingsWidget({ now, size, hidden, pixels }: WidgetProps) {
+  const column = size === 'sm' && pixels !== undefined && pixels.height >= COLUMN_HEIGHT;
   const { data, error, loading } = useLoad(() => api.findings(), [], 120_000);
   const bills = useLoad(() => api.billCheck(), [], 120_000);
   const billCount = bills.data ? billsToCheck(bills.data) : 0;
   const total = (data?.items.length ?? 0) + billCount;
+  const items = data?.items.length ?? 0;
+  const detail = total === 0 ? 'Nada para conferir' : [items > 0 ? `${items} ${items === 1 ? 'possível duplicata' : 'possíveis duplicatas'}` : '', billCount > 0 ? `${billCount} ${billCount === 1 ? 'fatura que não fecha' : 'faturas que não fecham'}` : ''].filter(Boolean).join(' · ');
   return (
     <Widget
       title="Para conferir"
+      column={column}
       to={{ page: 'status' }}
       now={now}
       loading={loading && !data}
@@ -27,12 +32,8 @@ export function FindingsWidget({ now, size, hidden }: WidgetProps) {
       head={
         data && (
           <>
-            <div class="big count">{total} <small>{total === 1 ? 'item' : 'itens'}</small></div>
-            <div class="muted">
-              {total === 0
-                ? 'Nada para conferir'
-                : [data.items.length > 0 ? `${data.items.length} ${data.items.length === 1 ? 'possível duplicata' : 'possíveis duplicatas'}` : '', billCount > 0 ? `${billCount} ${billCount === 1 ? 'fatura que não fecha' : 'faturas que não fecham'}` : ''].filter(Boolean).join(' · ')}
-            </div>
+            <div class="big count" data-tip={column ? detail : undefined}>{total} <small>{total === 1 ? 'item' : 'itens'}</small></div>
+            {!column && <div class="muted">{detail}</div>}
           </>
         )
       }

@@ -1,7 +1,7 @@
 import { useState } from 'preact/hooks';
 import { api } from '../api.ts';
 import type { ExplorerResult } from '../api.ts';
-import { periodRange } from '../format.ts';
+import { count, periodRange, plural } from '../format.ts';
 import { useLoad } from '../hooks.ts';
 import { patchParams } from '../router.ts';
 import { TxRow } from '../ui.tsx';
@@ -39,7 +39,7 @@ export function RecentWidget({ now, hidden, size }: WidgetProps) {
       now={now}
       loading={loading && !data}
       error={error}
-      head={data && size !== 'sm' && <div class="muted">{data.total} transações em 3 meses</div>}
+      head={data && size !== 'sm' && <div class="muted">{count(data.total)} {plural(data.total, 'transação', 'transações')} em 3 meses</div>}
     >
       {data && (
         <FitList

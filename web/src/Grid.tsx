@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import type { LayoutItem } from './api.ts';
 import { MIN_SIZES } from '../../src/api/layout.ts';
 import { collapseEmpty, columnsFor, COLUMNS, fitToColumns, PARTIAL_COLUMNS, WIDE_SLOT, place, type Box } from './grid.ts';
+import { GripIcon, TopIcon, XIcon } from './icons.tsx';
 import { Collapse } from './Widget.tsx';
 
 export const ROW_HEIGHT = 72;
@@ -152,10 +153,12 @@ export function Grid({ items, editing, canDrag = true, wide = false, onColumns, 
         >
           {editing && (
             <div class="grip" onPointerDown={(e) => start(e, item, 'move')} onPointerMove={move} onPointerUp={end} onPointerCancel={end}>
-              {/* The widget below already shows its title, so the bar only says what it does. */}
-              <span aria-label={`Mover ${titleOf(item)}`}>⠿ Mover</span>
+              {/* The widget below already shows its title, so the bar only has the handle and the controls. The top button keeps its place when it is off, so the bars line up. */}
+              <span class="grip-handle" role="img" aria-label={`Mover ${titleOf(item)}`} data-tip="Arraste para mover">
+                <GripIcon />
+              </span>
               <span class="grip-actions">
-                <select class="size-pick" aria-label={`Tamanho de ${titleOf(item)}`} value={sizeValue(item)} onPointerDown={(e) => e.stopPropagation()} onChange={(e) => resize(item, e.currentTarget.value)}>
+                <select class="size-pick" aria-label={`Tamanho de ${titleOf(item)}`} data-tip="Tamanho" value={sizeValue(item)} onPointerDown={(e) => e.stopPropagation()} onChange={(e) => resize(item, e.currentTarget.value)}>
                   {sizeValue(item) === '' && <option value="">{item.w} × {item.h}</option>}
                   {sizeOptions(MIN_SIZES[item.widget], columns).map(([w, h, label]) => (
                     <option key={`${w}x${h}`} value={`${w}x${h}`}>
@@ -163,18 +166,11 @@ export function Grid({ items, editing, canDrag = true, wide = false, onColumns, 
                     </option>
                   ))}
                 </select>
-                {item.y > 0 && (
-                  <button class="top" onPointerDown={(e) => e.stopPropagation()} onClick={() => onChange(place(fitted(items), item.id, { y: 0 }, columns, minOf(item)))} aria-label={`Enviar ${titleOf(item)} para o topo`}>
-                    ↑ Topo
-                  </button>
-                )}
-                <button
-                  class="x"
-                  onPointerDown={(e) => e.stopPropagation()}
-                  onClick={() => onRemove(item.id)}
-                  aria-label={`Remover ${titleOf(item)}`}
-                >
-                  ×
+                <button class="edit-btn" disabled={item.y === 0} onPointerDown={(e) => e.stopPropagation()} onClick={() => onChange(place(fitted(items), item.id, { y: 0 }, columns, minOf(item)))} aria-label={`Enviar ${titleOf(item)} para o topo`} data-tip="Enviar para o topo">
+                  <TopIcon />
+                </button>
+                <button class="edit-btn" onPointerDown={(e) => e.stopPropagation()} onClick={() => onRemove(item.id)} aria-label={`Remover ${titleOf(item)}`} data-tip="Remover">
+                  <XIcon />
                 </button>
               </span>
             </div>

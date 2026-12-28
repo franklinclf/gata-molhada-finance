@@ -56,6 +56,9 @@ h1, h2, h3 { margin: 0; }
 .swatch.warn { background: var(--warn); }
 .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 .pair div { display: flex; flex-direction: column; }
+.pair.three { grid-template-columns: repeat(3, minmax(0, auto)); justify-content: space-between; gap: 8px; }
+.pair.three .muted { font-size: 12px; white-space: nowrap; }
+@container (max-width: 230px) { .pair.three { grid-template-columns: minmax(0, 1fr); } }
 .split { display: flex; align-items: center; gap: 16px; }
 
 .stackbar { display: flex; height: 14px; border-radius: var(--radius-pill); overflow: hidden; background: var(--track); gap: 2px; }
@@ -126,7 +129,6 @@ a.go.title { color: inherit; }
 .grid12.editing .cell { outline: 2px dashed var(--track); outline-offset: 2px; border-radius: 24px; }
 .grid12.editing .cell.dragging { outline-color: var(--accent); z-index: 4; }
 .grip { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 6px 12px; background: var(--card-2); border-radius: 12px 12px 0 0; cursor: grab; touch-action: none; user-select: none; font-size: 13px; }
-.grip .x { background: transparent; border: 0; color: var(--muted); font-size: 18px; cursor: pointer; line-height: 1; }
 .resize { position: absolute; right: 4px; bottom: 4px; width: 22px; height: 22px; cursor: nwse-resize; touch-action: none; border-right: 3px solid var(--accent); border-bottom: 3px solid var(--accent); border-radius: 0 0 14px 0; }
 .stack { display: flex; flex-direction: column; gap: 14px; }
 .widget { min-height: 0; overflow: hidden; }
@@ -463,6 +465,8 @@ span.clip, a.clip, div.clip { min-width: 0; }
 .slot:hover { transform: scaleY(1.7); }
 .purchase { display: block; }
 .purchase .row-btn { align-items: flex-start; }
+/* The row's own padding is the list's: the amount and "restam" end on the same edge as the amounts of the other lists. */
+.rows .purchase .row-btn { padding-left: 0; padding-right: 0; }
 .right { display: flex; flex-direction: column; align-items: flex-end; flex: none; }
 .dot-status { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 4px; }
 .purchases { gap: 2px; }
@@ -578,9 +582,11 @@ img, svg { -webkit-user-drag: none; user-drag: none; }
 }
 @media (max-width: 760px) { .rows li.cat-row { flex-wrap: wrap; } .rows li.cat-row > .grow { flex-basis: 100%; } }
 .mini-cal { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 2px; }
-.mini-head { text-align: center; font-size: 10px; color: var(--muted); }
+.mini-head { text-align: center; font-size: 11px; color: var(--text); opacity: 0.7; }
 .mini-day { position: relative; aspect-ratio: 1.5; border: 0; border-radius: var(--radius-sm); background: var(--card-2); color: var(--text); font-size: 11px; padding: 0; cursor: pointer; }
 .mini-day.past { opacity: 0.7; }
+/* With room to spare the days grow (never taller than a square of their width) so the card has no empty band under the grid. */
+.mini-cal.fill .mini-day { aspect-ratio: auto; height: min(var(--mini-h), 13cqw); }
 /* The ring is drawn inside the cell: an outline would be painted over the gap and the card's edge. */
 .mini-day.today { box-shadow: inset 0 0 0 1.5px var(--accent); }
 .mini-day.picked { background: var(--track); }
@@ -693,6 +699,13 @@ body.wide .main { max-width: none; }
 .outlook-rows li { align-items: flex-start; }
 .outlook-day { min-width: 38px; padding-top: 2px; }
 .outlook-name { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 6px; min-width: 0; white-space: normal; overflow-wrap: anywhere; }
+.outlook-line { display: flex; align-items: flex-start; gap: 2px 6px; flex-wrap: wrap; flex-basis: 100%; min-width: 0; }
+.outlook-icons { display: inline-flex; align-items: center; gap: 4px 6px; flex-wrap: wrap; min-height: 1.4em; }
+.outlook-icons:empty { display: none; }
+/* In the fixed-height grid a long name takes two lines at most and the icons stay beside it; the phone stack and the expanded widget show it whole (the full name is the title). */
+.grid12 .widget:not(.expanded) .outlook-line { flex-wrap: nowrap; }
+.grid12 .widget:not(.expanded) .outlook-text { min-width: 0; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.grid12 .widget:not(.expanded) .outlook-icons { flex: none; }
 .outlook-name .badge { padding: 0 8px; }
 .outlook-origin { flex-basis: 100%; font-size: 12px; white-space: normal; }
 .outlook-amount { display: flex; flex-direction: column; align-items: flex-end; flex: none; text-align: right; }
@@ -768,7 +781,7 @@ body.wide .main { max-width: none; }
 .layout-show { display: flex; align-items: center; gap: 8px; flex: 1 1 0; min-width: 0; cursor: pointer; }
 .layout-show .clip { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .layout-show input { flex: none; width: 18px; height: 18px; accent-color: var(--accent); }
-.layout-row .size-pick { flex: none; max-width: 130px; }
+.layout-row .size-pick { flex: none; width: 140px; max-width: 140px; text-overflow: ellipsis; }
 .layout-row .icon { padding: 2px 9px; min-height: 30px; }
 .layout-actions { display: flex; flex-wrap: wrap; gap: 8px; padding-top: 4px; border-top: 1px solid var(--track); }
 .widget-body[hidden] { display: none; }
@@ -789,8 +802,13 @@ body.wide .main { max-width: none; }
 .widget.sm .muted { font-size: 12px; }
 /* Customizing: send to the top, and the undo bar after a removal. */
 .grip-actions { display: flex; align-items: center; gap: 8px; }
-.grip .top { background: transparent; border: 0; color: var(--muted); font-size: 12px; cursor: pointer; padding: 2px 6px; }
-.grip .top:hover { color: var(--text); }
+/* The small icon buttons of the editing bars (desktop grip and phone stack): 28 px on a pointer screen, 32 px on touch. */
+.edit-btn { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 28px; height: 28px; padding: 0; background: transparent; border: 0; border-radius: var(--radius-pill); color: var(--muted); cursor: pointer; }
+.edit-btn:hover:not(:disabled) { color: var(--text); background: color-mix(in srgb, var(--text) 8%, transparent); }
+.edit-btn:disabled { opacity: 0.3; cursor: default; }
+.edit-btn svg { width: 16px; height: 16px; }
+.grip-handle { display: inline-flex; align-items: center; flex: none; }
+@media (pointer: coarse) { .edit-btn { width: 32px; height: 32px; } }
 .dash-undo { position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%); z-index: 30; display: flex; align-items: center; gap: 12px; padding: 8px 8px 8px 16px; background: var(--card-2); border-radius: var(--radius-pill); box-shadow: var(--shadow-2); font-size: 14px; }
 /* Analyst: a long conversation title ends in an ellipsis inside its column instead of running under the chat. */
 .chat-list { min-width: 0; }
@@ -864,6 +882,8 @@ body.wide .main { max-width: none; }
 .switch-btn[aria-checked='true'] .switch-thumb { transform: translateX(16px); background: var(--bg); }
 .nav-menu.right { left: auto; right: 0; }
 .tools-menu .nav-menu { min-width: 190px; }
+/* The customize panel is wide enough for the names of the widgets, a size list and the two arrows on one row. */
+.tools-menu .nav-menu.tools-panel { width: 420px; max-width: calc(100vw - 16px); }
 /* Phone layout: two half columns; a half-width widget sits beside the next one. */
 .stack { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .stack-cell { grid-column: span 2; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
@@ -871,14 +891,18 @@ body.wide .main { max-width: none; }
 .stack-cell > .widget { flex: 1; }
 .stack-cell.compact .widget { min-height: 0; }
 .stack.editing .stack-cell { outline: 2px dashed var(--track); outline-offset: 2px; border-radius: 24px; }
-.stack-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); padding: 2px 4px; }
-.stack-bar .grow { flex: 1 1 100px; min-width: 0; }
-.stack-bar .icon { padding: 4px 10px; min-height: 32px; }
+/* One row per widget while editing: the name (cut with an ellipsis), the size and the three icon buttons, none of them wrapping. */
+.stack-bar { display: flex; flex-wrap: nowrap; align-items: center; gap: 4px; font-size: 13px; color: var(--muted); padding: 2px 4px; min-width: 0; }
+.stack-bar .grow { flex: 1 1 0; min-width: 0; }
+.stack-bar .edit-btn { width: 32px; height: 32px; }
+.stack-cell.half .stack-bar .edit-btn { width: 28px; height: 28px; }
+.stack-cell.half .stack-bar .grow { display: none; }
 .grip { height: 32px; padding-top: 0; padding-bottom: 0; white-space: nowrap; overflow: hidden; }
 .grip > span:first-child { flex: none; }
 .grip-actions { min-width: 0; gap: 4px; }
 .grip .size-pick { min-width: 0; max-width: 120px; text-overflow: ellipsis; }
-.stack-bar .size-pick { max-width: 140px; }
+.stack-bar .size-pick { flex: 0 1 112px; min-width: 0; max-width: 112px; text-overflow: ellipsis; }
+.stack-cell.half .stack-bar .size-pick { flex: 1 1 0; max-width: none; }
 
 /* ---------- widgets: listas que rolam, resumo de próximos vencimentos, figuras sem corte ---------- */
 /* A key figure is never cut with an ellipsis: fit-text.ts shrinks it to the width it has. */
@@ -892,7 +916,7 @@ body.wide .main { max-width: none; }
 /* A narrow, tall box shows its detail under the figure: the secondary lines, the list and the expand button come back. */
 .widget.sm.col .widget-head > :not(.big):not(:has(.big)) { display: block; }
 .widget.sm.col .widget-scroll { display: block; }
-.widget.sm.col .expand { display: inline-flex; }
+.widget.sm.col .expand { display: none; }
 .widget.sm.col .rows { gap: 6px; font-size: 12px; }
 .widget.sm.col .rows li, .widget.sm.col .rows li strong, .widget.sm.col .rows li small { font-size: 12px; }
 .widget.sm.col .rows .clip { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
@@ -1139,6 +1163,10 @@ input[type='checkbox']:indeterminate::before { transform: scale(1); clip-path: p
 .goal-line { display: flex; gap: 8px; align-items: center; justify-content: space-between; }
 .pos-filters .seg { flex-wrap: wrap; }
 .stack-cell .widget h2 { white-space: normal; text-overflow: clip; }
+/* Half-width cells on the phone: the title stays on one line next to the expand button, with the chevron inside the clip. */
+.stack-cell.half .widget header { flex-wrap: nowrap; gap: 4px; align-items: center; }
+.stack-cell.half .widget h2, .stack-cell.half .widget h2 a.go.title { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; -webkit-line-clamp: unset; }
+.stack-cell.half .widget .expand { width: 24px; height: 24px; }
 .budget-grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 10px; }
 .budget-grid > .budget-line { background: var(--card-2); border-radius: 16px; padding: 12px; display: flex; flex-direction: column; gap: 6px; min-width: 0; }
 .budget-grid .budget-head { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
@@ -1302,6 +1330,7 @@ input[type='checkbox']:indeterminate::before { transform: scale(1); clip-path: p
 
 /* Mês em curso: the two balances side by side, equal in size, each labelled with its date. */
 .outlook-totals { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 16px; min-width: 0; }
+.outlook-totals.one { grid-template-columns: 1fr; }
 .outlook-total { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .outlook-total-label { display: flex; align-items: center; gap: 4px; min-width: 0; font-size: 13px; white-space: nowrap; }
 .outlook-total-label .clip { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
@@ -1315,11 +1344,11 @@ input[type='checkbox']:indeterminate::before { transform: scale(1); clip-path: p
 .widget.sm.col { padding: 10px 9px; }
 .widget.sm.col .rows li, .widget.sm.col .rows li strong { font-size: 11.5px; }
 .widget.sm.col .rows li.stack { padding: 1px 0; }
-@container (max-width: 130px) {
-  .widget.sm.col header { flex-wrap: wrap; row-gap: 0; }
-  .widget.sm.col h2 { flex: 1 1 64px; overflow-wrap: break-word; }
-  .widget.sm.col .widget-actions { margin-left: auto; }
-}
+/* The title keeps its normal size, up to two lines with an ellipsis (the full title is in the tip). The expand button is left out: the column already lists what fits and the card opens its screen. */
+.widget.sm.col header { flex-wrap: nowrap; gap: 4px; }
+.widget.sm.col h2, .widget.sm.col h2 a.go.title { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; font-size: 12px; line-height: 1.25; white-space: normal; overflow: hidden; overflow-wrap: normal; }
+.widget.sm.col h2 a.go span { display: inline; }
+.widget.sm.col .widget-actions { flex: none; margin-left: auto; }
 
 /* Orçamento: the meter of a line with what it is measured against. */
 .budget-meter { display: flex; align-items: center; gap: 8px; }

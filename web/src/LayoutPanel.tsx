@@ -40,7 +40,7 @@ export function LayoutPanel({ onDashboard, onClose, focus = true }: { onDashboar
             {row.id && (
               <>
                 <select class="size-pick" aria-label={`Tamanho de ${row.title}`} value={row.size} onChange={(e) => controls.setSize(row, e.currentTarget.value)}>
-                  {row.size === '' && <option value="">Personalizado</option>}
+                  {row.size === '' && <option value="">{row.sizeLabel}</option>}
                   {row.sizes.map(([value, label]) => (
                     <option key={value} value={value}>
                       {label}
