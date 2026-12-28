@@ -14,7 +14,7 @@ type Source = 'pluggy' | 'auvp';
 const SOURCE_NAME: Record<Source, string> = { pluggy: 'Pluggy', auvp: 'AUVP' };
 const ID_SHAPE = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 
-const INFO = 'Cada quadro é uma conexão que o app lê, agrupada pelo banco. O nome é o do banco; use o mesmo nome no Pluggy e no AUVP para o cartão e a conta casarem entre as fontes.\nMudanças valem na próxima leitura, sem reiniciar. Pausar uma conexão do Pluggy para de ler os dados dela sem apagar o que já foi lido. Remover só tira a conexão da lista.\n"Verificar o AUVP" pede ao app que liste de novo as conexões que o AUVP tem e leia as que já entram aqui; não pede ao AUVP que atualize os bancos (isso é "Atualizar agora").';
+const INFO = 'Cada quadro é uma conexão que o app lê, agrupada pelo banco. O nome é o do banco; use o mesmo nome no Pluggy e no AUVP para o cartão e a conta casarem entre as fontes.\nMudanças valem na próxima leitura, sem reiniciar. Pausar uma conexão do Pluggy para de ler os dados dela sem apagar o que já foi lido. Remover só tira a conexão da lista.\nOs botões Contas, Cartões, Investimentos e Empréstimos dizem o que o app usa de cada conexão: o destacado é usado, o apagado fica de fora.\n"Verificar o AUVP" pede ao app que liste de novo as conexões que o AUVP tem e leia as que já entram aqui; não pede ao AUVP que atualize os bancos (isso é "Atualizar agora").';
 
 type Conn = ConnectionsView['connections'][number];
 type Read = FreshnessView['sources'][number];
@@ -247,7 +247,7 @@ export function ConnectionsCard({ reads = [], readParts, info, actions, footer }
                         {parts?.extra}
                         <div class="conn-use" role="group" aria-label="O que usar desta conexão">
                           {PRODUCT_LIST.map(([key, name]) => (
-                            <button key={key} type="button" class={c.use[key] ? 'chip on' : 'chip'} aria-pressed={c.use[key]} data-tip={c.use[key] ? `${name}: em uso. Clique para deixar de usar.` : `${name}: fora do app. Clique para usar.`} onClick={() => toggleProduct(c, key)}>
+                            <button key={key} type="button" class={c.use[key] ? 'chip on' : 'chip'} aria-pressed={c.use[key]} data-tip={c.use[key] ? `${name}: usado pelo app. Toque para deixar de fora.` : `${name}: deixado de fora. Toque para usar.`} onClick={() => toggleProduct(c, key)}>
                               {name}{n[key] > 0 && <b>{n[key]}</b>}
                             </button>
                           ))}

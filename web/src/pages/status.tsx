@@ -3,7 +3,7 @@ import { CheckIcon, EyeIcon, EyeOffIcon, IconButton, IconLink, LinkIcon, Refresh
 import { useEffect, useState } from 'preact/hooks';
 import { Button, ButtonLink } from '../ds.tsx';
 import { api, type FreshnessView } from '../api.ts';
-import { Meter } from '../charts.tsx';
+import { Meter, usageColor } from '../charts.tsx';
 import { ago, localDay, maskMoney } from '../format.ts';
 import { useLoad } from '../hooks.ts';
 import { invalidateData } from '../invalidate.ts';
@@ -259,7 +259,7 @@ export function StatusPage({ now, hidden, embedded = false }: { now: Date; hidde
   });
   return (
     <div class={embedded ? 'contents' : 'page-body'}>
-      {embedded ? <h2>Fontes e conferência</h2> : <h1 class="page-title">Fontes e conferência</h1>}
+      {!embedded && <h1 class="page-title">Fontes e conferência</h1>}
       {fresh.data && fresh.data.health.length > 0 && (
         <section class="panel health" role="alert">
           <div class="panel-head">
@@ -347,23 +347,27 @@ export function StatusPage({ now, hidden, embedded = false }: { now: Date; hidde
         }
       />
       <section class="panel">
-        <h2>Leituras do mês por banco</h2>
+        <div class="panel-head">
+          <h2>Leituras do mês por banco</h2>
+          <Info label="Sobre as leituras do mês" tip="Conta cada horário de sincronização distinto visto em qualquer fonte; o uso real nos bancos pode ser maior. A barra fica vermelha perto do limite." />
+        </div>
         {fresh.data && (
           <>
-            <ul class="rows">
+            <ul class="rows quota-rows">
               {fresh.data.quota.map((q) => (
                 <li key={q.institutionKey}>
                   <div class="grow">
-                    <div>{q.institution}</div>
-                    <Meter fraction={q.used / q.limit} />
+                    <div class="quota-line">
+                      <span class="clip">{q.institution}</span>
+                      <span class={q.level === 'ok' ? 'muted' : 'bad-text'} data-tip={`${q.used} de ${q.limit} leituras usadas neste mês`}>
+                        {q.used}/{q.limit}
+                      </span>
+                    </div>
+                    <Meter fraction={q.used / q.limit} color={usageColor(q.used / q.limit)} />
                   </div>
-                  <span class={q.level === 'ok' ? 'muted' : 'bad-text'}>
-                    {q.used}/{q.limit}
-                  </span>
                 </li>
               ))}
             </ul>
-            <div class="note">Conta cada horário de sincronização distinto visto em qualquer fonte; o uso real nos bancos pode ser maior.</div>
           </>
         )}
       </section>
@@ -412,8 +416,10 @@ export function StatusPage({ now, hidden, embedded = false }: { now: Date; hidde
       </section>
       {ai.data && ai.data.matches.counts.joined > 0 && (
         <section class="panel">
-          <h2>Juntadas pela IA ({ai.data.matches.counts.joined})</h2>
-          <div class="muted">A IA só junta dois registros quando tem certeza e o código confirma que são da mesma conta, de fontes diferentes, com o mesmo valor e a poucos dias de distância. Se ela errou, separe: o par não é juntado de novo.</div>
+          <div class="panel-head">
+            <h2>Juntadas pela IA ({ai.data.matches.counts.joined})</h2>
+            <Info label="Sobre as juntadas pela IA" tip="A IA só junta dois registros quando tem certeza e o código confirma que são da mesma conta, de fontes diferentes, com o mesmo valor e a poucos dias de distância. Se ela errou, separe: o par não é juntado de novo." />
+          </div>
           <ul class="rows tall">
             {ai.data.matches.joined.map((m) => (
               <li key={m.findingId}>

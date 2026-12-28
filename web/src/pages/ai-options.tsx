@@ -61,8 +61,11 @@ export function AiOptionsCard({ onSaved }: { onSaved: () => void }) {
       {field('Modelo reserva', 'fallbackModel', 'Entra se o principal falhar.')}
       {field('Modelo de pareamento', 'matchModel', 'Julga se dois registros são a mesma transação.')}
       <label class="field">
-        <span class="muted">Orçamento do mês (US$)</span>
-        <input aria-label="Orçamento do mês em dólares" inputMode="decimal" value={form.budget} onInput={(e) => setForm({ ...form, budget: (e.currentTarget as HTMLInputElement).value })} />
+        <span class="muted">Orçamento do mês</span>
+        <span class="affix">
+          <span class="muted" aria-hidden="true">US$</span>
+          <input aria-label="Orçamento do mês em dólares" inputMode="decimal" value={form.budget} onInput={(e) => setForm({ ...form, budget: (e.currentTarget as HTMLInputElement).value })} />
+        </span>
         <span class="muted small">A IA para quando o gasto do mês chega a este valor.</span>
       </label>
       </div>
