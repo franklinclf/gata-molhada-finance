@@ -269,7 +269,7 @@ export function TxRow({ t, hidden, onOpen, pick: wanted }: { t: { id: string; es
           {t.title ?? t.description}
         </div>
         {/* On a narrow screen the account moves to its own line, so the category is the part that keeps its room. */}
-        <div class="muted tx-meta">
+        <div class="muted tx-meta" title={`${t.category ?? 'Sem categoria'} · ${t.account.institution}${t.account.last4 ? ` •••• ${t.account.last4}` : ''}`}>
           <span class="tx-day">{dayMonth(localDay(t.occurredAt))}</span>
           <span class="tx-acct">
             {t.account.institution}

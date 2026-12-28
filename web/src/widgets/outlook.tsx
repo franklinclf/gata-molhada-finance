@@ -163,6 +163,17 @@ function rowLabel(e: Event): string {
 }
 
 /** Dated list of what comes next, with the balance projected after each one. A payment the balance does not cover is marked. */
+/** Everything the icons of a row say, in one tip: where it comes from, whether the value is estimated, next month, and its note. */
+function rowTip(e: OutlookView['timeline'][number]): string {
+  const cap = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
+  return [
+    e.origin ? cap(e.origin) : '',
+    e.estimate ? 'Valor estimado: a fatura ainda está aberta ou o valor da conta varia' : '',
+    e.afterMonth ? 'Vence no mês seguinte: não entra nos saldos até o fim do mês' : '',
+    e.note ? cap(e.note) : '',
+  ].filter(Boolean).join('\n');
+}
+
 export function OutlookTimeline({ data, hidden, limit, detail = false, linkMore = false }: { data: OutlookView; hidden: boolean; limit: number; detail?: boolean; linkMore?: boolean }) {
   const items = data.timeline.slice(0, limit);
   if (items.length === 0) return <div class="empty">Nenhum vencimento esperado nos próximos dias.</div>;
@@ -181,23 +192,23 @@ export function OutlookTimeline({ data, hidden, limit, detail = false, linkMore 
               <span class="outlook-icons">
               {e.late && <span class="badge bad">{e.direction === 'out' ? 'vencida' : 'atrasada'}</span>}
               {!e.covered && <span class="badge bad">não cobre</span>}
-              {e.estimate && (
+              {!detail && e.estimate && (
                 <Flag tip="Valor estimado: a fatura ainda está aberta e compras novas somam, ou o valor da conta varia (usado o último)">
                   <path d="M4 9c3-3 5 3 8 0s5 3 8 0M4 16c3-3 5 3 8 0s5 3 8 0" />
                 </Flag>
               )}
-              {e.afterMonth && (
+              {!detail && e.afterMonth && (
                 <Flag tip="Vence no mês seguinte: não entra nos saldos até o fim do mês">
                   <path d="M3 5h18v16H3zM3 10h18M8 3v4M16 3v4M10 15h4M12 13l2 2-2 2" />
                 </Flag>
               )}
               {/* Where the item comes from (registered, repeats, open bill...): one icon with the phrase in its tip, instead of a line on every row. */}
-              {detail && e.origin && (
-                <Flag tip={e.origin.charAt(0).toUpperCase() + e.origin.slice(1)}>
+              {detail && (e.origin || e.estimate || e.afterMonth || e.note) && (
+                <Flag tip={rowTip(e)}>
                   <path d="M12 16v-4M12 8h.01M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z" />
                 </Flag>
               )}
-              {e.note && (
+              {!detail && e.note && (
                 <Flag tip={e.note.charAt(0).toUpperCase() + e.note.slice(1)}>
                   <path d="M12 7v5l3 2M21 12a9 9 0 1 1-3-6.7M21 4v5h-5" />
                 </Flag>
