@@ -41,10 +41,18 @@ export function maskMoney(text: string, hidden: boolean): string {
 }
 
 const BRL_COMPACT = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL', notation: 'compact', minimumFractionDigits: 0, maximumFractionDigits: 1 });
+const BRL_WHOLE = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL', minimumFractionDigits: 0, maximumFractionDigits: 0 });
 
-/** "R$ 12,3 mil", "R$ 1,2 mi": a value on a chart axis, where there is room for a few characters. */
+/** "R$ 437", "R$ 12,3 mil", "R$ 1,2 mi": a value on a chart, where there is room for a few characters. Under a thousand it is whole reais, because a decimal there reads as cents. */
 export function brlCompact(cents: number, hidden = false): string {
-  return hidden ? '••••' : BRL_COMPACT.format(cents / 100);
+  if (hidden) return '••••';
+  const reais = cents / 100;
+  return (Math.abs(Math.round(reais)) < 1000 ? BRL_WHOLE : BRL_COMPACT).format(reais);
+}
+
+/** brlCompact without the "R$", for a bar so thin that the currency would cut the figure ("3,7 mil"). */
+export function numCompact(cents: number, hidden = false): string {
+  return hidden ? '••••' : brlCompact(cents).replace(/R\$\s*/, '');
 }
 
 /** Whole reais without the currency, for a figure beside a name that already says what it is. Chart labels use brlCompact. */

@@ -23,10 +23,10 @@ function dropLegalSuffix(words: string[]): string[] {
 function titleCase(words: string[]): string[] {
   const letters = words.join('');
   if (letters !== letters.toUpperCase() || letters === letters.toLowerCase()) return words;
-  // Short capitals stay as they are ("MC", "BB"); the rest is written as a name.
+  // Short capitals stay as they are ("MC", "BB", "BTG"); the rest is written as a name.
   return words.map((w, i) => {
     if (i > 0 && CONNECTORS.has(w.toLowerCase())) return w.toLowerCase();
-    return w.length <= 2 ? w : w.charAt(0) + w.slice(1).toLowerCase();
+    return w.length <= 3 ? w : w.charAt(0) + w.slice(1).toLowerCase();
   });
 }
 

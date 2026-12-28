@@ -1,5 +1,5 @@
 import { Fragment, type ComponentChildren } from 'preact';
-import { useEffect, useState } from 'preact/hooks';
+import { useState } from 'preact/hooks';
 import { Info } from '../Info.tsx';
 import { api } from '../api.ts';
 import type { CompareView, SpendingView } from '../api.ts';
@@ -12,7 +12,7 @@ import { monthRange } from '../month-range.ts';
 import { patchParams, type Route } from '../router.ts';
 import { localDay } from '../format.ts';
 import { CHART_SLOTS, chartColor } from '../theme.ts';
-import { Go, Loading, ScrollX, TxRow } from '../ui.tsx';
+import { Go, Loading, TxRow } from '../ui.tsx';
 import { CHANGES_SHOWN, deltaChip, nameList, trendBadge, trendChange } from './page-logic.ts';
 
 /** What a category (or merchant) is made of: the individual transactions, loaded when the row is opened. */
@@ -267,10 +267,6 @@ export function SpendingPage({ route, now, hidden }: { route: Route; now: Date; 
   const perMonth = new Map(months.map((m) => [m, 0]));
   for (const row of sumByMonth(year.data?.daily ?? [])) perMonth.set(row.month, row.amount);
   const selectedMonth = from.slice(0, 7) === to.slice(0, 7) && from.endsWith('-01') && to === monthBounds(from.slice(0, 7), today).to ? from.slice(0, 7) : null;
-  // The tab row scrolls sideways on a phone: the tab in use is kept in view.
-  useEffect(() => {
-    document.querySelector('.spending-tabs .tab.on')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
-  }, [view]);
 
   const rows: Row[] = data ? (view === 'group' ? groupRows(data.groups) : data.groups.map((g) => ({ ...g, children: [] }))) : [];
   const picked = rows.find((r) => r.name === open) ?? null;
@@ -285,13 +281,14 @@ export function SpendingPage({ route, now, hidden }: { route: Route; now: Date; 
       <div class={view === 'trend' ? 'period-slot off' : 'period-slot'} inert={view === 'trend'} data-tip={view === 'trend' ? 'A tendência mostra sempre os últimos 6 meses' : undefined}>
         <DateRangePicker arrows from={from} to={to} now={now} onChange={(r) => patchParams({ from: r.from ?? month.from, to: r.to ?? month.to })} />
       </div>
-      <ScrollX row fade="var(--bg)" class="spending-tabs">
+      {/* The tabs wrap on a phone (see .tabs), so none is cut at the edge. */}
+      <div class="tabs spending-tabs">
         {TABS.map((t) => (
           <button key={t.view} class={view === t.view ? 'tab on' : 'tab'} onClick={() => patchParams({ by: t.by })}>
             {t.label}
           </button>
         ))}
-      </ScrollX>
+      </div>
       {view === 'trend' ? (
         !trend.data ? (
           <Loading error={trend.error} />
@@ -313,7 +310,7 @@ export function SpendingPage({ route, now, hidden }: { route: Route; now: Date; 
                 const change = trendChange(r.current, previous, hidden);
                 return (
                   <li key={r.name} class="trend-card">
-                    <div class="trend-name">
+                    <div class="trend-name" title={r.parent ?? 'Sem grupo'}>
                       <Go class="clip" page="transactions" params={{ category: r.name, from: `${today.slice(0, 7)}-01`, to: today, netSpending: 'true' }}>
                         {r.name}
                       </Go>

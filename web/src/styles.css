@@ -193,6 +193,7 @@ summary.chip::-webkit-details-marker { display: none; }
 .drawer-row svg { flex: none; width: 16px; height: 16px; }
 .facts dd.with-copy { display: flex; align-items: center; gap: 4px; min-width: 0; }
 .facts dd.with-copy > span { min-width: 0; }
+.facts dd.with-copy .copy { margin-left: 0; }
 .drawer li.on { color: var(--accent); }
 .close { position: absolute; top: 12px; right: 14px; background: transparent; border: 0; font-size: 24px; color: var(--muted); cursor: pointer; }
 .facts { display: grid; grid-template-columns: max-content 1fr; gap: 4px 14px; margin: 0; }
@@ -767,6 +768,9 @@ body.wide .main { max-width: none; }
 .grid12 .widget:not(.expanded) .outlook-line { flex-wrap: nowrap; }
 .grid12 .widget:not(.expanded) .outlook-text { min-width: 0; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
 .grid12 .widget:not(.expanded) .outlook-icons { flex: none; }
+/* The small marks give way to the name in the fixed grid (their meaning is in the tip of the name); badges stay. */
+.grid12 .widget:not(.expanded) .outlook-icons .flag { display: none; }
+.grid12 .widget:not(.expanded) .outlook-icons:not(:has(.badge)) { display: none; }
 .outlook-name .badge { padding: 0 8px; }
 .outlook-origin { flex-basis: 100%; font-size: 12px; white-space: normal; }
 .outlook-amount { display: flex; flex-direction: column; align-items: flex-end; flex: none; text-align: right; }
@@ -797,13 +801,15 @@ body.wide .main { max-width: none; }
 .warn-text { color: var(--warn); }
 
 /* Transaction row: one line, always date, category, account. The account is the part that gives way first, then the category; the title and the badges keep their room. */
-.tx-meta { display: flex; gap: 0.35em; min-width: 0; overflow: hidden; white-space: nowrap; }
+.tx-meta { display: flex; gap: 0; min-width: 0; overflow: hidden; white-space: nowrap; }
 .tx-meta > span { flex: none; }
 .tx-meta .tx-day { order: 1; }
+/* The dot sits in the padding of each part, outside the text that gets the ellipsis, so it is never cut or left alone. */
 .tx-meta .tx-cat { order: 2; overflow: hidden; text-overflow: ellipsis; flex: 0 1 auto; min-width: 0; }
-.tx-meta .tx-acct { order: 3; overflow: hidden; text-overflow: ellipsis; flex: 0 100 auto; min-width: 0; max-width: 55%; }
-.tx-meta .tx-acct::before, .tx-meta .tx-cat::before { content: '· '; }
-.tx-meta .tx-badges { order: 4; display: inline-flex; gap: 6px; align-items: center; }
+.tx-meta .tx-acct { order: 3; overflow: hidden; text-overflow: ellipsis; flex: 0 1 auto; min-width: 0; max-width: 55%; }
+.tx-meta .tx-acct, .tx-meta .tx-cat { position: relative; padding-left: 0.95em; }
+.tx-meta .tx-acct::before, .tx-meta .tx-cat::before { content: '·'; position: absolute; left: 0.2em; }
+.tx-meta .tx-badges { order: 4; display: inline-flex; gap: 6px; align-items: center; margin-left: 0.6em; }
 .tx-meta .tx-badges:empty { display: none; }
 .tx-gutter { display: flex; align-items: center; justify-content: center; flex: none; width: 24px; margin-left: -2px; }
 /* Outside selection mode the gutter is not there, so titles line up with the card padding. */
@@ -813,7 +819,9 @@ body.wide .main { max-width: none; }
 /* Rows that are not spending (moves between own accounts, investments) sit quieter than real purchases. */
 .tx.quiet > .grow > .clip:first-child, .tx.quiet > strong { color: var(--muted); }
 @media (max-width: 760px) {
-  .tx-meta .tx-acct { max-width: none; min-width: 3em; }
+  /* Category and account share the loss: the category gives up twice what the account does, and neither ends up under a few letters. */
+  .tx-meta .tx-cat { flex-shrink: 2; min-width: 5em; }
+  .tx-meta .tx-acct { max-width: none; min-width: 6em; }
   .tx-list.picking .tx-gutter:empty::before { width: 22px; height: 22px; }
 }
 
@@ -851,6 +859,7 @@ body.wide .main { max-width: none; }
 .layout-show input { flex: none; width: 18px; height: 18px; accent-color: var(--accent); }
 .layout-row .size-pick { flex: none; width: 140px; max-width: 140px; text-overflow: ellipsis; }
 .layout-row .icon { padding: 2px 9px; min-height: 30px; }
+@media (max-width: 600px) { .layout-row .size-pick { width: 96px; max-width: 96px; } }
 .layout-actions { display: flex; flex-wrap: wrap; gap: 8px; padding-top: 4px; border-top: 1px solid var(--track); }
 .widget-body[hidden] { display: none; }
 /* A widget with nothing to show: its title and one short note on a line (the grid gives it one or two rows). */
@@ -910,9 +919,8 @@ body.wide .main { max-width: none; }
   .cal-short { display: inline; }
   /* A recurring item reads as: name, amount and pencil; the meta line; the marks as one dotted line. */
   .recurring-grid .rc-name { white-space: normal; overflow-wrap: anywhere; }
-  .recurring-grid .rc-badges { gap: 0 6px; }
-  .rc-badges .badge { padding: 0; background: none; font-size: 12px; }
-  .rc-badges .badge + .badge::before { content: '·'; margin-right: 6px; color: var(--muted); }
+  .recurring-grid .rc-badges { gap: 4px 6px; }
+  .rc-badges .badge { font-size: 12px; }
   /* Names that tell things apart wrap to two lines instead of ending in an ellipsis; amounts keep their line. */
   .wrap-phone { white-space: normal; overflow-wrap: anywhere; }
   .budget-head > .wrap-phone { flex-basis: 100%; }
@@ -949,7 +957,7 @@ body.wide .main { max-width: none; }
   .widget.tiny .empty-note, .widget.sm .empty-note { display: none; }
   .widget.tiny .widget-scroll, .widget.sm .widget-scroll, .widget.tiny .expand, .widget.sm .expand, .widget.tiny footer, .widget.sm footer { display: none; }
   .widget.tiny h2 a.go, .widget.sm h2 a.go { display: inline; white-space: normal; }
-  .widget.tiny h2 a.go span, .widget.sm h2 a.go span { display: none; }
+  .widget.tiny h2 a.go span:not(.title-text), .widget.sm h2 a.go span:not(.title-text) { display: none; }
   .widget.tiny, .widget.sm { padding: 8px 10px; }
 }
 .dash-env { font-size: 13px; color: var(--muted); margin-right: auto; }
@@ -975,14 +983,16 @@ body.wide .main { max-width: none; }
 .stack-bar { display: flex; flex-wrap: nowrap; align-items: center; gap: 4px; font-size: 13px; color: var(--muted); padding: 2px 4px; min-width: 0; }
 .stack-bar .grow { flex: 1 1 0; min-width: 0; }
 .stack-bar .edit-btn { width: 32px; height: 32px; }
-.stack-cell.half .stack-bar .edit-btn { width: 28px; height: 28px; }
-.stack-cell.half .stack-bar .grow { display: none; }
+/* A half cell keeps its name on a line of its own and the controls under it, so the cell can be told apart and the size is not cut. */
+.stack-cell.half .stack-bar { flex-wrap: wrap; }
+.stack-cell.half .stack-bar .grow { flex: 1 1 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.stack-cell.half .stack-bar .edit-btn { width: 24px; height: 24px; }
 .grip { height: 32px; padding-top: 0; padding-bottom: 0; white-space: nowrap; overflow: hidden; }
 .grip > span:first-child { flex: none; }
 .grip-actions { min-width: 0; gap: 4px; }
 .grip .size-pick { min-width: 0; max-width: 120px; text-overflow: ellipsis; }
 .stack-bar .size-pick { flex: 0 1 112px; min-width: 0; max-width: 112px; text-overflow: ellipsis; }
-.stack-cell.half .stack-bar .size-pick { flex: 1 1 0; max-width: none; }
+.stack-cell.half .stack-bar .size-pick { flex: 1 1 0; max-width: none; padding: 3px 4px; }
 
 /* ---------- widgets: listas que rolam, resumo de próximos vencimentos, figuras sem corte ---------- */
 /* A key figure is never cut with an ellipsis: fit-text.ts shrinks it to the width it has. */
@@ -1141,6 +1151,8 @@ input[type='checkbox']:indeterminate::before { transform: scale(1); clip-path: p
 .bulk-bar > .grow { flex: 1 1 0; min-width: 0; }
 .bulk-count { font-weight: 600; font-size: 13px; white-space: nowrap; }
 .bulk-all { font-size: 12px; white-space: nowrap; }
+.bulk-short, .bulk-legend { display: none; }
+.bulk-legend { margin: 6px 4px 0; font-size: 12px; }
 .bulk-bar .select-btn, .bulk-bar .chip { padding: 4px 10px; font-size: 13px; min-height: 32px; white-space: nowrap; }
 .bulk-bar .select-btn { max-width: 140px; }
 .bulk-bar .icon-btn { width: 32px; height: 32px; }
@@ -1158,6 +1170,8 @@ input[type='checkbox']:indeterminate::before { transform: scale(1); clip-path: p
 @media (max-width: 760px) {
   .bulk-bar { gap: 4px; padding-right: 4px; }
   .bulk-bar .bulk-word, .bulk-bar .bulk-label, .bulk-bar .select-value, .bulk-bar .select-chevron, .bulk-bar .bulk-all { display: none; }
+  .bulk-bar .bulk-short { display: inline; }
+  .bulk-legend { display: block; }
   .bulk-bar .chip, .bulk-bar .select-btn { width: 34px; min-height: 34px; padding: 0; justify-content: center; }
 }
 
@@ -1203,6 +1217,8 @@ input[type='checkbox']:indeterminate::before { transform: scale(1); clip-path: p
 /* The period row stays where it is on every tab; the trend does not use it. */
 .period-slot.off { opacity: 0.45; cursor: not-allowed; }
 .period-slot.off > * { pointer-events: none; }
+/* Faded lime reads as another, muddy color, so the period chip turns neutral while it is off. */
+.period-slot.off .chip.on { background: var(--card-2); border-color: var(--track); color: var(--text); }
 .spending-tabs { margin: 0; }
 /* Group list: name, a bar for the share, the count and the amount sit in fixed columns, so every row lines up whatever the name. */
 .grp-btn { display: grid; grid-template-columns: 10px minmax(110px, 240px) minmax(0, 1fr) 150px 112px 14px; grid-template-areas: 'sw name bar meta amount caret'; align-items: center; column-gap: 12px; }
@@ -1300,7 +1316,10 @@ input[type='checkbox']:indeterminate::before { transform: scale(1); clip-path: p
 .stack-cell .widget h2 { white-space: normal; text-overflow: clip; }
 /* Half-width cells on the phone: the title stays on one line next to the expand button, with the chevron inside the clip. */
 .stack-cell.half .widget header { flex-wrap: nowrap; gap: 4px; align-items: center; }
-.stack-cell.half .widget h2, .stack-cell.half .widget h2 a.go.title { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; -webkit-line-clamp: unset; }
+.stack-cell.half .widget h2 { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; -webkit-line-clamp: unset; }
+.stack-cell.half .widget h2 a.go.title { display: flex; gap: 0.3em; -webkit-line-clamp: unset; }
+.stack-cell.half .widget h2 .title-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.stack-cell.half .widget h2 .title-text + span { flex: none; }
 .stack-cell.half .widget .expand { width: 24px; height: 24px; }
 .budget-grid { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 10px; }
 /* A row that is not full stretches its tiles, so no empty slot is left at its end. */
@@ -1310,6 +1329,8 @@ input[type='checkbox']:indeterminate::before { transform: scale(1); clip-path: p
 .budget-tile:hover { background: color-mix(in srgb, var(--text) 5%, transparent); }
 .budget-tile svg { flex: none; color: var(--muted); }
 .budget-tile .badge { margin-left: 6px; }
+/* A long name wraps to two lines before it is cut, so the amount does not take its place. */
+.budget-tile .clip { white-space: normal; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
 .page-title-row { display: flex; align-items: center; gap: 8px; }
 .page-title-row .page-title { margin: 4px 0; }
 .budget-total { min-width: 0; }
@@ -1373,11 +1394,14 @@ input[type='checkbox']:indeterminate::before { transform: scale(1); clip-path: p
 .trend-panel .panel-head h2 { min-width: 0; }
 @media (max-width: 600px) {
   .trend-grid { grid-template-columns: 1fr; gap: 6px; }
-  .trend-card { display: grid; grid-template-columns: minmax(0, 1fr) 64px 104px; align-items: center; gap: 10px; padding: 8px 12px; }
+  .trend-card { display: grid; grid-template-columns: minmax(0, 1fr) 56px 104px; align-items: center; gap: 10px; padding: 8px 12px; }
+  /* The name wraps to two lines instead of ending in an ellipsis; the group shows when the row has no badge. */
+  .trend-name > a.clip { white-space: normal; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
   .trend-name > .badge { grid-column: 1; grid-row: 2; justify-self: start; margin-top: 2px; }
   .trend-name { grid-template-columns: auto minmax(0, 1fr); }
   .trend-name > a { grid-column: 1 / -1; }
   .trend-group { display: none; }
+  .trend-name:not(:has(.badge)) .trend-group { display: block; }
   .trend-chart .line-wrap { height: 28px !important; }
   .trend-stats { display: flex; flex-direction: column; align-items: flex-end; }
   .trend-stats > div:not(:first-child), .trend-stats > div:first-child > span.muted { display: none; }
