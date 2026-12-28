@@ -350,10 +350,10 @@ export function TransactionsPage({ route, now, hidden }: { route: Route; now: Da
           <Switch label="Incluir datas futuras" checked={flag('future')} onChange={toggleFlag('future')} title="Mostra parcelas previstas" />
           <Switch label="Compras internacionais" checked={flag('international')} onChange={toggleFlag('international')} title="Só compras com valor em outra moeda" />
           <Switch
-            label="Mostrar ignoradas e fora dos totais"
+            label="Mostrar ignoradas"
             checked={showHidden}
             onChange={(on) => set({ state: [...states.filter((s) => !HIDDEN_STATES.includes(s)), ...(on ? HIDDEN_STATES : [])] })}
-            title="Ignoradas por você e pendentes que o banco não mostra mais"
+            title="Mostra também as ignoradas por você e as pendentes que o banco não mostra mais (fora dos totais)"
           />
           </div>
         </div>
@@ -414,6 +414,7 @@ export function TransactionsPage({ route, now, hidden }: { route: Route; now: Da
       <span class="bulk-count" aria-label={`${picked.length} ${plural(picked.length, 'selecionada', 'selecionadas')}`} data-tip={data && data.total > rows.length ? `${count(rows.length)} de ${count(data.total)} no filtro; role a lista para carregar mais.` : undefined}>
         {count(picked.length)}
         <span class="bulk-word"> {plural(picked.length, 'selecionada', 'selecionadas')}</span>
+        <span class="bulk-short"> sel.</span>
       </span>
       {picked.length < pickable.length && (
         <button type="button" class="link bulk-all" onClick={() => setPicked(order)}>
@@ -634,6 +635,8 @@ export function TransactionsPage({ route, now, hidden }: { route: Route; now: Da
                 </div>
               )}
               </div>
+              {/* A phone has no hover tips, so the names of the icon actions are written once under the bar. */}
+              {picking && <p class="bulk-legend muted">Ações: categoria, status, fatura, ignorar, restaurar e mais.</p>}
               {data.items.length === 0 ? (
                 <div class="empty">
                   Nenhuma transação com esses filtros. <button class="link" onClick={clearFilters}>Limpar filtros</button>

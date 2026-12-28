@@ -95,7 +95,7 @@ export function Widget({ title, to, asOf, now, loading, error, actions, empty, h
         <h2 title={title}>
           {to ? (
             <a class="go title clip" href={hrefFor(to.page, to.params)}>
-              {title} <span aria-hidden="true">›</span>
+              <span class="title-text">{title}</span> <span aria-hidden="true">›</span>
             </a>
           ) : (
             title

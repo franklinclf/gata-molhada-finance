@@ -669,7 +669,12 @@ function RecordDrawer({ id, hidden }: { id: string; hidden: boolean }) {
               <dd class="with-copy">
                 <span>
                   {d.account.kind === 'credit_card' ? cardName(d.account.institution, d.account.name) : `${d.account.institution} · ${accountName(d.account.institution, d.account.name, d.account.kind)}`}
-                  {d.account.last4 ? ` •••• ${d.account.last4}` : ''}
+                  {d.account.last4 && (
+                    <>
+                      {' '}
+                      <span class="nowrap">•••• {d.account.last4}</span>
+                    </>
+                  )}
                 </span>
                 {d.account.last4 && <CopyButton value={d.account.last4} label="Copiar final do cartão" />}
               </dd>

@@ -177,7 +177,7 @@ export function OutlookTimeline({ data, hidden, limit, detail = false, linkMore 
             <span class="muted outlook-day">{dayMonth(e.day)}</span>
             <span class="grow outlook-name">
               <span class="outlook-line">
-              <span class="outlook-text" title={e.name}>{e.name}</span>
+              <span class="outlook-text" title={[e.name, e.estimate && 'Valor estimado', e.afterMonth && 'Vence no mês seguinte', detail && e.origin ? e.origin.charAt(0).toUpperCase() + e.origin.slice(1) : '', e.note ? e.note.charAt(0).toUpperCase() + e.note.slice(1) : ''].filter(Boolean).join('\n')}>{e.name}</span>
               <span class="outlook-icons">
               {e.late && <span class="badge bad">{e.direction === 'out' ? 'vencida' : 'atrasada'}</span>}
               {!e.covered && <span class="badge bad">não cobre</span>}

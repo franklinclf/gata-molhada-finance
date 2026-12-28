@@ -1,7 +1,7 @@
 import { CHART_SLOTS, chartColor } from './theme.ts';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { labelPlan, lineExtent } from './chart-scale.ts';
-import { brl, brlCompact, dayMonth } from './format.ts';
+import { brl, brlCompact, dayMonth, numCompact } from './format.ts';
 
 /** Chart colors come from the palette (--chart-1 is the accent), so slices stay visible on light and dark cards. */
 /** The chart colors of the theme, in order (the same slots as chartColor in theme.ts). */
@@ -96,14 +96,8 @@ export interface BarDatum {
   tip?: string;
 }
 
-/**
- * Vertical bars. Hover shows the exact figure; when onSelect is given a bar can be clicked to choose that period,
- * and the selected bar stays highlighted while the others dim.
- */
-export function Bars({ data, hidden, selected, onSelect, height = 130, valueOnSelected = false, compact = false }: { data: BarDatum[]; hidden: boolean; selected?: string | null; onSelect?: (key: string) => void; height?: number; /** On narrow screens only the selected bar keeps its value, because twelve columns are too thin for twelve values. */ valueOnSelected?: boolean; /** Bars stay slim and sit at the left instead of spreading over the whole width, so the chart can share a row with other panels. */ compact?: boolean }) {
-  const max = Math.max(1, ...data.map((d) => d.value));
-  const Tag = onSelect ? 'button' : 'div';
-  // The labels that fit depend on the width the chart really has, so it is measured and follows the widget when it is resized.
+/** The width of an element, kept current while its widget is resized. */
+function useWidth() {
   const box = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(0);
   useEffect(() => {
@@ -115,6 +109,26 @@ export function Bars({ data, hidden, selected, onSelect, height = 130, valueOnSe
     watch.observe(el);
     return () => watch.disconnect();
   }, []);
+  return [box, width] as const;
+}
+
+/** Writes a bar value with the currency when the column is wide enough for it, and without it ("3,7 mil") when it is not. */
+function barValueFormat(values: number[], columns: number, width: number, gap: number): (cents: number, hidden: boolean) => string {
+  if (width <= 0 || columns === 0) return brlCompact;
+  const widest = Math.max(...values.map((v) => brlCompact(v).length));
+  const room = (width - gap * (columns - 1)) / columns;
+  return widest * 6.2 + 2 > room ? numCompact : brlCompact;
+}
+
+/**
+ * Vertical bars. Hover shows the exact figure; when onSelect is given a bar can be clicked to choose that period,
+ * and the selected bar stays highlighted while the others dim.
+ */
+export function Bars({ data, hidden, selected, onSelect, height = 130, valueOnSelected = false, compact = false }: { data: BarDatum[]; hidden: boolean; selected?: string | null; onSelect?: (key: string) => void; height?: number; /** On narrow screens only the selected bar keeps its value, because twelve columns are too thin for twelve values. */ valueOnSelected?: boolean; /** Bars stay slim and sit at the left instead of spreading over the whole width, so the chart can share a row with other panels. */ compact?: boolean }) {
+  const max = Math.max(1, ...data.map((d) => d.value));
+  const Tag = onSelect ? 'button' : 'div';
+  // The labels that fit depend on the width the chart really has, so it is measured and follows the widget when it is resized.
+  const [box, width] = useWidth();
   // Bars that share a group (the in and out bars of a month) sit side by side under one label, so the label stays centered under the pair.
   const columns: BarDatum[][] = [];
   for (const d of data) {
@@ -124,6 +138,7 @@ export function Bars({ data, hidden, selected, onSelect, height = 130, valueOnSe
   }
   const longest = Math.max(1, ...columns.map((c) => (c.map((d) => d.label).find((l) => l !== '') ?? '').length));
   const gap = window.innerWidth < 600 ? 4 : 6;
+  const valueText = valueOnSelected && window.innerWidth <= 760 ? brlCompact : barValueFormat(data.map((d) => d.value), columns.length, width, gap);
   const shownLabel = width > 0 ? labelPlan(columns.length, width, longest * 6.5 + 6, gap) : columns.map(() => true);
   return (
     <div ref={box} class={`${valueOnSelected ? 'bars sel-values' : 'bars'}${compact ? ' compact' : ''}`} style={{ height: `${height}px` }} role="group">
@@ -145,7 +160,7 @@ export function Bars({ data, hidden, selected, onSelect, height = 130, valueOnSe
             aria-pressed={onSelect ? selected === id : undefined}
           >
             {/* A month with nothing keeps the row, so the bars line up, but shows no "0". */}
-            {!paired && <span class="bar-value">{first.value > 0 ? brlCompact(first.value, hidden) : '\u00a0'}</span>}
+            {!paired && <span class="bar-value">{first.value > 0 ? valueText(first.value, hidden) : '\u00a0'}</span>}
             <span class="bar-track">
               {column.map((d) => (
                 <span key={d.key} class="bar-fill" style={{ height: `${(d.value / max) * 100}%`, background: d.color ?? 'var(--accent)', opacity: on ? 1 : 0.35 }} />
@@ -241,8 +256,10 @@ export interface StackDatum {
 export function StackedBars({ data, hidden, height = 150, selected, onSelect, valueOnSelected = false, compact = false }: { data: StackDatum[]; hidden: boolean; height?: number; selected?: string | null; onSelect?: (key: string) => void; /** On narrow screens only the selected bar keeps its value (see `Bars`). */ valueOnSelected?: boolean; /** Slim bars at the left (see `Bars`). */ compact?: boolean }) {
   const max = Math.max(1, ...data.map((d) => d.parts.reduce((s, p) => s + p.value, 0)));
   const Tag = onSelect ? 'button' : 'div';
+  const [box, width] = useWidth();
+  const valueText = valueOnSelected && window.innerWidth <= 760 ? brlCompact : barValueFormat(data.map((d) => d.parts.reduce((s, p) => s + p.value, 0)), data.length, width, window.innerWidth < 600 ? 4 : 6);
   return (
-    <div class={`${valueOnSelected ? 'bars sel-values' : 'bars'}${compact ? ' compact' : ''}`} style={{ height: `${height}px` }} role="group">
+    <div ref={box} class={`${valueOnSelected ? 'bars sel-values' : 'bars'}${compact ? ' compact' : ''}`} style={{ height: `${height}px` }} role="group">
       {data.map((d) => {
         const total = d.parts.reduce((s, p) => s + p.value, 0);
         const on = selected === undefined || selected === null || selected === d.key;
@@ -254,7 +271,7 @@ export function StackedBars({ data, hidden, height = 150, selected, onSelect, va
             onClick={() => onSelect?.(d.key)}
             aria-pressed={onSelect ? selected === d.key : undefined}
           >
-            <span class="bar-value">{brlCompact(total, hidden)}</span>
+            <span class="bar-value">{valueText(total, hidden)}</span>
             <span class="bar-track">
               <span class="stacked" style={{ height: `${(total / max) * 100}%`, opacity: on ? 1 : 0.35 }}>
                 {d.parts.map((p, i) => (
@@ -376,7 +393,7 @@ const dayNo = (day: string): number => Date.parse(`${day}T00:00:00Z`) / 86_400_0
  * Several lines on one time axis. Moving over the chart (or touching it) puts a marker on the nearest day and lists the value of every
  * line on that day, each at its last known value up to there.
  */
-export function CompareChart({ series, format, height = 150 }: { series: CompareSeries[]; format: (value: number) => string; height?: number }) {
+export function CompareChart({ series, format, height = 150, showRange = false }: { series: CompareSeries[]; format: (value: number) => string; height?: number; /** Adds the highest and the lowest value to the legend, for a chart whose own axis text is hidden. */ showRange?: boolean }) {
   const box = useRef<HTMLDivElement>(null);
   const [at, setAt] = useState<number | null>(null);
   const all = series.flatMap((s) => s.points);
@@ -437,6 +454,7 @@ export function CompareChart({ series, format, height = 150 }: { series: Compare
             </span>
           );
         })}
+        {showRange && <span class="muted compare-range">máx. {format(hi - pad)} · mín. {format(lo + pad)}</span>}
       </div>
       <div class="compare-axis muted">
         <span>{dayMonth(new Date(x0 * 86_400_000).toISOString().slice(0, 10))}</span>

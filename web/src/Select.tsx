@@ -76,14 +76,21 @@ export function Select({ value, onChange, options, placeholder = 'Escolher', ari
 
   useLayoutEffect(() => {
     if (!open || !trigger.current) return;
-    const box = trigger.current.getBoundingClientRect();
-    const below = window.innerHeight - box.bottom;
-    const width = Math.max(box.width, 240);
-    const left = Math.max(8, Math.min(box.left, window.innerWidth - width - 8));
-    setPlace(below < PANEL_MAX && box.top > below ? { bottom: window.innerHeight - box.top + 4, left, width } : { top: box.bottom + 4, left, width });
+    const measure = () => {
+      if (!trigger.current) return;
+      const box = trigger.current.getBoundingClientRect();
+      const below = window.innerHeight - box.bottom;
+      const width = Math.max(box.width, 240);
+      const left = Math.max(8, Math.min(box.left, window.innerWidth - width - 8));
+      setPlace(below < PANEL_MAX && box.top > below ? { bottom: window.innerHeight - box.top + 4, left, width } : { top: box.bottom + 4, left, width });
+    };
+    measure();
     setAt(Math.max(0, shown.findIndex((o) => o.value === mark)));
     setMoved(false);
     setTimeout(() => (showSearch ? search.current?.focus() : list.current?.focus()), 0);
+    // A drawer that is still sliding in moves the field, so the place is measured again once the slide (0.22 s at most) is over.
+    const settle = setTimeout(measure, 260);
+    return () => clearTimeout(settle);
   }, [open]);
   useEffect(() => setAt(0), [query]);
   useEffect(() => {
