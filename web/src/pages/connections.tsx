@@ -247,7 +247,7 @@ export function ConnectionsCard({ reads = [], readParts, info, actions, footer }
                         {parts?.extra}
                         <div class="conn-use" role="group" aria-label="O que usar desta conexão">
                           {PRODUCT_LIST.map(([key, name]) => (
-                            <button key={key} type="button" class={c.use[key] ? 'chip on' : 'chip'} aria-pressed={c.use[key]} data-tip={c.use[key] ? `${name}: usado pelo app. Toque para deixar de fora.` : `${name}: deixado de fora. Toque para usar.`} onClick={() => toggleProduct(c, key)}>
+                            <button key={key} type="button" class={c.use[key] ? 'use-chip on' : 'use-chip'} aria-pressed={c.use[key]} data-tip={c.use[key] ? `${name}: usado pelo app. Toque para deixar de fora.` : `${name}: deixado de fora. Toque para usar.`} onClick={() => toggleProduct(c, key)}>
                               {name}{n[key] > 0 && <b>{n[key]}</b>}
                             </button>
                           ))}

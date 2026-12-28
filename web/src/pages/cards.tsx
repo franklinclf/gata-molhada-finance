@@ -554,8 +554,10 @@ function CardBlock({ card, cycle, hidden, today }: { card: CardsView['cards'][nu
             Fatura de {dayMonth(c.from)} a {dayMonth(c.to)} · vence {fullDay(c.dueDate)}
             {card.estimated && (
               <>
-                {' · estimado '}
-                <Info tip="Saldo do emissor menos as parcelas de faturas futuras." label="Sobre o valor estimado" />
+                {' · '}
+                <span class="nowrap">
+                  estimado <Info tip="Saldo do emissor menos as parcelas de faturas futuras." label="Sobre o valor estimado" />
+                </span>
               </>
             )}
           </div>
@@ -634,20 +636,26 @@ function CardBlock({ card, cycle, hidden, today }: { card: CardsView['cards'][nu
           </div>
         )}
         <div class="card-actions">
-          <IconButton
-            label={nothingListed ? 'Sem compras nesta fatura' : 'Ver as transações desta fatura'}
+          <button
+            type="button"
+            class="icon-btn sm"
+            aria-label={nothingListed ? 'Sem compras nesta fatura' : 'Ver as transações desta fatura'}
+            data-tip={nothingListed ? 'Sem compras nesta fatura' : 'Ver as transações desta fatura'}
             disabled={nothingListed}
             onClick={() => navigate('transactions', { accountId: card.id, cycle: c ? (cycle === 'open' ? 'open' : c.key) : undefined })}
           >
             <ListIcon />
-          </IconButton>
+            <span class="lbl">Transações</span>
+          </button>
           {c && c.status !== 'open' && (
             <button type="button" class={editing ? 'icon-btn sm on' : 'icon-btn sm'} aria-label="Editar a fatura" data-tip="Editar a fatura" aria-expanded={editing} onClick={() => setEditing(!editing)}>
               <PencilIcon />
+              <span class="lbl">Editar</span>
             </button>
           )}
           <button type="button" class={history ? 'icon-btn sm on' : 'icon-btn sm'} aria-label="Histórico de faturas deste cartão" data-tip="Histórico de faturas deste cartão" aria-expanded={history} onClick={() => setHistory(!history)}>
             <ClockIcon />
+            <span class="lbl">Histórico</span>
           </button>
         </div>
       </div>
@@ -710,6 +718,7 @@ function ForecastTab({ hidden, installments, route }: { hidden: boolean; install
           <span data-tip="Provável: cobranças que se repetem todo mês."><i style={{ background: 'var(--accent)' }} /> repetem</span>
           <span data-tip="Compras lançadas ou fatura publicada pelo banco."><i style={{ background: 'var(--muted)' }} /> já na fatura</span>
           {guess && <span data-tip="Chute pela média das últimas faturas."><i style={{ background: 'var(--track)' }} /> de costume</span>}
+          {data.months.some((m) => m.open) && <span data-tip="O mês em que algum cartão ainda não fechou a fatura."><b>•</b> cartão sem fechar</span>}
         </div>
       </div>
       <div class="panel">
