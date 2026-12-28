@@ -830,9 +830,10 @@ body.wide .main { max-width: none; }
 /* Rows that are not spending (moves between own accounts, investments) sit quieter than real purchases. */
 .tx.quiet > .grow > .clip:first-child, .tx.quiet > strong { color: var(--muted); }
 @media (max-width: 760px) {
-  /* Category and account share the loss: the category gives up twice what the account does, and neither ends up under a few letters. */
-  .tx-meta .tx-cat { flex-shrink: 2; min-width: 5em; }
-  .tx-meta .tx-acct { max-width: none; min-width: 6em; }
+  /* The account keeps its width up to 38% of the line, badges never shrink and come right after the date, (a short bank name stays whole) and the category takes the rest. */
+  .tx-meta .tx-cat { flex: 0 1 auto; min-width: 3.5em; }
+  .tx-meta .tx-acct { flex: 0 0 auto; max-width: 38%; }
+  .tx-meta .tx-badges { flex: none; order: 1; margin: 0 0 0 0.5em; }
   .tx-list.picking .tx-gutter:empty::before { width: 22px; height: 22px; }
 }
 
