@@ -1615,9 +1615,20 @@ input[type='checkbox']:indeterminate::before { transform: scale(1); clip-path: p
 .alloc-money { width: 100px; min-width: 100px; }
 
 /* The rows of the allocation share one set of columns, so names, bars, shares, amounts and state marks line up from one row to the next. */
-.alloc-cols, .rows li.alloc-cols { display: grid; grid-template-columns: minmax(0, 1fr) 140px 118px 100px 28px; align-items: center; column-gap: 12px; }
-.alloc-head.alloc-cols { grid-template-columns: minmax(0, 1fr) 140px 118px 100px 28px 18px; }
-.alloc-asset, .rows li.alloc-asset { display: grid; grid-template-columns: minmax(0, 1fr) 28px 118px 110px 28px 28px; align-items: center; column-gap: 12px; }
+.alloc-cols, .rows li.alloc-cols { display: grid; grid-template-columns: minmax(0, 1fr) 140px 118px 100px 28px 18px; align-items: center; column-gap: 12px; }
+.alloc-figs { display: contents; }
+/* The rows inside an open class use the same columns as the class row, a size smaller, so bars, shares and marks line up. */
+.alloc-body { padding-left: 0; padding-right: 0; }
+.alloc-body .alloc-nested { font-size: 13px; padding: 3px 4px; }
+.alloc-body .alloc-nested .target-bar { height: 8px; }
+.alloc-body .alloc-nested .target-bar > b { top: -2px; bottom: -2px; }
+.alloc-body .alloc-nested .alloc-money { color: var(--muted); }
+.alloc-body .alloc-note { padding: 0 4px; }
+.alloc-body .alloc-dim h4 { padding: 0 4px; }
+.alloc-body .links { padding: 0 4px; }
+.alloc-body .alloc-import { padding: 0 4px; }
+.rows li .alloc-body .alloc-note, .alloc-class .alloc-body > .alloc-note { white-space: normal; flex: initial; }
+.alloc-asset, .rows li.alloc-asset { display: grid; grid-template-columns: minmax(0, 1fr) 28px 118px 110px 28px 28px; align-items: center; column-gap: 12px; padding: 3px 4px; }
 .alloc-cols .c-name, .alloc-asset .c-name { min-width: 0; }
 .alloc-cols .target-bar { width: 100%; }
 .alloc-cols .alloc-num, .alloc-asset .alloc-num { width: auto; min-width: 0; text-align: right; }
@@ -1641,39 +1652,56 @@ input[type='checkbox']:indeterminate::before { transform: scale(1); clip-path: p
 .bal-name { display: flex; align-items: center; gap: 6px; min-width: 0; background: none; border: 0; padding: 0; color: inherit; font: inherit; text-align: left; cursor: pointer; }
 .bal-give { display: grid; grid-template-columns: minmax(60px, 1fr) 96px 24px; align-items: center; column-gap: 8px; }
 .bal-head .bal-give { display: block; text-align: right; padding-right: 32px; }
-.bal-sub .bal-money[data-label='Aportar'] { padding-right: 32px; }
 .bal-give .bal-lock { display: inline-flex; justify-content: center; }
+.bal-class.locked .pinned { color: var(--accent); }
+.bal-class.locked .bal-name { font-weight: 600; }
 .bal-money, .bal-pct { text-align: right; white-space: nowrap; }
 .bal-sub { padding: 3px 6px 3px 0; }
 .bal-head { padding: 0 0 4px; }
-.bal-children { padding: 2px 0 8px 12px; display: flex; flex-direction: column; gap: 2px; border-left: 2px solid var(--track); margin: 0 0 4px 6px; }
-.bal-split { margin: 6px 0 2px; }
-.bal-sell { display: flex; flex-direction: row; align-items: center; gap: 10px; flex-wrap: wrap; }
-.bal-warnings { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
-.bal-warnings li { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 13px; }
-.bal-warnings svg { width: 14px; height: 14px; flex: none; color: var(--warn); }
+/* The lines of an open class use the columns of the class row (no side padding), and only the name is set in. */
+.bal-children { padding: 2px 0 8px; display: flex; flex-direction: column; gap: 2px; }
+.bal-children .bal-sub > .c-name { padding-left: 22px; }
+.bal-split { margin: 4px 0 2px 22px; }
+.bal-split-tabs { margin: 4px 0 4px 22px; }
+.bal-split-tabs .chip { padding: 2px 10px; font-size: 12px; }
+/* Selling is off: the plan has no Vender column. */
+@media (min-width: 681px) {
+  .bal-table.no-sell .bal-cols { grid-template-columns: minmax(0, 1fr) 118px minmax(200px, 1.6fr) 58px; }
+}
+.bal-table.no-sell [data-label='Vender'], .bal-table.no-sell .sell-col { display: none; }
+.bal-sell { display: flex; flex-direction: row; align-items: center; gap: 10px; flex-wrap: wrap; align-self: end; }
+.bal-sell.wide { grid-column: span 2; }
+.bal-warnings > summary { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; list-style: none; color: var(--muted); font-size: 13px; padding: 2px 0; }
+.bal-warnings > summary::-webkit-details-marker { display: none; }
+.bal-warnings > summary svg { width: 14px; height: 14px; flex: none; color: var(--warn); }
+.bal-warnings ul { list-style: none; margin: 6px 0 0; padding: 0 0 0 22px; display: flex; flex-direction: column; gap: 4px; }
+.bal-warnings li { color: var(--muted); font-size: 13px; }
+.bal-proj th { white-space: nowrap; }
+.summary > div > .muted { display: inline-flex; align-items: center; gap: 4px; }
 @media (max-width: 680px) {
-  .bal-cols { grid-template-columns: repeat(2, minmax(0, 1fr)); row-gap: 4px; column-gap: 8px; }
-  .bal-cols .bal-name, .bal-cols .c-name { grid-column: 1 / -1; grid-row: 1; }
-  .bal-cols .bal-pct:not(.bal-after) { grid-column: 1 / -1; grid-row: 2; text-align: left; font-size: 12px; }
-  .bal-cols .bal-give { grid-column: 1 / -1; grid-row: 3; grid-template-columns: minmax(0, 1fr) auto 24px; }
-  .bal-cols .bal-give::before { content: attr(data-label); grid-column: 1 / -1; font-size: 11px; color: var(--muted); }
-  .bal-cols > .bal-money { grid-row: 4; text-align: left; }
-  .bal-cols .bal-after { grid-row: 4; text-align: right; }
-  .bal-cols > .bal-money::before, .bal-cols .bal-after::before { content: attr(data-label); display: block; font-size: 11px; font-weight: 400; color: var(--muted); }
-  .bal-sub > .bal-money[data-label='Aportar'] { grid-row: 3; padding-right: 0; }
-  .bal-sub > .bal-money[data-label='Vender'] { grid-row: 3; text-align: right; }
+  .bal-cols { grid-template-columns: minmax(0, 1fr) auto; row-gap: 4px; column-gap: 8px; }
+  .bal-cols .bal-name, .bal-cols > .c-name { grid-column: 1; grid-row: 1; }
+  .bal-cols > .bal-pct:not(.bal-after) { grid-column: 2; grid-row: 1; text-align: right; font-size: 12px; }
+  .bal-cols .bal-give { grid-column: 1 / -1; grid-row: 2; grid-template-columns: minmax(0, 1fr) auto 24px; }
+  .bal-cols .bal-give.idle { display: none; }
+  .bal-sub .bal-give { grid-template-columns: auto auto; justify-content: start; column-gap: 6px; }
+  .bal-sub .bal-give::before { content: attr(data-label); font-size: 12px; color: var(--muted); }
+  .bal-sub .bal-give .bal-slot, .bal-sub .bal-give .bal-lock { display: none; }
+  .bal-cols > .bal-money { grid-column: 2; grid-row: 3; text-align: right; }
+  .bal-cols > .bal-after { grid-column: 1; grid-row: 3; text-align: left; }
+  .bal-sub > .bal-money { grid-column: 1 / -1; text-align: left; }
+  .bal-cols > .bal-money::before, .bal-cols > .bal-after::before { content: attr(data-label) ' '; font-size: 12px; font-weight: 400; color: var(--muted); }
   .bal-sub .bal-after { display: none; }
+  .bal-sub { padding: 5px 0; }
+  .bal-children .bal-sub > .c-name { padding-left: 22px; }
   .bal-head { display: none; }
   .bal-sub, .bal-class { padding-right: 0; }
-  .alloc-cols, .rows li.alloc-cols { grid-template-columns: minmax(0, 1fr) auto 28px; row-gap: 6px; }
-  .alloc-head.alloc-cols { grid-template-columns: minmax(0, 1fr) auto 28px 18px; }
-  .alloc-cols .c-name { grid-column: 1; grid-row: 1; }
-  .alloc-cols .alloc-money { grid-column: 2; grid-row: 1; }
+  .alloc-cols, .rows li.alloc-cols { grid-template-columns: minmax(0, 1fr) auto 28px 18px; row-gap: 6px; column-gap: 8px; }
+  .alloc-cols .c-name { grid-column: 1 / 3; grid-row: 1; }
   .alloc-cols .mark, .alloc-cols .mark-gap { grid-column: 3; grid-row: 1; }
-  .alloc-cols .c-chevron { grid-column: 4; grid-row: 1; }
+  .alloc-cols .c-chevron, .alloc-nested > [aria-hidden='true'] { grid-column: 4; grid-row: 1; }
   .alloc-cols .target-bar { grid-column: 1; grid-row: 2; width: 100%; }
-  .alloc-cols .alloc-num { grid-column: 2 / -1; grid-row: 2; width: auto; text-align: right; }
+  .alloc-figs { display: flex; grid-column: 2 / -1; grid-row: 2; justify-content: flex-end; align-items: baseline; gap: 8px; white-space: nowrap; font-size: 13px; }
   .alloc-asset, .rows li.alloc-asset { grid-template-columns: minmax(0, 1fr) 28px auto 28px 28px; }
   .alloc-asset .alloc-money { grid-column: 1 / -1; grid-row: 2; text-align: left; }
 }
@@ -1683,8 +1711,9 @@ input[type='checkbox']:indeterminate::before { transform: scale(1); clip-path: p
 .rows li.alloc-class { display: flex; flex-direction: column; align-items: stretch; gap: 0; }
 .alloc-class .alloc-head { width: 100%; }
 
-.alloc-params { display: flex; flex-wrap: wrap; gap: 10px; }
-.alloc-params .field { flex: 1 1 130px; min-width: 110px; }
+.alloc-params { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 10px; align-items: start; }
+.alloc-params .field { min-width: 0; }
+.alloc-params input { width: 100%; box-sizing: border-box; }
 .alloc-sub { margin: 14px 0 4px; font-size: 13px; color: var(--muted); }
 
 /* The adviser's report review: long text wraps instead of running out of the panel */
@@ -1705,8 +1734,10 @@ input[type='checkbox']:indeterminate::before { transform: scale(1); clip-path: p
 .alloc-report .table td .muted { font-size: 12px; }
 
 /* Allocation page: panels side by side on wide screens instead of one long column */
-.alloc-grid { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 14px; align-items: start; }
+.alloc-grid { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 14px; align-items: stretch; }
 .alloc-col { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+/* Both columns end at the same line: the last card of the shorter one stretches. */
+.alloc-col > .panel:last-child { flex: 1; }
 .alloc-split { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px 28px; align-items: start; }
 .alloc-half { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
 .alloc-half > .alloc-sub:first-child { margin-top: 0; }
@@ -1755,8 +1786,8 @@ input[type='checkbox']:indeterminate::before { transform: scale(1); clip-path: p
 .conn-read { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; }
 
 /* Positions: dense table and map of areas. */
-.pos-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
-.pos-cols { display: grid; grid-template-columns: minmax(0, 1fr) 110px 78px 28px minmax(150px, 220px) 24px; align-items: center; column-gap: 12px; }
+.pos-sep { width: 1px; height: 18px; background: var(--track); }
+.pos-cols { display: grid; grid-template-columns: minmax(0, 1fr) 110px 78px 28px 24px; align-items: center; column-gap: 12px; }
 .pos-head { padding: 0 8px 4px; }
 .pos-class { display: flex; flex-direction: column; gap: 2px; margin-top: 10px; }
 .pos-class-head { padding: 8px; background: var(--card-2); border-radius: var(--radius-md); }
@@ -1779,13 +1810,12 @@ input[type='checkbox']:indeterminate::before { transform: scale(1); clip-path: p
 .pos-group-title { display: block; padding: 2px 6px; font-size: 12px; font-weight: 600; line-height: 16px; }
 .pos-tile { display: flex; flex-direction: column; justify-content: center; gap: 0; padding: 2px 6px; border: 1px solid color-mix(in srgb, var(--slot) 60%, transparent); background: color-mix(in srgb, var(--slot) 30%, var(--card)); color: inherit; font: inherit; font-size: 12px; text-align: left; cursor: pointer; }
 .pos-tile:hover { background: color-mix(in srgb, var(--slot) 48%, var(--card)); }
-.pos-tile.avoid { background-image: repeating-linear-gradient(135deg, transparent 0 6px, color-mix(in srgb, var(--bad) 28%, transparent) 6px 8px); }
+.pos-tile.avoid { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--bad) 70%, transparent); background-image: repeating-linear-gradient(135deg, transparent 0 8px, color-mix(in srgb, var(--bad) 12%, transparent) 8px 9px); }
 .pos-tile > span { display: block; max-width: 100%; }
 @media (max-width: 680px) {
   .pos-cols { grid-template-columns: minmax(0, 1fr) auto 24px; row-gap: 2px; }
   .pos-head { display: none; }
-  .pos-cols .bal-pct, .pos-cols .pos-status { display: none; }
-  .pos-row .select, .pos-class-head > span.muted { grid-column: 1 / -1; }
+  .pos-cols .bal-pct, .pos-cols .pos-status, .pos-cols .pos-gap, .pos-class-head .muted { display: none; }
 }
 .rows.alloc-summary { gap: 6px; }
 .rows.alloc-summary li > .grow.muted { flex: 1; }

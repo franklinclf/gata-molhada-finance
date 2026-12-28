@@ -3,8 +3,8 @@ import type { Orientation } from './api.ts';
 import { ArrowUpIcon, PauseIcon } from './icons.tsx';
 
 const ORIENTATION: Record<Orientation, { label: string; tone: Tone; icon: () => ComponentChildren }> = {
-  continue: { label: 'Continuar aportando', tone: 'good', icon: ArrowUpIcon },
-  stop: { label: 'Parar de aportar', tone: 'warn', icon: PauseIcon },
+  continue: { label: 'Consultor: continuar aportando', tone: 'good', icon: ArrowUpIcon },
+  stop: { label: 'Consultor: parar de aportar', tone: 'warn', icon: PauseIcon },
 };
 
 export type Tone = 'good' | 'warn' | 'info' | 'bad';

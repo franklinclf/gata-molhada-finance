@@ -2,11 +2,11 @@ import { useEffect, useState } from 'preact/hooks';
 import { api } from '../api.ts';
 import type { BalanceNode, BalanceView, BalanceWarning } from '../api.ts';
 import { Info } from '../Info.tsx';
-import { brl, parseBrl } from '../format.ts';
+import { brl, parseBrl, plural } from '../format.ts';
 import { useLoad } from '../hooks.ts';
 import { Select } from '../Select.tsx';
-import { Loading, RangeBar, Switch } from '../ui.tsx';
-import { AlertIcon, ChevronDownIcon, ChevronRightIcon, IconButton, XIcon } from '../icons.tsx';
+import { Loading, RangeBar, ScrollX, Switch } from '../ui.tsx';
+import { AlertIcon, ChevronDownIcon, ChevronRightIcon, IconButton, UndoIcon } from '../icons.tsx';
 import { editPlan, maxFor, takesMoney } from './balance-edit.ts';
 
 const num = (v: number): string => (Math.round(v * 10) / 10).toString().replace('.', ',');
@@ -32,7 +32,7 @@ function warningText(w: BalanceWarning, nameOf: (id: string | undefined) => stri
     case 'frozenOverTarget': return `${nameOf(w.nodeId)} está acima da meta e só vendendo volta a ela.`;
     case 'inactiveHeld': return `${nameOf(w.nodeId)} ainda não vale (patrimônio mínimo), então não recebe aporte nem é vendida.`;
     case 'noTargetsInClass': return `${nameOf(w.nodeId)} não tem meta por ativo nem por divisão: o valor fica na classe.`;
-    case 'newAssets': return `${nameOf(w.nodeId)}: ${w.value} ${w.value === 1 ? 'ativo da lista ainda não tem' : 'ativos da lista ainda não têm'} posição.`;
+    case 'newAssets': return `${nameOf(w.nodeId)}: ${w.value} ${plural(w.value, 'ativo da lista ainda não tem', 'ativos da lista ainda não têm')} posição.`;
     case 'amountBelowBuyOnly': return `O aporte não basta para equilibrar sem vender: faltam ${brl(w.value, hidden)}.`;
     case 'blockerZeroTarget': return `${nameOf(w.nodeId)} tem meta 0% e só vendendo zera.`;
     case 'unplaced': return `${brl(w.value, hidden)} não encontrou onde entrar${w.nodeId ? ` em ${nameOf(w.nodeId)}` : ''}.`;
@@ -40,15 +40,27 @@ function warningText(w: BalanceWarning, nameOf: (id: string | undefined) => stri
   }
 }
 
+/** The lines to list: every warning, with the classes that have assets still without a position joined in one line. */
+function warningLines(warnings: BalanceWarning[], nameOf: (id: string | undefined) => string, hidden: boolean): string[] {
+  const fresh = warnings.filter((w) => w.code === 'newAssets');
+  const lines = warnings.filter((w) => w.code !== 'newAssets').map((w) => warningText(w, nameOf, hidden));
+  if (fresh.length > 0) {
+    const total = fresh.reduce((s, w) => s + w.value, 0);
+    lines.push(`${total} ${plural(total, 'ativo da lista ainda não tem', 'ativos da lista ainda não têm')} posição (${fresh.map((w) => nameOf(w.nodeId)).join(', ')}).`);
+  }
+  return lines;
+}
+
 /** The share now and the target, then the share after. */
 function Shares({ n }: { n: BalanceNode }) {
   return <span class="bal-pct muted">{num(n.currentPct)}% → {n.frozen ? '—' : `${num(n.targetPct)}%`}</span>;
 }
 
-function NameOf({ n, muted }: { n: BalanceNode; muted?: boolean }) {
+function NameOf({ n, muted, pinned }: { n: BalanceNode; muted?: boolean; pinned?: boolean }) {
   return (
     <span class={`c-name clip ${muted ? 'muted' : ''}`} data-tip={n.name}>
       {n.name}
+      {pinned && <span class="pinned fine"> · fixo</span>}
       {n.isNew && <span class="muted fine"> · novo</span>}
       {n.frozen === 'avoid' && <span class="muted fine"> · fora da carteira</span>}
       {n.frozen === 'kept' && <span class="muted fine"> · ainda não vale</span>}
@@ -62,7 +74,11 @@ function SubRow({ n, hidden }: { n: BalanceNode; hidden: boolean }) {
     <div class="bal-cols bal-sub">
       <NameOf n={n} muted />
       <Shares n={n} />
-      <Money value={n.buy} hidden={hidden} tone="good" label="Aportar" />
+      <span class={`bal-give${n.buy > 0 ? '' : ' idle'}`} data-label="Aportar">
+        <span class="bal-slot" />
+        <span class={`bal-money ${n.buy > 0 ? 'good-text' : 'muted'}`}>{n.buy > 0 ? brl(n.buy, hidden) : '—'}</span>
+        <span class="bal-lock" />
+      </span>
       <Money value={n.sell} hidden={hidden} tone="bad" label="Vender" />
       <span class="bal-pct bal-after" data-label="Depois">{num(n.afterPct)}%</span>
     </div>
@@ -78,15 +94,15 @@ function ClassRow({ n, hidden, open, onToggle, max, step, locked, onMove, onFree
     <div class={`bal-cols bal-class ${locked ? 'locked' : ''}`}>
       <button class="bal-name" onClick={onToggle} aria-expanded={open}>
         <span class="c-chevron" aria-hidden="true">{open ? <ChevronDownIcon /> : <ChevronRightIcon />}</span>
-        <NameOf n={n} />
+        <NameOf n={n} pinned={locked} />
       </button>
       <Shares n={n} />
-      <span class="bal-give" data-label="Aportar">
+      <span class={`bal-give${movable || n.buy > 0 ? '' : ' idle'}`} data-label="Aportar">
         {movable ? (
           <RangeBar label={`Aporte em ${n.name}`} max={max} step={step} value={Math.min(n.buy, max)} valueText={brl(n.buy, hidden)} onInput={onMove} />
         ) : <span class="bal-slot" />}
         <span class={`bal-money ${n.buy > 0 ? 'good-text' : 'muted'}`}>{n.buy > 0 ? brl(n.buy, hidden) : '—'}</span>
-        <span class="bal-lock">{locked && <IconButton label="Soltar: volta a seguir o cálculo" onClick={onFree}><XIcon /></IconButton>}</span>
+        <span class="bal-lock">{locked && <IconButton label="Soltar: volta a seguir o cálculo" onClick={onFree}><UndoIcon /></IconButton>}</span>
       </span>
       <Money value={n.sell} hidden={hidden} tone="bad" label="Vender" />
       <span class="bal-pct bal-after" data-label="Depois">{num(n.afterPct)}%</span>
@@ -100,7 +116,7 @@ function PlanHead() {
       <span />
       <span class="bal-pct">Hoje → meta</span>
       <span class="bal-give" data-tip="Arraste para escolher quanto vai para a classe; as outras dividem o resto">Aportar</span>
-      <span class="bal-money">Vender</span>
+      <span class="bal-money sell-col">Vender</span>
       <span class="bal-pct bal-after">Depois</span>
     </div>
   );
@@ -126,6 +142,8 @@ export function BalancePanel({ hidden, now }: { hidden: boolean; now: Date }) {
   const [sellTo, setSellTo] = useState<'edge' | 'target'>('edge');
   const [tab, setTab] = useState<Tab>('plan');
   const [open, setOpen] = useState<string | null>(null);
+  // Which split of an open class to list: its own lines ('') or the same money seen by one division.
+  const [splitBy, setSplitBy] = useState('');
   const query = new URLSearchParams();
   const put = (name: string, value: number | null) => value !== null && query.set(name, String(value));
   put('amount', cents(amountText));
@@ -153,28 +171,35 @@ export function BalancePanel({ hidden, now }: { hidden: boolean; now: Date }) {
   const projection = v.projection;
   const shown = projection ? projection.points.filter((p) => p.month === 1 || p.month % (projection.points.length > 48 ? 12 : 6) === 0 || p.month === projection.reachedAt || p.month === projection.points.length) : [];
   const nameOf = (id: string | undefined) => v.classes.find((c) => c.id === id)?.name ?? 'A classe';
-  const field = (label: string, value: string, set: (t: string) => void, placeholder: string, aria: string) => (
+  const field = (label: string, value: string, set: (t: string) => void, placeholder: string, aria: string, tip?: string) => (
     <label class="field">
-      <span class="muted">{label}</span>
+      <span class="muted">{label}{tip && <Info label={`Sobre ${aria.toLowerCase()}`} tip={tip} />}</span>
       <input aria-label={aria} inputMode="decimal" placeholder={placeholder} value={value} onInput={(e) => set((e.currentTarget as HTMLInputElement).value)} />
     </label>
   );
   const tabs: Array<[Tab, string]> = [['plan', 'Plano'], ['projection', 'Projeção'], ['scenario', 'Metas por patrimônio']];
   const buyOnly = v.buyOnly;
+  const showSell = sell || plan.classes.some((c) => c.sell > 0);
+  const warnings = warningLines(v.warnings, nameOf, hidden);
+  const monthlyGoal = v.params.monthly;
+  const basis = v.params.amount > 0 || v.totals.sell > 0 ? `aporte de ${brl(v.params.amount, hidden)}${v.totals.sell > 0 ? ` e ${brl(v.totals.sell, hidden)} de vendas` : ''}` : 'informe o aporte agora';
   return (
     <div class="panel">
       <div class="panel-head">
         <h3>Aportar e rebalancear</h3>
-        <Info
-          label="Sobre aportar e rebalancear"
-          tip={'O aporte primeiro equilibra: fecha as maiores diferenças até a meta, em reais, e elas diminuem juntas. Assim o maior desvio fica o menor possível para o valor. Quando tudo chega na meta, o que sobra se divide pelas metas, em todas as classes e dentro delas (ativos, ou os valores de uma divisão).\nArraste o aporte de uma classe para fixar o valor: as outras dividem o resto pela mesma regra.\nCom "Permitir vender", o que passou da meta (além da tolerância) e o que não é recomendado são vendidos, e o dinheiro entra no mesmo cálculo. Nenhuma linha compra e vende ao mesmo tempo.\nA projeção repete o plano todo mês, com o aporte mensal e o retorno ao ano. Todas as posições rendem o mesmo: ela mostra como os pesos se movem, não quanto você vai ganhar.'}
-        />
+        <span class="icon-row">
+          {plan.edited && <IconButton label="Voltar ao sugerido" onClick={() => setLocks({})}><UndoIcon /></IconButton>}
+          <Info
+            label="Sobre aportar e rebalancear"
+            tip={'O aporte primeiro equilibra: fecha as maiores diferenças até a meta, em reais, e elas diminuem juntas. Assim o maior desvio fica o menor possível para o valor. Quando tudo chega na meta, o que sobra se divide pelas metas, em todas as classes e dentro delas (ativos, ou os valores de uma divisão).\nArraste o aporte de uma classe para fixar o valor: as outras dividem o resto pela mesma regra.\nCom "Permitir vender", o que passou da meta (além da tolerância) e o que não é recomendado são vendidos, e o dinheiro entra no mesmo cálculo. Nenhuma linha compra e vende ao mesmo tempo.\nA projeção repete o plano todo mês, com o aporte mensal e o retorno ao ano. Todas as posições rendem o mesmo: ela mostra como os pesos se movem, não quanto você vai ganhar.'}
+          />
+        </span>
       </div>
       <div class="alloc-params">
-        {field('Aporte agora (R$)', amountText, setAmountText, '0,00', 'Aporte agora')}
-        {field('Aporte por mês (R$)', monthlyText, setMonthlyText, v.params.monthly ? String(v.params.monthly / 100).replace('.', ',') : 'meta mensal', 'Aporte por mês')}
+        {field('Aporte agora (R$)', amountText, setAmountText, 'R$ 0,00', 'Aporte agora')}
+        {field('Aporte por mês (R$)', monthlyText, setMonthlyText, monthlyGoal ? brl(monthlyGoal) : 'R$ 0,00', 'Aporte por mês', monthlyGoal ? `Vazio usa a meta mensal dos investimentos, ${brl(monthlyGoal, hidden)}.` : 'Vazio, a projeção não tem aporte mensal.')}
         {field('Tolerância (p.p.)', toleranceText, setToleranceText, '2', 'Tolerância')}
-        <div class="field bal-sell">
+        <div class={`field bal-sell${sell ? ' wide' : ''}`}>
           <Switch label="Permitir vender" checked={sell} onChange={setSell} title="Vende o que passou da meta e o que não é recomendado, e usa o dinheiro nas compras" />
           {sell && (
             <Select
@@ -189,16 +214,9 @@ export function BalancePanel({ hidden, now }: { hidden: boolean; now: Date }) {
 
       <div class="summary">
         <div>
-          <span class="muted">Comprar</span>
+          <span class="muted">Comprar{v.totals.phase2 > 0 && !plan.edited && <Info label="Sobre o valor a comprar" tip={`${brl(v.totals.phase1, hidden)} equilibram as classes até a meta, e ${brl(v.totals.phase2, hidden)} de excedente são divididos pelas metas.`} />}</span>
           <strong class="good-text">{brl(plan.buy, hidden)}</strong>
-          <span class="muted fine">
-            {plan.edited ? (
-              <>
-                {plan.unplaced > 0 ? `${brl(plan.unplaced, hidden)} sem destino · ` : 'ajustado à mão · '}
-                <button class="link" onClick={() => setLocks({})}>Voltar ao sugerido</button>
-              </>
-            ) : v.totals.phase2 > 0 ? `${brl(v.totals.phase1, hidden)} equilibrando, ${brl(v.totals.phase2, hidden)} de excedente` : 'tudo para equilibrar'}
-          </span>
+          <span class="muted fine">{plan.edited ? (plan.unplaced > 0 ? `${brl(plan.unplaced, hidden)} sem destino` : 'ajustado à mão') : basis}</span>
         </div>
         <div>
           <span class="muted">Vender</span>
@@ -206,28 +224,26 @@ export function BalancePanel({ hidden, now }: { hidden: boolean; now: Date }) {
           <span class="muted fine">{sell ? `giro de ${num(v.totals.turnoverPct)}% do patrimônio` : 'venda desligada'}</span>
         </div>
         <div>
-          <span class="muted">Distância das metas</span>
+          <span class="muted">Distância após o plano</span>
           <strong>{num(v.totals.distanceBefore)} → {num(plan.distanceAfter)} p.p.</strong>
           <span class="muted fine">maior desvio depois: {num(plan.worstAfter)} p.p.</span>
         </div>
         <div>
-          <span class="muted">Sem vender</span>
+          <span class="muted">Aporte sem vender</span>
           <strong>{buyOnly.blockers.length > 0 ? 'não dá' : buyOnly.contribution === 0 ? 'já está' : brl(buyOnly.contribution ?? 0, hidden)}</strong>
           <span class="muted fine">
-            {buyOnly.blockers.length > 0 ? `${buyOnly.blockers.map((b) => b.name).join(', ')}: meta 0%` : buyOnly.months !== null ? `${buyOnly.months} ${buyOnly.months === 1 ? 'mês' : 'meses'} de aporte mensal` : 'aporte que deixa nada acima da meta'}
+            {buyOnly.blockers.length > 0 ? `${buyOnly.blockers.map((b) => b.name).join(', ')}: meta 0%` : buyOnly.months !== null ? `${buyOnly.months} ${plural(buyOnly.months, 'mês', 'meses')} de aporte mensal` : 'para nada ficar acima da meta'}
           </span>
         </div>
       </div>
 
-      {v.warnings.length > 0 && (
-        <ul class="bal-warnings">
-          {v.warnings.map((w, i) => (
-            <li key={`${w.code}${i}`}>
-              <AlertIcon />
-              <span>{warningText(w, nameOf, hidden)}</span>
-            </li>
-          ))}
-        </ul>
+      {warnings.length > 0 && (
+        <details class="bal-warnings">
+          <summary><AlertIcon />{warnings.length} {plural(warnings.length, 'aviso', 'avisos')}</summary>
+          <ul>
+            {warnings.map((text) => <li key={text}>{text}</li>)}
+          </ul>
+        </details>
       )}
 
       <div class="chips" role="tablist" aria-label="O que mostrar">
@@ -238,7 +254,7 @@ export function BalancePanel({ hidden, now }: { hidden: boolean; now: Date }) {
 
       {tab === 'plan' && (
         v.classes.length === 0 ? <div class="empty">Nenhuma classe na análise.</div> : (
-          <div class="bal-table">
+          <div class={`bal-table${showSell ? '' : ' no-sell'}`}>
             <PlanHead />
             <ul class="rows tall">
               {plan.classes.map((c) => (
@@ -247,7 +263,7 @@ export function BalancePanel({ hidden, now }: { hidden: boolean; now: Date }) {
                     n={c}
                     hidden={hidden}
                     open={open === c.id}
-                    onToggle={() => setOpen(open === c.id ? null : c.id)}
+                    onToggle={() => { setOpen(open === c.id ? null : c.id); setSplitBy(''); }}
                     max={maxFor(v, locks, c.id)}
                     step={step}
                     locked={c.id in locks}
@@ -256,15 +272,23 @@ export function BalancePanel({ hidden, now }: { hidden: boolean; now: Date }) {
                   />
                   {open === c.id && (
                     <div class="bal-children">
-                      {c.children.length > 0 && <div class="muted fine bal-split">Por {c.split === 'Ativos' ? 'ativo' : c.split}</div>}
-                      {c.children.map((x) => <SubRow key={x.id} n={x} hidden={hidden} />)}
-                      {c.views.map((view) => (
-                        <div key={view.dimension}>
-                          <div class="muted fine bal-split">Mesmo valor visto por {view.dimension}</div>
-                          {view.lines.map((x) => <SubRow key={x.id} n={x} hidden={hidden} />)}
-                        </div>
-                      ))}
-                      {c.children.length === 0 && c.views.length === 0 && <div class="muted fine">Sem meta por ativo nem por divisão: o valor fica na classe.</div>}
+                      {(() => {
+                        const ways: Array<[string, string, BalanceNode[]]> = [];
+                        if (c.children.length > 0) ways.push(['', `Por ${c.split === 'Ativos' ? 'ativo' : c.split}`, c.children]);
+                        for (const x of c.views) ways.push([x.dimension, `Por ${x.dimension}`, x.lines]);
+                        if (ways.length === 0) return <div class="muted fine">Sem meta por ativo nem por divisão: o valor fica na classe.</div>;
+                        const chosen = ways.find(([key]) => key === splitBy) ?? ways[0]!;
+                        return (
+                          <>
+                            {ways.length > 1 ? (
+                              <div class="chips bal-split-tabs" role="tablist" aria-label={`Como dividir ${c.name}`}>
+                                {ways.map(([key, label]) => <button key={key} class={chosen[0] === key ? 'chip on' : 'chip'} role="tab" aria-selected={chosen[0] === key} aria-pressed={chosen[0] === key} onClick={() => setSplitBy(key)}>{label}</button>)}
+                              </div>
+                            ) : <div class="muted bal-split">{chosen[1]}</div>}
+                            {chosen[2].map((x) => <SubRow key={x.id} n={x} hidden={hidden} />)}
+                          </>
+                        );
+                      })()}
                     </div>
                   )}
                 </li>
@@ -288,8 +312,8 @@ export function BalancePanel({ hidden, now }: { hidden: boolean; now: Date }) {
                 {projection.monthly <= 0 ? ' Sem aporte mensal: os pesos só mudam pelo retorno.' : ''}
                 {` Aportado ${brl(projection.contributed, hidden)}${sell ? `, vendido ${brl(projection.sold, hidden)}` : ''}.`}
               </div>
-              <div class="table-scroll">
-                <table class="table">
+              <ScrollX stickyFirst minWidth={220 + projection.classes.length * 110}>
+                <table class="table bal-proj">
                   <thead>
                     <tr>
                       <th>Mês</th>
@@ -309,7 +333,7 @@ export function BalancePanel({ hidden, now }: { hidden: boolean; now: Date }) {
                     ))}
                   </tbody>
                 </table>
-              </div>
+              </ScrollX>
             </>
           ) : <div class="empty">Informe os meses para projetar.</div>}
         </>
