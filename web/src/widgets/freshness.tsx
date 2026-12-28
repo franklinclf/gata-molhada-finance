@@ -1,5 +1,5 @@
 import { api } from '../api.ts';
-import { Meter } from '../charts.tsx';
+import { Meter, usageColor } from '../charts.tsx';
 import { ago, plural } from '../format.ts';
 import { oldestFirst } from '../freshness-order.ts';
 import { useLoad } from '../hooks.ts';
@@ -56,7 +56,7 @@ export function FreshnessWidget({ now, size, pixels }: WidgetProps) {
                 <li key={q.institutionKey}>
                   <div class="grow">
                     <div class="clip">{q.institution}</div>
-                    <Meter fraction={q.used / q.limit} tip={`${q.used} de ${q.limit} leituras`} />
+                    <Meter fraction={q.used / q.limit} color={usageColor(q.used / q.limit)} tip={`${q.used} de ${q.limit} leituras`} />
                   </div>
                   <span class={q.level === 'ok' ? 'muted' : 'bad-text'} data-tip={`${q.used} de ${q.limit} leituras usadas neste mês`}>
                     {q.used} de {q.limit}

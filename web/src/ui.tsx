@@ -1,6 +1,7 @@
 import type { ComponentChildren } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { brl, dayMonth, foreignMoney, localDay } from './format.ts';
+import { brl, count, dayMonth, foreignMoney, localDay, signedBrl } from './format.ts';
+import { NOT_SPENDING } from './category-options.ts';
 import { sourceLabel, theSource } from './names.ts';
 import { hrefFor } from './router.ts';
 import { Checkbox } from './Checkbox.tsx';
@@ -86,9 +87,9 @@ export function Money({ cents, hidden, signed }: { cents: number; hidden: boolea
 }
 
 /** A link that opens a screen with a scope, so a number can lead to what is behind it. */
-export function Go({ page, params, children, class: cls }: { page: string; params?: Record<string, string | undefined>; children: ComponentChildren; class?: string }) {
+export function Go({ page, params, children, class: cls, tip, label }: { page: string; params?: Record<string, string | undefined>; children: ComponentChildren; class?: string; /** Tooltip text (data-tip). */ tip?: string | undefined; /** Name for screen readers, for a link that shows only an icon. */ label?: string | undefined }) {
   return (
-    <a class={cls ? `go ${cls}` : 'go'} href={hrefFor(page, params)}>
+    <a class={cls ? `go ${cls}` : 'go'} href={hrefFor(page, params)} data-tip={tip} aria-label={label}>
       {children}
     </a>
   );
@@ -114,7 +115,7 @@ export function CheckList({ options, selected, onChange, searchable = true, maxH
           <label key={o.value} class="option">
             <Checkbox state={selected.includes(o.value)} label={o.label || 'Sem categoria'} onChange={() => toggle(o.value)} />
             <span class="grow clip">{o.label || 'Sem categoria'}</span>
-            {o.count !== undefined && <span class="muted">{o.count}</span>}
+            {o.count !== undefined && <span class="muted">{count(o.count)}</span>}
           </label>
         ))}
       </div>
@@ -236,7 +237,7 @@ export function TxRow({ t, hidden, onOpen, pick: wanted }: { t: { id: string; es
   const act = (shift: boolean) => (pick?.active ? pick.toggle(shift) : onOpen(t.id));
   return (
     <li
-      class={`tx${pick?.on ? ' picked' : ''}${pressing ? ' pressing' : ''}${pick ? ' holdable' : ''}`}
+      class={`tx${pick?.on ? ' picked' : ''}${pressing ? ' pressing' : ''}${pick ? ' holdable' : ''}${t.category && NOT_SPENDING.has(t.category) ? ' quiet' : ''}`}
       data-no-nav
       data-id={t.id}
       onPointerDown={press}
@@ -258,7 +259,7 @@ export function TxRow({ t, hidden, onOpen, pick: wanted }: { t: { id: string; es
     >
       {/* The gutter is there with selection off too (empty), so a row does not shift when the mode turns on. */}
       {wanted && (
-        <span class="tx-gutter">
+        <span class="tx-gutter" data-tip={t.estimated && wanted.active ? 'Parcela estimada: não dá para selecionar' : undefined}>
           {pick?.active && <Checkbox class="tx-pick" state={pick.on} label="Selecionar" onChange={() => pick.toggle(false)} />}
         </span>
       )}
@@ -294,7 +295,7 @@ export function TxRow({ t, hidden, onOpen, pick: wanted }: { t: { id: string; es
           </span>
         </div>
       </div>
-      <strong class={`${t.amount >= 0 ? 'good-text' : ''}${t.reversal?.side === 'charge' && !t.reversal.partial ? ' struck' : ''}`}>{brl(t.amount, hidden)}</strong>
+      <strong class={`${t.amount >= 0 ? 'good-text' : ''}${t.reversal?.side === 'charge' && !t.reversal.partial ? ' struck' : ''}`}>{signedBrl(t.amount, hidden)}</strong>
     </li>
   );
 }

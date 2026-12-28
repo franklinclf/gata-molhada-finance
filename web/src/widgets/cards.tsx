@@ -1,6 +1,6 @@
 import { useState } from 'preact/hooks';
 import { api } from '../api.ts';
-import { Bars, Meter, Ring } from '../charts.tsx';
+import { Bars, Meter, Ring, usageColor } from '../charts.tsx';
 import { brl, dayMonth, localDay, monthName } from '../format.ts';
 import { cardName } from '../names.ts';
 import { choiceOf, CURRENT_CYCLE, CURRENT_TIP, currentLabel, cycleOption, OPEN_TIP, otherCycles, resolveCycle } from '../pages/page-logic.ts';
@@ -128,7 +128,7 @@ export function CardsWidget({ now, hidden, size, pixels }: WidgetProps) {
                             {cardName(c.institution, c.name)}
                             {c.last4 ? ` •••• ${c.last4}` : ''}
                           </Go>
-                          {cycle === 'open' && <Meter fraction={c.creditLimit ? 1 - (c.availableLimit ?? c.creditLimit - c.balance) / c.creditLimit : 0} tip="Limite usado" />}
+                          {cycle === 'open' && <Meter fraction={c.creditLimit ? 1 - (c.availableLimit ?? c.creditLimit - c.balance) / c.creditLimit : 0} color={usageColor(c.creditLimit ? 1 - (c.availableLimit ?? c.creditLimit - c.balance) / c.creditLimit : 0)} tip="Limite usado" />}
                           <div class="muted">
                             {/* The badge and the date belong to the bill behind the amount: a closed unpaid one first, otherwise the open one. */}
                             {badge && <StatusBadge status={badge} />} {dueDay ? `${late(dueDay) ? 'venceu em' : 'vence'} ${dayMonth(dueDay)}` : ''}

@@ -103,7 +103,7 @@ export function PurchaseCard({ p, hidden }: { p: InstallmentPurchase; hidden: bo
       <SlotStrip p={p} hidden={hidden} />
       <div class="purchase-foot">
         <strong>{brl(p.amount, hidden)}</strong>
-        <span class="muted nowrap">{p.finished ? `quitada (${p.total}x)` : `restam ${brl(p.remaining, hidden)}`}</span>
+        <span class="muted nowrap">{p.finished ? `quitada (${p.total}x)` : p.remaining === p.amount ? '' : `restam ${brl(p.remaining, hidden)}`}</span>
       </div>
       <div class="muted clip purchase-note">{p.finished ? '' : `${p.paid} de ${p.total} pagas${next ? ` · próxima na fatura de ${monthName(next.cycle)}` : ''}`}</div>
       {open && <SlotTable p={p} />}
@@ -128,7 +128,7 @@ export function PurchaseRow({ p, hidden, detailed = false }: { p: InstallmentPur
         </div>
         <div class="right">
           <strong>{brl(p.amount, hidden)}</strong>
-          <span class="muted">{p.finished ? '' : `restam ${brl(p.remaining, hidden)}`}</span>
+          <span class="muted">{p.finished ? '' : p.remaining === p.amount ? '' : `restam ${brl(p.remaining, hidden)}`}</span>
         </div>
       </button>
       {(open || detailed) && <SlotTable p={p} />}

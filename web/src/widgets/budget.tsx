@@ -39,7 +39,7 @@ export function BudgetWidget({ now, hidden, size, pixels }: WidgetProps) {
                 {over} {over === 1 ? 'categoria passou' : 'categorias passaram'} {brl(overAmount, hidden)} do orçado
               </div>
             )}
-            <Meter fraction={data.totals.budget > 0 ? data.totals.actual / data.totals.budget : 0} />
+            <Meter fraction={data.totals.budget > 0 ? data.totals.actual / data.totals.budget : 0} color={data.totals.actual > data.totals.budget ? 'var(--bad)' : undefined} />
           </>
         ))
       }
@@ -59,7 +59,7 @@ export function BudgetWidget({ now, hidden, size, pixels }: WidgetProps) {
                   <strong>{brl(l.actual, hidden)}</strong>
                 </div>
                 <div class="budget-meter">
-                  <Meter fraction={l.used ?? 0} />
+                  <Meter fraction={l.used ?? 0} color={(l.used ?? 0) > 1 ? 'var(--bad)' : undefined} />
                   <small class="muted">de {brl(l.budget ?? 0, hidden)}</small>
                 </div>
               </li>

@@ -8,6 +8,9 @@
     if ((init && init.method && init.method !== 'GET') || (init && init.method === 'DELETE')) return json({ ok: true });
     // A response saved for the exact query wins over the one for the path alone (a past bill, say).
     if (path + url.search in data.responses) return json(data.responses[path + url.search]);
+    // A range that starts where a saved response starts (the 12-month charts) takes that response, whatever its end.
+    const from = url.searchParams.get('from');
+    if (from && `${path}?from=${from}` in data.responses) return json(data.responses[`${path}?from=${from}`]);
     if (/^\/api\/transactions\/[^/]+\/(candidates|duplicates)$/.test(path)) return json(data.responses.candidates);
     if (/^\/api\/transactions\/[^/]+$/.test(path)) return json(data.responses.detail);
     if (path in data.responses) return json(data.responses[path]);

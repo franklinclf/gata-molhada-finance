@@ -1,9 +1,11 @@
+import { CHART_SLOTS, chartColor } from './theme.ts';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { labelPlan, lineExtent } from './chart-scale.ts';
 import { brl, brlCompact, dayMonth } from './format.ts';
 
 /** Chart colors come from the palette (--chart-1 is the accent), so slices stay visible on light and dark cards. */
-export const PALETTE = Array.from({ length: 8 }, (_, i) => `var(--chart-${i + 1})`);
+/** The chart colors of the theme, in order (the same slots as chartColor in theme.ts). */
+export const PALETTE = Array.from({ length: CHART_SLOTS }, (_, i) => chartColor(i));
 
 interface Segment {
   value: number;

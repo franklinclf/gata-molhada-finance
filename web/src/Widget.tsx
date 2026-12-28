@@ -6,6 +6,7 @@ import { ago } from './format.ts';
 import type { SizeClass } from './grid.ts';
 import { hrefFor, navigate } from './router.ts';
 import { Select } from './Select.tsx';
+import { CollapseIcon, ExpandIcon } from './icons.tsx';
 
 /** False where a widget is as tall as its content (the phone stack): there a list shows every row. */
 export const FixedHeight = createContext(true);
@@ -36,17 +37,6 @@ interface Props {
   column?: boolean;
 }
 
-const icon = { width: 16, height: 16, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-width': 2, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'aria-hidden': true } as const;
-const ExpandIcon = () => (
-  <svg {...icon}>
-    <path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7" />
-  </svg>
-);
-const CollapseIcon = () => (
-  <svg {...icon}>
-    <path d="M6 6l12 12M18 6L6 18" />
-  </svg>
-);
 
 export function Widget({ title, to, asOf, now, loading, error, actions, empty, head, children, column }: Props) {
   const [expanded, setExpanded] = useState(false);

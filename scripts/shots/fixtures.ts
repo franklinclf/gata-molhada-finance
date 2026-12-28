@@ -277,6 +277,13 @@ export function realFixtures(file: string, now = new Date()): Fixtures {
 }
 
 /** What each screen asks the API for, read from `store`, plus the answers that need no data (login, version, reset). */
+/** The first day of the month eleven months before `today` (YYYY-MM-DD): where the 12-month charts start. */
+function yearStart(today: string): string {
+  const [y, m] = today.split('-').map(Number) as [number, number];
+  const index = y * 12 + (m - 1) - 11;
+  return `${Math.floor(index / 12)}-${String((index % 12) + 1).padStart(2, '0')}-01`;
+}
+
 function screenResponses(store: Store, now: Date, pick: { detailId: string | null; cardId: string | null }): Fixtures {
   const at = now.toISOString();
   const today = localDay(at);
@@ -316,6 +323,9 @@ function screenResponses(store: Store, now: Date, pick: { detailId: string | nul
     '/api/cashflow': call('/api/cashflow', `from=${range.from}&to=${range.to}`),
     [`/api/cashflow?from=${before.from}&to=${before.to}`]: call('/api/cashflow', `from=${before.from}&to=${before.to}`),
     '/api/spending': call('/api/spending', `from=${range.from}&to=${range.to}`),
+    // The 12-month bars of Gastos and Fluxo ask from the first day eleven months back; the mock matches them by `from`.
+    [`/api/spending?from=${yearStart(today)}`]: call('/api/spending', `from=${yearStart(today)}&to=${today}&by=category`),
+    [`/api/cashflow?from=${yearStart(today)}`]: call('/api/cashflow', `from=${yearStart(today)}&to=${today}`),
     '/api/transactions': call('/api/transactions', 'limit=50'),
     '/api/freshness': call('/api/freshness'),
     '/api/connections': call('/api/connections'),
@@ -392,6 +402,7 @@ function previousMonth(from: string): { from: string; to: string } {
 function emptyFixtures(now: Date): Fixtures {
   const store = openSqliteStore(':memory:', MIGRATIONS);
   const at = now.toISOString();
+  const today = localDay(at);
   const range = monthRange(now);
   const before = previousMonth(range.from);
   const call = (path: string, query = '') => apiRoute('GET', path, new URLSearchParams(query), store, now, '')?.body;
@@ -410,6 +421,9 @@ function emptyFixtures(now: Date): Fixtures {
     '/api/cashflow': call('/api/cashflow', `from=${range.from}&to=${range.to}`),
     [`/api/cashflow?from=${before.from}&to=${before.to}`]: call('/api/cashflow', `from=${before.from}&to=${before.to}`),
     '/api/spending': call('/api/spending', `from=${range.from}&to=${range.to}`),
+    // The 12-month bars of Gastos and Fluxo ask from the first day eleven months back; the mock matches them by `from`.
+    [`/api/spending?from=${yearStart(today)}`]: call('/api/spending', `from=${yearStart(today)}&to=${today}&by=category`),
+    [`/api/cashflow?from=${yearStart(today)}`]: call('/api/cashflow', `from=${yearStart(today)}&to=${today}`),
     '/api/spending/trend': call('/api/spending/trend', 'months=6'),
     '/api/transactions': call('/api/transactions', 'limit=50'),
     '/api/ai/decisions': call('/api/ai/decisions', 'status=applied'),

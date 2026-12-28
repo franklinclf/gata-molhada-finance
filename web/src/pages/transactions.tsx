@@ -16,7 +16,7 @@ import { patchParams, type Route } from '../router.ts';
 import { Checkbox } from '../Checkbox.tsx';
 import { boxState } from '../checkbox.ts';
 import { CategorySelect } from '../CategorySelect.tsx';
-import { EyeOffIcon, PlusIcon, UndoIcon } from '../icons.tsx';
+import { EyeOffIcon, MoreIcon, PlusIcon, UndoIcon } from '../icons.tsx';
 import { CheckList, Go, Loading, Section, STATE_LABEL, Switch, TxRow } from '../ui.tsx';
 import { BILL_TIP, billPaymentNote, countNote, ESTIMATED_TIP, estimatedNote, INTERNAL_TIP, internalNote, tileSums } from './page-logic.ts';
 
@@ -61,11 +61,6 @@ const CardIcon = () => (
   <Icon>
     <rect x="3" y="5" width="18" height="14" rx="2.5" />
     <path d="M3 10h18M7 15h3" />
-  </Icon>
-);
-const MoreIcon = () => (
-  <Icon>
-    <path d="M5 12h.01M12 12h.01M19 12h.01" stroke-width="3" />
   </Icon>
 );
 const FilterIcon = () => (

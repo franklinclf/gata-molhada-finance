@@ -12,6 +12,8 @@ export const OTHER_GROUP = 'Sem grupo';
 
 /** Money that moves rather than gets spent. These pile up the biggest counts, so they stay out of the "most used" shortcut unless a transaction suggests them. */
 const MOVEMENT = new Set(['Transferências', 'Transferência entre minhas contas', 'Pagamento de fatura']);
+/** Categories that move money without being spending or income: their rows are shown muted in lists. */
+export const NOT_SPENDING = new Set([...MOVEMENT, 'Investimentos', 'Pagamento de empréstimo']);
 
 /**
  * Categories as options, under their group. Groups come in order of how much they are used, and so do the categories

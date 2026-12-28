@@ -191,6 +191,12 @@ export function OutlookTimeline({ data, hidden, limit, detail = false, linkMore 
                   <path d="M3 5h18v16H3zM3 10h18M8 3v4M16 3v4M10 15h4M12 13l2 2-2 2" />
                 </Flag>
               )}
+              {/* Where the item comes from (registered, repeats, open bill...): one icon with the phrase in its tip, instead of a line on every row. */}
+              {detail && e.origin && (
+                <Flag tip={e.origin.charAt(0).toUpperCase() + e.origin.slice(1)}>
+                  <path d="M12 16v-4M12 8h.01M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z" />
+                </Flag>
+              )}
               {e.note && (
                 <Flag tip={e.note.charAt(0).toUpperCase() + e.note.slice(1)}>
                   <path d="M12 7v5l3 2M21 12a9 9 0 1 1-3-6.7M21 4v5h-5" />
@@ -198,7 +204,6 @@ export function OutlookTimeline({ data, hidden, limit, detail = false, linkMore 
               )}
               </span>
               </span>
-              {detail && <small class="muted outlook-origin">{e.origin}</small>}
               {/* A detected income only knows the day the bank posted it; the owner can say the real payment day. */}
               {e.direction === 'in' && data.expectedIn.source === 'recurring' && (
                 <small class="outlook-origin">

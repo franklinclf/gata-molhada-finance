@@ -1,7 +1,7 @@
 import { AiOptionsCard } from './ai-options.tsx';
 import { useEffect, useState } from 'preact/hooks';
 import type { ComponentChildren } from 'preact';
-import { ArrowRightIcon, CheckIcon, ChevronDownIcon, ChevronUpIcon, DownloadIcon, EyeIcon, EyeOffIcon, GripIcon, IconButton, PencilIcon, PlusIcon, TrashIcon, UndoIcon, XIcon } from '../icons.tsx';
+import { ArrowRightIcon, CheckIcon, ChevronDownIcon, ChevronUpIcon, DownloadIcon, EyeIcon, EyeOffIcon, GripIcon, IconButton, MoreIcon, PencilIcon, PlusIcon, TrashIcon, UndoIcon, XIcon } from '../icons.tsx';
 import { ColorPicker } from '../ColorPicker.tsx';
 import { useDnd } from '../dnd.ts';
 import { Info } from '../Info.tsx';
@@ -136,13 +136,6 @@ function CategoryAmount({ cents, hidden }: { cents: number; hidden: boolean }) {
   return cents < 0 ? <span class="amount good-text">{signedBrl(-cents, hidden)}</span> : <span class="amount">{brl(cents, hidden)}</span>;
 }
 
-const MoreIcon = () => (
-  <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-    <circle cx="12" cy="5" r="1.8" />
-    <circle cx="12" cy="12" r="1.8" />
-    <circle cx="12" cy="19" r="1.8" />
-  </svg>
-);
 
 /** One group of categories: a drop target for categories, with its own rename and dissolve buttons. */
 function GroupCard({ group, items, hidden, dnd, run, row }: { group: string; items: CategoryRow[]; hidden: boolean; dnd: ReturnType<typeof useDnd<string>>; run: (work: () => Promise<unknown>) => Promise<void>; row: (c: CategoryRow) => ComponentChildren }) {

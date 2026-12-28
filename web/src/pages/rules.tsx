@@ -1,5 +1,5 @@
 import { useRef, useState } from 'preact/hooks';
-import { ChevronDownIcon, ChevronUpIcon, DownloadIcon, EyeIcon, EyeOffIcon, GripIcon, IconButton, PencilIcon, PlusIcon, TrashIcon, XIcon } from '../icons.tsx';
+import { ChevronDownIcon, ChevronUpIcon, CollapseIcon, DownloadIcon, ExpandIcon, EyeIcon, EyeOffIcon, GripIcon, IconButton, PencilIcon, PlusIcon, TrashIcon, UploadIcon, XIcon } from '../icons.tsx';
 import { Button } from '../ds.tsx';
 import { useDnd } from '../dnd.ts';
 import { Info } from '../Info.tsx';
@@ -41,21 +41,6 @@ const opLabel = (field: string, op: string) => opsFor(field).find(([id]) => id =
 
 const emptyLeaf = (): Leaf => ({ field: 'description', operator: 'contains', value: '' });
 
-const UploadIcon = () => (
-  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-    <path d="M12 15V3M7 8l5-5 5 5M4 20h16" />
-  </svg>
-);
-const ExpandIcon = () => (
-  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-    <path d="M7 4l5 5 5-5M7 14l5 5 5-5" />
-  </svg>
-);
-const CollapseIcon = () => (
-  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-    <path d="M7 9l5-5 5 5M7 19l5-5 5 5" />
-  </svg>
-);
 
 /** What a branch of the rule tree holds, short: the transactions it moves, and the number of rules only when there is more than one. */
 function treeSummary(rules: number, transactions: number): string {

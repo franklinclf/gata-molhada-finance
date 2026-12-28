@@ -23,6 +23,28 @@ export const PlusIcon = () => (
   </svg>
 );
 
+export const UploadIcon = () => (
+  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+    <path d="M12 15V3M7 8l5-5 5 5M4 20h16" />
+  </svg>
+);
+export const ExpandIcon = () => (
+  <svg {...svg}>
+    <path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7" />
+  </svg>
+);
+export const CollapseIcon = () => (
+  <svg {...svg}>
+    <path d="M6 6l12 12M18 6L6 18" />
+  </svg>
+);
+export const MoreIcon = () => (
+  <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+    <circle cx="12" cy="5" r="1.8" />
+    <circle cx="12" cy="12" r="1.8" />
+    <circle cx="12" cy="19" r="1.8" />
+  </svg>
+);
 /** A small round button that holds only a symbol; its name is the tooltip and the label for screen readers. */
 export function IconButton({ label, onClick, disabled, children }: { label: string; onClick: () => void; disabled?: boolean | undefined; children: ComponentChildren }) {
   return (
