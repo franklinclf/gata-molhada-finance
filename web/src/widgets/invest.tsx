@@ -114,11 +114,6 @@ export function InvTotalWidget({ now, hidden, config, setConfig, pixels }: Widge
       {data && (
         <>
           {chart}
-          {view === 'return' && byPrice && (
-            <div class="muted">
-              A linha da carteira é a variação do preço do que você tem, desde {fullDay(first!)}: comprar ou vender não a move. Ela mostra <span class={tone(data.quotaReturn.at(-1)!.index - 100)}>{pct(data.quotaReturn.at(-1)!.index - 100)}</span> no período, e os índices contam do mesmo dia.
-            </div>
-          )}
           {view === 'return' && !byPrice && data.withCost.cost > 0 && (
             <div class="muted">
               Carteira: <span class={tone(data.withCost.result)}>{pct((data.withCost.result / data.withCost.cost) * 100)}</span> sobre o custo, nas posições com custo informado. Os índices contam desde {first ? fullDay(first) : 'o início'}. Com {QUOTA_MIN_DAYS} dias de preços lidos, a linha passa a mostrar a variação das cotas.
