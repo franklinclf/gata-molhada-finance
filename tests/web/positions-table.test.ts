@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { COLUMNS, columnsOf, DEFAULT_COLUMNS, groupPositions, planFacts, sortPositions } from '../../web/src/widgets/positions-table-logic.ts';
+import { COLUMNS, columnsOf, DEFAULT_COLUMNS, PHONE_COLUMNS, groupPositions, planFacts, sortPositions } from '../../web/src/widgets/positions-table-logic.ts';
 import type { AllocationView, PositionRow } from '../../web/src/api.ts';
 
 const row = (id: string, value: number, extra: Partial<PositionRow> = {}): PositionRow => ({
@@ -59,6 +59,8 @@ test('sorting by a column keeps empty values last in both directions', () => {
 test('the saved columns keep the table order and drop unknown keys; nothing saved gives the default', () => {
   assert.deepEqual(columnsOf('val,q,nope'), ['q', 'val']);
   assert.deepEqual(columnsOf(undefined), DEFAULT_COLUMNS);
+  assert.deepEqual(columnsOf(undefined, true), PHONE_COLUMNS);
+  assert.deepEqual(columnsOf('q,val', true), ['q', 'val'], 'a saved choice wins on a phone too');
   assert.ok(DEFAULT_COLUMNS.join(',').length <= 60, 'fits a widget setting');
   assert.ok(COLUMNS.map(([k]) => k).join(',').length <= 60, 'every column fits a widget setting');
 });
