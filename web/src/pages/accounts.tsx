@@ -49,6 +49,8 @@ function incomePrefill(params: URLSearchParams): { name: string; amount: number;
 function Balances({ now, hidden, focusIncome, prefill }: { now: Date; hidden: boolean; focusIncome: boolean; prefill: { name: string; amount: number; day: number } | null }) {
   const { data, error, loading } = useLoad(() => api.balances(), []);
   const outlook = useLoad(() => api.outlook(), [], 120_000);
+  const holders = (data?.institutions ?? []).filter((i) => i.balance > 0);
+  const negative = (data?.institutions ?? []).filter((i) => i.balance < 0);
   return (
     <>
       {error || (loading && !data) ? (
@@ -56,15 +58,24 @@ function Balances({ now, hidden, focusIncome, prefill }: { now: Date; hidden: bo
       ) : data ? (
         <>
           <div class="panel">
+            <span class="muted tile-label">
+              Saldo nas contas
+              {negative.length > 0 && <Info label="Sobre o saldo negativo" tip={`Saldo negativo fica fora da barra, mas entra no total: ${negative.map((i) => i.institution).join(', ')}.`} />}
+            </span>
             <div class="big">{brl(data.total, hidden)}</div>
-            {data.held > 0 && <div class="muted">+ {brl(data.held, hidden)} guardados em cofrinhos{data.heldFree < data.held ? `, ${brl(data.heldFree, hidden)} contam como saldo livre` : ', todos contam como saldo livre'}</div>}
-            <StackBar parts={data.institutions.map((i, n) => ({ value: Math.max(i.balance, 0), color: PALETTE[n % PALETTE.length]!, label: i.institution }))} />
-            {data.institutions.some((i) => i.balance < 0) && <div class="note">Saldo negativo fica fora da barra, mas entra no total: {data.institutions.filter((i) => i.balance < 0).map((i) => i.institution).join(', ')}.</div>}
+            {data.held > 0 && (
+              <div class="muted">
+                + {brl(data.held, hidden)} em cofrinhos{' '}
+                <Info label="Sobre os cofrinhos" tip={data.heldFree < data.held ? `${brl(data.heldFree, hidden)} dos cofrinhos contam como saldo livre.` : 'Todo o valor dos cofrinhos conta como saldo livre.'} />
+              </div>
+            )}
+            {/* A bar with one color says nothing: it shows only when at least two banks hold money. */}
+            {holders.length > 1 && <StackBar parts={data.institutions.map((i, n) => ({ value: Math.max(i.balance, 0), color: PALETTE[n % PALETTE.length]!, label: i.institution }))} />}
           </div>
           {outlook.data && (
             <section class="panel">
               <div class="panel-head">
-                <h2>Próximos compromissos</h2>
+                <h2 class="card-title">Próximos compromissos</h2>
                 <Info
                   label="Sobre a previsão"
                   tip={`Entradas e contas fixas vêm do que se repete todo mês nas suas contas.${outlook.data.expectedIn.source !== 'registered' ? '\nCadastre sua renda logo abaixo para a previsão contar com os dias certos.' : ''}`}
@@ -84,18 +95,19 @@ function Balances({ now, hidden, focusIncome, prefill }: { now: Date; hidden: bo
             <IncomePanel hidden={hidden} focus={focusIncome} prefill={prefill} />
             <LoansPanel hidden={hidden} now={now} />
           </div>
-          <div class="inst-grid masonry">
+          <div class="inst-grid stretch">
           {data.institutions.map((inst, n) => (
             <section class="panel" key={inst.institution}>
               <div class="row-head">
-                <h2>
+                <h2 class="card-title">
                   <span class="swatch" style={{ background: PALETTE[n % PALETTE.length] }} /> {inst.institution}
                 </h2>
                 <div>
-                  <strong class={inst.balance < 0 ? 'bad-text' : undefined}>{brl(inst.balance, hidden)}</strong> <span class="muted">{percent(inst.share)}</span>
+                  <strong class={inst.balance < 0 ? 'bad-text' : undefined}>{brl(inst.balance, hidden)}</strong> {inst.balance > 0 && inst.share > 0 && <span class="muted">{percent(inst.share)}</span>}
                 </div>
               </div>
-              <div class={isStale(inst.asOf, now) ? 'asof stale' : 'asof'}>Atualizado {ago(inst.asOf, now)}</div>
+              {/* The age is news only when the data is old. */}
+              {isStale(inst.asOf, now) && <div class="asof stale">Atualizado {ago(inst.asOf, now)}</div>}
               <ul class="rows">
                 {data.accounts
                   .filter((a) => a.institution === inst.institution)
@@ -120,10 +132,11 @@ function Balances({ now, hidden, focusIncome, prefill }: { now: Date; hidden: bo
           {data.accounts.some((a) => a.investment) && (
             <section class="panel">
               <div class="row-head">
-                <h2>Em corretora</h2>
+                <h2 class="card-title">
+                  Em corretora <Info label="Sobre o dinheiro em corretora" tip="Dinheiro esperando aplicação. Fica fora do saldo e da projeção do mês." />
+                </h2>
                 <strong>{brl(data.investmentCash, hidden)}</strong>
               </div>
-              <div class="asof">Dinheiro esperando aplicação. Fora do saldo e da projeção do mês.</div>
               <ul class="rows">
                 {data.accounts.filter((a) => a.investment).map((a) => (
                   <li key={a.id}>

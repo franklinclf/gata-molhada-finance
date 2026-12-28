@@ -159,7 +159,7 @@ export function BillImportPanel({ hidden }: { hidden: boolean }) {
   return (
     <section class="panel">
       <div class="panel-head">
-        <h2>Importar fatura em PDF</h2>
+        <h2 class="card-title">Importar fatura em PDF</h2>
         <Info label="Sobre a importação" tip={'Fatura mensal em PDF do Bradescard, Bradesco, Nubank ou Itaú, ou extrato da conta 99Pay (PDF com texto, até 6 MB).\nO app lê o arquivo, mostra o que entraria e só grava quando você aplica: o que as fontes já têm continua valendo uma vez, e o que falta passa a contar.\nFicam só os lançamentos e uma impressão digital (hash); o PDF, seu nome, CPF e endereço não são guardados.'} />
       </div>
       <div class="links">
