@@ -2,6 +2,7 @@ import { useState } from 'preact/hooks';
 import { IconButton, PencilIcon, XIcon } from './icons.tsx';
 import { api } from './api.ts';
 import type { RecurringItem } from './api.ts';
+import { Button } from './ds.tsx';
 import { brl, dayMonth, parseBrl } from './format.ts';
 import { useLoad } from './hooks.ts';
 import { invalidateData } from './invalidate.ts';
@@ -11,6 +12,31 @@ import { Select } from './Select.tsx';
 
 const rowId = (r: RecurringItem): string => `${r.key}|${r.dayOfMonth}`;
 const centsText = (cents: number): string => (cents / 100).toFixed(2).replace('.', ',');
+
+interface RowBadge {
+  text: string;
+  tone: 'info' | 'muted' | 'bad' | 'warn';
+  tip?: string;
+}
+
+/** The marks of a recurring item, in the order they are shown. They wrap onto their own line and, on a phone, read as one dotted line. */
+function badges(r: RecurringItem, loan: boolean, hidden: boolean): RowBadge[] {
+  const list: Array<RowBadge | false> = [
+    loan && { text: 'Empréstimo', tone: 'info' },
+    r.label === 'subscription' && { text: 'assinatura', tone: 'info' },
+    r.manual && !loan && { text: 'marcada por você', tone: 'muted' },
+    r.edited && { text: 'ajustada por você', tone: 'muted' },
+    r.kind === 'variable' && { text: 'valor varia', tone: 'muted' },
+    r.account === 'card' && { text: 'no cartão', tone: 'muted' },
+    r.late && { text: 'atrasado', tone: 'bad' },
+    r.stale && { text: 'parou de cobrar', tone: 'muted' },
+    r.possible && { text: 'parece recorrente', tone: 'warn', tip: 'Duas cobranças iguais com um mês de intervalo. Só entra nas previsões depois que você confirmar.' },
+    r.change != null && { text: `${r.change.to > r.change.from ? 'subiu' : 'baixou'} de ${brl(r.change.from, hidden)}`, tone: 'warn', tip: `O valor mudou em ${dayMonth(r.change.on)} e se manteve.` },
+    !r.regular && !r.stale && !r.possible && { text: 'sem periodicidade clara', tone: 'muted' },
+    r.manual && !loan && r.occurrences === 1 && { text: 'só 1 cobrança até agora', tone: 'muted' },
+  ];
+  return list.filter((b): b is RowBadge => b !== false);
+}
 
 /** The registered income that stands for a detected credit: about the same amount, within 5 days of the same day (the rule the outlook uses). */
 function registeredFor(r: RecurringItem, items: Array<{ id: number; name: string; amount: number; dayOfMonth: number; nonBusinessRule: 'previous' | 'next' | 'keep' }>) {
@@ -85,34 +111,38 @@ export function RecurringList({ items, today, hidden, onChanged }: { items: Recu
             const id = rowId(r);
             // A loan comes from its registration in Contas, so it has nothing to edit or remove here.
             const loan = r.key.startsWith('loan:');
+            const marks = badges(r, loan, hidden);
             return (
               <li key={id} class={open === id ? 'recurring-row editing' : 'recurring-row'}>
-                <div class="grow">
-                  <div class="clip">
-                    {r.name} {loan && <span class="badge info">Empréstimo</span>} {r.label === 'subscription' && <span class="badge info">assinatura</span>} {r.manual && !loan && <span class="badge muted">marcada por você</span>} {r.edited && <span class="badge muted">ajustada por você</span>} {r.kind === 'variable' && <span class="badge muted">valor varia</span>} {r.account === 'card' && <span class="badge muted">no cartão</span>} {r.late && <span class="badge bad">atrasado</span>} {r.stale && <span class="badge muted">parou de cobrar</span>} {r.possible && <span class="badge warn" data-tip="Duas cobranças iguais com um mês de intervalo. Só entra nas previsões depois que você confirmar.">parece recorrente</span>} {r.change && <span class="badge warn" data-tip={`O valor mudou em ${dayMonth(r.change.on)} e se manteve.`}>{r.change.to > r.change.from ? 'subiu' : 'baixou'} de {brl(r.change.from, hidden)}</span>} {!r.regular && !r.stale && !r.possible && <span class="badge muted">sem periodicidade clara</span>} {r.manual && !loan && r.occurrences === 1 && <span class="badge muted">só 1 cobrança até agora</span>}
-                  </div>
-                  <div class="muted">{loan ? `${r.remaining?.length ?? 0} parcelas restantes · próxima ${dayMonth(r.nextDay)} · última ${dayMonth(r.endsOn ?? r.nextDay)}` : r.regular && !r.stale ? recurringWhen(r, today) : r.possible ? `${r.occurrences} vezes · última ${dayMonth(r.lastDay)} · próxima ${dayMonth(r.nextDay)}` : `${r.occurrences} ${r.occurrences === 1 ? 'vez' : 'vezes'} · última ${dayMonth(r.lastDay)}`}</div>
-                  {r.registered && r.registered.amount !== r.amount && <div class="muted small">A previsão usa a renda cadastrada ({brl(r.registered.amount, hidden)}, dia {r.registered.dayOfMonth}), não este valor.</div>}
-                  {r.merged.length > 0 && (
-                    <div class="muted small">
-                      Inclui: {r.merged.map((n, i) => (
-                        <span key={n}>
-                          {i > 0 && ', '}
-                          {n} <button class="link" title="Separa este nome de novo" onClick={() => void merge({ ...r, key: `${r.direction}|${n.toLowerCase()}` }, null)}>desfazer</button>
-                        </span>
-                      ))}
-                    </div>
+                <div class="rc-head">
+                  <span class="rc-name" title={r.name}>{r.name}</span>
+                  <strong class={r.direction === 'in' ? 'good-text' : ''}>
+                    {r.direction === 'in' ? '+' : '−'}
+                    {brl(r.amount, hidden)}
+                  </strong>
+                  {r.possible && <Button size="sm" variant="primary" onClick={() => void confirm(r)}>Confirmar</Button>}
+                  {!loan && (
+                    <IconButton label={open === id ? 'Fechar a edição' : 'Editar'} onClick={() => setOpen(open === id ? null : id)}>
+                      {open === id ? <XIcon /> : <PencilIcon />}
+                    </IconButton>
                   )}
                 </div>
-                <strong class={r.direction === 'in' ? 'good-text' : ''}>
-                  {r.direction === 'in' ? '+' : '−'}
-                  {brl(r.amount, hidden)}
-                </strong>
-                {r.possible && <button class="primary small" onClick={() => void confirm(r)}>Confirmar</button>}
-                {!loan && (
-                  <IconButton label={open === id ? 'Fechar a edição' : 'Editar'} onClick={() => setOpen(open === id ? null : id)}>
-                    {open === id ? <XIcon /> : <PencilIcon />}
-                  </IconButton>
+                <div class="muted rc-meta">{loan ? `${r.remaining?.length ?? 0} parcelas restantes · próxima ${dayMonth(r.nextDay)} · última ${dayMonth(r.endsOn ?? r.nextDay)}` : r.regular && !r.stale ? recurringWhen(r, today) : r.possible ? `${r.occurrences} vezes · última ${dayMonth(r.lastDay)} · próxima ${dayMonth(r.nextDay)}` : `${r.occurrences} ${r.occurrences === 1 ? 'vez' : 'vezes'} · última ${dayMonth(r.lastDay)}`}</div>
+                {marks.length > 0 && (
+                  <div class="rc-badges">
+                    {marks.map((b) => <span key={b.text} class={`badge ${b.tone}`} data-tip={b.tip}>{b.text}</span>)}
+                  </div>
+                )}
+                {r.registered && r.registered.amount !== r.amount && <div class="muted small">A previsão usa a renda cadastrada ({brl(r.registered.amount, hidden)}, dia {r.registered.dayOfMonth}), não este valor.</div>}
+                {r.merged.length > 0 && (
+                  <div class="muted small">
+                    Inclui: {r.merged.map((n, i) => (
+                      <span key={n}>
+                        {i > 0 && ', '}
+                        {n} <button class="link" title="Separa este nome de novo" onClick={() => void merge({ ...r, key: `${r.direction}|${n.toLowerCase()}` }, null)}>desfazer</button>
+                      </span>
+                    ))}
+                  </div>
                 )}
                 {open === id && !loan && (
                   <div class="recurring-edit">
@@ -128,9 +158,9 @@ export function RecurringList({ items, today, hidden, onChanged }: { items: Recu
           })}
         </ul>
       )}
-      <button class="link" aria-expanded={showOut} onClick={() => setShowOut(!showOut)}>
+      <Button variant="ghost" size="sm" class="commitment-history" aria-expanded={showOut} onClick={() => setShowOut(!showOut)}>
         {showOut ? 'Esconder os que saíram da lista' : 'Ver os que saíram da lista'}
-      </button>
+      </Button>
       {showOut && <IgnoredList hidden={hidden} onRestore={(key) => restore(key, null)} />}
     </>
   );
