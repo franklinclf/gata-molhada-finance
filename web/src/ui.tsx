@@ -22,6 +22,21 @@ export function Switch({ label, checked, onChange, title }: { label: string; che
   );
 }
 
+/**
+ * A slider drawn like the allocation bars: a round track, the accent fill up to the value and a thin white mark as the handle.
+ * The native range sits on top, transparent, so the keyboard, touch and screen readers work as usual.
+ */
+export function RangeBar({ label, value, min = 0, max, step, valueText, onInput }: { label: string; value: number; min?: number; max: number; step?: number; valueText?: string; onInput: (next: number) => void }) {
+  const span = max - min;
+  const fraction = span > 0 ? Math.min(1, Math.max(0, (value - min) / span)) : 0;
+  return (
+    <span class="range-bar" style={{ '--fill': String(fraction) }}>
+      <i />
+      <input type="range" aria-label={label} min={min} max={max} step={step} value={value} aria-valuetext={valueText} onInput={(e) => onInput(Number((e.currentTarget as HTMLInputElement).value))} />
+    </span>
+  );
+}
+
 export function Money({ cents, hidden, signed }: { cents: number; hidden: boolean; signed?: boolean }) {
   const cls = signed ? (cents > 0 ? 'good-text' : cents < 0 ? 'bad-text' : '') : '';
   return <span class={cls}>{brl(cents, hidden)}</span>;
