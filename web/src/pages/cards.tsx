@@ -1,18 +1,19 @@
+import type { ComponentChildren } from 'preact';
 import { useState } from 'preact/hooks';
-import { EyeOffIcon, IconButton, ListIcon, PlusIcon, SparkIcon, UndoIcon, XIcon } from '../icons.tsx';
+import { CheckIcon, EyeOffIcon, IconButton, ListIcon, PencilIcon, PlusIcon, SparkIcon, UndoIcon, XIcon } from '../icons.tsx';
 import { api, type BillCheckView, type CardsView } from '../api.ts';
 import { gapShort, gapText, monthSpan } from '../bill-check.ts';
-import { Bars, Meter, StackedBars } from '../charts.tsx';
-import { brl, dayMonth, localDay, monthLong, monthName } from '../format.ts';
+import { Bars, Meter, StackedBars, usageColor } from '../charts.tsx';
+import { brl, count, dayMonth, localDay, monthLong, monthName, percent, plural } from '../format.ts';
 import { cardName } from '../names.ts';
 import { useLoad, useStoredFlag } from '../hooks.ts';
-import { hrefFor, navigate, patchParams, type Route } from '../router.ts';
-import { Button, ButtonLink, Chip } from '../ds.tsx';
+import { navigate, patchParams, type Route } from '../router.ts';
+import { Button, Chip } from '../ds.tsx';
 import { Info } from '../Info.tsx';
 import { paidNotes, SETTLE_LABEL, SETTLE_VALUE, statusCell, totalCell, type CellNote } from '../bill-history.ts';
 import { ManualForm } from '../ManualForm.tsx';
 import { MonthBars, PurchaseCard } from '../installments.tsx';
-import { Go, Loading, StatusBadge } from '../ui.tsx';
+import { Go, Loading, ScrollX, StatusBadge } from '../ui.tsx';
 import { Select } from '../Select.tsx';
 import { BillEditor } from '../BillEditor.tsx';
 import { BillImportPanel } from '../BillImport.tsx';
@@ -54,6 +55,47 @@ function BillFacts({ item, hidden }: { item: CheckItem; hidden: boolean }) {
         <strong class={item.gap > 0 ? 'bad-text' : ''}>{gapShort(item.gap, hidden)}</strong>
       </div>
     </div>
+  );
+}
+
+/** Clock face for "Histórico" (the icon set has none). */
+const ClockIcon = () => (
+  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+    <circle cx="12" cy="12" r="9" />
+    <path d="M12 7v5l3 2" />
+  </svg>
+);
+
+/** A short flag on a card with the long explanation in its "i". */
+function Flag({ tone, text, tip }: { tone: 'warn' | 'bad' | 'info'; text: string; tip: string }) {
+  return (
+    <div class={`badge ${tone} flag`}>
+      {text} <Info tip={tip} label="Sobre este aviso" />
+    </div>
+  );
+}
+
+/**
+ * One section of "Conferir". With nothing in it the section is one line (title, "nenhum", the "i") instead of a card with an empty message.
+ */
+function CheckSection({ title, total, none, info, children }: { title: string; total: number; none: string; info: string; children: ComponentChildren }) {
+  if (total === 0) {
+    return (
+      <div class="check-none">
+        <span class="card-title">{title}</span>
+        <span class="muted clip">{none}</span>
+        <Info tip={info} label={`Sobre: ${title}`} />
+      </div>
+    );
+  }
+  return (
+    <section class="panel">
+      <div class="panel-head">
+        <h2 class="card-title">{title} ({count(total)})</h2>
+        <Info tip={info} label={`Sobre: ${title}`} />
+      </div>
+      {children}
+    </section>
   );
 }
 
@@ -183,9 +225,13 @@ function CheckTab({ hidden, now }: { hidden: boolean; now: Date }) {
   return (
     <>
       <BillImportPanel hidden={hidden} />
-      <p class="muted">
-        Compara o total de cada fatura fechada que o banco publicou com a soma das compras da fatura. Quando uma compra perto do fechamento explica a diferença dos dois lados, a sugestão é movê-la para a fatura vizinha. O que nenhuma compra explica é algo que o banco não mandou (use “Lançar a diferença”) ou que ele não cobra (ignore a transação). Uma fatura que você sabe que está fora do lugar pode ser dispensada.
-      </p>
+      <div class="check-none">
+        <h2 class="section-title">Conferência das faturas</h2>
+        <Info
+          label="Como funciona a conferência"
+          tip={'Compara o total de cada fatura fechada que o banco publicou com a soma das compras da fatura.\nQuando uma compra perto do fechamento explica a diferença dos dois lados, a sugestão é movê-la para a fatura vizinha.\nO que nenhuma compra explica é algo que o banco não mandou (use "Lançar a diferença") ou que ele não cobra (ignore a transação).\nUma fatura que você sabe que está fora do lugar pode ser dispensada.'}
+        />
+      </div>
       {message && <div class="error">{message}</div>}
       {notice && (
         <div class="note">
@@ -200,140 +246,142 @@ function CheckTab({ hidden, now }: { hidden: boolean; now: Date }) {
           </button>
         </div>
       )}
-      <section class="panel">
-        <h2>Faturas que não fecham ({recent.length + runs.length})</h2>
-        {recent.length + runs.length === 0 ? (
-          <div class="empty">{old.length > 0 ? 'Nenhuma fatura recente fora do lugar.' : 'Todas as faturas fechadas batem com as compras.'}</div>
-        ) : (
-          <ul class="check-grid">
-            {recent.map((item) => row(item))}
-            {runs.map((run) => {
-              const key = `${run.accountId}|run|${run.toKey}`;
-              const span = monthSpan(run.fromKey, run.toKey);
-              return (
-                <li key={key} class="suggestion">
-                  <div class="grow">
-                    <div>
-                      {cardLabel(run)} · {run.bills.length} faturas, {span}
-                    </div>
-                    <div class="muted">
-                      O banco não enviou as compras de {span}: publicou o total de cada fatura ({brl(run.billTotal, hidden)}), mas o app só soma {brl(run.ours, hidden)} nelas, {gapText(run.gap, hidden)}. Lançar a diferença mês a mês não resolve. Se esse histórico não importa, dispense; as faturas novas continuam sendo conferidas.
-                    </div>
-                    <details>
-                      <summary class="muted">Ver as {run.bills.length} faturas</summary>
-                      <ul class="rows tall">
-                        {run.bills.map((b) => (
-                          <li key={b.cycleKey}>
-                            <div class="grow">
-                              <div>vence {fullDay(b.dueDate)}</div>
-                              <BillFacts item={b} hidden={hidden} />
-                            </div>
-                          </li>
-                        ))}
-                      </ul>
-                    </details>
-                  </div>
-                  <div class="actions">
-                    <IconButton label="Ver compras" onClick={() => navigate('transactions', { accountId: run.accountId, cycle: run.toKey })}>
-                      <ListIcon />
-                    </IconButton>
-                    <IconButton label={`Dispensar as ${run.bills.length} faturas: tira da conferência (dá para voltar em Dispensadas)`} disabled={busy === key} onClick={() => dismiss(key, run.bills, `${run.bills.length} faturas dispensadas.`)}>
-                      <XIcon />
-                    </IconButton>
-                  </div>
-                </li>
-              );
-            })}
-          </ul>
-        )}
-        {old.length > 0 && (
-          <details>
-            <summary class="muted">Faturas antigas já pagas ({old.length})</summary>
-            <div class="actions">
-              <Button size="sm" disabled={busy === 'old'} onClick={() => dismiss('old', old, `${old.length} faturas antigas dispensadas.`)}>
-                Dispensar as antigas
-              </Button>
-            </div>
-            <ul class="check-grid">{old.map((item) => row(item))}</ul>
-          </details>
-        )}
-        {dismissed.length > 0 && (
-          <details>
-            <summary class="muted">Dispensadas ({dismissed.length})</summary>
-            <ul class="mini-grid wide">
-              {dismissed.map((item) => {
-                const key = `${item.accountId}|${item.cycleKey}`;
-                return (
-                  <li key={key}>
-                    <div class="grow">
-                      <div>
-                        {cardLabel(item)} · vence {fullDay(item.dueDate)}
-                      </div>
-                      <div class="muted">{gapText(item.gap, hidden)}</div>
-                    </div>
-                    <IconButton label="Voltar a conferir" disabled={busy === key} onClick={() => void apply(key, () => api.dismissBills([ref(item)], false))}>
-                      <UndoIcon />
-                    </IconButton>
-                  </li>
-                );
-              })}
-            </ul>
-          </details>
-        )}
-      </section>
-      <section class="panel">
-        <h2>Pagamentos de fatura repetidos ({duplicatePayments.length})</h2>
-        <div class="muted">O banco lista o mesmo pagamento mais de uma vez (a cópia pendente e a lançada, ou dois textos para um pagamento só). Os totais da fatura já contam uma vez; ignore as cópias para a lista também mostrar uma.</div>
-        {duplicatePayments.length === 0 ? (
-          <div class="empty">Nenhum.</div>
-        ) : (
-          <ul class="check-grid">
-            {duplicatePayments.map((g) => (
-              <li key={g.members.map((m) => m.id).join('|')} class="suggestion">
+      <CheckSection
+        title="Faturas que não fecham"
+        total={recent.length + runs.length}
+        none={old.length > 0 ? 'nenhuma recente' : 'todas batem com as compras'}
+        info="Faturas fechadas em que o total do banco é diferente da soma das compras do app, cada uma com a causa mais provável e um jeito de corrigir."
+      >
+        <ul class="check-grid">
+          {recent.map((item) => row(item))}
+          {runs.map((run) => {
+            const key = `${run.accountId}|run|${run.toKey}`;
+            const span = monthSpan(run.fromKey, run.toKey);
+            return (
+              <li key={key} class="suggestion">
                 <div class="grow">
                   <div>
-                    {g.institution}
-                    {g.last4 ? ` •••• ${g.last4}` : ''} · {brl(g.amount, hidden)}
+                    {cardLabel(run)} · {count(run.bills.length)} faturas, {span}
                   </div>
-                  <ul class="rows">
-                    {g.members.map((m) => (
-                      <li key={m.id}>
-                        <button class="legend-btn grow clip" data-tip={m.name ? `${m.name}\nBanco: ${m.description}` : undefined} onClick={() => patchParams({ tx: m.id })}>
-                          {fullDay(m.day)} · {m.name ?? m.description} <span class="muted">({m.status === 'pending' ? 'pendente' : 'lançada'})</span>
-                        </button>
-                        <IconButton label="Ignorar esta cópia" disabled={busy === m.id} onClick={() => void apply(m.id, () => api.setIgnored(m.id, true))}>
-                          <EyeOffIcon />
-                        </IconButton>
-                      </li>
-                    ))}
-                  </ul>
+                  <div class="muted">
+                    O banco não enviou as compras de {span}: publicou o total de cada fatura ({brl(run.billTotal, hidden)}), mas o app só soma {brl(run.ours, hidden)} nelas, {gapText(run.gap, hidden)}. Lançar a diferença mês a mês não resolve. Se esse histórico não importa, dispense; as faturas novas continuam sendo conferidas.
+                  </div>
+                  <details>
+                    <summary class="muted">Ver as {run.bills.length} faturas</summary>
+                    <ul class="rows tall">
+                      {run.bills.map((b) => (
+                        <li key={b.cycleKey}>
+                          <div class="grow">
+                            <div>vence {fullDay(b.dueDate)}</div>
+                            <BillFacts item={b} hidden={hidden} />
+                          </div>
+                        </li>
+                      ))}
+                    </ul>
+                  </details>
+                </div>
+                <div class="actions">
+                  <IconButton label="Ver compras" onClick={() => navigate('transactions', { accountId: run.accountId, cycle: run.toKey })}>
+                    <ListIcon />
+                  </IconButton>
+                  <IconButton label={`Dispensar as ${run.bills.length} faturas: tira da conferência (dá para voltar em Dispensadas)`} disabled={busy === key} onClick={() => dismiss(key, run.bills, `${run.bills.length} faturas dispensadas.`)}>
+                    <XIcon />
+                  </IconButton>
                 </div>
               </li>
-            ))}
-          </ul>
-        )}
-      </section>
-      <section class="panel">
-        <h2>Pendentes postas de lado ({setAside.length})</h2>
-        <div class="muted">Pendentes antigas em conta que só uma fonte vê ficam fora dos totais. Se alguma for real, marque como lançada aqui (ela volta para os totais) ou abra para ver os detalhes.</div>
-        {setAside.length === 0 ? (
-          <div class="empty">Nenhuma.</div>
-        ) : (
-          <ul class="rows">
-            {setAside.map((t) => (
-              <li key={t.id}>
-                <button class="legend-btn grow clip" data-tip={t.name ? `${t.name}\nBanco: ${t.description}` : undefined} onClick={() => patchParams({ tx: t.id })}>
-                  {fullDay(t.day)} · {t.name ?? t.description} <span class="muted">({t.institution}{t.last4 ? ` ${t.last4}` : ''})</span>
-                </button>
-                <span>{brl(t.amount, hidden)}</span>
-                <Button size="sm" disabled={busy === t.id} onClick={() => void apply(t.id, () => api.setStatus(t.id, 'posted'))}>
-                  {busy === t.id ? 'Marcando...' : 'Marcar como lançada'}
+            );
+          })}
+        </ul>
+      </CheckSection>
+      <CheckSection
+        title="Pagamentos de fatura repetidos"
+        total={duplicatePayments.length}
+        none="nenhum"
+        info="O banco lista o mesmo pagamento mais de uma vez (a cópia pendente e a lançada, ou dois textos para um pagamento só). Os totais da fatura já contam uma vez; ignore as cópias para a lista também mostrar uma."
+      >
+        <ul class="check-grid">
+          {duplicatePayments.map((g) => (
+            <li key={g.members.map((m) => m.id).join('|')} class="suggestion">
+              <div class="grow">
+                <div>
+                  {g.institution}
+                  {g.last4 ? ` •••• ${g.last4}` : ''} · {brl(g.amount, hidden)}
+                </div>
+                <ul class="rows">
+                  {g.members.map((m) => (
+                    <li key={m.id}>
+                      <button class="legend-btn grow clip" data-tip={m.name ? `${m.name}\nBanco: ${m.description}` : undefined} onClick={() => patchParams({ tx: m.id })}>
+                        {fullDay(m.day)} · {m.name ?? m.description} <span class="muted">({m.status === 'pending' ? 'pendente' : 'lançada'})</span>
+                      </button>
+                      <IconButton label="Ignorar esta cópia" disabled={busy === m.id} onClick={() => void apply(m.id, () => api.setIgnored(m.id, true))}>
+                        <EyeOffIcon />
+                      </IconButton>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            </li>
+          ))}
+        </ul>
+      </CheckSection>
+      <CheckSection
+        title="Pendentes fora dos totais"
+        total={setAside.length}
+        none="nenhuma"
+        info="Pendentes antigas em conta que só uma fonte vê ficam fora dos totais. Se alguma for real, marque como lançada aqui (ela volta para os totais) ou abra para ver os detalhes."
+      >
+        <ul class="rows">
+          {setAside.map((t) => (
+            <li key={t.id}>
+              <button class="legend-btn grow clip" data-tip={t.name ? `${t.name}\nBanco: ${t.description}` : undefined} onClick={() => patchParams({ tx: t.id })}>
+                {fullDay(t.day)} · {t.name ?? t.description} <span class="muted">({t.institution}{t.last4 ? ` ${t.last4}` : ''})</span>
+              </button>
+              <span>{brl(t.amount, hidden)}</span>
+              <IconButton label="Marcar como lançada: volta para os totais" disabled={busy === t.id} onClick={() => void apply(t.id, () => api.setStatus(t.id, 'posted'))}>
+                <CheckIcon />
+              </IconButton>
+            </li>
+          ))}
+        </ul>
+      </CheckSection>
+      {(old.length > 0 || dismissed.length > 0) && (
+        <section class="panel check-extras">
+          {old.length > 0 && (
+            <details>
+              <summary>Faturas antigas já pagas <span class="badge muted">{count(old.length)}</span></summary>
+              <div class="actions">
+                <Button size="sm" disabled={busy === 'old'} onClick={() => dismiss('old', old, `${old.length} faturas antigas dispensadas.`)}>
+                  Dispensar as antigas
                 </Button>
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
+              </div>
+              <ul class="check-grid">{old.map((item) => row(item))}</ul>
+            </details>
+          )}
+          {dismissed.length > 0 && (
+            <details>
+              <summary>Dispensadas <span class="badge muted">{count(dismissed.length)}</span></summary>
+              <ul class="mini-grid wide">
+                {dismissed.map((item) => {
+                  const key = `${item.accountId}|${item.cycleKey}`;
+                  return (
+                    <li key={key}>
+                      <div class="grow">
+                        <div>
+                          {cardLabel(item)} · vence {fullDay(item.dueDate)}
+                        </div>
+                        <div class="muted">{gapText(item.gap, hidden)}</div>
+                      </div>
+                      <IconButton label="Voltar a conferir" disabled={busy === key} onClick={() => void apply(key, () => api.dismissBills([ref(item)], false))}>
+                        <UndoIcon />
+                      </IconButton>
+                    </li>
+                  );
+                })}
+              </ul>
+            </details>
+          )}
+        </section>
+      )}
     </>
   );
 }
@@ -357,9 +405,10 @@ function History({ accountId, hidden }: { accountId: string; hidden: boolean }) 
   const hiddenCount = data.cycles.length - cycles.length;
   // Each cell keeps a few words and the figures on one line; the long explanation is in the "i" (Info), and the actions stay as buttons.
   return (
-    <div class="scroll-x">
+    <>
     {message && <div class="error">{message}</div>}
-    {hiddenCount > 0 && <div class="muted">{hiddenCount} {hiddenCount === 1 ? 'fatura vazia' : 'faturas vazias'} (sem compras e de valor zero) não {hiddenCount === 1 ? 'aparece' : 'aparecem'} aqui.</div>}
+    {hiddenCount > 0 && <div class="muted">{count(hiddenCount)} {plural(hiddenCount, 'fatura vazia', 'faturas vazias')} (sem compras e de valor zero) não {hiddenCount === 1 ? 'aparece' : 'aparecem'} aqui.</div>}
+    <ScrollX stickyFirst minWidth={620} fade="var(--card)">
     <table class="table history">
       <thead>
         <tr>
@@ -434,7 +483,8 @@ function History({ accountId, hidden }: { accountId: string; hidden: boolean }) 
         })}
       </tbody>
     </table>
-    </div>
+    </ScrollX>
+    </>
   );
 }
 
@@ -491,17 +541,23 @@ function CardBlock({ card, cycle, hidden, today }: { card: CardsView['cards'][nu
     <section class={history || editing ? 'panel card-block expanded' : 'panel card-block'}>
       <div class="card-main">
       <div class="row-head">
-        <h2>
+        <h2 class="card-title">
           {cardName(card.institution, card.name)}
           {card.last4 ? ` •••• ${card.last4}` : ''}
         </h2>
+        {c && <StatusBadge status={c.status} />}
       </div>
       {c ? (
         <>
-          {c.status === 'open' && card.total === 0 ? <div class="big-empty">Sem compras neste ciclo ainda</div> : <div class="big">{brl(card.total, hidden)}</div>}
+          <div class={card.total === 0 ? 'big zero' : 'big'}>{brl(card.total, hidden)}</div>
           <div class="muted">
             Fatura de {dayMonth(c.from)} a {dayMonth(c.to)} · vence {fullDay(c.dueDate)}
-            {card.estimated ? ' · estimado: saldo do emissor menos as parcelas de faturas futuras' : ''}
+            {card.estimated && (
+              <>
+                {' · estimado '}
+                <Info tip="Saldo do emissor menos as parcelas de faturas futuras." label="Sobre o valor estimado" />
+              </>
+            )}
           </div>
           <dl class="facts inline">
             <dt>Lançado na fatura</dt>
@@ -544,52 +600,56 @@ function CardBlock({ card, cycle, hidden, today }: { card: CardsView['cards'][nu
       ) : (
         <div class="muted">Este cartão não tem fatura com esse vencimento.</div>
       )}
-      {c?.adjusted && <div class="note">{c.adjusted.by === 'auto' ? `${brl(c.adjusted.amount, hidden)} desta fatura não foi pago e provavelmente rolou para a fatura seguinte; não conta de novo como devido.` : `${brl(c.adjusted.amount, hidden)} desta fatura não foi cobrado, então ela conta como paga.`}</div>}
-      {c?.latePaid && <div class="note">Pago com atraso em {dayMonth(c.latePaid.day)}: {brl(c.latePaid.amount, hidden)} desta fatura foram pagos depois do fechamento da fatura seguinte.</div>}
-      {c && c.overpaid > 0 && <div class="note">Pago a mais: {brl(c.overpaid, hidden)}. Os pagamentos desta janela passam do total da fatura. Pode ser pagamento em dobro, ou o pagamento atrasado de uma fatura anterior.</div>}
+      {c?.adjusted && (
+        <Flag
+          tone="info"
+          text={c.adjusted.by === 'auto' ? `${brl(c.adjusted.amount, hidden)} rolou para a fatura seguinte` : `${brl(c.adjusted.amount, hidden)} não cobrado`}
+          tip={c.adjusted.by === 'auto' ? `${brl(c.adjusted.amount, hidden)} desta fatura não foi pago e provavelmente rolou para a fatura seguinte; não conta de novo como devido.` : `${brl(c.adjusted.amount, hidden)} desta fatura não foi cobrado, então ela conta como paga.`}
+        />
+      )}
+      {c?.latePaid && <Flag tone="warn" text={`Paga com atraso em ${dayMonth(c.latePaid.day)}`} tip={`${brl(c.latePaid.amount, hidden)} desta fatura foram pagos depois do fechamento da fatura seguinte.`} />}
+      {c && c.overpaid > 0 && <Flag tone="warn" text={`Pago a mais: ${brl(c.overpaid, hidden)}`} tip="Os pagamentos desta janela passam do total da fatura. Pode ser pagamento em dobro, ou o pagamento atrasado de uma fatura anterior." />}
       {owed !== null && (
-        <>
-          <div class="badge warn">Saldo do emissor menor que a fatura: {brl(card.balance, hidden)} contra {brl(owed, hidden)}</div>
-          <div class="note">O banco informa um saldo devedor menor que a soma de fatura aberta, faturas fechadas não pagas e parcelas futuras que o app calcula. Confira se há pagamento não reconhecido ou fatura publicada com valor errado.</div>
-        </>
+        <Flag
+          tone="warn"
+          text={`Saldo do emissor menor que a fatura: ${brl(card.balance, hidden)} contra ${brl(owed, hidden)}`}
+          tip="O banco informa um saldo devedor menor que a soma de fatura aberta, faturas fechadas não pagas e parcelas futuras que o app calcula. Confira se há pagamento não reconhecido ou fatura publicada com valor errado."
+        />
       )}
       {isOpen && card.creditLimit !== null && (
         <>
-          <Meter fraction={used} />
+          <Meter fraction={used} color={usageColor(used)} />
           <div class="muted">
             Limite {brl(card.creditLimit, hidden)} · disponível {brl(availableOf(card), hidden)}
             {card.limitGroupId ? ' · limite compartilhado' : ''}
           </div>
         </>
       )}
-      {nothingListed && <div class="muted">Sem compras listadas nesta fatura{card.plannedInstallments > 0 ? `; ${brl(card.plannedInstallments, hidden)} são parcelas que o banco ainda não listou` : ''}</div>}
-      {/* Status and due date sit together at the bottom of the card, one chip per column, so they line up across cards. */}
-      <div class="card-chips">
-        {c ? <StatusBadge status={c.status} /> : <span />}
-        {card.outstanding > 0 ? (
-          <div class={late ? 'badge bad' : 'badge warn'} title={isOpen ? `Fatura fechada, a pagar: ${brl(card.outstanding, hidden)}` : undefined}>
+      {/* Due date at the foot, then the buttons: icons with a tip, so every card has the same row. */}
+      <div class="card-foot">
+        {card.outstanding > 0 && (
+          <div class={late ? 'badge bad' : 'badge warn'} data-tip={isOpen ? `Fatura fechada, a pagar: ${brl(card.outstanding, hidden)}` : undefined}>
             {isOpen ? `Fechada, a pagar ${brl(card.outstanding, hidden)} · ` : ''}
             {late ? 'venceu em' : 'vence'} {card.nextDueDate ? fullDay(card.nextDueDate) : ''}
           </div>
-        ) : (
-          <span />
         )}
-      </div>
-      <div class="card-actions">
-        {!nothingListed && (
-          <ButtonLink size="sm" href={hrefFor('transactions', { accountId: card.id, cycle: c ? (cycle === 'open' ? 'open' : c.key) : undefined })} title="Ver as transações desta fatura">
-            Ver transações
-          </ButtonLink>
-        )}
-        {/* Short labels, so the three fit in one row on the narrowest card of the grid. */}
-        {c && c.status !== 'open' && (
-          <Button size="sm" aria-expanded={editing} onClick={() => setEditing(!editing)}>
-            {editing ? 'Fechar edição' : 'Editar fatura'}
-          </Button>
-        )}
-        <Button size="sm" aria-expanded={history} title="Histórico de faturas deste cartão" onClick={() => setHistory(!history)}>
-          {history ? 'Ocultar histórico' : 'Histórico'}
-        </Button>
+        <div class="card-actions">
+          <IconButton
+            label={nothingListed ? 'Sem compras nesta fatura' : 'Ver as transações desta fatura'}
+            disabled={nothingListed}
+            onClick={() => navigate('transactions', { accountId: card.id, cycle: c ? (cycle === 'open' ? 'open' : c.key) : undefined })}
+          >
+            <ListIcon />
+          </IconButton>
+          {c && c.status !== 'open' && (
+            <button type="button" class={editing ? 'icon-btn sm on' : 'icon-btn sm'} aria-label="Editar a fatura" data-tip="Editar a fatura" aria-expanded={editing} onClick={() => setEditing(!editing)}>
+              <PencilIcon />
+            </button>
+          )}
+          <button type="button" class={history ? 'icon-btn sm on' : 'icon-btn sm'} aria-label="Histórico de faturas deste cartão" data-tip="Histórico de faturas deste cartão" aria-expanded={history} onClick={() => setHistory(!history)}>
+            <ClockIcon />
+          </button>
+        </div>
       </div>
       </div>
       {(editing || history) && (
@@ -613,13 +673,19 @@ function ForecastTab({ hidden, installments, route }: { hidden: boolean; install
   const totalOf = (m: { certain: number; estimated: number }) => (guess ? m.estimated : m.certain);
   return (
     <>
-      <label class="check">
-        <input type="checkbox" checked={guess} onChange={(e) => setGuess((e.currentTarget as HTMLInputElement).checked)} />
-        Incluir estimativa pela média do gasto de costume (um chute, fora do que já é certo ou se repete)
-      </label>
+      <div class="check-row">
+        <label class="check">
+          <input type="checkbox" checked={guess} onChange={(e) => setGuess((e.currentTarget as HTMLInputElement).checked)} />
+          Incluir o gasto de costume
+        </label>
+        <Info label="Sobre o gasto de costume" tip="Soma a média do gasto de costume, fora do que já é certo ou se repete. É um chute: cai ou sobe conforme o seu mês." />
+      </div>
       <div class="chart-row">
       <div class="panel chart-fit" style={{ '--cols': data.months.length }}>
-        <h3>Faturas estimadas, por mês de vencimento (clique em um mês para ver por cartão)</h3>
+        <div class="panel-head">
+          <h3 class="card-title">Faturas estimadas por mês</h3>
+          <Info label="Sobre o gráfico" tip={'Cada barra é o mês de vencimento. Clique em um mês para ver por cartão.\nO ponto (•) marca o mês em que algum cartão ainda não fechou.'} />
+        </div>
         <StackedBars
           compact
           hidden={hidden}
@@ -640,20 +706,20 @@ function ForecastTab({ hidden, installments, route }: { hidden: boolean; install
           }))}
         />
         <div class="legend">
-          <span><i style={{ background: 'var(--good)' }} /> parcelas já compradas (certo)</span>
-          <span><i style={{ background: 'var(--accent)' }} /> cobranças que se repetem (provável)</span>
-          <span><i style={{ background: 'var(--muted)' }} /> já na fatura (compras lançadas ou fatura publicada)</span>
-          {guess && <span><i style={{ background: 'var(--track)' }} /> gasto de costume (chute pela média)</span>}
-          <span>• mês em que algum cartão ainda não fechou</span>
+          <span data-tip="Certo: vêm do plano de parcelas."><i style={{ background: 'var(--good)' }} /> parcelas</span>
+          <span data-tip="Provável: cobranças que se repetem todo mês."><i style={{ background: 'var(--accent)' }} /> repetem</span>
+          <span data-tip="Compras lançadas ou fatura publicada pelo banco."><i style={{ background: 'var(--muted)' }} /> já na fatura</span>
+          {guess && <span data-tip="Chute pela média das últimas faturas."><i style={{ background: 'var(--track)' }} /> de costume</span>}
         </div>
       </div>
       <div class="panel">
-        <table class="table">
+        <ScrollX stickyFirst minWidth={340}>
+        <table class="table forecast">
           <thead>
             <tr>
               <th>Vencimento</th>
               <th>Parcelas</th>
-              <th>Repetem</th>
+              <th class="hide-phone">Repetem</th>
               {guess && <th>De costume</th>}
               <th>{guess ? 'Estimado' : 'Previsto'}</th>
             </tr>
@@ -666,13 +732,13 @@ function ForecastTab({ hidden, installments, route }: { hidden: boolean; install
                   {m.open && <div class="muted">em aberto</div>}
                 </td>
                 <td class="num">{brl(m.installments, hidden)}</td>
-                <td class="num">{brl(m.recurring, hidden)}</td>
+                <td class="num hide-phone">{brl(m.recurring, hidden)}</td>
                 {guess && <td class="num">{brl(m.variable, hidden)}</td>}
                 <td class="num">
                   <strong>{brl(totalOf(m), hidden)}</strong>
                   {m.known > 0 && (
-                    <div class="muted">
-                      já tem {brl(m.known, hidden)} <Info tip="O que já é real neste mês: as faturas que o banco publicou e o que as faturas abertas já somam." label="Sobre o que o mês já tem" />
+                    <div class="muted nowrap" data-tip="O que já é real neste mês: as faturas que o banco publicou e o que as faturas abertas já somam.">
+                      já tem {brl(m.known, hidden)}
                     </div>
                   )}
                 </td>
@@ -680,6 +746,7 @@ function ForecastTab({ hidden, installments, route }: { hidden: boolean; install
             ))}
           </tbody>
         </table>
+        </ScrollX>
         {chosen && (
           <ul class="rows tall">
             {chosen.cards.map((c) => (
@@ -704,7 +771,7 @@ function ForecastTab({ hidden, installments, route }: { hidden: boolean; install
       <InstallmentsTab installments={installments} hidden={hidden} route={route} />
       <div class="panel">
         <div class="panel-head">
-          <h3>Como foi calculado</h3>
+          <h3 class="card-title">Como foi calculado</h3>
           <Info
             label="Como a previsão é calculada"
             tip={'Parcelas já compradas vêm do plano de parcelas e são certas.\nAs cobranças que se repetem são as que apareceram em pelo menos 3 meses, com valor estável (até 10% de variação), e entram todo mês pelo último valor.\nO gasto de costume é uma média das últimas faturas fechadas depois de tirar parcelas e repetidas: é um chute e cai ou sobe conforme o seu mês.\nA fatura em aberto nunca é estimada abaixo do que já tem. Quando o banco já publicou a fatura de um cartão naquele mês, vale o valor publicado.\n"Previsto" é o que é certo; "Estimado" soma a média do gasto de costume.'}
@@ -720,7 +787,7 @@ function ForecastTab({ hidden, installments, route }: { hidden: boolean; install
         </ul>
         {data.recurring.length > 0 && (
           <>
-            <h3>Cobranças que se repetem</h3>
+            <h3 class="section-title">Cobranças que se repetem</h3>
             <ul class="mini-grid">
               {data.recurring.map((r) => (
                 <li key={`${r.card}${r.description}`}>
@@ -770,7 +837,10 @@ function InstallmentsTab({ installments, hidden, route }: { installments: Return
         </div>
       </div>
       <div class="panel chart-fit" style={{ '--cols': months.length }}>
-        <h3>Parcelas por fatura (clique em um mês para ver só as compras dele)</h3>
+        <div class="panel-head">
+          <h3 class="card-title">Parcelas por fatura</h3>
+          <Info label="Sobre o gráfico" tip="Clique em um mês para ver só as compras dele." />
+        </div>
         <MonthBars compact months={months} hidden={hidden} height={150} valueOnSelected selected={month} onSelect={(m) => patchParams({ month: month === m ? null : m })} />
         <div class="legend">
           <span><i style={{ background: 'var(--good)' }} /> paga</span>
@@ -809,7 +879,7 @@ function InstallmentsTab({ installments, hidden, route }: { installments: Return
 
 function LimitsPanel({ data, hidden }: { data: CardsView; hidden: boolean }) {
   return (
-            <div class="panel">
+    <div class="panel">
       <div class="summary">
         <div>
           <span class="muted">Limite total</span>
@@ -825,19 +895,26 @@ function LimitsPanel({ data, hidden }: { data: CardsView; hidden: boolean }) {
         </div>
       </div>
       <ul class="rows tall">
-        {limitRows(data).map((r) => (
-          <li key={r.key} class="limit-line">
-            <div class="grow">
-              <div>{r.name}{r.shared ? ' · limite compartilhado' : ''}</div>
-              <Meter fraction={r.limit > 0 ? r.used / r.limit : 0} tip={`Usado ${hidden ? '••••' : brl(r.used)} de ${hidden ? '••••' : brl(r.limit)}`} />
-            </div>
-            <span class="muted limit-use">
-              usado {brl(r.used, hidden)} de {brl(r.limit, hidden)} · disponível {brl(r.limit - r.used, hidden)}
-            </span>
-          </li>
-        ))}
+        {limitRows(data).map((r) => {
+          const fraction = r.limit > 0 ? r.used / r.limit : 0;
+          return (
+            <li key={r.key} class="limit-line">
+              <div class="limit-name">
+                {r.name}
+                {r.shared && <span class="badge muted">limite compartilhado</span>}
+              </div>
+              <div class="limit-bar">
+                <Meter fraction={fraction} color={usageColor(fraction)} tip={`Usado ${hidden ? '••••' : brl(r.used)} de ${hidden ? '••••' : brl(r.limit)}`} />
+                <span class="muted limit-pct">{percent(fraction)}</span>
+              </div>
+              <div class="limit-use">
+                <span class="muted">usado {brl(r.used, hidden)} de {brl(r.limit, hidden)}</span>
+                <span class="limit-free">disponível {brl(r.limit - r.used, hidden)}</span>
+              </div>
+            </li>
+          );
+        })}
       </ul>
-      <div class="note">Cartões que dividem um limite aparecem juntos e o limite é contado uma vez no total. Cartões ocultos em Ajustes não entram.</div>
     </div>
   );
 }
@@ -872,6 +949,13 @@ export function CardsPage({ route, hidden, now }: { route: Route; now: Date; hid
     ? data?.totals.nextDueDate ? fullDay(data.totals.nextDueDate) : '–'
     : billDues.length > 1 ? `${dayMonth(billDues[0]!)} a ${fullDay(billDues[billDues.length - 1]!)}` : billDues[0] ? fullDay(billDues[0]) : '–';
 
+  // The long readings of the totals live in the "i" of the first tile; a flag shows only when something is left unexplained.
+  const totalsTip =
+    cycle === 'open'
+      ? 'O saldo devedor é o limite usado que cada banco informa: a fatura aberta, as faturas fechadas não pagas e todas as parcelas que ainda vão vencer. Por isso é maior que a fatura aberta.\nCartões que dividem o mesmo limite entram uma vez.\nA fatura aberta de cada cartão é a soma das compras do ciclo; quando o banco ainda não publicou a fatura, o app estima o valor pelo saldo menos as parcelas futuras e marca como estimado.\nCada cartão fecha num dia, então cada um aparece no seu ciclo atual.'
+      : `Esta tela mostra só as faturas que vencem em ${monthLong(cycle, today)}: o total, o que falta pagar e o vencimento são destas faturas.\nLimite, saldo do emissor e outras faturas ficam de fora.`;
+  const unexplainedTip = data ? `Na fatura em aberto, ${brl(data.totals.unexplained, hidden)} vêm do limite usado que o banco informa para o limite compartilhado e que nenhuma compra ou parcela listada explica. Por isso a soma dos cartões mostrados é menor que o total. Pode ser uma compra que o banco ainda não enviou; o que aparecer depois reduz esse valor.` : '';
+
   return (
     <div class="page-body">
       <h1 class="page-title">Cartões</h1>
@@ -884,7 +968,10 @@ export function CardsPage({ route, hidden, now }: { route: Route; now: Date; hid
       </div>
       {tab === 'cards' && bills.data && (
         <div class="panel">
-          <h3>Faturas por mês de vencimento (clique em uma barra para ver a fatura)</h3>
+          <div class="panel-head">
+            <h3 class="card-title">Faturas por mês de vencimento</h3>
+            <Info label="Sobre o gráfico" tip="Clique em uma barra para ver a fatura daquele mês." />
+          </div>
           <Bars
             hidden={hidden}
             height={150}
@@ -947,10 +1034,18 @@ export function CardsPage({ route, hidden, now }: { route: Route; now: Date; hid
         <>
           {tab === 'cards' && (
             <>
-              <div class="summary">
+              <div class="summary fit">
                 <div>
-                  <span class="muted">{cycle === 'open' ? 'A pagar' : `A pagar com venc. ${monthName(cycle)}`}</span>
+                  <span class="muted tile-label">
+                    {cycle === 'open' ? 'A pagar' : `A pagar com venc. ${monthName(cycle)}`}
+                    <Info label="Como ler estes números" tip={totalsTip} />
+                  </span>
                   <strong>{brl(data.totals.toPay, hidden)}</strong>
+                  {data.totals.unexplained > 0 && (
+                    <span class="badge warn" data-tip={unexplainedTip}>
+                      {brl(data.totals.unexplained, hidden)} sem compra listada
+                    </span>
+                  )}
                 </div>
                 {cycle === 'open' && (
                   <>
@@ -981,26 +1076,16 @@ export function CardsPage({ route, hidden, now }: { route: Route; now: Date; hid
                   </>
                 )}
               </div>
-              {data.totals.unexplained > 0 && (
-                <div class="note">
-                  Na fatura em aberto, {brl(data.totals.unexplained, hidden)} vêm do limite usado que o banco informa para o limite compartilhado e que nenhuma compra ou parcela listada explica. Por isso a soma dos cartões mostrados é menor que o total. Pode ser uma compra que o banco ainda não enviou; o que aparecer depois reduz esse valor.
-                </div>
-              )}
-              {cycle === 'open' ? (
-                <details class="note">
-                  <summary>Como lemos estes números</summary>
-                  O saldo devedor é o limite usado que cada banco informa: a fatura aberta, as faturas fechadas não pagas e todas as parcelas que ainda vão vencer. Por isso é maior que a fatura aberta. Cartões que dividem o mesmo limite entram uma vez. A fatura aberta de cada cartão é a soma das compras do ciclo; quando o banco ainda não publicou a fatura, o app estima o valor pelo saldo menos as parcelas futuras e marca como estimado. Cada cartão fecha num dia, então cada um aparece no seu ciclo atual.
-                </details>
-              ) : (
-                <div class="note">Esta tela mostra só as faturas que vencem em {monthLong(cycle, today)}: o total, o que falta pagar e o vencimento são destas faturas. Limite, saldo do emissor e outras faturas ficam de fora.</div>
-              )}
               <div class="cards-grid">
                 {listed.filter((card) => only === '' || card.id === only).map((card) => (
                   <CardBlock key={card.id} card={card} cycle={cycle} hidden={hidden} today={today} />
                 ))}
               </div>
               {cycle !== 'open' && !data.cards.some((card) => card.cycle !== null) && <div class="empty">Nenhum cartão tem fatura com vencimento em {monthName(cycle)}.</div>}
-              <h2 class="section-title">Limites</h2>
+              <h2 class="section-title">
+                Limites{' '}
+                <Info label="Sobre os limites" tip="Cartões que dividem um limite aparecem juntos, e o limite é contado uma vez no total. Cartões ocultos em Ajustes não entram." />
+              </h2>
               <LimitsPanel data={data} hidden={hidden} />
             </>
           )}

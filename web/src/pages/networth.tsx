@@ -3,10 +3,14 @@ import { api } from '../api.ts';
 import type { NetWorthView } from '../api.ts';
 import { LineChart } from '../charts.tsx';
 import { Select } from '../Select.tsx';
-import { brl, dayMonth, localDay, parseBrl } from '../format.ts';
+import { Info } from '../Info.tsx';
+import { EyeIcon, EyeOffIcon, IconButton, PencilIcon, TrashIcon } from '../icons.tsx';
+import { brl, dayMonth, localDay, parseBrl, signedBrl } from '../format.ts';
 import { useLoad } from '../hooks.ts';
+import { netWorthLabel } from '../names.ts';
 import { Loading } from '../ui.tsx';
-import { endpoints, splitZero } from './page-logic.ts';
+import { monthTicks } from './month-ticks.ts';
+import { splitZero } from './page-logic.ts';
 
 const toCents = (text: string): number | null => parseBrl(text, { allowZero: true });
 
@@ -32,15 +36,15 @@ function ManualRow({ item, now, hidden, onChanged, onError }: { item: NetWorthVi
         </span>
         <strong>{last ? brl(last.value, hidden) : '—'}</strong>
         {last && <span class="muted">em {dayMonth(last.day)}</span>}
-        <button class="link" onClick={() => setEditing(!editing)}>
-          Atualizar valor
-        </button>
-        <button class="link" onClick={() => void run(() => api.updateAsset(item.id, { archived: !item.archived }))}>
-          {item.archived ? 'Reativar' : 'Arquivar'}
-        </button>
-        <button class="link" onClick={() => window.confirm(`Excluir “${item.name}” e todo o histórico de valores?`) && void run(() => api.deleteAsset(item.id))}>
-          Excluir
-        </button>
+        <IconButton label="Atualizar valor" onClick={() => setEditing(!editing)}>
+          <PencilIcon />
+        </IconButton>
+        <IconButton label={item.archived ? 'Reativar' : 'Arquivar'} onClick={() => void run(() => api.updateAsset(item.id, { archived: !item.archived }))}>
+          {item.archived ? <EyeIcon /> : <EyeOffIcon />}
+        </IconButton>
+        <IconButton label="Excluir com todo o histórico de valores" onClick={() => window.confirm(`Excluir “${item.name}” e todo o histórico de valores?`) && void run(() => api.deleteAsset(item.id))}>
+          <TrashIcon />
+        </IconButton>
       </div>
       {editing && (
         <div class="recat">
@@ -64,7 +68,19 @@ export function NetWorthPage({ now, hidden, embedded = false }: { now: Date; hid
   if (error || (loading && !data)) return <div class="page-body">{!embedded && <h1 class="page-title">Patrimônio</h1>}<Loading error={error} /></div>;
   if (!data) return null;
   const { shown, zero } = splitZero(data.items);
-  const ends = endpoints(data.history.map((p) => p.day), data.history.map((p) => p.net), hidden);
+  const first = data.history[0];
+  const last = data.history.at(-1);
+  const ticks = monthTicks(data.history.map((p) => p.day), typeof window !== 'undefined' && window.innerWidth <= 560 ? 4 : 8);
+  const owned = shown.filter((i) => !i.liability);
+  const owed = shown.filter((i) => i.liability);
+  const item = (i: (typeof shown)[number]) => (
+    <li key={`${i.kind}${i.name}${i.assetId ?? ''}`}>
+      <span class="grow wrap-phone">
+        {netWorthLabel(i.name, i.kind)} {i.staleSince && <span class="badge warn" data-tip={`Dados de ${dayMonth(i.staleSince)}/${i.staleSince.slice(0, 4)}`}>desatualizada</span>}
+      </span>
+      <strong class={i.liability ? 'bad-text' : ''}>{i.liability ? '−' : ''}{brl(i.value, hidden)}</strong>
+    </li>
+  );
   const add = async () => {
     try {
       await api.addAsset(name, kind, toCents(value));
@@ -80,53 +96,74 @@ export function NetWorthPage({ now, hidden, embedded = false }: { now: Date; hid
     <div class="page-body">
       {!embedded && <h1 class="page-title">Patrimônio</h1>}
       <div class="panel">
+        <span class="muted tile-label">
+          Patrimônio líquido
+          <Info label="Sobre o histórico" tip={'O histórico é reconstruído: parte do saldo e da fatura de hoje e desfaz as transações lançadas depois de cada fim de mês.\nBens e dívidas lançados à mão valem a partir da primeira data informada.\nA escala vai do menor ao maior valor do período, não do zero: uma variação pequena parece maior do que é.'} />
+        </span>
         <div class="big">{brl(data.net, hidden)}</div>
         <div class="muted">
           {brl(data.assets, hidden)} em bens e saldos, menos {brl(data.liabilities, hidden)} em dívidas
         </div>
         <LineChart points={data.history.map((p) => p.net)} days={data.history.map((p) => p.day)} hidden={hidden} label="Patrimônio" axis scale="fit" />
-        {ends && (
-          <div class="muted chart-range with-axis">
-            <span>{ends.from}</span>
-            <span>{ends.to}</span>
+        {ticks.length > 0 && (
+          <div class="chart-ticks with-axis" aria-hidden="true">
+            {ticks.map((t) => (
+              <span key={t.at} class={t.at === 0 ? 'first' : ''} style={{ left: `${t.at * 100}%` }}>
+                {t.label}
+              </span>
+            ))}
           </div>
         )}
-        <div class="note">O histórico é reconstruído: parte do saldo e da fatura de hoje e desfaz as transações lançadas depois de cada fim de mês. Bens e dívidas lançados à mão valem a partir da primeira data informada.</div>
+        {first && last && first.day !== last.day && (
+          <div class="muted">
+            Em {dayMonth(first.day)}/{first.day.slice(0, 4)}: {brl(first.net, hidden)} · variação {signedBrl(last.net - first.net, hidden)}
+          </div>
+        )}
       </div>
       <section class="panel">
-        <h2>De onde vem</h2>
-        <ul class="rows">
-          {shown.map((i) => (
-            <li key={`${i.kind}${i.name}`}>
-              <span class="grow clip wrap-phone">
-                {i.name} {i.staleSince && <span class="badge warn" data-tip={`Dados de ${dayMonth(i.staleSince)}/${i.staleSince.slice(0, 4)}`}>desatualizada</span>}
-              </span>
-              <strong class={i.liability ? 'bad-text' : ''}>{i.liability ? '−' : ''}{brl(i.value, hidden)}</strong>
-            </li>
-          ))}
-        </ul>
+        <div class="panel-head">
+          <h2 class="card-title">De onde vem</h2>
+          {data.items.some((i) => i.kind === 'card') && (
+            <Info label="Sobre a dívida no cartão" tip={'A dívida no cartão é o saldo devedor que o banco informa, contando cada limite compartilhado uma vez.\nEla pode ser diferente do "a pagar" da tela de Cartões, que soma as faturas fechadas não pagas e a fatura aberta.\nQuando a soma do app passa do saldo do banco, a página Fontes e conferência avisa.'} />
+          )}
+        </div>
+        {owned.length > 0 && (
+          <>
+            <div class="list-head">
+              <span class="section-title">Bens e saldos</span>
+              <strong>{brl(data.assets, hidden)}</strong>
+            </div>
+            <ul class="rows">{owned.map(item)}</ul>
+          </>
+        )}
+        {owed.length > 0 && (
+          <>
+            <div class="list-head">
+              <span class="section-title">Dívidas</span>
+              <strong class="bad-text">−{brl(data.liabilities, hidden)}</strong>
+            </div>
+            <ul class="rows">{owed.map(item)}</ul>
+          </>
+        )}
         {zero.length > 0 && (
           <details class="zero-accounts">
             <summary>Contas sem saldo ({zero.length})</summary>
             <ul class="rows">
               {zero.map((i) => (
                 <li key={`${i.kind}${i.name}`}>
-                  <span class="grow clip wrap-phone">{i.name}</span>
+                  <span class="grow wrap-phone">{netWorthLabel(i.name, i.kind)}</span>
                   <strong>{brl(0, hidden)}</strong>
                 </li>
               ))}
             </ul>
           </details>
         )}
-        {data.items.some((i) => i.kind === 'card') && (
-          <div class="note">
-            A dívida no cartão é o saldo devedor que o banco informa, contando cada limite compartilhado uma vez. Ela pode ser diferente do "a pagar" da tela de Cartões, que soma as faturas fechadas não pagas e a fatura aberta. Quando a soma do app passa do saldo do banco, a página Fontes e conferência avisa.
-          </div>
-        )}
       </section>
       <section class="panel">
-        <h2>Bens e dívidas lançados à mão</h2>
-        <div class="muted">Investimentos, imóvel, carro, empréstimo: o que as fontes bancárias não trazem. Cada valor tem uma data, e vale até o próximo ser informado.</div>
+        <div class="panel-head">
+          <h2 class="card-title">Bens e dívidas lançados à mão</h2>
+          <Info label="Sobre o que se lança à mão" tip="Investimentos, imóvel, carro, empréstimo: o que as fontes bancárias não trazem. Cada valor tem uma data, e vale até o próximo ser informado." />
+        </div>
         {message && <div class="error">{message}</div>}
         {data.manual.length === 0 ? (
           <div class="empty">Nada lançado ainda.</div>
@@ -137,9 +174,9 @@ export function NetWorthPage({ now, hidden, embedded = false }: { now: Date; hid
             ))}
           </ul>
         )}
-        <div class="recat">
+        <div class="recat asset-form">
           <Select ariaLabel="Tipo" value={kind} onChange={(next) => setKind(next as 'asset' | 'liability')} options={[{ value: 'asset', label: 'Bem' }, { value: 'liability', label: 'Dívida' }]} />
-          <input aria-label="Nome" placeholder="Nome (Carro, Tesouro Direto...)" maxLength={60} value={name} onInput={(e) => setName((e.currentTarget as HTMLInputElement).value)} />
+          <input aria-label="Nome" placeholder="Nome do bem ou dívida" maxLength={60} value={name} onInput={(e) => setName((e.currentTarget as HTMLInputElement).value)} />
           <input inputMode="decimal" aria-label="Valor de hoje em reais" placeholder="Valor hoje" value={value} onInput={(e) => setValue((e.currentTarget as HTMLInputElement).value)} />
           <button class="primary small" disabled={name.trim() === ''} onClick={() => void add()}>
             Adicionar

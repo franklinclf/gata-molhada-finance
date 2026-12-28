@@ -8,6 +8,7 @@ import type { NonBusinessRule } from '../../src/core/business-days.ts';
 import { useLoad } from './hooks.ts';
 import { invalidateData } from './invalidate.ts';
 import { Select } from './Select.tsx';
+import { ScrollX } from './ui.tsx';
 
 export interface Draft {
   id: number | null;
@@ -103,7 +104,7 @@ export function IncomePanel({ months, hidden, focus = false, prefill = null }: {
   return (
     <div class="panel" ref={top}>
       <div class="panel-head">
-        <h3>Renda fixa e o que sobra</h3>
+        <h3 class="card-title">Renda fixa e o que sobra</h3>
         <span class="icon-row">
           <Info label="Sobre a renda fixa" tip={'Cadastre o que entra todo mês (salário, aluguel recebido).\nA previsão desconta as faturas já conhecidas e mostra quanto sobra para gastar fora do cartão.\nSe o salário cai em dois dias do mês, cadastre uma renda para cada dia, cada uma com o valor daquele pagamento.\nCadastre o dia em que o pagamento é feito: se ele cai em fim de semana ou feriado, a previsão usa o dia útil que você escolher abaixo.\nSe um crédito de valor parecido já chegou perto dessa data (até 6 dias antes ou 3 depois), a renda não é somada de novo.'} />
           <button class="chip" onClick={() => setForm(blank())}>+ Nova renda</button>
@@ -113,7 +114,9 @@ export function IncomePanel({ months, hidden, focus = false, prefill = null }: {
         <ul class="rows">
           {items.map((i) => (
             <li key={i.id}>
-              <span class="grow clip">{i.name} <span class="muted" title="Se o dia cair em fim de semana ou feriado">dia {i.dayOfMonth} · {RULES.find((r) => r.value === i.nonBusinessRule)?.short}</span></span>
+              <span class="grow wrap-phone">
+                <span class="muted nowrap" data-tip={`Se cair em fim de semana ou feriado: ${RULES.find((r) => r.value === i.nonBusinessRule)?.label.toLowerCase()}`}>dia {String(i.dayOfMonth).padStart(2, '0')}</span> {i.name} <span class="muted">· {RULES.find((r) => r.value === i.nonBusinessRule)?.short}</span>
+              </span>
               <strong>{brl(i.amount, hidden)}</strong>
               <IconButton label="Editar renda" onClick={() => setForm({ id: i.id, name: i.name, amount: String(i.amount / 100).replace('.', ','), day: String(i.dayOfMonth), rule: i.nonBusinessRule })}>
                 <PencilIcon />
@@ -163,21 +166,23 @@ export function IncomePanel({ months, hidden, focus = false, prefill = null }: {
       )}
       {message && <div class="error">{message}</div>}
       {months && items.length > 0 && (
+        <ScrollX stickyFirst minWidth={300}>
         <table class="table">
           <thead>
-            <tr><th>Mês</th><th>Renda</th><th>Faturas previstas</th><th>Sobra</th></tr>
+            <tr><th>Mês</th><th class="hide-phone">Renda</th><th>Faturas previstas</th><th>Sobra</th></tr>
           </thead>
           <tbody>
             {months.map((m) => (
               <tr key={m.key}>
                 <td class="num">{monthName(m.key)}</td>
-                <td class="num">{brl(m.income, hidden)}</td>
+                <td class="num hide-phone">{brl(m.income, hidden)}</td>
                 <td class="num">{brl(m.bills, hidden)}</td>
                 <td class="num"><strong class={m.income - m.bills < 0 ? 'bad-text' : 'good-text'}>{brl(m.income - m.bills, hidden)}</strong></td>
               </tr>
             ))}
           </tbody>
         </table>
+        </ScrollX>
       )}
     </div>
   );

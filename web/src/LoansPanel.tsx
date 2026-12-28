@@ -6,6 +6,7 @@ import { brl, dayMonth, localDay, parseBrl, percent } from './format.ts';
 import { useLoad } from './hooks.ts';
 import { invalidateData } from './invalidate.ts';
 import { accountLabel } from './names.ts';
+import { IconButton, ListIcon, TrashIcon } from './icons.tsx';
 import { Select } from './Select.tsx';
 
 const STATUS: Record<InstallmentStatus, { label: string; badge: string }> = {
@@ -95,7 +96,7 @@ export function LoansPanel({ hidden, now }: { hidden: boolean; now: Date }) {
   return (
     <div class="panel">
       <div class="panel-head">
-        <h3>Empréstimos</h3>
+        <h3 class="card-title">Empréstimos</h3>
         <span class="icon-row">
           <Info label="Sobre os empréstimos" tip={'Cadastre um empréstimo pago em débitos mensais na conta.\nQuando o banco informa o contrato (pelo Pluggy), o saldo para quitar e as parcelas pagas vêm dele.\nO app reconhece o dinheiro que entrou e cada parcela debitada, e nenhum dos dois conta como receita ou gasto: o juros já está dentro das parcelas.\nAs parcelas que faltam aparecem no Mês em curso e no Calendário.'} />
           <button class="chip" onClick={() => setForm(blank(today))}>+ Novo empréstimo</button>
@@ -120,12 +121,12 @@ export function LoansPanel({ hidden, now }: { hidden: boolean; now: Date }) {
                 )}
                 <div class="muted">{l.proceeds ? `Dinheiro recebido em ${dayMonth(l.proceeds.day)}` : 'Dinheiro recebido ainda não identificado na conta'}</div>
               </div>
-              <button class="small" aria-expanded={openId === l.id} onClick={() => setOpenId(openId === l.id ? null : l.id)}>
-                {openId === l.id ? 'Fechar' : 'Parcelas'}
+              <button type="button" class={openId === l.id ? 'icon-btn sm on' : 'icon-btn sm'} aria-label="Parcelas" data-tip="Parcelas" aria-expanded={openId === l.id} onClick={() => setOpenId(openId === l.id ? null : l.id)}>
+                <ListIcon />
               </button>
-              <button class="link" onClick={() => window.confirm(`Remover o empréstimo “${l.name}”? Os débitos e o dinheiro recebido voltam a contar como gasto e receita.`) && void run(() => api.deleteLoan(l.id))}>
-                Remover
-              </button>
+              <IconButton label="Remover empréstimo" onClick={() => window.confirm(`Remover o empréstimo “${l.name}”? Os débitos e o dinheiro recebido voltam a contar como gasto e receita.`) && void run(() => api.deleteLoan(l.id))}>
+                <TrashIcon />
+              </IconButton>
               {openId === l.id && (
                 <ul class="rows recurring-edit">
                   {l.schedule.map((s) => (

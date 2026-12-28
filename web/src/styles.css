@@ -349,9 +349,27 @@ span.clip, a.clip, div.clip { min-width: 0; }
 /* Cartões: the buttons of every card sit at its foot, level across a row. A card with the history or the editor open takes the row. */
 .card-block { min-width: 0; }
 .card-main { flex: 1; display: flex; flex-direction: column; gap: 12px; min-width: 0; }
-.card-chips { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; align-items: stretch; margin-top: auto; padding-top: 4px; }
-.card-chips > * { min-width: 0; display: flex; align-items: center; justify-content: center; text-align: center; margin: 0; }
-.card-actions { display: flex; flex-wrap: wrap; gap: 8px; padding-top: 4px; }
+/* Due date and the icon buttons at the foot of the card: the same two rows on every card, so the buttons stay level across a grid row. */
+.card-foot { margin-top: auto; display: flex; flex-direction: column; align-items: flex-start; gap: 10px; padding-top: 4px; }
+.card-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.card-block .big.zero { color: var(--muted); }
+.panel .card-title { font-size: 15px; font-weight: 600; color: var(--text); }
+.panel-head .card-title, .row-head .card-title { margin: 0; }
+.badge.flag { white-space: normal; border-radius: 12px; padding: 4px 10px; }
+.badge.flag .info-btn { vertical-align: -3px; }
+/* The summary tiles keep their own width instead of stretching over half the page. */
+.summary.fit { grid-template-columns: repeat(auto-fit, minmax(150px, 260px)); }
+@media (max-width: 760px) { .summary.fit { grid-template-columns: 1fr 1fr; } }
+.summary > div > .badge { align-self: flex-start; margin-top: 6px; white-space: normal; }
+.tile-label { display: flex; align-items: center; gap: 6px; }
+/* Conferir: a section with nothing in it is one line, and the folded lists sit together in their own card. */
+.check-none { display: flex; align-items: center; gap: 10px; padding: 0 4px; min-width: 0; }
+.check-none .card-title, .check-none .section-title { margin: 0; flex: none; }
+.check-extras { gap: 8px; }
+.check-extras summary { cursor: pointer; font-size: 14px; display: flex; align-items: center; gap: 8px; padding: 4px 0; }
+.check-row { display: flex; align-items: center; gap: 8px; }
+@media (max-width: 560px) { .hide-phone { display: none; } }
+@media (max-width: 560px) { .table.forecast :is(th, td) { padding-inline: 5px; } }
 .card-detail { min-width: 0; }
 .cards-grid > .card-block.expanded { grid-column: 1 / -1; }
 .card-block.expanded > .card-main { max-width: 560px; }
@@ -751,11 +769,16 @@ body.wide .main { max-width: none; }
 .chat-list { padding-right: 6px; }
 
 /* Limits: the same bar length on every row, with the usage text in a fixed column. */
-.rows li.limit-line .limit-use { flex: 0 0 min(26em, 45%); text-align: right; white-space: normal; }
+.rows li.limit-line { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(120px, 1.6fr) minmax(15em, auto); align-items: center; gap: 4px 20px; }
+.limit-name { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; min-width: 0; }
+.limit-bar { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.limit-bar .meter { flex: 1; min-width: 0; }
+.limit-pct { width: 3em; text-align: right; font-variant-numeric: tabular-nums; }
+.limit-use { display: flex; flex-direction: column; align-items: flex-end; font-size: 13px; }
+.limit-use .limit-free { white-space: nowrap; }
 @media (max-width: 760px) {
-  .rows li.limit-line { flex-wrap: wrap; }
-  .rows li.limit-line > .grow { flex-basis: 100%; }
-  .rows li.limit-line .limit-use { flex-basis: 100%; text-align: left; }
+  .rows li.limit-line { grid-template-columns: minmax(0, 1fr); }
+  .limit-use { flex-direction: row; flex-wrap: wrap; justify-content: space-between; gap: 0 12px; }
 }
 
 /* Dashboard review */
@@ -799,6 +822,19 @@ body.wide .main { max-width: none; }
 .tile-note { font-size: 12px; margin-top: 2px; }
 .chart-range { display: flex; justify-content: space-between; gap: 8px; font-size: 12px; margin-top: 2px; }
 .zero-accounts { margin-top: 8px; }
+/* Net worth: month labels under the line (they skip the axis gutter, like the date row did), the subtotal rows and the manual form. */
+.chart-ticks { position: relative; height: 16px; font-size: 11px; color: var(--muted); }
+.chart-ticks.with-axis { margin-left: 62px; }
+.chart-ticks span { position: absolute; top: 0; transform: translateX(-50%); white-space: nowrap; }
+.chart-ticks span.first { transform: none; }
+.list-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.list-head .section-title { margin: 0; }
+.asset-form { display: grid; grid-template-columns: minmax(110px, auto) minmax(0, 1fr) minmax(120px, 180px) auto; gap: 8px; align-items: center; }
+@media (max-width: 560px) {
+  .asset-form { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .asset-form > input[aria-label="Nome"], .asset-form > button { grid-column: 1 / -1; }
+  .asset-form > input[aria-label="Nome"] { order: -1; }
+}
 .zero-accounts > summary { cursor: pointer; color: var(--muted); font-size: 13px; }
 .cal-short { display: none; }
 .chat-list .rows li > .chat-title { flex: 1; min-width: 0; }
@@ -1231,6 +1267,7 @@ input[type='checkbox']:indeterminate::before { transform: scale(1); clip-path: p
 .outlook-side { display: flex; flex-direction: column; gap: 14px; }
 .inst-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 380px), 1fr)); gap: 12px; align-items: start; }
 .inst-grid > .panel { margin: 0; min-width: 0; }
+.inst-grid.stretch { align-items: stretch; }
 @media (max-width: 900px) { .outlook-split { grid-template-columns: 1fr; } }
 .accent-field { display: flex; flex-direction: row; align-items: center; gap: 12px; }
 .cash-grid { align-items: stretch; }
@@ -1260,7 +1297,7 @@ input[type='checkbox']:indeterminate::before { transform: scale(1); clip-path: p
 .masonry .panel { break-inside: avoid; margin: 0 0 12px; }
 .masonry > h1, .masonry > h2, .masonry .health, .masonry > .page-title { column-span: all; }
 .masonry .panel-head { align-items: center; }
-.settings-pair.even { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.settings-pair.even { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: stretch; }
 @media (max-width: 900px) { .settings-pair.even { grid-template-columns: 1fr; } }
 .cash-layout { display: grid; grid-template-columns: minmax(300px, 420px) minmax(0, 1fr); gap: 14px; align-items: start; }
 .cash-side { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
@@ -1328,12 +1365,15 @@ input[type='checkbox']:indeterminate::before { transform: scale(1); clip-path: p
 
 /* Slim bars: a chart of a handful of columns keeps a column about 44 px wide, at the left, so it can share a row with another panel. */
 .bars.compact { justify-content: flex-start; }
-.bars.compact .bar { flex: 0 1 44px; }
+.bars.compact .bar { flex: 0 1 60px; }
 .chart-row { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-start; }
 .chart-row > .panel, .chart-row > .summary { flex: 1 1 340px; min-width: 0; }
 /* A chart panel as wide as its columns need (a column and its gap are about 50 px), never wider than the row. */
-.chart-row > .panel.chart-fit { flex: 0 1 auto; width: min(100%, max(280px, calc(var(--cols, 6) * 50px + 40px))); }
+.chart-row > .panel.chart-fit { flex: 0 1 auto; width: min(100%, max(280px, calc(var(--cols, 6) * 66px + 40px))); }
 .summary.pair { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+/* Beside a chart the tiles grow to its height instead of leaving a blank block under them. */
+.chart-row > .summary.pair { align-self: stretch; grid-auto-rows: 1fr; }
+.chart-row > .summary.pair > div { justify-content: center; }
 /* The "repeat" checkbox of a budget line keeps the size of a checkbox: the full-width rule is for the limit field. */
 .budget-edit input[type='checkbox'] { flex: none; min-width: 0; }
 .budget-edit .switch { flex: 1 1 auto; min-width: 0; }
