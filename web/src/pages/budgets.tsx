@@ -1,5 +1,7 @@
 import { useState } from 'preact/hooks';
 import { IconButton, PencilIcon, PlusIcon } from '../invest-parts.tsx';
+import { CopyIcon, SparkIcon } from '../icons.tsx';
+import { Info } from '../Info.tsx';
 import { api, ApiError } from '../api.ts';
 import type { BudgetLine, SuggestionLine } from '../api.ts';
 import { Meter } from '../charts.tsx';
@@ -42,6 +44,21 @@ function Line({ line, month, hidden, onChanged, onError }: { line: BudgetLine; m
     }
   };
   const over = line.used !== null && line.used > 1;
+  // Spending with no limit is a tile that opens the limit form as a whole: nothing small to aim at.
+  if (line.budget === null && !editing) {
+    return (
+      <li class="budget-line">
+        <button type="button" class="budget-tile" aria-label={`Definir limite de ${line.name}`} data-tip="Definir limite" onClick={() => setEditing(true)}>
+          <span class="grow clip">
+            {line.name}
+            {line.scope === 'group' && <span class="badge muted">grupo</span>}
+          </span>
+          <strong>{brl(line.actual, hidden)}</strong>
+          <PlusIcon />
+        </button>
+      </li>
+    );
+  }
   const params = line.scope === 'category' ? { category: line.name, from: `${month}-01`, netSpending: 'true' } : undefined;
   return (
     <li class="budget-line">
@@ -211,8 +228,10 @@ export function BudgetsPage({ route, now, hidden }: { route: Route; now: Date; h
   };
   return (
     <div class="page-body">
-      <h1 class="page-title">Orçamento</h1>
-      <div class="note">O orçamento é um teto de gasto por mês, para uma categoria ou um grupo. A barra mostra quanto já foi gasto. A previsão soma o que ainda falta (contas que se repetem e compromissos) ao ritmo do resto dos gastos. A renda fixa e o que sobra depois das faturas ficam em Cartões, aba Futuras e parcelas.</div>
+      <div class="page-title-row">
+        <h1 class="page-title">Orçamento</h1>
+        <Info label="O que é o orçamento" tip={'O orçamento é um teto de gasto por mês, para uma categoria ou um grupo. A barra mostra quanto já foi gasto.\nA previsão soma o que ainda falta (contas que se repetem e compromissos) ao ritmo do resto dos gastos.\nA renda fixa e o que sobra depois das faturas ficam em Cartões, aba Futuras e parcelas.'} />
+      </div>
       <div class="period">
         <button class="icon small" onClick={() => go(addMonths(month, -1))} aria-label="Mês anterior">
           ‹
@@ -232,28 +251,37 @@ export function BudgetsPage({ route, now, hidden }: { route: Route; now: Date; h
       ) : data ? (
         <>
           <div class="panel">
-            {data.totals.budget > 0 ? (
-              <>
-                <div class="big">{brl(data.totals.actual, hidden)}</div>
-                <div class="muted">gastos nas categorias com orçamento, de {brl(data.totals.budget, hidden)}{data.totals.over > 0 ? ` · ${data.totals.over} acima do limite` : ''}</div>
-              </>
-            ) : (
-              <div class="muted">Nenhum orçamento neste mês. Defina um limite nas categorias abaixo, peça uma sugestão pela média ou copie o mês anterior.</div>
-            )}
-            {data.totals.budget > 0 && <Meter fraction={data.totals.budget > 0 ? data.totals.actual / data.totals.budget : 0} color={data.totals.actual > data.totals.budget ? 'var(--bad)' : data.totals.pace > data.totals.budget ? 'var(--warn)' : undefined} />}
-            {data.elapsedDays > 0 && data.elapsedDays < data.totalDays && data.totals.budget > 0 && (
-              <div class={data.totals.pace > data.totals.budget ? 'muted warn-text' : 'muted'}>
-                Dia {data.elapsedDays} de {data.totalDays}. Previsão para o fim do mês: {brl(data.totals.pace, hidden)}{data.totals.expected > 0 ? `, com ${brl(data.totals.expected, hidden)} de contas e compromissos que ainda faltam` : ''}.
+            <div class="panel-head">
+              <div class="budget-total">
+                {data.totals.budget > 0 ? (
+                  <>
+                    <div class="big">{brl(data.totals.actual, hidden)}</div>
+                    <div class="muted">
+                      de {brl(data.totals.budget, hidden)}
+                      {data.elapsedDays > 0 && data.elapsedDays < data.totalDays && <span class={data.totals.pace > data.totals.budget ? 'warn-text' : ''}> · previsão {brl(data.totals.pace, hidden)}</span>}
+                      {data.totals.over > 0 && <span class="bad-text"> · {data.totals.over} acima do limite</span>}{' '}
+                      <Info
+                        label="Como ler o total"
+                        tip={`Soma só das categorias e grupos que têm limite.${data.elapsedDays > 0 && data.elapsedDays < data.totalDays ? `\nDia ${data.elapsedDays} de ${data.totalDays}. A previsão para o fim do mês soma o ritmo dos gastos${data.totals.expected > 0 ? ` e ${brl(data.totals.expected, hidden)} de contas e compromissos que ainda faltam` : ''}.` : ''}`}
+                      />
+                    </div>
+                  </>
+                ) : (
+                  <div class="muted">
+                    Nenhum orçamento neste mês <Info label="Como começar" tip="Defina um limite nas categorias abaixo, peça uma sugestão pela média ou copie o mês anterior." />
+                  </div>
+                )}
               </div>
-            )}
-            <div class="links">
-              <button class="icon small" onClick={() => setPanel(panel === 'suggest' ? null : 'suggest')}>
-                Sugerir pela média
-              </button>
-              <button class="icon small" onClick={() => setPanel(panel === 'copy' ? null : 'copy')}>
-                Copiar do mês anterior
-              </button>
+              <div class="panel-actions">
+                <button type="button" class={panel === 'suggest' ? 'icon-btn on' : 'icon-btn'} aria-label="Sugerir pela média" aria-pressed={panel === 'suggest'} data-tip="Sugerir pela média" onClick={() => setPanel(panel === 'suggest' ? null : 'suggest')}>
+                  <SparkIcon />
+                </button>
+                <button type="button" class={panel === 'copy' ? 'icon-btn on' : 'icon-btn'} aria-label="Copiar do mês anterior" aria-pressed={panel === 'copy'} data-tip="Copiar do mês anterior" onClick={() => setPanel(panel === 'copy' ? null : 'copy')}>
+                  <CopyIcon />
+                </button>
+              </div>
             </div>
+            {data.totals.budget > 0 && <Meter fraction={data.totals.actual / data.totals.budget} color={data.totals.actual > data.totals.budget ? 'var(--bad)' : data.totals.pace > data.totals.budget ? 'var(--warn)' : undefined} />}
             {panel === 'copy' && (
               <div class="recat">
                 <span class="muted">Ajuste em %</span>
@@ -269,33 +297,37 @@ export function BudgetsPage({ route, now, hidden }: { route: Route; now: Date; h
             {message && <div class="note">{message}</div>}
           </div>
           {panel === 'suggest' && <Suggestions month={month} hidden={hidden} onDone={() => { setPanel(null); reload(); }} />}
-          <section class="panel">
-            <h2>Categorias</h2>
-            {data.lines.length === 0 ? (
+          {data.lines.length === 0 && (
+            <section class="panel">
               <div class="empty">Sem gastos nem orçamentos neste mês.</div>
-            ) : (
-              <>
-                {withBudget.length > 0 && (
-                  <ul class="budget-grid">
-                    {withBudget.map((l) => (
-                      <Line key={`${month}|${l.scope}|${l.name}|${l.budget}|${l.source}|${l.recurring}`} line={l} month={month} hidden={hidden} onChanged={reload} onError={setMessage} />
-                    ))}
-                  </ul>
-                )}
-                {withoutBudget.length > 0 && (
-                  <>
-                    <h3>Gastos sem orçamento <span class="muted">(sem limite definido)</span></h3>
-                    <ul class="budget-grid">
-                      {withoutBudget.map((l) => (
-                        <Line key={`${month}|${l.scope}|${l.name}|${l.budget}|${l.source}|${l.recurring}`} line={l} month={month} hidden={hidden} onChanged={reload} onError={setMessage} />
-                      ))}
-                    </ul>
-                  </>
-                )}
-              </>
-            )}
+            </section>
+          )}
+          {withBudget.length > 0 && (
+            <section class="panel">
+              <h2>Com orçamento</h2>
+              <ul class="budget-grid">
+                {withBudget.map((l) => (
+                  <Line key={`${month}|${l.scope}|${l.name}|${l.budget}|${l.source}|${l.recurring}`} line={l} month={month} hidden={hidden} onChanged={reload} onError={setMessage} />
+                ))}
+              </ul>
+            </section>
+          )}
+          {withoutBudget.length > 0 && (
+            <section class="panel">
+              <h2>Gastos sem orçamento</h2>
+              <ul class="budget-grid">
+                {withoutBudget.map((l) => (
+                  <Line key={`${month}|${l.scope}|${l.name}|${l.budget}|${l.source}|${l.recurring}`} line={l} month={month} hidden={hidden} onChanged={reload} onError={setMessage} />
+                ))}
+              </ul>
+            </section>
+          )}
+          <section class="panel">
+            <div class="panel-head">
+              <h2>Novo orçamento</h2>
+              <Info label="Regra do orçamento" tip="Um grupo e uma categoria dentro dele não podem ter orçamento ao mesmo tempo." />
+            </div>
             <NewBudget month={month} onSaved={reload} onError={setMessage} />
-            <div class="note">Um grupo e uma categoria dentro dele não podem ter orçamento ao mesmo tempo.</div>
           </section>
         </>
       ) : null}

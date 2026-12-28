@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { availableAgain, billPaymentNote, cellMoney, choiceOf, countNote, currentLabel, cycleCaption, cycleOption, endpoints, estimatedNote, otherCycles, resolveCycle, internalNote, localStamp, recurringWhen, splitZero, tileSums, times, trendChange, whenAhead } from '../../web/src/pages/page-logic.ts';
+import { availableAgain, billPaymentNote, cellMoney, choiceOf, countNote, currentLabel, cycleCaption, cycleOption, endpoints, estimatedNote, otherCycles, resolveCycle, internalNote, localStamp, recurringWhen, splitZero, tileSums, times, trendChange, trendBadge, deltaChip, nameList, whenAhead } from '../../web/src/pages/page-logic.ts';
 
 const NOW = new Date('2026-11-08T15:00:00Z');
 
@@ -77,15 +77,39 @@ test('the totals of one bill leave out its payment, which would cancel the purch
 test('the trend row compares the month in progress with the whole month before, and flags only a rise', () => {
   assert.equal(trendChange(100, null, false), null, 'no month before');
   assert.equal(trendChange(0, 0, false), null);
-  assert.deepEqual(trendChange(5000, 0, false), { text: 'nada no mês passado', rising: false });
+  const fromZero = trendChange(5000, 0, false)!;
+  assert.match(fromZero.text, /^\+R\$\s?50,00$/);
+  assert.equal(fromZero.rising, true);
   const up = trendChange(30000, 20000, false)!;
   assert.match(up.text, /^\+R\$\s?100,00$/);
   assert.equal(up.rising, true);
   const down = trendChange(5000, 20000, false)!;
-  assert.match(down.text, /^−R\$\s?150,00$/);
+  assert.match(down.text, /^[-−]R\$\s?150,00$/);
   assert.equal(down.rising, false);
   assert.equal(trendChange(20000, 20000, false)!.text, 'igual');
   assert.doesNotMatch(trendChange(30000, 20000, true)!.text, /\d,\d\d/);
+});
+
+test('the trend badge has one shape for every category and only the tone changes', () => {
+  assert.deepEqual(trendBadge(0, 0), null);
+  assert.deepEqual(trendBadge(4000, 0), { text: 'novo', tone: 'info' });
+  assert.deepEqual(trendBadge(12800, 10000), { text: '▲ 28%', tone: 'bad' });
+  assert.deepEqual(trendBadge(11100, 10000), { text: '▲ 11%', tone: 'warn' });
+  assert.deepEqual(trendBadge(8800, 10000), { text: '▼ 12%', tone: 'muted' });
+  assert.deepEqual(trendBadge(10020, 10000), { text: '= média', tone: 'muted' });
+});
+
+test('a change chip is red for a rise, green for a fall and mutes a tie', () => {
+  assert.equal(deltaChip(2500, false).tone, 'bad');
+  assert.match(deltaChip(2500, false).text, /^\+R\$\s?25,00$/);
+  assert.equal(deltaChip(-2500, false).tone, 'good');
+  assert.equal(deltaChip(0, false).tone, 'muted');
+  assert.doesNotMatch(deltaChip(2500, true).text, /25,00/);
+});
+
+test('a name list keeps the first names and counts the rest', () => {
+  assert.equal(nameList(['A', 'B'], 3), 'A, B');
+  assert.equal(nameList(['A', 'B', 'C', 'D', 'E'], 2), 'A, B e mais 3');
 });
 
 const BARS = [{ key: '2026-10', current: false }, { key: '2026-11', current: true }, { key: '2026-12', current: false }];

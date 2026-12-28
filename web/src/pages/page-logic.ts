@@ -1,4 +1,4 @@
-import { brl, brlShort, dayMonth, localDay, MASK, monthLong, monthName } from '../format.ts';
+import { brl, brlShort, dayMonth, localDay, MASK, monthLong, monthName, signedBrl } from '../format.ts';
 
 /** "1 vez", "3 vezes". */
 export const times = (n: number): string => `${n} ${n === 1 ? 'vez' : 'vezes'}`;
@@ -97,15 +97,44 @@ export function endpoints(days: string[], values: number[], hidden: boolean): { 
 }
 
 /**
- * How the month in progress stands against the whole month before, in a few characters.
+ * How the month in progress stands against the whole month before, in a few characters: the signed difference ("+R$ 12,00").
  * The month is not over, so a fall says little: only a rise is flagged. Null when there is no month before to compare with.
  */
 export function trendChange(current: number, previous: number | null, hidden: boolean): { text: string; rising: boolean } | null {
-  if (previous === null) return null;
-  if (previous === 0) return current > 0 ? { text: 'nada no mês passado', rising: false } : null;
+  if (previous === null || (previous === 0 && current === 0)) return null;
   const delta = current - previous;
   if (delta === 0) return { text: 'igual', rising: false };
-  return { text: `${delta > 0 ? '+' : '−'}${brl(Math.abs(delta), hidden)}`, rising: delta > 0 };
+  return { text: signedBrl(delta, hidden), rising: delta > 0 };
+}
+
+/**
+ * The badge beside a category of the trend: the month in progress against the average of the closed months. Every comparable category
+ * has one, in the same shape; only the tone changes. A rise of more than a quarter is "bad", any other rise "warn", a fall or a tie
+ * "muted" (the month is not over, so a fall says little). "novo" is a category with no spending in the closed months. Null when there
+ * is nothing to say (no spending now and none before).
+ */
+export function trendBadge(current: number, average: number): { text: string; tone: 'bad' | 'warn' | 'muted' | 'info' } | null {
+  if (average <= 0) return current > 0 ? { text: 'novo', tone: 'info' } : null;
+  const diff = current / average - 1;
+  const points = Math.round(Math.abs(diff) * 100);
+  if (points === 0) return { text: '= média', tone: 'muted' };
+  if (diff > 0) return { text: `▲ ${points}%`, tone: diff > 0.25 ? 'bad' : 'warn' };
+  return { text: `▼ ${points}%`, tone: 'muted' };
+}
+
+/** A change in spending as a chip: the signed amount, red when spending rose, green when it fell, muted when it did not move. */
+export function deltaChip(delta: number, hidden: boolean): { text: string; tone: 'bad' | 'good' | 'muted' } {
+  return { text: signedBrl(delta, hidden), tone: delta > 0 ? 'bad' : delta < 0 ? 'good' : 'muted' };
+}
+
+/** How many changes "O que mudou" shows before "Ver mais". */
+export const CHANGES_SHOWN = 3;
+
+/** Names for a short line ("A, B e mais 2"): the first `max`, then how many were left out. */
+export function nameList(names: string[], max: number): string {
+  if (names.length <= max) return names.join(', ');
+  const left = names.length - max;
+  return `${names.slice(0, max).join(', ')} e mais ${left}`;
 }
 
 // ---------- which card bills the Faturas widget and the Cartões page show ----------

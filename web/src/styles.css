@@ -12,7 +12,7 @@
   --accent-ink: #11140a;
   --radius-sm: 8px; --radius-md: 12px; --radius-lg: 20px; --radius-pill: 999px;
   /* Fallbacks until applyTheme runs; every palette overrides these in theme.ts */
-  --chart-1: #c6f432; --chart-2: #8b7cff; --chart-3: #ffb547; --chart-4: #ff6b6b; --chart-5: #4dd6c4; --chart-6: #5aa9ff; --chart-7: #f78fd0; --chart-8: #9aa4b2;
+  --chart-1: #c6f432; --chart-2: #8b7cff; --chart-3: #ffb547; --chart-4: #ff6b6b; --chart-5: #4dd6c4; --chart-6: #5aa9ff; --chart-7: #f78fd0; --chart-8: #9aa4b2; --chart-9: #4ade80; --chart-10: #d946ef;
   --shadow-1: 0 12px 32px rgb(0 0 0 / 0.5);
   --shadow-2: 0 24px 70px rgb(0 0 0 / 0.65);
   --overlay: rgb(0 0 0 / 0.55);
@@ -722,8 +722,6 @@ body.wide .main { max-width: none; }
   .t-lbl { display: block; font-size: 11px; color: var(--muted); }
   .trend-row > .trend-note { grid-column: 1 / -1; text-align: left; }
 }
-.changes-list li { align-items: flex-start; }
-.changes-list li > span { flex: 1; min-width: 0; white-space: normal; line-height: 1.45; }
 .chart-caption { margin-top: 4px; font-size: 12px; }
 .bar-value { font-size: 11px; }
 .bars.sel-values .bar-value { overflow: visible; text-overflow: clip; display: flex; justify-content: center; }
@@ -1151,8 +1149,38 @@ input[type='checkbox']:indeterminate::before { transform: scale(1); clip-path: p
   .cost-row .inline-edit { justify-content: flex-start; }
   .cost-row .inline-edit input { flex: 1 1 0; width: auto; }
 }
-.changes-list li { min-height: 0; padding: 3px 6px; }
-.changes-list li::before { content: '•'; color: var(--muted); flex: none; }
+/* "O que mudou": one short row per change, the figure as a chip on the right (it wraps under the text on a phone). */
+.change-list { list-style: none; margin: 4px 0 0; padding: 0; display: flex; flex-direction: column; }
+.change-row { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 4px 12px; padding: 8px 2px; border-top: 1px solid var(--track); }
+.change-row:first-child { border-top: 0; }
+.change-main { flex: 1 1 200px; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.change-name { min-width: 0; color: var(--text); }
+.change-amount { font-size: 18px; font-variant-numeric: tabular-nums; }
+.change-sub { font-size: 12px; color: var(--muted); }
+.change-side { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
+.change-side .badge { white-space: nowrap; }
+.change-more { align-self: flex-start; margin-top: 6px; }
+/* The period row stays where it is on every tab; the trend does not use it. */
+.period-slot.off { opacity: 0.45; cursor: not-allowed; }
+.period-slot.off > * { pointer-events: none; }
+.spending-tabs { margin: 0; }
+/* Group list: name, a bar for the share, the count and the amount sit in fixed columns, so every row lines up whatever the name. */
+.grp-btn { display: grid; grid-template-columns: 10px minmax(110px, 240px) minmax(0, 1fr) 150px 112px 14px; grid-template-areas: 'sw name bar meta amount caret'; align-items: center; column-gap: 12px; }
+.grp-btn.sub { grid-template-columns: minmax(110px, 240px) minmax(0, 1fr) 150px 112px 14px; grid-template-areas: 'name bar meta amount caret'; }
+.grp-btn .swatch { grid-area: sw; }
+.grp-name { grid-area: name; min-width: 0; }
+.grp-bar { grid-area: bar; display: block; min-width: 0; }
+.grp-bar .meter { margin: 0; }
+.grp-meta { grid-area: meta; text-align: right; font-size: 13px; }
+.grp-amount { grid-area: amount; text-align: right; font-variant-numeric: tabular-nums; }
+.grp-caret { grid-area: caret; text-align: right; }
+.year-bars .bars.sel-values .bar:not([aria-pressed='true']) .bar-value { visibility: hidden; }
+@media (max-width: 600px) {
+  .grp-btn { grid-template-columns: 10px minmax(0, 1fr) auto 14px; grid-template-areas: 'sw name amount caret' '. meta meta .'; row-gap: 0; }
+  .grp-btn.sub { grid-template-columns: minmax(0, 1fr) auto 14px; grid-template-areas: 'name amount caret' 'meta meta .'; }
+  .grp-bar { display: none; }
+  .grp-meta { text-align: left; font-size: 12px; }
+}
 /* A narrow widget wraps its title onto a second line instead of cutting it ("Para revi…"). */
 .widget.col h2, .widget.sm h2 { white-space: normal; text-overflow: clip; line-height: 1.2; }
 .hbars { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
@@ -1225,8 +1253,18 @@ input[type='checkbox']:indeterminate::before { transform: scale(1); clip-path: p
 .stack-cell.half .widget header { flex-wrap: nowrap; gap: 4px; align-items: center; }
 .stack-cell.half .widget h2, .stack-cell.half .widget h2 a.go.title { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; -webkit-line-clamp: unset; }
 .stack-cell.half .widget .expand { width: 24px; height: 24px; }
-.budget-grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 10px; }
-.budget-grid > .budget-line { background: var(--card-2); border-radius: 16px; padding: 12px; display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.budget-grid { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 10px; }
+/* A row that is not full stretches its tiles, so no empty slot is left at its end. */
+.budget-grid > .budget-line { flex: 1 1 260px; background: var(--card-2); border-radius: 16px; padding: 12px; display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.budget-grid > .budget-line:has(> .budget-tile) { padding: 0; }
+.budget-tile { display: flex; align-items: center; gap: 8px; width: 100%; padding: 14px 12px; background: none; border: 0; border-radius: 16px; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.budget-tile:hover { background: color-mix(in srgb, var(--text) 5%, transparent); }
+.budget-tile svg { flex: none; color: var(--muted); }
+.budget-tile .badge { margin-left: 6px; }
+.page-title-row { display: flex; align-items: center; gap: 8px; }
+.page-title-row .page-title { margin: 4px 0; }
+.budget-total { min-width: 0; }
+.panel-actions { display: flex; gap: 8px; flex: none; }
 .budget-grid .budget-head { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .chart-grid .rows li { flex-wrap: wrap; row-gap: 4px; }
 .chart-grid .rows li > .grow { min-width: 170px; }
@@ -1272,11 +1310,31 @@ input[type='checkbox']:indeterminate::before { transform: scale(1); clip-path: p
 .check-grid details { grid-column: 1 / -1; }
 .trend-grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); gap: 10px; }
 .trend-card { background: var(--card-2); border-radius: 16px; padding: 12px; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
-.trend-top { display: flex; gap: 8px; align-items: center; }
+/* Name and badge on one line, the group under the name; on a phone the badge moves beside the group. */
+.trend-name { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 8px; align-items: center; min-width: 0; }
+.trend-name > a { grid-column: 1; min-width: 0; }
+.trend-name > .badge { grid-column: 2; grid-row: 1; }
+.trend-group { grid-column: 1 / -1; font-size: 12px; min-width: 0; }
 .trend-stats { display: grid; grid-template-columns: 1.2fr 1fr 1fr; gap: 6px; }
 .trend-stats > div { display: flex; flex-direction: column; min-width: 0; }
-.trend-stats .muted { font-size: 11px; text-transform: uppercase; letter-spacing: 0.03em; }
+.trend-stats .muted { font-size: 12px; }
 .trend-stats strong { font-size: 16px; }
+.trend-delta { font-size: 12px; }
+.trend-panel .panel-head { flex-wrap: nowrap; align-items: flex-start; }
+.trend-panel .panel-head h2 { min-width: 0; }
+@media (max-width: 600px) {
+  .trend-grid { grid-template-columns: 1fr; gap: 6px; }
+  .trend-card { display: grid; grid-template-columns: minmax(0, 1fr) 64px 104px; align-items: center; gap: 10px; padding: 8px 12px; }
+  .trend-name > .badge { grid-column: 1; grid-row: 2; justify-self: start; margin-top: 2px; }
+  .trend-name { grid-template-columns: auto minmax(0, 1fr); }
+  .trend-name > a { grid-column: 1 / -1; }
+  .trend-group { display: none; }
+  .trend-chart .line-wrap { height: 28px !important; }
+  .trend-stats { display: flex; flex-direction: column; align-items: flex-end; }
+  .trend-stats > div:not(:first-child), .trend-stats > div:first-child > span.muted { display: none; }
+  .trend-stats > div:first-child { align-items: flex-end; }
+  .trend-stats strong { font-size: 15px; }
+}
 
 /* Categories: groups as drop targets, categories as draggable rows. */
 .cat-toolbar { display: flex; gap: 8px; align-items: center; }
@@ -1355,7 +1413,9 @@ input[type='checkbox']:indeterminate::before { transform: scale(1); clip-path: p
 .cash-side .summary { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .cash-charts { display: flex; flex-direction: column; gap: 12px; }
 .cash-charts > .panel { margin: 0; }
-.cash-main { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.cash-main { display: flex; flex-direction: column; gap: 10px; min-width: 0; max-width: 780px; }
+/* The charts stay in view while the long list scrolls; the list is capped so an amount is never far from its name. */
+@media (min-width: 901px) { .cash-side { position: sticky; top: 64px; max-height: calc(100dvh - 80px); overflow-y: auto; scrollbar-width: none; } }
 @media (max-width: 900px) { .cash-layout { grid-template-columns: 1fr; } }
 .budget-edit { flex-wrap: wrap; }
 .budget-edit input { flex: 1 1 100%; min-width: 0; }
