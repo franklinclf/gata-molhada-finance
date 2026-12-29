@@ -18,7 +18,10 @@ import { planLine, resultLine, skippedLine } from '../auvp-tags.ts';
 import type { CategoryRow, TagPlanSummary } from '../api.ts';
 import { CategorySelect } from '../CategorySelect.tsx';
 import { Select } from '../Select.tsx';
-import { Button, ButtonLink } from '../ds.tsx';
+import { Badge, Button, Field, Panel, Tabs } from '../ds.tsx';
+import { ScrollX } from '../ui.tsx';
+import { askConfirm } from '../confirm.ts';
+import { offerUndo } from '../undo.ts';
 import { allPalettes, chooseAccent, choosePalette, colorsOf, customPalettes, deleteCustomPalette, savedAccent, savedPalette, saveCustomPalette, type CustomColors, type CustomPalette } from '../theme.ts';
 import { RulesTab } from './rules.tsx';
 import { StatusPage } from './status.tsx';
@@ -51,8 +54,10 @@ function AccountsTab({ hidden }: { hidden: boolean }) {
     setToggled(null);
     try {
       await api.setHidden(id, value);
-      setToggled(`${label}: ${value ? 'oculta, fora dos totais e das listas' : 'visível de novo'}.`);
       reload();
+      // Hiding can be reverted, so it is offered back in the undo notice.
+      if (value) offerUndo({ message: `${label}: oculta, fora dos totais e das listas.`, undo: () => api.setHidden(id, false).then(reload) });
+      else setToggled(`${label}: visível de novo.`);
     } catch (e) {
       setToggleError(e instanceof Error ? e.message : 'Não foi possível salvar.');
     }
@@ -78,8 +83,7 @@ function AccountsTab({ hidden }: { hidden: boolean }) {
       {toggled && <div class="note" role="status">{toggled}</div>}
       <div class="chart-grid">
       {[...byInstitution].map(([institution, list]) => (
-        <section class="panel" key={institution}>
-          <h2>{productName('', institution) || institution}</h2>
+        <Panel key={institution} title={productName('', institution) || institution}>
           <ul class="rows acc-rows">
             {list.map((a) => {
               const full = `${a.name}${a.last4 ? ` •••• ${a.last4}` : ''}`;
@@ -96,16 +100,10 @@ function AccountsTab({ hidden }: { hidden: boolean }) {
                     {((a.held > 0 && !a.investment) || a.kind !== 'credit_card') && (
                       <div class="acc-options">
                         {a.held > 0 && !a.investment && (
-                          <label class="switch" data-tip="O dinheiro que o banco guarda fora do saldo (cofrinho) conta como saldo livre além de investimento. Desligue se o resgate não for imediato.">
-                            <input type="checkbox" aria-label={`Cofrinho de ${institution} ${a.name} conta como saldo livre`} checked={a.heldFree} onChange={(e) => void markHeldFree(a.id, (e.currentTarget as HTMLInputElement).checked, full)} />
-                            <span>Cofrinho livre</span>
-                          </label>
+                          <Switch label="Cofrinho livre" ariaLabel={`Cofrinho de ${institution} ${a.name} conta como saldo livre`} title="O dinheiro que o banco guarda fora do saldo (cofrinho) conta como saldo livre além de investimento. Desligue se o resgate não for imediato." checked={a.heldFree} onChange={(next) => void markHeldFree(a.id, next, full)} />
                         )}
                         {a.kind !== 'credit_card' && (
-                          <label class="switch" data-tip="Transferências de e para uma conta de investimento contam como aporte e resgate.">
-                            <input type="checkbox" aria-label={`Conta de investimento ${institution} ${a.name}`} checked={a.investment} onChange={(e) => void markInvestment(a.id, (e.currentTarget as HTMLInputElement).checked, full)} />
-                            <span>Investimento</span>
-                          </label>
+                          <Switch label="Investimento" ariaLabel={`Conta de investimento ${institution} ${a.name}`} title="Transferências de e para uma conta de investimento contam como aporte e resgate." checked={a.investment} onChange={(next) => void markInvestment(a.id, next, full)} />
                         )}
                       </div>
                     )}
@@ -124,7 +122,7 @@ function AccountsTab({ hidden }: { hidden: boolean }) {
               );
             })}
           </ul>
-        </section>
+        </Panel>
       ))}
       </div>
     </>
@@ -143,9 +141,11 @@ function GroupCard({ group, items, hidden, dnd, run, row }: { group: string; ite
   const label = group === '' ? 'Sem grupo' : group;
   const { spent, earned } = groupTotals(items);
   return (
-    <section class={dnd.over === group ? 'panel cat-group drop-over' : 'panel cat-group'} {...dnd.drop(group)}>
-      <div class="panel-head">
-        {renaming === null ? <h2 class="clip">{label}</h2> : (
+    <Panel
+      class={dnd.over === group ? 'cat-group drop-over' : 'cat-group'}
+      {...dnd.drop(group)}
+      head={
+        renaming === null ? <h2 class="clip">{label}</h2> : (
           <form
             class="recat"
             onSubmit={(e) => {
@@ -164,7 +164,9 @@ function GroupCard({ group, items, hidden, dnd, run, row }: { group: string; ite
               <XIcon />
             </IconButton>
           </form>
-        )}
+        )
+      }
+      actions={
         <span class="icon-row">
           <span class="cat-total muted" data-tip="Gasto líquido do grupo: o que saiu menos o que entrou nas categorias que gastaram mais do que receberam.">{brl(spent, hidden)}</span>
           {earned > 0 && <span class="cat-total good-text" data-tip="Entrou mais do que saiu nestas categorias, como a renda.">{signedBrl(earned, hidden)}</span>}
@@ -173,15 +175,16 @@ function GroupCard({ group, items, hidden, dnd, run, row }: { group: string; ite
               <IconButton label="Renomear grupo" onClick={() => setRenaming(group)}>
                 <PencilIcon />
               </IconButton>
-              <IconButton label="Desfazer grupo" onClick={() => window.confirm(`Desfazer o grupo "${group}"? As categorias dele ficam sem grupo. Se o grupo tiver orçamento, ele também será removido, em todos os meses.`) && void run(() => api.deleteGroup(group))}>
+              <IconButton label="Excluir grupo" onClick={() => void askConfirm({ message: `Excluir o grupo “${group}”? As categorias dele ficam sem grupo e o orçamento do grupo sai de todos os meses.`, action: 'Excluir', danger: true }).then((ok) => { if (ok) void run(() => api.deleteGroup(group)); })}>
                 <TrashIcon />
               </IconButton>
             </>
           )}
         </span>
-      </div>
+      }
+    >
       {items.length === 0 ? <div class="muted cat-empty">Arraste categorias para cá.</div> : <ul class="rows cat-list">{items.map(row)}</ul>}
-    </section>
+    </Panel>
   );
 }
 
@@ -254,7 +257,7 @@ function CategoriesTab({ hidden }: { hidden: boolean }) {
               Renomear ou mover
             </button>
             {c.custom && (
-              <button type="button" role="menuitem" class="menu-item" onClick={() => { close(); window.confirm(`Excluir a categoria "${c.name}"? As transações dela voltam para a categoria que a fonte informa.`) && void run(() => api.deleteCategory(c.name)); }}>
+              <button type="button" role="menuitem" class="menu-item" onClick={() => { close(); void askConfirm({ message: `Excluir a categoria “${c.name}”? As transações dela voltam para a categoria que a fonte informa.`, action: 'Excluir', danger: true }).then((ok) => { if (ok) void run(() => api.deleteCategory(c.name)); }); }}>
                 Excluir categoria
               </button>
             )}
@@ -265,10 +268,10 @@ function CategoriesTab({ hidden }: { hidden: boolean }) {
         <div class="cat-edit">
           <form
             class="recat"
-            onSubmit={(e) => {
+            onSubmit={async (e) => {
               e.preventDefault();
               const target = newName.trim();
-              if (data.items.some((x) => x.name === target) && !window.confirm(`Juntar "${c.name}" em "${target}"? As transações passam para "${target}" e isso não tem como desfazer.`)) return;
+              if (data.items.some((x) => x.name === target) && !(await askConfirm({ message: `Juntar “${c.name}” em “${target}”? As transações passam para “${target}” e isso não tem volta.`, action: 'Juntar', danger: true }))) return;
               void run(async () => {
                 await api.renameCategory(c.name, newName);
                 setEditing(null);
@@ -276,9 +279,9 @@ function CategoriesTab({ hidden }: { hidden: boolean }) {
             }}
           >
             <input list="category-names" aria-label={`Novo nome de ${c.name}`} value={newName} maxLength={60} onInput={(e) => setNewName((e.currentTarget as HTMLInputElement).value)} />
-            <button class="primary small" disabled={newName.trim() === '' || newName.trim() === c.name}>
+            <Button type="submit" variant="primary" size="sm" disabled={newName.trim() === '' || newName.trim() === c.name}>
               {data.items.some((x) => x.name === newName.trim()) ? 'Juntar' : 'Renomear'}
-            </button>
+            </Button>
           </form>
           <Select
             ariaLabel={`Grupo de ${c.name}`}
@@ -307,19 +310,15 @@ function CategoriesTab({ hidden }: { hidden: boolean }) {
           }}
         >
           <input placeholder="Nova categoria" value={name} maxLength={60} onInput={(e) => setName((e.currentTarget as HTMLInputElement).value)} />
-          <button class="primary small" disabled={name.trim() === ''}>
+          <Button type="submit" variant="primary" size="sm" disabled={name.trim() === ''}>
             Criar
-          </button>
+          </Button>
         </form>
         <Info label="Como a categoria é definida" tip={'A categoria de uma transação vem, nesta ordem, de: sua escolha na transação, uma regra (aba Regras), o que a fonte diz (traduzido para as categorias abaixo) e a IA.\nOs grupos só servem para somar nos gráficos e no orçamento.\nArraste uma categoria para outro grupo para movê-la.\nOs valores são o gasto líquido (o que saiu menos o que entrou). Em verde, com +, ficam as categorias que receberam mais do que gastaram, como a renda; o total de cada grupo mostra o gasto e, à parte, o que entrou.'} />
       </div>
       {message && <div class="error">{message}</div>}
       {orphans.length > 0 && (
-        <section class="panel">
-          <div class="panel-head">
-            <h2>Sem equivalente ({orphans.length})</h2>
-            <Info label="Sobre os nomes sem equivalente" tip={'Nomes que o banco ou o Meu Pluggy mandou e que não são uma categoria nossa nem sua.\nEscolha para onde cada um vai: o app cria uma regra "categoria da fonte é X" e todas as transações com esse nome mudam de uma vez.'} />
-          </div>
+        <Panel title={`Sem equivalente (${orphans.length})`} actions={<Info label="Sobre os nomes sem equivalente" tip={'Nomes que o banco ou o Meu Pluggy mandou e que não são uma categoria nossa nem sua.\nEscolha para onde cada um vai: o app cria uma regra "categoria da fonte é X" e todas as transações com esse nome mudam de uma vez.'} />}>
           <ul class="mini-grid wide">
             {orphans.map((c) => (
               <li key={c.name}>
@@ -338,14 +337,14 @@ function CategoriesTab({ hidden }: { hidden: boolean }) {
               </li>
             ))}
           </ul>
-        </section>
+        </Panel>
       )}
       <div class="cat-groups masonry">
         {order.map((g) => (
           <GroupCard key={g} group={g} items={sorted(byGroup.get(g)!)} hidden={hidden} dnd={dnd} run={run} row={row} />
         ))}
         <GroupCard group="" items={sorted(byGroup.get('')!)} hidden={hidden} dnd={dnd} run={run} row={row} />
-        <section class={dnd.over === '@new' ? 'panel cat-group cat-new drop-over' : 'panel cat-group cat-new'} {...dnd.drop('@new')}>
+        <Panel class={dnd.over === '@new' ? 'cat-group cat-new drop-over' : 'cat-group cat-new'} {...dnd.drop('@new')}>
           {grouping === null ? (
             <div class="muted cat-empty">Solte uma categoria aqui para criar um grupo novo.</div>
           ) : (
@@ -360,15 +359,15 @@ function CategoriesTab({ hidden }: { hidden: boolean }) {
               }}
             >
               <input aria-label={`Nome do grupo para ${grouping}`} placeholder={`Nome do grupo de ${grouping}`} value={groupName} maxLength={60} onInput={(e) => setGroupName((e.currentTarget as HTMLInputElement).value)} />
-              <button class="primary small" disabled={groupName.trim() === ''}>
+              <Button type="submit" variant="primary" size="sm" disabled={groupName.trim() === ''}>
                 Criar
-              </button>
+              </Button>
               <IconButton label="Cancelar" onClick={() => setGrouping(null)}>
                 <XIcon />
               </IconButton>
             </form>
           )}
-        </section>
+        </Panel>
       </div>
       <datalist id="category-names">
         {data.items.map((x) => (
@@ -376,7 +375,7 @@ function CategoriesTab({ hidden }: { hidden: boolean }) {
         ))}
       </datalist>
       {data.aliases.length > 0 && (
-        <section class="panel">
+        <Panel>
           <details class="alias-details">
             <summary>
               <h2>Renomeadas ({data.aliases.length})</h2>
@@ -394,7 +393,7 @@ function CategoriesTab({ hidden }: { hidden: boolean }) {
               ))}
             </ul>
           </details>
-        </section>
+        </Panel>
       )}
     </>
   );
@@ -427,21 +426,21 @@ function SecurityTab({ now }: { now: Date }) {
   const here = data.devices.find((d) => d.current);
   return (
     <>
-      {!full && <div class="note">Você entrou por um aparelho confiável. Para criar ou remover passkeys e aparelhos, saia e entre de novo com a senha e o código ou com uma passkey.</div>}
-      <div class="data-grid">
-      <section class="panel">
-        <div class="panel-head">
-          <h2>Passkeys</h2>
-          <Info label="Sobre as passkeys" tip={'Entrar com a biometria do aparelho (Touch ID, impressão digital do celular, Windows Hello) ou PIN, sem digitar senha.\nFicam no gerenciador do navegador ou do sistema (iCloud, Google), então uma passkey criada no Mac pode valer no Chrome do celular logado na mesma conta.\nRemover aqui apaga só o registro do servidor. Apague também a passkey no gerenciador do aparelho, se quiser.'} />
+      {!full && (
+        <div class="note">
+          Você entrou por um aparelho confiável. <Info label="Como liberar as mudanças" tip="Para criar ou excluir passkeys e aparelhos, saia e entre de novo com a senha e o código ou com uma passkey." />
         </div>
+      )}
+      <div class="data-grid">
+      <Panel title="Passkeys" actions={<Info label="Sobre as passkeys" tip={'Entrar com a biometria do aparelho (Touch ID, impressão digital do celular, Windows Hello) ou PIN, sem digitar senha.\nFicam no gerenciador do navegador ou do sistema (iCloud, Google), então uma passkey criada no Mac pode valer no Chrome do celular logado na mesma conta.\nExcluir aqui tira só o registro do servidor. Exclua também a passkey no gerenciador do aparelho, se quiser.'} />}>
         {!data.passkeysAvailable || !passkeysSupported() ? (
           <div class="note">{data.passkeysAvailable ? 'Este navegador não oferece passkeys.' : 'Passkeys ainda não foram ligadas no servidor (falta PUBLIC_ORIGIN com https).'}</div>
         ) : (
           <div class="recat">
             <input value={name} maxLength={40} onInput={(e) => setName((e.currentTarget as HTMLInputElement).value)} aria-label="Nome do aparelho" />
-            <button class="primary" disabled={!full} onClick={() => void addPasskey()}>
+            <Button variant="primary" disabled={!full} onClick={() => void addPasskey()}>
               Criar passkey neste aparelho
-            </button>
+            </Button>
           </div>
         )}
         <ul class="rows tall">
@@ -452,23 +451,19 @@ function SecurityTab({ now }: { now: Date }) {
                 <div>{p.name}</div>
                 <div class="muted">criada {ago(p.createdAt, now)} · {p.lastUsedAt ? `usada ${ago(p.lastUsedAt, now)}` : 'nunca usada'}</div>
               </div>
-              <IconButton label="Remover passkey" disabled={!full} onClick={() => void run(() => api.deletePasskey(p.id))}>
+              <IconButton label="Excluir passkey" disabled={!full} onClick={() => void askConfirm({ message: `Excluir a passkey “${p.name}”? Ela deixa de entrar no app.`, action: 'Excluir', danger: true }).then((ok) => { if (ok) void run(() => api.deletePasskey(p.id)); })}>
                 <TrashIcon />
               </IconButton>
             </li>
           ))}
         </ul>
-      </section>
-      <section class="panel">
-        <div class="panel-head">
-          <h2>Aparelhos confiáveis</h2>
-          <Info label="Sobre os aparelhos confiáveis" tip={'Um aparelho confiável fica conectado por até 30 dias sem uso (e no máximo 90 dias desde que foi marcado), sem pedir senha de novo.\nMarque só aparelhos seus. "Sair" tira o aparelho da lista.'} />
-        </div>
+      </Panel>
+      <Panel title="Aparelhos confiáveis" actions={<Info label="Sobre os aparelhos confiáveis" tip={'Um aparelho confiável fica conectado por até 30 dias sem uso (e no máximo 90 dias desde que foi marcado), sem pedir senha de novo.\nMarque só aparelhos seus. "Sair" tira o aparelho da lista.'} />}>
         {!here && (
           <div class="recat">
-            <button class="icon" disabled={!full} onClick={() => void run(() => api.trustDevice(guessDeviceName()), 'Este aparelho agora é confiável.')}>
+            <Button disabled={!full} onClick={() => void run(() => api.trustDevice(guessDeviceName()), 'Este aparelho agora é confiável.')}>
               Confiar neste aparelho ({guessDeviceName()})
-            </button>
+            </Button>
           </div>
         )}
         <ul class="rows tall">
@@ -477,17 +472,17 @@ function SecurityTab({ now }: { now: Date }) {
             <li key={d.id}>
               <div class="grow">
                 <div>
-                  {d.name} {d.current && <span class="badge info">este aparelho</span>}
+                  {d.name} {d.current && <Badge tone="info">este aparelho</Badge>}
                 </div>
                 <div class="muted">usado {ago(d.lastUsedAt, now)} · vale até {d.expiresAt.slice(0, 10).split('-').reverse().join('/')}</div>
               </div>
-              <IconButton label="Esquecer este aparelho" disabled={!full} onClick={() => void run(() => api.forgetDevice(d.id))}>
+              <IconButton label="Remover este aparelho" disabled={!full} onClick={() => void askConfirm({ message: `Remover “${d.name}” dos aparelhos confiáveis? Nele, o app volta a pedir a senha.`, action: 'Remover', danger: true }).then((ok) => { if (ok) void run(() => api.forgetDevice(d.id)); })}>
                 <TrashIcon />
               </IconButton>
             </li>
           ))}
         </ul>
-      </section>
+      </Panel>
       </div>
       {message && <div class="note" role="status">{message}</div>}
     </>
@@ -527,23 +522,11 @@ function DecisionsPanel() {
       setMessage(e instanceof Error ? e.message : 'Não foi possível concluir.');
     }
   };
-  const reset = (statuses: string[] | 'all', what: string) => {
-    if (!window.confirm(`${what}\n\nA IA volta a perguntar sobre essas descrições na próxima rodada. Continuar?`)) return;
-    void run(() => api.resetDecisions(statuses).then((r) => setMessage(`${r.reset} decisões esquecidas.`)));
-  };
+  const reset = (statuses: string[] | 'all', message: string) =>
+    void askConfirm({ message, action: 'Esquecer', danger: true }).then((ok) => { if (ok) void run(() => api.resetDecisions(statuses).then((r) => setMessage(`${r.reset} decisões esquecidas.`))); });
   return (
-    <section class="panel">
-      <div class="panel-head">
-        <h2>Decisões anteriores</h2>
-        <Info label="Sobre as decisões" tip="O que a IA aplicou sozinha e o que você aceitou ou recusou. Dá para mudar de ideia em cada uma ou limpar em massa." />
-      </div>
-      <div class="tabs">
-        {DECISION_ORDER.map((s) => (
-          <button key={s} class={status === s ? 'tab on' : 'tab'} onClick={() => setChosen(s)}>
-            {DECISION_LABEL[s]} {data ? `(${data.counts[s]})` : ''}
-          </button>
-        ))}
-      </div>
+    <Panel title="Decisões anteriores" actions={<Info label="Sobre as decisões" tip="O que a IA aplicou sozinha e o que você aceitou ou recusou. Dá para mudar de ideia em cada uma ou limpar em massa. O que for esquecido volta a ser perguntado na próxima rodada." />}>
+      <Tabs value={status} onChange={setChosen} items={DECISION_ORDER.map((s) => ({ id: s as string, label: `${DECISION_LABEL[s]}${data ? ` (${data.counts[s]})` : ''}` }))} />
       <input class="search" placeholder="Buscar por descrição ou categoria" value={text} onInput={(e) => setText((e.currentTarget as HTMLInputElement).value)} />
       {!data || loading ? (
         <Loading error={error} />
@@ -603,15 +586,15 @@ function DecisionsPanel() {
         <Button variant="danger" size="sm" onClick={() => reset(['applied', 'skipped', 'suggested'], 'Esquecer tudo o que a IA aplicou, sugeriu ou deixou sem palpite?')}>
           Esquecer o que a IA decidiu
         </Button>
-        <Button variant="danger" size="sm" onClick={() => reset(['accepted', 'rejected'], 'Esquecer as suas respostas? As regras criadas ao aceitar sugestões também são apagadas.')}>
+        <Button variant="danger" size="sm" onClick={() => reset(['accepted', 'rejected'], 'Esquecer as suas respostas e excluir as regras criadas ao aceitar sugestões?')}>
           Esquecer minhas respostas
         </Button>
-        <Button variant="danger" size="sm" onClick={() => reset('all', 'Apagar todas as decisões da IA e as regras criadas ao aceitar sugestões?')}>
+        <Button variant="danger" size="sm" onClick={() => reset('all', 'Esquecer todas as decisões da IA e excluir as regras criadas ao aceitar sugestões?')}>
           Resetar tudo
         </Button>
       </div>
       {message && <div class="note" role="status">{message}</div>}
-    </section>
+    </Panel>
   );
 }
 
@@ -633,8 +616,14 @@ function AiTab({ now }: { now: Date }) {
     }
   };
   const { job } = data;
+  // A change in bulk by the AI waits for a confirmation above 20 items.
+  const acceptAll = async () => {
+    const many = data.suggestions.filter((s) => s.confidence === 'medium').length;
+    if (many > 20 && !(await askConfirm({ message: `Aceitar as ${count(many)} sugestões de confiança média da IA?`, action: 'Aplicar' }))) return;
+    await run(() => api.acceptAllAi());
+  };
   const runAi = async (scope: 'pending' | 'all') => {
-    if (scope === 'all' && !confirm('Esquecer as respostas da IA (aplicadas, sugeridas e fracas) e perguntar tudo de novo? Isso gasta do orçamento do mês. O que você aceitou ou rejeitou fica.')) return;
+    if (scope === 'all' && !(await askConfirm({ message: 'Esquecer as respostas da IA e perguntar tudo de novo, gastando do orçamento do mês? O que você aceitou ou rejeitou fica.', action: 'Reanalisar', danger: true }))) return;
     setBusy(true);
     setRunning('A IA está trabalhando…');
     try {
@@ -649,14 +638,15 @@ function AiTab({ now }: { now: Date }) {
   };
   return (
     <>
-      <section class="panel">
-        <div class="panel-head">
-          <h2>Categorização automática</h2>
+      <Panel
+        title="Categorização automática"
+        actions={
           <Info
             label="O que o modelo recebe"
             tip={'O modelo recebe o texto da descrição, o sentido (entrou ou saiu), o banco e o tipo da conta, os rótulos da fonte, o código do estabelecimento (MCC), quantas vezes e em quantos meses o texto aparece, uma faixa de valor (nunca o valor), a parcela e a forma (Pix, TED, boleto).\nTambém recebe como você categorizou textos parecidos (até 40) e as respostas que você rejeitou (até 15).\nCategorias que você escolher ou regras que você criar sempre valem mais que a IA, e sugestões de confiança média ou baixa só valem depois que você aceita.'}
           />
-        </div>
+        }
+      >
         <div class="tile-grid">
           <div class="tile">
             <span class="muted">Situação</span>
@@ -697,29 +687,28 @@ function AiTab({ now }: { now: Date }) {
             <Button variant="primary" size="sm" disabled={busy} onClick={() => void runAi('pending')}>
               Rodar agora
             </Button>
-            <Button size="sm" disabled={busy} onClick={() => void runAi('all')} title="Esquece as respostas da IA e pergunta tudo de novo. O que você aceitou ou rejeitou fica.">
+            <Button size="sm" disabled={busy} onClick={() => void runAi('all')} data-tip="Esquece as respostas da IA e pergunta tudo de novo. O que você aceitou ou rejeitou fica.">
               Reanalisar tudo
             </Button>
           </span>
         </div>
-      </section>
+      </Panel>
       <AiOptionsCard onSaved={reload} />
       {data.suggestions.length === 0 ? (
         <>
-          <section class="panel slim">
-            <h2>Para você decidir (0)</h2>
+          <Panel class="slim" title="Para você decidir (0)">
             <span class="muted">Nenhuma sugestão esperando.</span>
             {message && <span class="error">{message}</span>}
-          </section>
+          </Panel>
           <DecisionsPanel />
         </>
       ) : (
       <div class="settings-pair even">
-      <section class="panel">
+      <Panel>
         <div class="row-head">
           <h2>Para você decidir ({count(data.suggestions.length)})</h2>
           {data.suggestions.some((s) => s.confidence === 'medium') && (
-            <Button variant="primary" size="sm" onClick={() => void run(() => api.acceptAllAi())}>
+            <Button variant="primary" size="sm" onClick={() => void acceptAll()}>
               Aceitar todas as de confiança média
             </Button>
           )}
@@ -751,7 +740,7 @@ function AiTab({ now }: { now: Date }) {
             ))}
         </ul>
         {message && <div class="error">{message}</div>}
-      </section>
+      </Panel>
       <DecisionsPanel />
       </div>
       )}
@@ -765,10 +754,10 @@ function ResetPanel() {
   const [message, setMessage] = useState<string | null>(null);
   const running = state.data?.running === true;
   const start = async (mode: 'soft' | 'hard') => {
-    const ok = window.confirm(
+    const ok = await askConfirm(
       mode === 'hard'
-        ? 'Recomeço completo: guarda uma cópia do banco, lê tudo de novo e apaga o que o Meu Pluggy não tem mais. Suas escolhas (categorias, regras, parcelas, faturas movidas) ficam. Continuar?'
-        : 'Releitura: lê tudo de novo e refaz as contas, as conferências e as decisões da IA. Se o Meu Pluggy devolver bem menos que o salvo, nada é apagado (parece leitura ruim). Continuar?',
+        ? { message: 'Recomeçar do zero apaga o que o Meu Pluggy não tem mais, depois de uma cópia do banco, e mantém as suas escolhas.', action: 'Recomeçar', danger: true }
+        : { message: 'Reler tudo refaz as contas, as conferências e as decisões da IA, e exclui o que a fonte não devolve mais.', action: 'Reler', danger: true },
     );
     if (!ok) return;
     setMessage(null);
@@ -781,24 +770,20 @@ function ResetPanel() {
   };
   if (state.data && !state.data.available) return null;
   return (
-    <section class="panel">
-      <div class="panel-head">
-        <h2>Reler tudo</h2>
-        <Info label="Sobre a releitura" tip={'Lê de novo todas as transações, contas e faturas desde o início dos dados e refaz a reconciliação, a conferência de duplicatas e a categorização.\nReler: a IA refaz o que decidiu sozinha e some o que a fonte não devolve mais, a não ser que sumisse mais da metade de uma vez (parece leitura ruim, e fica um aviso).\nRecomeço completo: depois de uma cópia do banco, some tudo o que a fonte não devolve, sem essa trava.\nSuas escolhas e regras ficam nos dois.'} />
-      </div>
+    <Panel title="Reler tudo" actions={<Info label="Sobre a releitura" tip={'Lê de novo todas as transações, contas e faturas desde o início dos dados e refaz a reconciliação, a conferência de duplicatas e a categorização.\nReler: a IA refaz o que decidiu sozinha e some o que a fonte não devolve mais, a não ser que sumisse mais da metade de uma vez (parece leitura ruim, e fica um aviso).\nRecomeço completo: depois de uma cópia do banco, some tudo o que a fonte não devolve, sem essa trava.\nSuas escolhas e regras ficam nos dois.'} />}>
       <div class="links">
-        <button class="icon small" disabled={running} data-tip="Lê tudo de novo e refaz a categorização" onClick={() => void start('soft')}>
+        <Button size="sm" disabled={running} data-tip="Lê tudo de novo e refaz a categorização" onClick={() => void start('soft')}>
           Reler
-        </button>
-        <button class="icon small" disabled={running} data-tip="Reler e remover o que a fonte não devolve, depois de uma cópia do banco" onClick={() => void start('hard')}>
+        </Button>
+        <Button size="sm" disabled={running} data-tip="Reler e remover o que a fonte não devolve, depois de uma cópia do banco" onClick={() => void start('hard')}>
           Recomeço completo
-        </button>
+        </Button>
       </div>
       {message && <div class="error">{message}</div>}
-      {running && <div class="note" role="status">{state.data?.mode === 'hard' ? 'Recomeço completo' : 'Releitura'}: {state.data?.step ?? 'trabalhando'}...</div>}
+      {running && <div class="note" role="status">{state.data?.mode === 'hard' ? 'Recomeço completo' : 'Releitura'}: {state.data?.step ?? 'trabalhando'}…</div>}
       {!running && state.data?.result === 'completed' && <div class="note">Concluído ({state.data.mode === 'hard' ? 'recomeço completo' : 'releitura'}): {state.data.summary}</div>}
       {!running && state.data?.result === 'failed' && <div class="error">Falhou: {state.data.error}{state.data.summary ? ` (antes disso: ${state.data.summary})` : ''}</div>}
-    </section>
+    </Panel>
   );
 }
 
@@ -825,9 +810,9 @@ function AuvpTagsPanel({ hidden, now }: { hidden: boolean; now: Date }) {
     run('plan', async () => {
       setPlan((await api.auvpTagsPlan()).plan);
     });
-  const apply = () => {
+  const apply = async () => {
     if (!plan || total === 0) return;
-    const ok = window.confirm(`Aplicar ${total} ${total === 1 ? 'tag' : 'tags'} no AUVP (${plan.tag} em transações sem tag, ${plan.retag} ${plan.retag === 1 ? 'troca' : 'trocas'})? As tags que você mesmo pôs não são mexidas. O app não desfaz isso no AUVP.`);
+    const ok = await askConfirm({ message: `Aplicar ${total} ${total === 1 ? 'tag' : 'tags'} no AUVP (${plan.tag} em transações sem tag, ${plan.retag} ${plan.retag === 1 ? 'troca' : 'trocas'})? O app não desfaz isso no AUVP.`, action: 'Aplicar' });
     if (!ok) return;
     void run('apply', async () => {
       await api.applyAuvpTags();
@@ -838,23 +823,20 @@ function AuvpTagsPanel({ hidden, now }: { hidden: boolean; now: Date }) {
   };
   const last = state.data.lastRun;
   return (
-    <section class="panel">
-      <div class="panel-head">
-        <h2>Tags no AUVP</h2>
-        <Info label="Sobre as tags" tip="O app escreve a categoria de cada transação como tag no AUVP, sem mexer em nenhuma tag que você mesmo pôs." />
-      </div>
+    <Panel title="Tags no AUVP" actions={<Info label="Sobre as tags" tip="O app escreve a categoria de cada transação como tag no AUVP, sem mexer em nenhuma tag que você mesmo pôs." />}>
       <div class="links">
-        <button class="icon small" disabled={busy !== null} onClick={() => void preview()}>
+        <Button size="sm" disabled={busy !== null} onClick={() => void preview()}>
           {busy === 'plan' ? 'Lendo o AUVP…' : 'Ver o que seria aplicado'}
-        </button>
-        <button class="primary small" disabled={busy !== null || !plan || total === 0} onClick={apply}>
+        </Button>
+        <Button variant="primary" size="sm" disabled={busy !== null || !plan || total === 0} onClick={() => void apply()}>
           {busy === 'apply' ? 'Aplicando…' : 'Aplicar agora'}
-        </button>
+        </Button>
       </div>
       {plan && (
         <>
           <div class="note" role="status">{planLine(plan)}</div>
           {plan.perTag.length > 0 && (
+            <ScrollX stickyFirst>
             <table class="table">
               <thead>
                 <tr>
@@ -871,6 +853,7 @@ function AuvpTagsPanel({ hidden, now }: { hidden: boolean; now: Date }) {
                 ))}
               </tbody>
             </table>
+            </ScrollX>
           )}
           {plan.sample.length > 0 && (
             <>
@@ -904,7 +887,7 @@ function AuvpTagsPanel({ hidden, now }: { hidden: boolean; now: Date }) {
       />
       {last && <div class={last.error || last.failedCount > 0 ? 'error' : 'note'}>{resultLine(last, now)}</div>}
       {message && <div class="error" role="alert">{message}</div>}
-    </section>
+    </Panel>
   );
 }
 
@@ -958,11 +941,7 @@ function DataTab({ hidden, now }: { hidden: boolean; now: Date }) {
   };
   return (
     <div class="contents">
-      <section class="panel">
-        <div class="panel-head">
-          <h2>Versão</h2>
-          <Info label="Como as versões chegam" tip={'Cada alteração que passa nos testes é publicada sozinha em segundos (aviso do GitHub); a cada 30 minutos o servidor também confere por conta própria.\nSe algo não chegar, o botão manda o servidor procurar uma versão nova agora.'} />
-        </div>
+      <Panel title="Versão" actions={<Info label="Como as versões chegam" tip={'Cada alteração que passa nos testes é publicada sozinha em segundos (aviso do GitHub); a cada 30 minutos o servidor também confere por conta própria.\nSe algo não chegar, o botão manda o servidor procurar uma versão nova agora.'} />}>
         {version.data ? (
           <>
             <div>
@@ -977,9 +956,9 @@ function DataTab({ hidden, now }: { hidden: boolean; now: Date }) {
             </div>
             {version.data.canDeploy && (
               <div class="links">
-                <button class="icon small" disabled={updating !== null && !updating.startsWith('Atualizado') && !updating.startsWith('Já está')} onClick={() => void checkForUpdate()}>
+                <Button size="sm" disabled={updating !== null && !updating.startsWith('Atualizado') && !updating.startsWith('Já está')} onClick={() => void checkForUpdate()}>
                   Procurar versão nova agora
-                </button>
+                </Button>
               </div>
             )}
             {updating && <div class="note" role="status">{updating}</div>}
@@ -987,20 +966,21 @@ function DataTab({ hidden, now }: { hidden: boolean; now: Date }) {
         ) : (
           <Loading error={version.error} />
         )}
-      </section>
+      </Panel>
       <ResetPanel />
       <AuvpTagsPanel hidden={hidden} now={now} />
       <BillImportPanel hidden={hidden} />
-      <section class="panel">
-        <div class="panel-head">
-          <h2>Backup e exportação</h2>
+      <Panel
+        title="Backup e exportação"
+        actions={
           <span class="icon-row">
             <a class="icon-btn sm" href={hrefFor('transactions')} aria-label="Exportar transações em CSV (abre Transações)" data-tip="Exportar transações em CSV (abre Transações)">
               <DownloadIcon />
             </a>
             <Info label="Sobre o backup" tip={'Baixa uma cópia de todo o banco (transações, regras, orçamentos, escolhas suas, login), cifrada com uma frase-senha que só você sabe (AES-256, chave derivada com scrypt).\nPara abrir: pare o app e rode GMF_BACKUP_PASSPHRASE=… npm run restore:backup -- arquivo.gmfbak novo.sqlite. O comando cria um arquivo novo e nunca sobrescreve o banco.\nO botão de seta abre Transações; lá, "Exportar CSV" baixa as transações do filtro da tela, num arquivo que abre no Excel com acentos (separador ; e vírgula decimal).'} />
           </span>
-        </div>
+        }
+      >
         <div class="pass-pair">
           <input class="search" type="password" autocomplete="new-password" aria-label="Frase-senha do backup" placeholder="Frase-senha (12 ou mais caracteres)" value={passphrase} onInput={(e) => setPassphrase((e.currentTarget as HTMLInputElement).value)} />
           <input class="search" type="password" autocomplete="new-password" aria-label="Repita a frase-senha" placeholder="Repita a frase-senha" value={again} onInput={(e) => setAgain((e.currentTarget as HTMLInputElement).value)} />
@@ -1014,7 +994,7 @@ function DataTab({ hidden, now }: { hidden: boolean; now: Date }) {
             </Button>
           </span>
         </div>
-      </section>
+      </Panel>
     </div>
   );
 }
@@ -1043,11 +1023,7 @@ function MenuOrderSection() {
     order.set(ids);
   });
   return (
-    <section class="panel">
-      <div class="panel-head">
-        <h2>Ordem do menu superior</h2>
-        <Info label="Sobre a ordem do menu" tip={'Arraste uma seção para mudar a ordem, ou use as setas (úteis no celular).\nVale para telas largas e só neste navegador.\nCom a barra cheia, as últimas ficam em "Mais".'} />
-      </div>
+    <Panel title="Ordem do menu superior" actions={<Info label="Sobre a ordem do menu" tip={'Arraste uma seção para mudar a ordem, ou use as setas (úteis no celular).\nVale para telas largas e só neste navegador.\nCom a barra cheia, as últimas ficam em "Mais".'} />}>
       <ol class="menu-order">
         {order.items.map(([id, label], index) => (
           <li key={id} class={dnd.over === id ? 'drop-over' : ''} {...dnd.drag(id)} {...dnd.drop(id)}>
@@ -1074,7 +1050,7 @@ function MenuOrderSection() {
           </Button>
         </div>
       )}
-    </section>
+    </Panel>
   );
 }
 
@@ -1097,15 +1073,31 @@ function AppearanceTab() {
     pick(next.id);
     setVersion((n) => n + 1);
   };
+  // A palette lives in this browser, so it can be put back: no confirmation, an undo notice.
+  const removeDraft = (gone: CustomPalette) => {
+    const wasAccent = accent;
+    deleteCustomPalette(gone.id);
+    setPalette(savedPalette());
+    setDraft(null);
+    setVersion((n) => n + 1);
+    offerUndo({
+      message: `Paleta “${gone.name}” excluída.`,
+      undo: () => {
+        saveCustomPalette(gone);
+        pick(gone.id);
+        if (wasAccent !== null) {
+          chooseAccent(wasAccent);
+          setAccent(wasAccent);
+        }
+        setVersion((n) => n + 1);
+      },
+    });
+  };
   const accentNow = accent ?? all.find((p) => p.id === palette)?.vars['--accent'] ?? '#c6f432';
   return (
     <>
       <div class="settings-pair">
-      <section class="panel">
-        <div class="panel-head">
-          <h2>Paleta de cores</h2>
-          <Info label="Sobre as cores" tip={'A escolha vale só neste navegador.\nO destaque troca só a cor de destaque da paleta escolhida.'} />
-        </div>
+      <Panel title="Paleta de cores" actions={<Info label="Sobre as cores" tip={'A escolha vale só neste navegador.\nO destaque troca só a cor de destaque da paleta escolhida.'} />}>
         <div class="palette-grid">
           {all.map((p) => (
             <button key={p.id} class="palette-card" aria-pressed={palette === p.id && accent === null} onClick={() => pick(p.id)}>
@@ -1138,34 +1130,30 @@ function AppearanceTab() {
             </Button>
           )}
         </div>
-      </section>
+      </Panel>
       <MenuOrderSection />
       </div>
       {draft && (
-        <section class="panel">
-          <h2>Minha paleta</h2>
-          <label class="field">
-            <span class="muted">Nome</span>
+        <Panel title="Minha paleta" actions={<Info label="Sobre as cores da paleta" tip="Os tons intermediários (cartão elevado, linhas, texto apagado) saem dessas sete cores." />}>
+          <Field label="Nome">
             <input value={draft.name} maxLength={30} onInput={(e) => edit({ ...draft, name: (e.currentTarget as HTMLInputElement).value || 'Minha paleta' })} />
-          </label>
+          </Field>
           <div class="palette-grid">
             {COLOR_LABELS.map(([key, label]) => (
-              <label key={key} class="field">
-                <span class="muted">{label}</span>
+              <Field key={key} label={label}>
                 <ColorPicker label={label} value={draft.colors[key]} onChange={(hex) => edit({ ...draft, colors: { ...draft.colors, [key]: hex } })} />
-              </label>
+              </Field>
             ))}
           </div>
-          <div class="muted">Os tons intermediários (cartão elevado, linhas, texto apagado) saem dessas sete cores.</div>
           <div class="actions">
             <Button variant="primary" size="sm" onClick={() => setDraft(null)}>
               Pronto
             </Button>
-            <Button variant="danger" size="sm" onClick={() => { deleteCustomPalette(draft.id); setPalette(savedPalette()); setDraft(null); setVersion((n) => n + 1); }}>
+            <Button variant="danger" size="sm" onClick={() => removeDraft(draft)}>
               Excluir esta paleta
             </Button>
           </div>
-        </section>
+        </Panel>
       )}
     </>
   );
@@ -1191,29 +1179,19 @@ export function SettingsPage({ route, hidden, now }: { route: Route; hidden: boo
   return (
     <div class="page-body">
       <h1 class="page-title">Ajustes</h1>
-      <div class="tabs">
-        <button class={tab === 'accounts' ? 'tab on' : 'tab'} onClick={() => patchParams({ tab: null })}>
-          Contas e cartões
-        </button>
-        <button class={tab === 'categories' ? 'tab on' : 'tab'} onClick={() => patchParams({ tab: 'categories' })}>
-          Categorias
-        </button>
-        <button class={tab === 'rules' ? 'tab on' : 'tab'} onClick={() => patchParams({ tab: 'rules' })}>
-          Regras
-        </button>
-        <button class={tab === 'ai' ? 'tab on' : 'tab'} onClick={() => patchParams({ tab: 'ai' })}>
-          IA
-        </button>
-        <button class={tab === 'data' ? 'tab on' : 'tab'} onClick={() => patchParams({ tab: 'data' })}>
-          Dados
-        </button>
-        <button class={tab === 'appearance' ? 'tab on' : 'tab'} onClick={() => patchParams({ tab: 'appearance' })}>
-          Aparência
-        </button>
-        <button class={tab === 'security' ? 'tab on' : 'tab'} onClick={() => patchParams({ tab: 'security' })}>
-          Segurança
-        </button>
-      </div>
+      <Tabs
+        value={tab}
+        onChange={(id) => patchParams({ tab: id === 'accounts' ? null : id })}
+        items={[
+          { id: 'accounts', label: 'Contas e cartões' },
+          { id: 'categories', label: 'Categorias' },
+          { id: 'rules', label: 'Regras' },
+          { id: 'ai', label: 'IA' },
+          { id: 'data', label: 'Dados' },
+          { id: 'appearance', label: 'Aparência' },
+          { id: 'security', label: 'Segurança' },
+        ]}
+      />
       {tab === 'categories' ? <CategoriesTab hidden={hidden} /> : tab === 'rules' ? <RulesTab hidden={hidden} /> : tab === 'data' ? <DataSections hidden={hidden} now={now} /> : tab === 'ai' ? <AiTab now={now} /> : tab === 'security' ? <SecurityTab now={now} /> : tab === 'appearance' ? <AppearanceTab /> : <AccountsTab hidden={hidden} />}
     </div>
   );

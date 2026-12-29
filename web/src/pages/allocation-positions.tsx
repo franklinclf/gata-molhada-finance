@@ -2,7 +2,8 @@ import { ResizeHandle, useChartHeight } from '../ResizeHandle.tsx';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { AllocationView, Plan, PositionAssignment } from '../api.ts';
 import { Info } from '../Info.tsx';
-import { brl } from '../format.ts';
+import { brl, percent } from '../format.ts';
+import { Button, Chip, Panel, Tabs } from '../ds.tsx';
 import { Select } from '../Select.tsx';
 import { ScrollX } from '../ui.tsx';
 import { Mark } from '../marks.tsx';
@@ -62,11 +63,11 @@ function PositionsMap({ groups, groupBy, hidden, onPick }: { groups: ClassGroup[
     if (d.kind === 'position' && d.position) {
       const a = d.position;
       const target = d.group.targetPct === null ? '' : `, classe com meta ${num(d.group.targetPct)}%`;
-      return `${a.name} · ${brl(a.value, hidden)} · ${num(d.pct)}% de ${d.subName ?? d.group.name}${target}${a.asset?.status === 'avoid' ? ' · não recomendado' : ''}`;
+      return `${a.name} · ${brl(a.value, hidden)} · ${percent(d.pct / 100)} de ${d.subName ?? d.group.name}${target}${a.asset?.status === 'avoid' ? ' · não recomendado' : ''}`;
     }
-    if (d.kind === 'sub') return `${d.subName} · ${brl(p.node.value, hidden)} · ${num(d.pct)}% de ${d.group.name}`;
+    if (d.kind === 'sub') return `${d.subName} · ${brl(p.node.value, hidden)} · ${percent(d.pct / 100)} de ${d.group.name}`;
     const g = d.group;
-    return `${g.name} · ${brl(g.value, hidden)} · ${num(g.pctOfTotal)}% do total${g.targetPct !== null && g.analysedPct !== null ? ` · hoje ${num(g.analysedPct)}%, meta ${num(g.targetPct)}%` : ''}`;
+    return `${g.name} · ${brl(g.value, hidden)} · ${percent(g.pctOfTotal / 100)} do total${g.targetPct !== null && g.analysedPct !== null ? ` · hoje ${percent(g.analysedPct / 100)}, meta ${num(g.targetPct)}%` : ''}`;
   };
   return (
     <div class="sizable">
@@ -81,7 +82,7 @@ function PositionsMap({ groups, groupBy, hidden, onPick }: { groups: ClassGroup[
           return (
             <button key={p.node.id} type="button" class={`pos-tile${a.asset?.status === 'avoid' ? ' avoid' : ''}`} style={style} data-tip={tip(p)} aria-label={tip(p)} onClick={() => onPick(a.key)}>
               {roomy && <span class="clip">{a.code ?? a.name}</span>}
-              {roomy && b.h > 54 && <span class="muted fine">{num(d.pct)}%{b.w > 120 ? (d.subName ? ' da divisão' : ' da classe') : ''}</span>}
+              {roomy && b.h > 54 && <span class="muted fine">{percent(d.pct / 100)}{b.w > 120 ? (d.subName ? ' da divisão' : ' da classe') : ''}</span>}
             </button>
           );
         }
@@ -92,7 +93,7 @@ function PositionsMap({ groups, groupBy, hidden, onPick }: { groups: ClassGroup[
             {b.w > 56 && (
               <span class="pos-group-title clip">
                 {p.node.label}
-                {b.w > 150 && <span class="muted"> {d.kind === 'class' ? `${num(d.group.pctOfTotal)}%${b.w > 230 && d.group.targetPct !== null ? ` · meta ${num(d.group.targetPct)}%` : ''}` : `${num(d.pct)}% da classe`}</span>}
+                {b.w > 150 && <span class="muted"> {d.kind === 'class' ? `${percent(d.group.pctOfTotal / 100)}${b.w > 230 && d.group.targetPct !== null ? ` · meta ${num(d.group.targetPct)}%` : ''}` : `${percent(d.pct / 100)} da classe`}</span>}
               </span>
             )}
           </div>
@@ -142,7 +143,7 @@ function PositionsTable({ groups, groupBy, hidden, view, config, onChoose, focus
             <span class="muted fine clip">{a.institution}</span>
           </span>
           <span class="bal-money">{brl(a.value, hidden)}</span>
-          <span class="bal-pct muted">{cls && cls.value > 0 ? `${num((a.value / cls.value) * 100)}%` : '—'}</span>
+          <span class="bal-pct muted">{cls && cls.value > 0 ? percent(a.value / cls.value) : '—'}</span>
           <span class="pos-status">
             {a.asset?.status === 'avoid' ? <Mark tone="bad" label="Não recomendada pelo consultor"><BanIcon /></Mark> : a.asset?.status === 'recommended' ? <Mark tone="good" label="Na carteira recomendada pelo consultor"><CheckIcon /></Mark> : loose ? <Mark tone="warn" label="Sem classe"><AlertIcon /></Mark> : null}
           </span>
@@ -200,12 +201,12 @@ function PositionsTable({ groups, groupBy, hidden, view, config, onChoose, focus
             <span class="clip">
               <strong>{g.name}</strong>
               <span class="muted fine pos-class-note">
-                {g.outside && g.id !== null ? <><span class="sep"> · </span>fora da análise</> : g.targetPct !== null && g.analysedPct !== null ? <><span class="sep"> · </span>hoje {num(g.analysedPct)}%, meta {num(g.targetPct)}%</> : g.id === null ? <><span class="sep"> · </span>escolha uma classe</> : null}
-                <span class="pos-share"> · {num(g.pctOfTotal)}% do total</span>
+                {g.outside && g.id !== null ? <><span class="sep"> · </span>fora da análise</> : g.targetPct !== null && g.analysedPct !== null ? <><span class="sep"> · </span>hoje {percent(g.analysedPct / 100)}, meta {num(g.targetPct)}%</> : g.id === null ? <><span class="sep"> · </span>escolha uma classe</> : null}
+                <span class="pos-share"> · {percent(g.pctOfTotal / 100)} do total</span>
               </span>
             </span>
             <strong class="bal-money">{brl(g.value, hidden)}</strong>
-            <span class="bal-pct muted" data-tip="Parte do total das posições">{num(g.pctOfTotal)}%</span>
+            <span class="bal-pct muted" data-tip="Parte do total das posições">{percent(g.pctOfTotal / 100)}</span>
             <span class="pos-gap" />
             <span class="pos-gap" />
           </div>
@@ -218,7 +219,7 @@ function PositionsTable({ groups, groupBy, hidden, view, config, onChoose, focus
                   <div class="pos-cols pos-sub-head muted">
                     <span class="clip">{s.name}{s.targetPct !== null && <span class="fine"> · meta {num(s.targetPct)}%</span>}</span>
                     <span class="bal-money">{brl(s.value, hidden)}</span>
-                    <span class="bal-pct">{num(s.pctOfClass)}%</span>
+                    <span class="bal-pct">{percent(s.pctOfClass / 100)}</span>
                     <span class="pos-gap" />
                     <span class="pos-gap" />
                   </div>
@@ -229,7 +230,7 @@ function PositionsTable({ groups, groupBy, hidden, view, config, onChoose, focus
           })}
         </section>
       ))}
-      {count > SHOWN && <button class="link" onClick={() => setAll(!all)}>{all ? 'Mostrar menos' : `Mostrar todas (${count})`}</button>}
+      {count > SHOWN && <Button variant="link" onClick={() => setAll(!all)}>{all ? 'Mostrar menos' : `Mostrar todas (${count})`}</Button>}
     </div>
   );
 }
@@ -260,22 +261,22 @@ export function PositionsPanel({ view, config, hidden, onSave }: { view: Allocat
   };
   const modes: Array<[Mode, string]> = [['table', 'Tabela'], ['map', 'Mapa']];
   return (
-    <div class="panel">
-      <div class="panel-head">
-        <h3>Posições</h3>
+    <Panel
+      level={3}
+      title="Posições"
+      actions={
         <Info label="Sobre as posições" tip={'Cada posição entra na classe que combina com o tipo dela (Automático). Abra a linha para escolher outra classe, ou "Fora da análise", quando a regra errar, e para escolher à mão o valor das divisões (setor, indexador, emissor), que também são preenchidas sozinhas quando dá.\nO selo verde marca o ativo da carteira recomendada pelo consultor, e o vermelho, o que ele não recomenda.\nNo mapa, a área é o valor: caixas grandes são as classes, e dentro delas ficam os valores da divisão escolhida e as posições. O percentual de cada posição é a parte da classe. A borda âmbar marca a classe acima da meta, a azul abaixo. Clique numa posição para abri-la na tabela.'} />
-      </div>
-      {view.unassigned.count > 0 && <div class="note">{view.unassigned.count} {view.unassigned.count === 1 ? 'posição está' : 'posições estão'} sem classe ({brl(view.unassigned.value, hidden)}) e fora da análise. Escolha uma classe para elas.</div>}
+      }
+    >
+      {view.unassigned.count > 0 && <div class="note">{view.unassigned.count} {view.unassigned.count === 1 ? 'posição está' : 'posições estão'} sem classe ({brl(view.unassigned.value, hidden)}) e fora da análise.</div>}
       <ScrollX row>
-        <span class="chips" role="tablist" aria-label="Forma de ver as posições">
-          {modes.map(([key, label]) => <button key={key} class={mode === key ? 'chip on' : 'chip'} role="tab" aria-selected={mode === key} aria-pressed={mode === key} onClick={() => { if (key === 'map') setFocus(null); setMode(key); }}>{label}</button>)}
-        </span>
+        <Tabs kind="chips" label="Forma de ver as posições" value={mode} onChange={(key) => { if (key === 'map') setFocus(null); setMode(key); }} items={modes.map(([id, label]) => ({ id, label }))} />
         {dimensions.length > 0 && (
           <>
             <span class="pos-sep" aria-hidden="true" />
             <span class="muted fine">Agrupar por</span>
-            <button class={groupBy === null ? 'chip on' : 'chip'} aria-pressed={groupBy === null} onClick={() => setGroupBy(null)}>Classe</button>
-            {dimensions.map((name) => <button key={name} class={groupBy === name ? 'chip on' : 'chip'} aria-pressed={groupBy === name} onClick={() => setGroupBy(groupBy === name ? null : name)}>{name}</button>)}
+            <Chip on={groupBy === null} onClick={() => setGroupBy(null)}>Classe</Chip>
+            {dimensions.map((name) => <Chip key={name} on={groupBy === name} onClick={() => setGroupBy(groupBy === name ? null : name)}>{name}</Chip>)}
           </>
         )}
       </ScrollX>
@@ -284,6 +285,6 @@ export function PositionsPanel({ view, config, hidden, onSave }: { view: Allocat
       ) : (
         <PositionsTable groups={groups} groupBy={groupBy} hidden={hidden} view={view} config={config} onChoose={choose} focus={focus} />
       )}
-    </div>
+    </Panel>
   );
 }

@@ -2,6 +2,7 @@ import { useState } from 'preact/hooks';
 import { Checkbox } from './Checkbox.tsx';
 import { accountOn, buildTree, nodeState, startsOpen, toggleAccount, toggleInstitution, type TreeNode } from './inst-tree.ts';
 import { count } from './format.ts';
+import { ChevronDownIcon, ChevronRightIcon } from './icons.tsx';
 import { accountName } from './names.ts';
 
 interface AccountFacet {
@@ -29,7 +30,7 @@ export function InstitutionTree({ institutions, accounts, selectedInstitutions, 
           <li key={node.institution}>
             <div class="tree-row">
               <button type="button" class="tree-toggle" aria-expanded={open} aria-label={`${open ? 'Recolher' : 'Expandir'} ${node.institution || 'Sem instituição'}`} onClick={() => setFolded({ ...folded, [node.institution]: !open })}>
-                {open ? '▾' : '▸'}
+                {open ? <ChevronDownIcon /> : <ChevronRightIcon />}
               </button>
               <label class="option grow">
                 <Checkbox state={state} label={node.institution || 'Sem instituição'} onChange={() => onChange(toggleInstitution(node, selectedInstitutions, selectedAccounts))} />

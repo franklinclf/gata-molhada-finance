@@ -5,6 +5,7 @@ import { NOT_SPENDING } from './category-options.ts';
 import { sourceLabel, theSource } from './names.ts';
 import { hrefFor } from './router.ts';
 import { Checkbox } from './Checkbox.tsx';
+import { Badge, Button } from './ds.tsx';
 import { HOLD_MS, movedTooFar } from './row-selection.ts';
 import { moreToRight, scrolledFromLeft } from './scroll-x.ts';
 
@@ -13,9 +14,9 @@ export function Loading({ error }: { error?: string | null }) {
 }
 
 /** An on/off switch with its label. A button, so Space and Enter work; the state is announced through aria-checked. */
-export function Switch({ label, checked, onChange, title }: { label: string; checked: boolean; onChange: (next: boolean) => void; title?: string }) {
+export function Switch({ label, checked, onChange, title, ariaLabel, class: cls }: { label: string; checked: boolean; onChange: (next: boolean) => void; /** Tooltip (data-tip). */ title?: string; /** Name for a screen reader when the label alone does not say which item it is. */ ariaLabel?: string; class?: string }) {
   return (
-    <button type="button" role="switch" aria-checked={checked} class="switch-btn" title={title} onClick={() => onChange(!checked)}>
+    <button type="button" role="switch" aria-checked={checked} aria-label={ariaLabel} class={cls ? `switch-btn ${cls}` : 'switch-btn'} data-tip={title} onClick={() => onChange(!checked)}>
       <span class="switch-track" aria-hidden="true">
         <span class="switch-thumb" />
       </span>
@@ -120,9 +121,9 @@ export function CheckList({ options, selected, onChange, searchable = true, maxH
         ))}
       </div>
       {clearable && selected.length > 0 && (
-        <button class="link" onClick={() => onChange([])}>
+        <Button variant="link" onClick={() => onChange([])}>
           Limpar
-        </button>
+        </Button>
       )}
     </div>
   );
@@ -143,18 +144,26 @@ export function MultiSelect({ label, options, selected, onChange, searchable = t
   );
 }
 
-/** A filter section that can be folded away. It starts open; a "Limpar" in the header shows only while the section has a filter on. */
+/**
+ * A filter section that can be folded away. It starts folded, unless it has a filter on; a "Limpar" in the header shows only while it
+ * does.
+ */
 export function Section({ title, active, onClear, children }: { title: string; active?: number; onClear?: () => void; children: ComponentChildren }) {
   const count = active ?? 0;
+  const [open, setOpen] = useState(count > 0);
+  // A filter that arrives later (a link, another control) opens its section; clearing it leaves the section as it is.
+  useEffect(() => {
+    if (count > 0) setOpen(true);
+  }, [count > 0]);
   return (
-    <details class="fsection" open>
+    <details class="fsection" open={open} onToggle={(e) => setOpen((e.currentTarget as HTMLDetailsElement).open)}>
       <summary>
         <span>{title}</span>
-        {count > 0 && <span class="badge info">{count}</span>}
+        {count > 0 && <Badge tone="info">{count}</Badge>}
         {count > 0 && onClear && (
-          <button
-            type="button"
-            class="link fclear"
+          <Button
+            variant="link"
+            class="fclear"
             onClick={(e) => {
               // Inside the summary: without this the click would also fold the section.
               e.preventDefault();
@@ -163,7 +172,7 @@ export function Section({ title, active, onClear, children }: { title: string; a
             }}
           >
             Limpar
-          </button>
+          </Button>
         )}
       </summary>
       <div class="fbody">{children}</div>
@@ -184,7 +193,7 @@ export function StatusBadge({ status }: { status: string }) {
     unknown: ['Pagamento não conferido', 'muted'],
   };
   const [text, tone] = labels[status] ?? [status, 'muted'];
-  return <span class={`badge ${tone}`}>{text}</span>;
+  return <Badge tone={tone as 'info' | 'good' | 'warn' | 'bad' | 'muted'}>{text}</Badge>;
 }
 
 /** Short chip texts. The first two and `billed` have no control anymore: they stay for old links. */
@@ -269,7 +278,7 @@ export function TxRow({ t, hidden, onOpen, pick: wanted }: { t: { id: string; es
           {t.title ?? t.description}
         </div>
         {/* On a narrow screen the account moves to its own line, so the category is the part that keeps its room. */}
-        <div class="muted tx-meta" title={`${t.category ?? 'Sem categoria'} · ${t.account.institution}${t.account.last4 ? ` •••• ${t.account.last4}` : ''}`}>
+        <div class="muted tx-meta" data-tip={`${t.category ?? 'Sem categoria'} · ${t.account.institution}${t.account.last4 ? ` •••• ${t.account.last4}` : ''}`}>
           <span class="tx-day">{dayMonth(localDay(t.occurredAt))}</span>
           <span class="tx-acct">
             {t.account.institution}
@@ -282,16 +291,16 @@ export function TxRow({ t, hidden, onOpen, pick: wanted }: { t: { id: string; es
           </span>
           {/* The badges sit in the meta line, not beside the text, so the title and the category keep the whole width of the row. */}
           <span class="tx-badges">
-            {t.foreign && <span class="badge info" data-tip={hidden ? 'Compra em outra moeda' : `Compra em ${foreignMoney(t.foreign.amount, t.foreign.currency)}, cobrada em reais pelo cartão`}>{t.foreign.currency}</span>}
+            {t.foreign && <Badge tone="info" tip={hidden ? 'Compra em outra moeda' : `Compra em ${foreignMoney(t.foreign.amount, t.foreign.currency)}, cobrada em reais pelo cartão`}>{t.foreign.currency}</Badge>}
             {/* With one live source, "only one source has it" says nothing, so only a retired source's leftovers are marked. */}
-            {t.state === 'single_source' && t.sourceIds && t.sourceIds.length === 1 && t.sourceIds[0] !== 'pluggy' && <span class="badge muted" data-tip={`Só ${theSource(t.sourceIds[0]!)} tem esta transação`}>só {sourceLabel(t.sourceIds[0]!)}</span>}
+            {t.state === 'single_source' && t.sourceIds && t.sourceIds.length === 1 && t.sourceIds[0] !== 'pluggy' && <Badge tip={`Só ${theSource(t.sourceIds[0]!)} tem esta transação`}>só {sourceLabel(t.sourceIds[0]!)}</Badge>}
             {t.reversal?.side === 'charge' && (
-              <span class="badge good" data-tip={hidden ? 'Estornado' : `${t.reversal.partial ? 'Estorno parcial' : 'Estornado'} em ${dayMonth(t.reversal.otherDay)}: ${brl(t.reversal.amount)} de volta`}>
+              <Badge tone="good" tip={hidden ? 'Estornado' : `${t.reversal.partial ? 'Estorno parcial' : 'Estornado'} em ${dayMonth(t.reversal.otherDay)}: ${brl(t.reversal.amount)} de volta`}>
                 {t.reversal.partial ? 'estorno parcial' : 'estornado'}
-              </span>
+              </Badge>
             )}
-            {t.reversal?.side === 'refund' && <span class="badge good" data-tip={`Devolve a compra de ${dayMonth(t.reversal.otherDay)}`}>estorno</span>}
-            {t.estimated && <span class="badge info" data-tip="parcela de um parcelamento que o banco cobra na fatura, mas não listou">estimada</span>}
+            {t.reversal?.side === 'refund' && <Badge tone="good" tip={`Devolve a compra de ${dayMonth(t.reversal.otherDay)}`}>estorno</Badge>}
+            {t.estimated && <Badge tone="info" tip="Parcela que o banco cobra na fatura, mas não listou">estimada</Badge>}
           </span>
         </div>
       </div>

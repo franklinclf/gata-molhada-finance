@@ -72,7 +72,7 @@ const ROUTES: Array<[string, string, number]> = [
   ['contas', 'accounts', 1200],
   ['contas-emprestimo', `accounts?__clickText=${encodeURIComponent('+ Novo empréstimo')}`, 1500],
   ['fluxo', 'accounts?view=cashflow', 1500],
-  ['transacoes-arvore-aberta', `transactions?__click=${encodeURIComponent('.filter-panel .tree-toggle')}`, 1500],
+  ['transacoes-arvore-aberta', `transactions?__clicks=${encodeURIComponent('.filter-side .fsection:nth-child(2) > summary|.filter-side .tree-toggle')}`, 1500],
   ['transacoes-por-dia', `transactions?__click=${encodeURIComponent('button[aria-label="Agrupar por dia"]')}`, 1500],
   ['transacoes-selecao', `transactions?__click=${encodeURIComponent('button[aria-label="Selecionar"]')}`, 1300],
   ['transacoes-periodo', `transactions?__click=${encodeURIComponent('.pickers .pop:nth-child(1) .pop-trigger')}`, 1300],
