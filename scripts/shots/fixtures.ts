@@ -172,10 +172,23 @@ export function buildFixtures(now = new Date(), variant: FixtureVariant = 'defau
     externalId, externalItemId: 'item-demo', institution: 'Corretora Exemplo', type, subtype, name, code: null, balance, amountOriginal, quantity: 1,
     purchaseDate: addDays(today, -120), dueDate: null, referenceDate: today, status: 'ACTIVE', rateType: null, rate: null, ...over,
   });
+  // Three months of weekly readings with the portfolio growing, so the Carteira chart has a history to draw.
+  const book = (factor: number) => [
+    position('p1', 'Tesouro Selic 2029', 'FIXED_INCOME', 'TREASURY', Math.round(1052000 * factor), 1000000, { dueDate: addDays(today, 800) }),
+    position('p2', 'Tesouro IPCA+ 2035', 'FIXED_INCOME', 'TREASURY', Math.round(908000 * factor), 960000, { dueDate: addDays(today, 3000) }),
+    position('p3', 'CDB Banco Exemplo 2027', 'FIXED_INCOME', 'CDB', Math.round(500000 * factor), 480000, { dueDate: addDays(today, 330) }),
+    position('p4', 'FII Exemplo XPTO11', 'EQUITY', 'REAL_ESTATE_FUND', Math.round(387000 * factor), null, { code: 'XPTO11', quantity: 50 }),
+    position('p5', 'Ação Exemplo ABCD3', 'EQUITY', 'STOCK', Math.round(214000 * factor), null, { code: 'ABCD3', quantity: 100 }),
+  ];
+  for (let back = 98; back >= 7; back -= 7) {
+    store.replaceSourceInvestments('pluggy', ['item-demo'], book(0.8 + 0.19 * ((98 - back) / 98)).map((x) => ({ ...x, referenceDate: addDays(today, -back) })), at);
+    store.savePositionSnapshot(addDays(today, -back));
+  }
   // A reading from the day before, so the positions table has a change in price to show.
   store.replaceSourceInvestments('pluggy', ['item-demo'], [
     position('p4', 'FII Exemplo XPTO11', 'EQUITY', 'REAL_ESTATE_FUND', 390500, null, { code: 'XPTO11', quantity: 50, referenceDate: addDays(today, -1) }),
     position('p5', 'Ação Exemplo ABCD3', 'EQUITY', 'STOCK', 210500, null, { code: 'ABCD3', quantity: 100, referenceDate: addDays(today, -1) }),
+    ...book(0.995).slice(0, 3).map((x) => ({ ...x, referenceDate: addDays(today, -1) })),
   ], at);
   store.savePositionSnapshot(addDays(today, -1));
   store.replaceSourceInvestments('pluggy', ['item-demo'], [
