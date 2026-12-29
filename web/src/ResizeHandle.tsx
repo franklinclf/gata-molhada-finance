@@ -71,7 +71,7 @@ export function ResizeHandle({ size }: { size: ChartHeight }) {
       aria-orientation="horizontal"
       aria-label="Altura do gráfico"
       tabIndex={0}
-      title="Arraste para mudar a altura; duplo clique volta ao padrão"
+      data-tip="Arraste para mudar a altura; duplo clique volta ao padrão"
       onPointerDown={drag}
       onClick={(e) => e.stopPropagation()}
       onDblClick={(e) => {
