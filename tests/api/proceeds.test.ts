@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
 import type { CanonicalAccount, CanonicalTransaction } from '../../src/core/canonical.ts';
-import { proceedOf, proceedsView } from '../../src/api/proceeds.ts';
+import { forecastProceeds, proceedOf, proceedsView, type Proceed } from '../../src/api/proceeds.ts';
 import { investmentsView } from '../../src/api/investments.ts';
 import { apiRoute } from '../../src/api/routes.ts';
 import { openSqliteStore } from '../../src/store/sqlite-store.ts';
@@ -83,4 +83,50 @@ test('the proventos have a route', () => {
   assert.equal(reply?.status, 200);
   assert.equal((reply?.body as { entryCount: number }).entryCount, 4);
   assert.equal(apiRoute('POST', '/api/proceeds', new URLSearchParams(), store, NOW)?.status, 405);
+});
+
+const paid = (code: string | null, day: string, amount: number): Proceed => ({ id: `${code}-${day}`, day, amount, code, kind: 'dividend', institution: '', description: '' });
+
+test('the forecast repeats each held asset at its own rhythm, with the mean of its last three payments', () => {
+  const held = new Map([['XPTO11', { name: 'Fundo X' }], ['ABCD3', { name: 'Acao A' }], ['EFGH4', { name: 'Acao E' }], ['IJKL3', { name: 'Acao I' }], ['YZAB3', { name: 'Acao Y' }], ['MNOP3', { name: 'Acao M' }], ['UVWX3', { name: 'Acao U' }]]);
+  const proceeds = [
+    // A fund paying every month on the 15th.
+    ...[['2026-06', 10000], ['2026-07', 10100], ['2026-08', 9900], ['2026-09', 10000], ['2026-10', 10200], ['2026-11', 10000]].map(([m, v]) => paid('XPTO11', `${m}-15`, v as number)),
+    // Every three months on the 20th: December's is still to come (today is the 7th).
+    ...['2026-03', '2026-06', '2026-09'].map((m) => paid('ABCD3', `${m}-20`, 5000)),
+    // Last paid in July: October was due and did not show, so the next one is January.
+    ...['2026-01', '2026-04', '2026-07'].map((m) => paid('EFGH4', `${m}-05`, 4000)),
+    // Paid on the 5th and today is the 7th: this December's payment is already late, so March is next.
+    ...['2026-03', '2026-06', '2026-09'].map((m) => paid('IJKL3', `${m}-05`, 2000)),
+    // Amounts far apart: the figure is not firm.
+    ...[['2026-04', 1000], ['2026-07', 3000], ['2026-10', 1000]].map(([m, v]) => paid('YZAB3', `${m}-10`, v as number)),
+    // Stopped long ago, not held, one payment only, and no ticker: nothing to project.
+    paid('MNOP3', '2025-10-10', 3000), paid('MNOP3', '2025-11-10', 3000),
+    ...['2026-09', '2026-10', '2026-11'].map((m) => paid('QRST3', `${m}-10`, 3000)),
+    paid('UVWX3', '2026-11-10', 3000),
+    paid(null, '2026-10-10', 700), paid(null, '2026-11-10', 700),
+  ];
+  const f = forecastProceeds(proceeds, held, '2026-12-07');
+  assert.deepEqual(f.assets.map((a) => [a.code, a.next, a.every, a.each, a.steady]), [
+    ['XPTO11', '2026-12-15', 1, 10067, true],
+    ['ABCD3', '2026-12-20', 3, 5000, true],
+    ['EFGH4', '2027-01-05', 3, 4000, true],
+    ['YZAB3', '2027-01-10', 3, 1667, false],
+    ['IJKL3', '2027-03-05', 3, 2000, true],
+  ]);
+  assert.equal(f.months.length, 12);
+  assert.deepEqual([f.months[0], f.months.at(-1)], [{ month: '2026-12', amount: 10067 + 5000 }, { month: '2027-11', amount: 10067 }]);
+  assert.equal(f.total, f.months.reduce((s, m) => s + m.amount, 0), 'the months add up to the total');
+  assert.equal(f.assets.find((a) => a.code === 'XPTO11')!.total, 12 * 10067);
+  assert.equal(f.assets.find((a) => a.code === 'ABCD3')!.total, 4 * 5000, 'December, March, June and September');
+  // Nothing held, nothing to forecast.
+  assert.deepEqual(forecastProceeds(proceeds, new Map(), '2026-12-07').assets, []);
+});
+
+test('the proventos view carries the forecast, empty when nothing was paid', () => {
+  const store = openSqliteStore(':memory:', MIGRATIONS);
+  const view = proceedsView(store, NOW);
+  assert.equal(view.forecast.months.length, 12);
+  assert.equal(view.forecast.months[0]!.month, '2026-12');
+  assert.deepEqual([view.forecast.total, view.forecast.assets.length], [0, 0]);
 });
