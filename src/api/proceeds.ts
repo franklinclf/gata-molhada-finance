@@ -95,6 +95,9 @@ export interface ForecastAsset {
   each: number;
   /** What it adds up to in the twelve months ahead. */
   total: number;
+  /** For a fund whose quota count is known: the quotas held now and what one quota paid, in cents (not rounded). */
+  units?: number;
+  perUnit?: number;
   /** The last payments were within a quarter of each other (a fund's monthly income), so the figure is firmer. */
   steady: boolean;
 }
@@ -124,7 +127,7 @@ const monthIndex = (month: string): number => {
  * so buying or selling units since then is not reflected. A payout the owner announced by hand wins over the estimate of the same asset in the
  * same month (one that is late counts in the current month).
  */
-export function forecastProceeds(proceeds: readonly Proceed[], held: ReadonlyMap<string, { name: string; /** A real estate fund: it pays every month. */ fund?: boolean }>, today: string, manual: ReadonlyArray<Pick<ManualProceed, 'code' | 'day' | 'amount'>> = []): ProceedsForecast {
+export function forecastProceeds(proceeds: readonly Proceed[], held: ReadonlyMap<string, { name: string; /** A real estate fund: it pays every month. */ fund?: boolean; /** Quotas held now. */ units?: number; /** Quotas held on a day, when a reading of it was kept. */ unitsOn?: (day: string) => number | null }>, today: string, manual: ReadonlyArray<Pick<ManualProceed, 'code' | 'day' | 'amount'>> = []): ProceedsForecast {
   const currentMonth = today.slice(0, 7);
   const todayDay = Number(today.slice(8, 10));
   const since = addMonths(currentMonth, -(FORECAST_LOOKBACK_MONTHS - 1));
@@ -163,6 +166,8 @@ export function forecastProceeds(proceeds: readonly Proceed[], held: ReadonlyMap
     let each: number;
     let steady = true;
     let payDay: number;
+    let units: number | undefined;
+    let perUnit: number | undefined;
     if (typed && (lastMonth === undefined || typed.day.slice(0, 7) > lastMonth)) {
       lastMonth = typed.day.slice(0, 7);
       each = typed.amount;
@@ -170,7 +175,17 @@ export function forecastProceeds(proceeds: readonly Proceed[], held: ReadonlyMap
     } else {
       if (lastMonth === undefined || (!fund && paid.length < 2)) continue;
       payDay = perMonth.get(lastMonth)!.day;
-      if (fund) each = perMonth.get(lastMonth)!.amount;
+      if (fund) {
+        each = perMonth.get(lastMonth)!.amount;
+        // The payout is for the quotas held when it was paid: what one quota paid follows the quotas held now.
+        const own = held.get(code)!;
+        const paidFor = own.unitsOn?.(`${lastMonth}-${String(payDay).padStart(2, '0')}`) ?? own.units;
+        if (own.units && paidFor) {
+          units = own.units;
+          perUnit = each / paidFor;
+          each = Math.round(perUnit * units);
+        }
+      }
       else {
         const gaps = paid.slice(1).map((m, i) => monthIndex(m) - monthIndex(paid[i]!)).sort((a, b) => a - b);
         every = Math.min(12, Math.max(1, gaps[Math.floor((gaps.length - 1) / 2)]!));
@@ -195,7 +210,7 @@ export function forecastProceeds(proceeds: readonly Proceed[], held: ReadonlyMap
       total += each;
       months.set(month, (months.get(month) ?? 0) + each);
     }
-    if (next !== null) assets.push({ code, name: held.get(code)?.name ?? null, next, every, each, total, steady });
+    if (next !== null) assets.push({ code, name: held.get(code)?.name ?? null, next, every, each, total, steady, ...(units === undefined ? {} : { units, perUnit }) });
   }
   let announcedTotal = 0;
   for (const e of manual) {
@@ -250,13 +265,26 @@ export function proceedsView(store: Store, now: Date, options: ViewOptions = {})
     if (months.has(key)) months.set(key, (months.get(key) ?? 0) + p.amount);
   }
 
-  const held = new Map<string, { name: string; value: number; fund: boolean }>();
+  const held = new Map<string, { name: string; value: number; fund: boolean; units: number; unitsOn?: (day: string) => number | null }>();
   for (const p of activeInvestments(store).visible) {
     const code = p.code?.trim().toUpperCase();
     if (!code) continue;
-    const row = held.get(code) ?? { name: p.name, value: 0, fund: p.subtype === 'REAL_ESTATE_FUND' };
+    const row = held.get(code) ?? { name: p.name, value: 0, fund: p.subtype === 'REAL_ESTATE_FUND', units: 0 };
     row.value += p.balance;
+    row.units += p.quantity ?? 0;
     held.set(code, row);
+  }
+  // The quotas of each fund on the days a reading was kept, so a payout is divided by what was held when it came in.
+  const snapshots = store.listPositionSnapshots();
+  for (const [code, row] of held) {
+    if (!row.fund) continue;
+    const byDay = new Map<string, number>();
+    for (const s of snapshots) if (s.code?.trim().toUpperCase() === code && s.quantity !== null) byDay.set(s.day, (byDay.get(s.day) ?? 0) + s.quantity);
+    const days = [...byDay.keys()].sort();
+    row.unitsOn = (day) => {
+      const at = days.filter((d) => d <= day).at(-1);
+      return at === undefined ? null : byDay.get(at)!;
+    };
   }
   const assets = [...byCode].map(([code, row]) => {
     const own = held.get(code);
