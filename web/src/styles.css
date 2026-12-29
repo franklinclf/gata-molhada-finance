@@ -87,6 +87,7 @@ h1, h2, h3 { margin: 0; }
 .login { min-height: 100dvh; display: grid; place-items: center; padding: 16px; }
 .card { width: min(380px, 100%); background: var(--card); border-radius: var(--radius-xl); padding: 24px; display: flex; flex-direction: column; gap: 16px; }
 .card label { display: flex; flex-direction: column; gap: 6px; font-size: 13px; color: var(--muted); }
+.card label.check { flex-direction: row; }
 .card input { background: var(--card-2); border: 1px solid var(--track); border-radius: var(--radius-md); padding: 10px 12px; font-size: 16px; }
 /* Same shape as .btn-primary (see ds.tsx); kept for markup that has not moved to Button yet */
 .primary { background: var(--accent); color: var(--accent-ink); border: 1px solid transparent; border-radius: var(--radius-pill); padding: 8px 16px; font-size: 14px; line-height: 1.2; font-weight: 700; cursor: pointer; }
@@ -178,6 +179,13 @@ summary.chip::-webkit-details-marker { display: none; }
 .field { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .field .muted { font-size: 12px; }
 .hint { font-size: 12px; color: var(--muted); }
+/* Inputs of the labelled fields in the small forms (loan, income, goal, asset, typed transaction, commitment). */
+.field-row .field input, .income-form .field input, .manual-form .field input, .asset-form .field input { width: 100%; box-sizing: border-box; background: var(--card-2); border: 1px solid var(--track); border-radius: var(--radius-md); padding: 6px 10px; min-height: 36px; }
+.commitment-form .field input, .goal-form .field input { background: var(--card-2); border: 1px solid var(--track); border-radius: var(--radius-md); padding: 6px 10px; }
+.field-row { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px; }
+.field-row > .field { flex: 1 1 140px; }
+.asset-form .select, .field-row .select { min-height: 36px; }
+.commitment-form .select { min-height: 38px; }
 .inline-inputs { display: flex; align-items: center; gap: 8px; }
 .inline-inputs input { width: 64px; background: var(--card-2); border: 1px solid var(--track); border-radius: var(--radius-md); padding: 6px 10px; }
 .inline-inputs input.wide { flex: 1; width: auto; min-width: 0; }
@@ -205,8 +213,9 @@ summary.chip::-webkit-details-marker { display: none; }
 .facts.inline dd { text-align: right; white-space: nowrap; }
 .recat { display: flex; gap: 8px; }
 .recat { align-items: center; }
-.income-form { flex-wrap: wrap; }
-.income-rule { flex: 1 1 100%; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.income-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px 12px; }
+.income-form > .wide, .income-form > .form-extra, .income-form > .dialog-foot { grid-column: 1 / -1; }
+.form-extra { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; }
 .recat input { flex: 1; min-width: 0; }
 .source { background: var(--card-2); border-radius: var(--radius-md); padding: 10px 12px; display: flex; flex-direction: column; gap: 6px; }
 
@@ -693,6 +702,7 @@ img, svg { -webkit-user-drag: none; user-drag: none; }
 .mini-day .dot.soft { opacity: 0.45; }
 .correct { display: grid; gap: 10px; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); }
 .bill-editor { display: flex; flex-direction: column; gap: 10px; background: var(--card-2); border-radius: var(--radius-md); padding: 12px; }
+.bill-editor .date-field { background: var(--card); }
 .bill-editor input { background: var(--card); border: 1px solid var(--track); border-radius: var(--radius-md); padding: 6px 10px; min-height: 36px; }
 
 /* The dashboard can use the whole screen, and widgets move or resize from handles that show only on hover. */
@@ -966,11 +976,11 @@ body.wide .main { max-width: none; }
 .chart-ticks span.first { transform: none; }
 .list-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
 .list-head .section-title { margin: 0; }
-.asset-form { display: grid; grid-template-columns: minmax(110px, auto) minmax(0, 1fr) minmax(120px, 180px) auto; gap: 8px; align-items: center; }
+.asset-form { display: grid; grid-template-columns: minmax(110px, auto) minmax(0, 1fr) minmax(120px, 180px) auto; gap: 8px; align-items: end; }
 @media (max-width: 560px) {
   .asset-form { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
-  .asset-form > input[aria-label="Nome"], .asset-form > button { grid-column: 1 / -1; }
-  .asset-form > input[aria-label="Nome"] { order: -1; }
+  .asset-form > .asset-name, .asset-form > button { grid-column: 1 / -1; }
+  .asset-form > .asset-name { order: -1; }
 }
 .zero-accounts > summary { cursor: pointer; color: var(--muted); font-size: 13px; }
 .cal-short { display: none; }
@@ -1634,8 +1644,10 @@ input[type='checkbox']:indeterminate::before { transform: scale(1); clip-path: p
 @media (max-width: 480px) { .goal-pair { grid-template-columns: minmax(0, 1fr); } }
 .commitment-empty { padding: 4px 0; }
 .commitment-history { align-self: flex-start; margin-left: -12px; }
-.commitment-form .tabs, .commitment-form .actions { grid-column: 1 / -1; }
+.commitment-form .tabs { grid-column: 1 / -1; }
 @media (max-width: 760px) { .commitment-form { grid-template-columns: 1fr; } }
+.commitment-form .dialog-foot { grid-column: 1 / -1; }
+.commitment-form .date-field, .goal-form .date-field { min-height: 38px; }
 .commitment-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
 .commitment-row .grow { flex: 1 1 200px; min-width: 0; }
 

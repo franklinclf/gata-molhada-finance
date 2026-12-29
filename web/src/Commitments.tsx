@@ -1,9 +1,12 @@
 import { useState } from 'preact/hooks';
+import { askConfirm } from './confirm.ts';
+import { DateField } from './DateField.tsx';
+import { offerUndo } from './undo.ts';
 import { api } from './api.ts';
 import type { CommitmentsView } from './api.ts';
 import { CategorySelect } from './CategorySelect.tsx';
-import { Button } from './ds.tsx';
-import { brl, dayMonth, parseBrl } from './format.ts';
+import { Badge, Button, Field, Panel, Tabs } from './ds.tsx';
+import { brl, dayMonth, parseBrl, signedBrl } from './format.ts';
 import { useLoad } from './hooks.ts';
 import { Info } from './Info.tsx';
 import { invalidateData } from './invalidate.ts';
@@ -65,6 +68,17 @@ export function Commitments({ hidden, onChanged }: { hidden: boolean; onChanged:
       setMessage(e instanceof Error ? e.message : 'Não foi possível concluir.');
     }
   };
+  // Cancelling can be taken back, so it happens at once and offers the way back.
+  const cancel = async (i: Item) => {
+    setMessage(null);
+    try {
+      await api.saveCommitment(i.id, { cancelled: true });
+      changed();
+      offerUndo({ message: `“${i.description}” foi cancelado.`, undo: () => api.saveCommitment(i.id, { cancelled: false }).then(changed) });
+    } catch (e) {
+      setMessage(e instanceof Error ? e.message : 'Não foi possível concluir.');
+    }
+  };
   const open = (i: Item) => i.state === 'upcoming' || i.state === 'late';
   const items = list.data?.items ?? [];
   const waiting = items.filter(open);
@@ -72,57 +86,52 @@ export function Commitments({ hidden, onChanged }: { hidden: boolean; onChanged:
   const row = (i: Item) => (
     <li key={i.id} class="commitment-row">
       <span class="muted">{dayMonth(i.day)}</span>
-      <span class="grow clip">
-        {i.description} {i.state !== 'upcoming' && <span class={i.state === 'late' ? 'badge bad' : 'badge'}>{STATE_TEXT[i.state]}</span>}
+      <span class="grow clip wrap-phone">
+        {i.description} {i.state !== 'upcoming' && <Badge tone={i.state === 'late' ? 'bad' : 'muted'}>{STATE_TEXT[i.state]}</Badge>}
         <small class="muted">
           {i.accountName ? ` · ${i.accountName}` : ''}
           {i.category ? ` · ${i.category}` : ''}
           {i.state === 'fulfilled' && i.fulfilledBy ? ` · veio em ${dayMonth(i.fulfilledBy.day)}: ${i.fulfilledBy.description}` : ''}
         </small>
       </span>
-      <strong class={i.direction === 'in' ? 'good-text' : ''}>
-        {i.direction === 'in' ? '+' : '−'}
-        {brl(i.amount, hidden)}
-      </strong>
+      <strong class={i.direction === 'in' ? 'money good-text' : 'money'}>{signedBrl(i.direction === 'in' ? i.amount : -i.amount, hidden)}</strong>
       {i.state !== 'fulfilled' && (
         <IconButton label={`Editar ${i.description}`} onClick={() => { setEditing(i.id); setForm(formOf(i)); }}>
           <PencilIcon />
         </IconButton>
       )}
-      {i.state === 'cancelled' || i.state === 'expired' ? (
-        <Button size="sm" onClick={() => void run(() => api.saveCommitment(i.id, { cancelled: i.state === 'expired' }))}>{i.state === 'cancelled' ? 'Reativar' : 'Cancelar'}</Button>
+      {i.state === 'cancelled' ? (
+        <Button size="sm" onClick={() => void run(() => api.saveCommitment(i.id, { cancelled: false }))}>Reativar</Button>
       ) : (
-        i.state !== 'fulfilled' && <Button size="sm" onClick={() => void run(() => api.saveCommitment(i.id, { cancelled: true }))}>Cancelar</Button>
+        i.state !== 'fulfilled' && <Button size="sm" onClick={() => void cancel(i)}>Cancelar</Button>
       )}
-      <IconButton label={`Remover ${i.description}`} onClick={() => window.confirm(`Remover “${i.description}”?`) && void run(() => api.deleteCommitment(i.id))}>
+      <IconButton label={`Excluir ${i.description}`} onClick={() => void askConfirm({ message: `Excluir o compromisso “${i.description}” e tirá-lo das previsões?`, action: 'Excluir', danger: true }).then((ok) => void (ok && run(() => api.deleteCommitment(i.id))))}>
         <TrashIcon />
       </IconButton>
     </li>
   );
   return (
-    <section class="panel">
-      <div class="panel-head">
-        <h2>Compromissos</h2>
+    <Panel
+      title="Compromissos"
+      actions={
         <div class="actions">
           <Info label="Sobre os compromissos" tip={INFO} />
           {form === null && <Button size="sm" variant="primary" onClick={() => { setEditing(null); setForm({ ...EMPTY }); }}>Novo compromisso</Button>}
         </div>
-      </div>
+      }
+    >
       {form && (
         <form class="commitment-form" onSubmit={(e) => { e.preventDefault(); void save(); }}>
-          <div class="tabs" role="group" aria-label="Sentido">
-            <button type="button" class={form.direction === 'out' ? 'tab on' : 'tab'} onClick={() => setForm({ ...form, direction: 'out' })}>Saída</button>
-            <button type="button" class={form.direction === 'in' ? 'tab on' : 'tab'} onClick={() => setForm({ ...form, direction: 'in' })}>Entrada</button>
-          </div>
-          <label class="field"><span class="muted">Descrição</span><input aria-label="Descrição" maxLength={200} placeholder="Conta de luz" value={form.description} onInput={(e) => setForm({ ...form, description: (e.currentTarget as HTMLInputElement).value })} /></label>
-          <label class="field"><span class="muted">Valor</span><input aria-label="Valor" inputMode="decimal" placeholder="150,00" value={form.amount} onInput={(e) => setForm({ ...form, amount: (e.currentTarget as HTMLInputElement).value })} /></label>
-          <label class="field"><span class="muted">Data</span><input aria-label="Data" type="date" value={form.day} onInput={(e) => setForm({ ...form, day: (e.currentTarget as HTMLInputElement).value })} /></label>
-          <div class="field"><span class="muted">Conta</span><Select value={form.accountId} onChange={(v) => setForm({ ...form, accountId: v })} options={(list.data?.accounts ?? []).map((a) => ({ value: a.id, label: a.name }))} emptyLabel="Qualquer conta" ariaLabel="Conta" /></div>
-          <div class="field"><span class="muted">Categoria</span><CategorySelect value={form.category} onChange={(v) => setForm({ ...form, category: v })} emptyLabel="Sem categoria" /></div>
-          <label class="field"><span class="muted">Texto da transação (opcional)</span><input aria-label="Texto da transação" maxLength={60} placeholder="enel" value={form.matchText} onInput={(e) => setForm({ ...form, matchText: (e.currentTarget as HTMLInputElement).value })} /></label>
-          <div class="actions">
-            <Button type="submit" variant="primary" size="sm" disabled={!ready}>{editing === null ? 'Adicionar' : 'Salvar'}</Button>
-            <Button size="sm" onClick={() => { setForm(null); setEditing(null); }}>Fechar</Button>
+          <Tabs label="Sentido" value={form.direction} onChange={(direction) => setForm({ ...form, direction })} items={[{ id: 'out', label: 'Saída' }, { id: 'in', label: 'Entrada' }]} />
+          <Field label="Descrição"><input aria-label="Descrição" maxLength={200} placeholder="Conta de luz" value={form.description} onInput={(e) => setForm({ ...form, description: (e.currentTarget as HTMLInputElement).value })} /></Field>
+          <Field label="Valor (R$)"><input aria-label="Valor" inputMode="decimal" placeholder="150,00" value={form.amount} onInput={(e) => setForm({ ...form, amount: (e.currentTarget as HTMLInputElement).value })} /></Field>
+          <Field label="Data"><DateField label="Data" value={form.day} onChange={(day) => setForm({ ...form, day })} /></Field>
+          <Field label="Conta" group><Select value={form.accountId} onChange={(v) => setForm({ ...form, accountId: v })} options={(list.data?.accounts ?? []).map((a) => ({ value: a.id, label: a.name }))} emptyLabel="Qualquer conta" ariaLabel="Conta" /></Field>
+          <Field label="Categoria" group><CategorySelect value={form.category} onChange={(v) => setForm({ ...form, category: v })} emptyLabel="Sem categoria" /></Field>
+          <Field label="Texto da transação (opcional)"><input aria-label="Texto da transação" maxLength={60} placeholder="enel" value={form.matchText} onInput={(e) => setForm({ ...form, matchText: (e.currentTarget as HTMLInputElement).value })} /></Field>
+          <div class="dialog-foot">
+            <Button variant="link" onClick={() => { setForm(null); setEditing(null); }}>Cancelar</Button>
+            <Button type="submit" variant="primary" disabled={!ready}>{editing === null ? 'Adicionar' : 'Salvar'}</Button>
           </div>
         </form>
       )}
@@ -134,6 +143,6 @@ export function Commitments({ hidden, onChanged }: { hidden: boolean; onChanged:
           {showDone && <ul class="rows">{done.map(row)}</ul>}
         </>
       )}
-    </section>
+    </Panel>
   );
 }

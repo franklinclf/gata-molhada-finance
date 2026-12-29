@@ -1,4 +1,6 @@
 import { useState } from 'preact/hooks';
+import { DateField } from './DateField.tsx';
+import { Button, Field } from './ds.tsx';
 import { api } from './api.ts';
 import type { Cycle } from './api.ts';
 import { parseBrl } from './format.ts';
@@ -42,20 +44,16 @@ export function BillEditor({ accountId, cycle, onDone }: { accountId: string; cy
   return (
     <div class="bill-editor">
       <div class="correct">
-        <div class="field">
-          <span class="muted">Total da fatura (R$)</span>
+        <Field label="Total da fatura (R$)">
           <input inputMode="decimal" aria-label="Total da fatura" value={total} onInput={(e) => setTotal((e.currentTarget as HTMLInputElement).value)} />
-        </div>
-        <div class="field">
-          <span class="muted">Fechamento</span>
-          <input type="date" aria-label="Fechamento" value={closing} onInput={(e) => setClosing((e.currentTarget as HTMLInputElement).value)} />
-        </div>
-        <div class="field">
-          <span class="muted">Vencimento</span>
-          <input type="date" aria-label="Vencimento" value={due} onInput={(e) => setDue((e.currentTarget as HTMLInputElement).value)} />
-        </div>
-        <div class="field">
-          <span class="muted">Pagamento{cycle.edited?.status ? ' (definido por você)' : ''}</span>
+        </Field>
+        <Field label="Fechamento">
+          <DateField label="Fechamento" value={closing} onChange={setClosing} />
+        </Field>
+        <Field label="Vencimento">
+          <DateField label="Vencimento" value={due} onChange={setDue} />
+        </Field>
+        <Field label={`Pagamento${cycle.edited?.status ? ' (definido por você)' : ''}`} group>
           <Select
             ariaLabel="Pagamento da fatura"
             value={status}
@@ -63,16 +61,16 @@ export function BillEditor({ accountId, cycle, onDone }: { accountId: string; cy
             emptyLabel="Como está"
             options={[{ value: 'paid', label: 'Paga' }, { value: 'unpaid', label: 'Não paga' }, { value: 'auto', label: 'Deixar o app decidir' }]}
           />
-        </div>
+        </Field>
       </div>
       <div class="links">
-        <button class="primary small" disabled={busy || !changed || (total.trim() !== '' && cents === null)} onClick={() => void save()}>
+        <Button variant="primary" size="sm" disabled={busy || !changed || (total.trim() !== '' && cents === null)} onClick={() => void save()}>
           Salvar
-        </button>
+        </Button>
         {cycle.edited && (
-          <button class="link" disabled={busy} onClick={() => void run(() => api.editBill(accountId, cycle.key, { reset: true }))}>
+          <Button variant="link" disabled={busy} onClick={() => void run(() => api.editBill(accountId, cycle.key, { reset: true }))}>
             Desfazer minhas edições
-          </button>
+          </Button>
         )}
       </div>
       {error && <div class="error" role="alert">{error}</div>}

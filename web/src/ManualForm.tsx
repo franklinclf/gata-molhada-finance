@@ -2,10 +2,12 @@ import { useEffect, useState } from 'preact/hooks';
 import { api } from './api.ts';
 import { CategorySelect } from './CategorySelect.tsx';
 import { Select } from './Select.tsx';
+import { DateField } from './DateField.tsx';
+import { Button, Field, Panel, Tabs } from './ds.tsx';
+import { Info } from './Info.tsx';
 import { localDay, parseBrl } from './format.ts';
 import { accountName, productName } from './names.ts';
 import { useLoad } from './hooks.ts';
-import { DATA_START } from './month-range.ts';
 
 export interface ManualDraft {
   id?: string;
@@ -93,39 +95,44 @@ export function ManualForm({ initial, now, onSaved, onCancel }: { initial?: Manu
     }
   };
   return (
-    <section class="panel manual-form">
-      <h2>{initial?.id ? 'Editar transação' : 'Nova transação'}</h2>
-      <div class="muted">Para o que nenhuma fonte traz: uma cobrança que o banco não manda, um pagamento em dinheiro. Ela entra nos totais e nas faturas como as outras e a sincronização não mexe nela.</div>
-      <Select ariaLabel="Conta ou cartão" value={chosen} onChange={setAccountId} options={items.map((a) => ({ value: a.id, label: `${a.kind === 'credit_card' ? productName(a.institution, a.name) || 'Cartão' : accountName(a.institution, a.name, a.kind)}${a.last4 ? ` •••• ${a.last4}` : ''}`, group: a.institution }))} />
-      <div class="tabs">
-        <button type="button" class={!income ? 'tab on' : 'tab'} onClick={() => setIncome(false)}>
-          Gasto
-        </button>
-        <button type="button" class={income ? 'tab on' : 'tab'} onClick={() => setIncome(true)}>
-          Entrada ou estorno
-        </button>
+    <Panel class="manual-form" title={initial?.id ? 'Editar transação' : 'Nova transação'} actions={<Info label="Sobre a transação lançada à mão" tip="Para o que nenhuma fonte traz: uma cobrança que o banco não manda, um pagamento em dinheiro. Ela entra nos totais e nas faturas como as outras e a sincronização não mexe nela." />}>
+      <Field label="Conta ou cartão" group>
+        <Select ariaLabel="Conta ou cartão" value={chosen} onChange={setAccountId} options={items.map((a) => ({ value: a.id, label: `${a.kind === 'credit_card' ? productName(a.institution, a.name) || 'Cartão' : accountName(a.institution, a.name, a.kind)}${a.last4 ? ` •••• ${a.last4}` : ''}`, group: a.institution }))} />
+      </Field>
+      <Tabs label="Tipo" value={income ? 'in' : 'out'} onChange={(id) => setIncome(id === 'in')} items={[{ id: 'out', label: 'Gasto' }, { id: 'in', label: 'Entrada ou estorno' }]} />
+      <div class="field-row">
+        <Field label="Data">
+          <DateField label="Data" value={day} max={today} onChange={setDay} />
+        </Field>
+        <Field label="Valor (R$)">
+          <input inputMode="decimal" aria-label="Valor em reais" placeholder="0,00" value={amount} onInput={(e) => setAmount((e.currentTarget as HTMLInputElement).value)} />
+        </Field>
       </div>
-      <div class="recat">
-        <input type="date" aria-label="Data" value={day} max={today} min={DATA_START} onInput={(e) => setDay((e.currentTarget as HTMLInputElement).value)} />
-        <input inputMode="decimal" aria-label="Valor em reais" placeholder="Valor" value={amount} onInput={(e) => setAmount((e.currentTarget as HTMLInputElement).value)} />
-      </div>
-      <input class="search" aria-label="Descrição" placeholder="Descrição" maxLength={200} value={description} onInput={(e) => setDescription((e.currentTarget as HTMLInputElement).value)} />
-      <CategorySelect value={category} onChange={setCategory} categories={categories.data?.items} suggested={suggestion ? [suggestion] : undefined} placeholder="Categoria (opcional)" emptyLabel="Sem categoria" />
+      <Field label="Descrição">
+        <input aria-label="Descrição" maxLength={200} value={description} onInput={(e) => setDescription((e.currentTarget as HTMLInputElement).value)} />
+      </Field>
+      <Field label="Categoria (opcional)" group>
+        <CategorySelect value={category} onChange={setCategory} categories={categories.data?.items} suggested={suggestion ? [suggestion] : undefined} placeholder="Escolher categoria" emptyLabel="Sem categoria" />
+      </Field>
       {suggestion && suggestion !== category && (
-        <button class="link" type="button" onClick={() => setCategory(suggestion)}>
-          Outras transações com esta descrição estão em “{suggestion}”. Usar essa categoria
-        </button>
+        <Button variant="link" onClick={() => setCategory(suggestion)}>
+          Usar “{suggestion}”, a categoria desta descrição
+        </Button>
       )}
-      {!initial?.id && <input class="search" aria-label="Observação" placeholder="Observação (opcional)" maxLength={1000} value={notes} onInput={(e) => setNotes((e.currentTarget as HTMLInputElement).value)} />}
-      {message && <div class="error">{message}</div>}
-      <div class="links">
-        <button class="primary small" type="button" disabled={busy || cents === null || description.trim() === '' || chosen === '' || day === ''} onClick={() => void submit()}>
-          Salvar
-        </button>
-        <button class="link" type="button" onClick={onCancel}>
+      {!initial?.id && (
+        <Field label="Observação (opcional)">
+          <input aria-label="Observação" maxLength={1000} value={notes} onInput={(e) => setNotes((e.currentTarget as HTMLInputElement).value)} />
+        </Field>
+      )}
+      {message && <div class="error" role="alert">{message}</div>}
+      <div class="dialog-foot">
+        <Button variant="link" onClick={onCancel}>
           Cancelar
-        </button>
+        </Button>
+        <Button variant="primary" disabled={busy || cents === null || description.trim() === '' || chosen === '' || day === ''} onClick={() => void submit()}>
+          Salvar
+        </Button>
       </div>
-    </section>
+    </Panel>
   );
 }

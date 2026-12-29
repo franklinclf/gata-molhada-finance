@@ -2,8 +2,11 @@ import { useState } from 'preact/hooks';
 import { IconButton, PencilIcon, XIcon } from './icons.tsx';
 import { api } from './api.ts';
 import type { RecurringItem } from './api.ts';
-import { Button } from './ds.tsx';
-import { brl, dayMonth, parseBrl } from './format.ts';
+import { askConfirm } from './confirm.ts';
+import { Badge, Button, Field } from './ds.tsx';
+import { offerUndo } from './undo.ts';
+import { Loading } from './ui.tsx';
+import { brl, dayMonth, parseBrl, signedBrl } from './format.ts';
 import { useLoad } from './hooks.ts';
 import { invalidateData } from './invalidate.ts';
 import { draftOf, IncomeForm, readDraft, type Draft } from './IncomePanel.tsx';
@@ -44,13 +47,6 @@ function registeredFor(r: RecurringItem, items: Array<{ id: number; name: string
   return paired ?? items.find((i) => Math.abs(i.amount - r.amount) <= r.amount * 0.1 && Math.abs(i.dayOfMonth - r.dayOfMonth) <= 5) ?? null;
 }
 
-interface Removed {
-  key: string;
-  name: string;
-  /** The mark to put back; null when the item was only ignored. */
-  label: 'subscription' | 'recurring' | null;
-}
-
 /**
  * The bills and incomes that repeat. Each row opens its editor right below it: an expense can be renamed, given another expected
  * amount and day, or taken out of the list ("Não é recorrente", with "Desfazer"); an income is edited through the registered income,
@@ -59,7 +55,6 @@ interface Removed {
 export function RecurringList({ items, today, hidden, onChanged }: { items: RecurringItem[]; today: string; hidden: boolean; onChanged: () => void }) {
   const income = useLoad(() => api.income(), []);
   const [open, setOpen] = useState<string | null>(null);
-  const [removed, setRemoved] = useState<Removed | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [showOut, setShowOut] = useState(false);
 
@@ -78,30 +73,26 @@ export function RecurringList({ items, today, hidden, onChanged }: { items: Recu
       setMessage(e instanceof Error ? e.message : 'Não foi possível salvar.');
     }
   };
+  /** Does a change that can be taken back at once and offers the way back. */
+  const reversible = (work: () => Promise<unknown>, message: string, back: () => Promise<unknown>) =>
+    run(async () => {
+      await work();
+      offerUndo({ message, undo: () => back().then(done) });
+    });
   // An item the owner marked only leaves the list when the mark says so; ignoring it would be overridden by the mark.
   const remove = (r: RecurringItem) =>
-    run(async () => {
-      if (r.manual) await api.markRecurring(r.key, 'none');
-      else await api.ignoreRecurring(r.key, true);
-      setRemoved({ key: r.key, name: r.name, label: r.manual ? (r.label === 'subscription' ? 'subscription' : 'recurring') : null });
-    });
+    reversible(
+      () => (r.manual ? api.markRecurring(r.key, 'none') : api.ignoreRecurring(r.key, true)),
+      `“${r.name}” saiu da lista.`,
+      () => (r.manual ? api.markRecurring(r.key, r.label === 'subscription' ? 'subscription' : 'recurring') : api.ignoreRecurring(r.key, false)),
+    );
   const confirm = (r: RecurringItem) => run(() => api.markRecurring(r.key, 'recurring'));
-  const merge = (from: RecurringItem, into: string | null) => run(() => api.mergeRecurring(from.key, into));
-  const restore = async (key: string, label: 'subscription' | 'recurring' | null) => {
-    await run(async () => {
-      if (label) await api.markRecurring(key, label);
-      else await api.ignoreRecurring(key, false);
-      setRemoved(null);
-    });
-  };
+  const split = (key: string) => run(() => api.mergeRecurring(key, null));
+  const join = (from: RecurringItem, into: string, intoName: string) => reversible(() => api.mergeRecurring(from.key, into), `“${from.name}” agora conta como “${intoName}”.`, () => api.mergeRecurring(from.key, null));
+  const restore = (key: string) => run(() => api.ignoreRecurring(key, false));
 
   return (
     <>
-      {removed && (
-        <div class="note">
-          “{removed.name}” saiu da lista. <button class="link" onClick={() => void restore(removed.key, removed.label)}>Desfazer</button>
-        </div>
-      )}
       {message && <div class="error">{message}</div>}
       {items.length === 0 ? (
         <div class="empty">Nenhuma ainda.</div>
@@ -115,11 +106,8 @@ export function RecurringList({ items, today, hidden, onChanged }: { items: Recu
             return (
               <li key={id} class={open === id ? 'recurring-row editing' : 'recurring-row'}>
                 <div class="rc-head">
-                  <span class="rc-name" title={r.name}>{r.name}</span>
-                  <strong class={r.direction === 'in' ? 'good-text' : ''}>
-                    {r.direction === 'in' ? '+' : '−'}
-                    {brl(r.amount, hidden)}
-                  </strong>
+                  <span class="rc-name" data-tip={r.name}>{r.name}</span>
+                  <strong class={r.direction === 'in' ? 'money good-text' : 'money'}>{signedBrl(r.direction === 'in' ? r.amount : -r.amount, hidden)}</strong>
                   {r.possible && <Button size="sm" variant="primary" onClick={() => void confirm(r)}>Confirmar</Button>}
                   {!loan && (
                     <IconButton label={open === id ? 'Fechar a edição' : 'Editar'} onClick={() => setOpen(open === id ? null : id)}>
@@ -130,7 +118,7 @@ export function RecurringList({ items, today, hidden, onChanged }: { items: Recu
                 <div class="muted rc-meta">{loan ? `${r.remaining?.length ?? 0} parcelas restantes · próxima ${dayMonth(r.nextDay)} · última ${dayMonth(r.endsOn ?? r.nextDay)}` : r.regular && !r.stale ? recurringWhen(r, today) : r.possible ? `${r.occurrences} vezes · última ${dayMonth(r.lastDay)} · próxima ${dayMonth(r.nextDay)}` : `${r.occurrences} ${r.occurrences === 1 ? 'vez' : 'vezes'} · última ${dayMonth(r.lastDay)}`}</div>
                 {marks.length > 0 && (
                   <div class="rc-badges">
-                    {marks.map((b) => <span key={b.text} class={`badge ${b.tone}`} data-tip={b.tip}>{b.text}</span>)}
+                    {marks.map((b) => <Badge key={b.text} tone={b.tone} tip={b.tip}>{b.text}</Badge>)}
                   </div>
                 )}
                 {r.registered && r.registered.amount !== r.amount && <div class="muted small">A previsão usa a renda cadastrada ({brl(r.registered.amount, hidden)}, dia {r.registered.dayOfMonth}), não este valor.</div>}
@@ -139,7 +127,7 @@ export function RecurringList({ items, today, hidden, onChanged }: { items: Recu
                     Inclui: {r.merged.map((n, i) => (
                       <span key={n}>
                         {i > 0 && ', '}
-                        {n} <button class="link" title="Separa este nome de novo" onClick={() => void merge({ ...r, key: `${r.direction}|${n.toLowerCase()}` }, null)}>desfazer</button>
+                        {n} <Button variant="link" data-tip="Separa este nome de novo" onClick={() => void split(`${r.direction}|${n.toLowerCase()}`)}>desfazer</Button>
                       </span>
                     ))}
                   </div>
@@ -147,7 +135,7 @@ export function RecurringList({ items, today, hidden, onChanged }: { items: Recu
                 {open === id && !loan && (
                   <div class="recurring-edit">
                     {r.direction === 'out' ? (
-                      <ExpenseEditor item={r} others={items.filter((o) => o.key !== r.key && o.direction === r.direction && !o.key.includes('#') && !o.key.startsWith('loan:'))} onMerge={(into) => merge(r, into)} onSave={(edit) => run(() => api.overrideRecurring(r.key, edit))} onRemove={() => remove(r)} onCancel={() => setOpen(null)} onError={setMessage} />
+                      <ExpenseEditor item={r} others={items.filter((o) => o.key !== r.key && o.direction === r.direction && !o.key.includes('#') && !o.key.startsWith('loan:'))} onMerge={(into, name) => join(r, into, name)} onSave={(edit) => run(() => api.overrideRecurring(r.key, edit))} onRemove={() => remove(r)} onCancel={() => setOpen(null)} onError={setMessage} />
                     ) : (
                       <IncomeEditor item={r} registered={income.data ? registeredFor(r, income.data.items) : null} ready={income.data !== undefined} onRun={run} onRemove={() => remove(r)} onCancel={() => setOpen(null)} onError={setMessage} />
                     )}
@@ -161,19 +149,19 @@ export function RecurringList({ items, today, hidden, onChanged }: { items: Recu
       <Button variant="ghost" size="sm" class="commitment-history" aria-expanded={showOut} onClick={() => setShowOut(!showOut)}>
         {showOut ? 'Esconder os que saíram da lista' : 'Ver os que saíram da lista'}
       </Button>
-      {showOut && <IgnoredList hidden={hidden} onRestore={(key) => restore(key, null)} />}
+      {showOut && <IgnoredList hidden={hidden} onRestore={restore} />}
     </>
   );
 }
 
 /** Name shown, expected amount and day of an expense. A field left as the app detected it is not saved as a correction. */
-function ExpenseEditor({ item, others, onMerge, onSave, onRemove, onCancel, onError }: { item: RecurringItem; others: RecurringItem[]; onMerge: (into: string) => void; onSave: (edit: { name: string | null; amount: number | null; dayOfMonth: number | null }) => void; onRemove: () => void; onCancel: () => void; onError: (m: string | null) => void }) {
+function ExpenseEditor({ item, others, onMerge, onSave, onRemove, onCancel, onError }: { item: RecurringItem; others: RecurringItem[]; onMerge: (into: string, name: string) => void; onSave: (edit: { name: string | null; amount: number | null; dayOfMonth: number | null }) => void; onRemove: () => void; onCancel: () => void; onError: (m: string | null) => void }) {
   const [name, setName] = useState(item.name);
   const [amount, setAmount] = useState(centsText(item.amount));
   const [day, setDay] = useState(String(item.dayOfMonth));
   return (
     <form
-      class="recat income-form"
+      class="income-form"
       onSubmit={(e) => {
         e.preventDefault();
         const cents = parseBrl(amount);
@@ -185,20 +173,30 @@ function ExpenseEditor({ item, others, onMerge, onSave, onRemove, onCancel, onEr
         onSave({ name: name.trim(), amount: cents, dayOfMonth: dayNumber });
       }}
     >
-      <input aria-label="Nome na lista" value={name} maxLength={60} onInput={(e) => setName((e.currentTarget as HTMLInputElement).value)} />
-      <input aria-label="Valor esperado" inputMode="decimal" value={amount} onInput={(e) => setAmount((e.currentTarget as HTMLInputElement).value)} />
-      <input aria-label="Dia do mês" type="number" min="1" max="31" value={day} onInput={(e) => setDay((e.currentTarget as HTMLInputElement).value)} />
-      <button class="primary" disabled={name.trim() === ''}>Salvar</button>
-      <button type="button" class="link" onClick={onCancel}>Cancelar</button>
-      {item.edited && (
-        <button type="button" class="link" title="Volta ao nome, valor e dia que o app achou nas transações" onClick={() => onSave({ name: null, amount: null, dayOfMonth: null })}>
-          Usar o que o app achou
-        </button>
-      )}
-      <button type="button" class="link" title="Sai desta lista e do calendário" onClick={onRemove}>Não é recorrente</button>
-      {others.length > 0 && !item.key.includes('#') && (
-        <Select ariaLabel="Juntar com outro item" value="" placeholder="Juntar com…" searchable options={others.map((o) => ({ value: o.key, label: o.name }))} onChange={(into) => into !== '' && window.confirm(`Contar as cobranças de “${item.name}” como “${others.find((o) => o.key === into)?.name ?? ''}”?`) && onMerge(into)} />
-      )}
+      <Field label="Nome na lista">
+        <input aria-label="Nome na lista" value={name} maxLength={60} onInput={(e) => setName((e.currentTarget as HTMLInputElement).value)} />
+      </Field>
+      <Field label="Valor esperado (R$)">
+        <input aria-label="Valor esperado" inputMode="decimal" value={amount} onInput={(e) => setAmount((e.currentTarget as HTMLInputElement).value)} />
+      </Field>
+      <Field label="Dia do mês">
+        <input aria-label="Dia do mês" type="number" min="1" max="31" value={day} onInput={(e) => setDay((e.currentTarget as HTMLInputElement).value)} />
+      </Field>
+      <div class="form-extra">
+        {item.edited && (
+          <Button variant="link" data-tip="Volta ao nome, valor e dia que o app achou nas transações" onClick={() => onSave({ name: null, amount: null, dayOfMonth: null })}>
+            Usar o que o app achou
+          </Button>
+        )}
+        <Button variant="link" data-tip="Sai desta lista e do calendário" onClick={onRemove}>Não é recorrente</Button>
+        {others.length > 0 && !item.key.includes('#') && (
+          <Select ariaLabel="Juntar com outro item" value="" placeholder="Juntar com…" searchable options={others.map((o) => ({ value: o.key, label: o.name }))} onChange={(into) => into !== '' && onMerge(into, others.find((o) => o.key === into)?.name ?? '')} />
+        )}
+      </div>
+      <div class="dialog-foot">
+        <Button variant="link" onClick={onCancel}>Cancelar</Button>
+        <Button type="submit" variant="primary" disabled={name.trim() === ''}>Salvar</Button>
+      </div>
     </form>
   );
 }
@@ -206,10 +204,10 @@ function ExpenseEditor({ item, others, onMerge, onSave, onRemove, onCancel, onEr
 /** An income is edited through the registered income: the one that stands for this credit, or a new one filled with what the app saw. */
 function IncomeEditor({ item, registered, ready, onRun, onRemove, onCancel, onError }: { item: RecurringItem; registered: ReturnType<typeof registeredFor>; ready: boolean; onRun: (work: () => Promise<unknown>) => Promise<void>; onRemove: () => void; onCancel: () => void; onError: (m: string | null) => void }) {
   const [form, setForm] = useState<Draft>(() => draftOf(registered ? { ...registered } : { name: item.name, amount: item.amount, dayOfMonth: item.dayOfMonth }));
-  if (!ready) return <div class="muted">Carregando…</div>;
+  if (!ready) return <Loading />;
   return (
     <>
-      <div class="muted">{registered ? 'Esta entrada está cadastrada como renda fixa; a previsão usa o que está abaixo.' : 'Esta entrada ainda não está cadastrada como renda fixa. Salvar cadastra com o dia e o valor abaixo.'}</div>
+      <div class="muted">{registered ? 'A previsão usa a renda fixa abaixo.' : 'Ainda não é renda fixa: salvar cadastra com o dia e o valor abaixo.'}</div>
       <IncomeForm
         form={form}
         setForm={setForm}
@@ -222,11 +220,11 @@ function IncomeEditor({ item, registered, ready, onRun, onRemove, onCancel, onEr
         }}
       >
         {registered && (
-          <button type="button" class="link" onClick={() => window.confirm(`Remover a renda “${registered.name}”? A previsão deixa de contar esse valor.`) && void onRun(() => api.deleteIncome(registered.id))}>
-            Remover renda cadastrada
-          </button>
+          <Button variant="link" onClick={() => void askConfirm({ message: `Excluir a renda “${registered.name}” e tirar esse valor da previsão?`, action: 'Excluir', danger: true }).then((ok) => void (ok && onRun(() => api.deleteIncome(registered.id))))}>
+            Excluir renda cadastrada
+          </Button>
         )}
-        <button type="button" class="link" title="Sai desta lista e do calendário" onClick={onRemove}>Não é recorrente</button>
+        <Button variant="link" data-tip="Sai desta lista e do calendário" onClick={onRemove}>Não é recorrente</Button>
       </IncomeForm>
     </>
   );
@@ -235,15 +233,15 @@ function IncomeEditor({ item, registered, ready, onRun, onRemove, onCancel, onEr
 /** What was taken out of the list with "Não é recorrente", with a way back after the "Desfazer" notice is gone. */
 function IgnoredList({ hidden, onRestore }: { hidden: boolean; onRestore: (key: string) => Promise<void> }) {
   const list = useLoad(() => api.ignoredRecurring(), []);
-  if (!list.data) return <div class="muted">Carregando…</div>;
+  if (!list.data) return <Loading error={list.error} />;
   if (list.data.items.length === 0) return <div class="empty">Nada foi tirado da lista.</div>;
   return (
     <ul class="rows">
       {list.data.items.map((r) => (
         <li key={rowId(r)}>
           <span class="grow clip">{r.name} <span class="muted">todo dia {r.dayOfMonth}</span></span>
-          <strong>{brl(r.amount, hidden)}</strong>
-          <button class="link" onClick={() => void onRestore(r.key).then(() => list.reload())}>Voltar para a lista</button>
+          <strong class="money">{brl(r.amount, hidden)}</strong>
+          <Button variant="link" onClick={() => void onRestore(r.key).then(() => list.reload())}>Voltar para a lista</Button>
         </li>
       ))}
     </ul>

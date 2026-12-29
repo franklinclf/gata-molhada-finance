@@ -1,4 +1,6 @@
 import { useEffect, useState } from 'preact/hooks';
+import { Checkbox } from './Checkbox.tsx';
+import { Button } from './ds.tsx';
 import { api, ApiError } from './api.ts';
 import { guessDeviceName, passkeysSupported, usePasskey } from './passkey.ts';
 
@@ -71,14 +73,14 @@ export function Login({ onDone }: { onDone: () => void }) {
       <form onSubmit={withPassword} class="card">
         <h1>Gata Molhada Finance</h1>
         {passkeys && (
-          <button type="button" class="primary" disabled={busy} onClick={() => void withPasskey()}>
+          <Button variant="primary" disabled={busy} onClick={() => void withPasskey()}>
             {busy ? 'Aguardando…' : 'Entrar com passkey'}
-          </button>
+          </Button>
         )}
         {passkeys && !showPassword && (
-          <button type="button" class="link" onClick={() => setShowPassword(true)}>
+          <Button variant="link" onClick={() => setShowPassword(true)}>
             Usar senha e código do autenticador
-          </button>
+          </Button>
         )}
         {showPassword && (
           <>
@@ -93,11 +95,11 @@ export function Login({ onDone }: { onDone: () => void }) {
           </>
         )}
         <label class="check">
-          <input type="checkbox" checked={trust} onChange={(e) => remember((e.currentTarget as HTMLInputElement).checked)} />
+          <Checkbox state={trust} onChange={remember} />
           Confiar neste aparelho por 30 dias (só em aparelho seu)
         </label>
         {error && <div class="error" role="alert">{error}</div>}
-        {showPassword && <button class={passkeys ? 'icon' : 'primary'} disabled={busy}>{busy ? 'Entrando…' : 'Entrar com senha'}</button>}
+        {showPassword && <Button type="submit" variant={passkeys ? 'secondary' : 'primary'} disabled={busy}>{busy ? 'Entrando…' : 'Entrar com senha'}</Button>}
       </form>
     </main>
   );

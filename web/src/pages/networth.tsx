@@ -2,6 +2,10 @@ import { useState } from 'preact/hooks';
 import { api } from '../api.ts';
 import type { NetWorthView } from '../api.ts';
 import { LineChart } from '../charts.tsx';
+import { askConfirm } from '../confirm.ts';
+import { DateField } from '../DateField.tsx';
+import { Badge, Button, Field, Panel } from '../ds.tsx';
+import { offerUndo } from '../undo.ts';
 import { Select } from '../Select.tsx';
 import { Info } from '../Info.tsx';
 import { EyeIcon, EyeOffIcon, IconButton, PencilIcon, TrashIcon } from '../icons.tsx';
@@ -28,31 +32,42 @@ function ManualRow({ item, now, hidden, onChanged, onError }: { item: NetWorthVi
       onError(e instanceof Error ? e.message : 'Não foi possível concluir.');
     }
   };
+  // Archiving can be taken back, so it happens at once and offers the way back.
+  const archive = () =>
+    run(async () => {
+      const next = !item.archived;
+      await api.updateAsset(item.id, { archived: next });
+      if (next) offerUndo({ message: `“${item.name}” foi arquivado.`, undo: () => api.updateAsset(item.id, { archived: false }).then(onChanged) });
+    });
   return (
     <li class="budget-line">
       <div class="budget-head">
         <span class="grow clip wrap-phone">
-          {item.name} <span class="badge muted">{item.kind === 'asset' ? 'bem' : 'dívida'}</span> {item.archived && <span class="badge muted">arquivado</span>}
+          {item.name} <Badge>{item.kind === 'asset' ? 'bem' : 'dívida'}</Badge> {item.archived && <Badge>arquivado</Badge>}
         </span>
-        <strong>{last ? brl(last.value, hidden) : '—'}</strong>
+        <strong class="money">{last ? brl(last.value, hidden) : '—'}</strong>
         {last && <span class="muted">em {dayMonth(last.day)}</span>}
         <IconButton label="Atualizar valor" onClick={() => setEditing(!editing)}>
           <PencilIcon />
         </IconButton>
-        <IconButton label={item.archived ? 'Reativar' : 'Arquivar'} onClick={() => void run(() => api.updateAsset(item.id, { archived: !item.archived }))}>
+        <IconButton label={item.archived ? 'Reativar' : 'Arquivar'} onClick={() => void archive()}>
           {item.archived ? <EyeIcon /> : <EyeOffIcon />}
         </IconButton>
-        <IconButton label="Excluir com todo o histórico de valores" onClick={() => window.confirm(`Excluir “${item.name}” e todo o histórico de valores?`) && void run(() => api.deleteAsset(item.id))}>
+        <IconButton label="Excluir com todo o histórico de valores" onClick={() => void askConfirm({ message: `Excluir “${item.name}” e todo o histórico de valores dele?`, action: 'Excluir', danger: true }).then((ok) => void (ok && run(() => api.deleteAsset(item.id))))}>
           <TrashIcon />
         </IconButton>
       </div>
       {editing && (
-        <div class="recat">
-          <input type="date" aria-label="Data do valor" value={day} max={localDay(now.toISOString())} onInput={(e) => setDay((e.currentTarget as HTMLInputElement).value)} />
-          <input inputMode="decimal" aria-label="Valor em reais" placeholder="Valor" value={text} onInput={(e) => setText((e.currentTarget as HTMLInputElement).value)} />
-          <button class="primary small" disabled={toCents(text) === null || day === ''} onClick={() => void run(() => api.setAssetValue(item.id, day, toCents(text)))}>
+        <div class="field-row">
+          <Field label="Data">
+            <DateField label="Data do valor" value={day} max={localDay(now.toISOString())} onChange={setDay} />
+          </Field>
+          <Field label="Valor (R$)">
+            <input inputMode="decimal" aria-label="Valor em reais" placeholder="0,00" value={text} onInput={(e) => setText((e.currentTarget as HTMLInputElement).value)} />
+          </Field>
+          <Button variant="primary" size="sm" disabled={toCents(text) === null || day === ''} onClick={() => void run(() => api.setAssetValue(item.id, day, toCents(text)))}>
             Salvar
-          </button>
+          </Button>
         </div>
       )}
     </li>
@@ -76,9 +91,9 @@ export function NetWorthPage({ now, hidden, embedded = false }: { now: Date; hid
   const item = (i: (typeof shown)[number]) => (
     <li key={`${i.kind}${i.name}${i.assetId ?? ''}`}>
       <span class="grow wrap-phone">
-        {netWorthLabel(i.name, i.kind)} {i.staleSince && <span class="badge warn" data-tip={`Dados de ${dayMonth(i.staleSince)}/${i.staleSince.slice(0, 4)}`}>desatualizada</span>}
+        {netWorthLabel(i.name, i.kind)} {i.staleSince && <Badge tone="warn" tip={`Dados de ${dayMonth(i.staleSince)}/${i.staleSince.slice(0, 4)}`}>desatualizada</Badge>}
       </span>
-      <strong class={i.liability ? 'bad-text' : ''}>{i.liability ? '−' : ''}{brl(i.value, hidden)}</strong>
+      <strong class={i.liability ? 'money bad-text' : 'money'}>{i.liability ? '−' : ''}{brl(i.value, hidden)}</strong>
     </li>
   );
   const add = async () => {
@@ -95,7 +110,7 @@ export function NetWorthPage({ now, hidden, embedded = false }: { now: Date; hid
   return (
     <div class="page-body">
       {!embedded && <h1 class="page-title">Patrimônio</h1>}
-      <div class="panel">
+      <Panel>
         <span class="muted tile-label">
           Patrimônio líquido
           <Info label="Sobre o histórico" tip={'O histórico é reconstruído: parte do saldo e da fatura de hoje e desfaz as transações lançadas depois de cada fim de mês.\nBens e dívidas lançados à mão valem a partir da primeira data informada.\nA escala vai do menor ao maior valor do período, não do zero: uma variação pequena parece maior do que é.'} />
@@ -119,14 +134,16 @@ export function NetWorthPage({ now, hidden, embedded = false }: { now: Date; hid
             Em {dayMonth(first.day)}/{first.day.slice(0, 4)}: {brl(first.net, hidden)} · variação {signedBrl(last.net - first.net, hidden)}
           </div>
         )}
-      </div>
-      <section class="panel">
-        <div class="panel-head">
-          <h2 class="card-title">De onde vem</h2>
-          {data.items.some((i) => i.kind === 'card') && (
+      </Panel>
+      <Panel
+        title="De onde vem"
+        titleClass="card-title"
+        actions={
+          data.items.some((i) => i.kind === 'card') && (
             <Info label="Sobre a dívida no cartão" tip={'A dívida no cartão é o saldo devedor que o banco informa, contando cada limite compartilhado uma vez.\nEla pode ser diferente do "a pagar" da tela de Cartões, que soma as faturas fechadas não pagas e a fatura aberta.\nQuando a soma do app passa do saldo do banco, a página Fontes e conferência avisa.'} />
-          )}
-        </div>
+          )
+        }
+      >
         {owned.length > 0 && (
           <>
             <div class="list-head">
@@ -158,12 +175,12 @@ export function NetWorthPage({ now, hidden, embedded = false }: { now: Date; hid
             <ul class="rows">{owed.map(item)}</ul>
           </>
         )}
-      </section>
-      <section class="panel">
-        <div class="panel-head">
-          <h2 class="card-title">Bens e dívidas lançados à mão</h2>
-          <Info label="Sobre o que se lança à mão" tip="Investimentos, imóvel, carro, empréstimo: o que as fontes bancárias não trazem. Cada valor tem uma data, e vale até o próximo ser informado." />
-        </div>
+      </Panel>
+      <Panel
+        title="Bens e dívidas lançados à mão"
+        titleClass="card-title"
+        actions={<Info label="Sobre o que se lança à mão" tip="Investimentos, imóvel, carro, empréstimo: o que as fontes bancárias não trazem. Cada valor tem uma data, e vale até o próximo ser informado." />}
+      >
         {message && <div class="error">{message}</div>}
         {data.manual.length === 0 ? (
           <div class="empty">Nada lançado ainda.</div>
@@ -174,15 +191,21 @@ export function NetWorthPage({ now, hidden, embedded = false }: { now: Date; hid
             ))}
           </ul>
         )}
-        <div class="recat asset-form">
-          <Select ariaLabel="Tipo" value={kind} onChange={(next) => setKind(next as 'asset' | 'liability')} options={[{ value: 'asset', label: 'Bem' }, { value: 'liability', label: 'Dívida' }]} />
-          <input aria-label="Nome" placeholder="Nome do bem ou dívida" maxLength={60} value={name} onInput={(e) => setName((e.currentTarget as HTMLInputElement).value)} />
-          <input inputMode="decimal" aria-label="Valor de hoje em reais" placeholder="Valor hoje" value={value} onInput={(e) => setValue((e.currentTarget as HTMLInputElement).value)} />
-          <button class="primary small" disabled={name.trim() === ''} onClick={() => void add()}>
+        <div class="asset-form">
+          <Field label="Tipo" group>
+            <Select ariaLabel="Tipo" value={kind} onChange={(next) => setKind(next as 'asset' | 'liability')} options={[{ value: 'asset', label: 'Bem' }, { value: 'liability', label: 'Dívida' }]} />
+          </Field>
+          <Field label="Nome" class="asset-name">
+            <input aria-label="Nome" placeholder="Nome do bem ou dívida" maxLength={60} value={name} onInput={(e) => setName((e.currentTarget as HTMLInputElement).value)} />
+          </Field>
+          <Field label="Valor hoje (R$)">
+            <input inputMode="decimal" aria-label="Valor de hoje em reais" placeholder="0,00" value={value} onInput={(e) => setValue((e.currentTarget as HTMLInputElement).value)} />
+          </Field>
+          <Button variant="primary" size="sm" disabled={name.trim() === ''} onClick={() => void add()}>
             Adicionar
-          </button>
+          </Button>
         </div>
-      </section>
+      </Panel>
     </div>
   );
 }
