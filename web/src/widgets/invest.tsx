@@ -504,6 +504,8 @@ export function InvLadderWidget({ now, hidden }: WidgetProps) {
                       </span>
                     ) : p.id.startsWith('manual:') ? (
                       <strong>{brl(p.value, hidden)}</strong>
+                    ) : p.terms ? (
+                      <Button size="sm" data-tip={`Taxa salva. A conta aparece quando o app ler o ${'kind' in p.terms && p.terms.kind === 'ipca' ? 'IPCA' : 'CDI'} no Banco Central (ao iniciar e duas vezes por dia). Toque para corrigir.`} onClick={() => setEditing(editing === p.id ? null : p.id)}>Sem índice</Button>
                     ) : (
                       <Button size="sm" onClick={() => setEditing(editing === p.id ? null : p.id)}>Informar taxa</Button>
                     )}
