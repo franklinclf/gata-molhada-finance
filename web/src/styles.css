@@ -401,6 +401,13 @@ span.clip, a.clip, div.clip { min-width: 0; }
   .card-block.expanded { display: grid; grid-template-columns: minmax(320px, 400px) minmax(0, 1fr); gap: 12px 28px; align-items: start; }
 }
 
+/* A chart the owner can drag taller or shorter. The grip is a short bar under the plot, with a taller touch area on a finger. */
+.sizable { display: flex; flex-direction: column; min-width: 0; flex: none; }
+.chart-resize { position: relative; height: 12px; flex: none; cursor: ns-resize; touch-action: none; user-select: none; }
+.chart-resize::after { content: ''; position: absolute; left: 50%; top: 4px; width: 36px; height: 4px; margin-left: -18px; border-radius: var(--radius-pill); background: var(--track); transition: background 0.12s; }
+.chart-resize:hover::after, .chart-resize:focus-visible::after, .chart-resize.dragging::after { background: var(--accent); }
+.chart-resize:focus-visible { outline: none; }
+@media (pointer: coarse) { .chart-resize { height: 24px; } .chart-resize::after { top: 10px; } }
 .bars { display: flex; align-items: stretch; gap: 6px; }
 .bar { flex: 1; min-width: 0; display: flex; flex-direction: column; justify-content: flex-end; align-items: stretch; gap: 4px; background: none; border: 0; padding: 0; color: inherit; font: inherit; }
 .bar-track { flex: 1; display: flex; align-items: flex-end; min-height: 0; }

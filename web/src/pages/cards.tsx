@@ -694,7 +694,7 @@ function ForecastTab({ hidden, installments, route }: { hidden: boolean; install
           <h3 class="card-title">Faturas estimadas por mês</h3>
           <Info label="Sobre o gráfico" tip={'Cada barra é o mês de vencimento. Clique em um mês para ver por cartão.\nO ponto (•) marca o mês em que algum cartão ainda não fechou.'} />
         </div>
-        <StackedBars
+        <StackedBars sizeKey="cards-forecast"
           compact
           hidden={hidden}
           height={170}
@@ -981,7 +981,7 @@ export function CardsPage({ route, hidden, now }: { route: Route; now: Date; hid
             <h3 class="card-title">Faturas por mês de vencimento</h3>
             <Info label="Sobre o gráfico" tip="Clique em uma barra para ver a fatura daquele mês." />
           </div>
-          <Bars
+          <Bars sizeKey="cards-history"
             hidden={hidden}
             height={150}
             valueOnSelected

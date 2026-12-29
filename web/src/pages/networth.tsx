@@ -104,7 +104,7 @@ export function NetWorthPage({ now, hidden, embedded = false }: { now: Date; hid
         <div class="muted">
           {brl(data.assets, hidden)} em bens e saldos, menos {brl(data.liabilities, hidden)} em dívidas
         </div>
-        <LineChart points={data.history.map((p) => p.net)} days={data.history.map((p) => p.day)} hidden={hidden} label="Patrimônio" axis scale="fit" />
+        <LineChart sizeKey="networth-history" points={data.history.map((p) => p.net)} days={data.history.map((p) => p.day)} hidden={hidden} label="Patrimônio" axis scale="fit" />
         {ticks.length > 0 && (
           <div class="chart-ticks with-axis" aria-hidden="true">
             {ticks.map((t) => (

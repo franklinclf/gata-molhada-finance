@@ -87,7 +87,7 @@ export function InvTotalWidget({ now, hidden, config, setConfig, pixels }: Widge
     series.push({ key: 'gross', label: 'Valor bruto', color: 'var(--accent)', points: gross.at(-1)?.day === today ? gross : [...gross, { day: today, value: data.total - data.liquid }] });
     const days = new Set(series.flatMap((x) => x.points.map((p) => p.day)));
     if (days.size >= 2) {
-      chart = <CompareChart area series={series} height={height} format={(v) => brlCompact(Math.round(v), hidden)} />;
+      chart = <CompareChart area sizeKey="inv-value" series={series} height={height} format={(v) => brlCompact(Math.round(v), hidden)} />;
     } else {
       chart = <div class="muted">O gráfico aparece quando a carteira tiver registros de mais de um dia.</div>;
     }
@@ -114,7 +114,7 @@ export function InvTotalWidget({ now, hidden, config, setConfig, pixels }: Widge
     const mine = data.withCost.cost > 0 ? (data.withCost.result / data.withCost.cost) * 100 : null;
     if (byPrice) lines.push({ key: 'portfolio', label: 'Carteira (variação das cotas)', color: 'var(--accent)', points: data.quotaReturn.map((p) => ({ day: p.day, value: p.index - 100 })) });
     else if (mine !== null) lines.push({ key: 'portfolio', label: 'Carteira', color: 'var(--accent)', points: first && first < today ? [{ day: first, value: 0 }, { day: today, value: mine }] : [{ day: today, value: mine }] });
-    chart = lines.length > 0 ? <div class="carteira-chart"><CompareChart series={lines} height={height} format={(v) => pct(v)} showRange /></div> : <div class="muted">{bench.loading ? 'Carregando índices…' : 'Os índices ainda não foram lidos. O app os busca ao iniciar e duas vezes por dia.'}</div>;
+    chart = lines.length > 0 ? <div class="carteira-chart"><CompareChart series={lines} sizeKey="inv-return" height={height} format={(v) => pct(v)} showRange /></div> : <div class="muted">{bench.loading ? 'Carregando índices…' : 'Os índices ainda não foram lidos. O app os busca ao iniciar e duas vezes por dia.'}</div>;
     if (!byPrice && data.withCost.cost > 0) note = `Carteira: ${pct((data.withCost.result / data.withCost.cost) * 100)} sobre o custo, nas posições com custo informado. Os índices contam desde ${first ? fullDay(first) : 'o início'}. Com ${QUOTA_MIN_DAYS} dias de preços lidos, a linha passa a mostrar a variação das cotas.`;
   }
   return (
@@ -369,7 +369,7 @@ export function InvMonthsWidget({ now, hidden, pixels }: WidgetProps) {
         <>
           {any ? (
             <>
-              <Bars
+              <Bars sizeKey="inv-months"
                 hidden={hidden}
                 height={chartHeight(pixels, 300, 70, 200, 100)}
                 selected={picked}
@@ -488,7 +488,7 @@ export function InvLadderWidget({ now, hidden, pixels }: WidgetProps) {
       {data && due.length > 0 && (
         <div class="split-pane">
           <div class="pane-chart">
-            <Bars
+            <Bars sizeKey="inv-ladder"
               hidden={hidden}
               height={chartHeight(pixels, 330, 70, 110, 80)}
               selected={picked}
@@ -571,7 +571,7 @@ export function InvProceedsWidget({ now, hidden, pixels, config, setConfig }: Wi
       {data && when === 'future' && !hasForecast && !adding && <div class="muted">Sem histórico para estimar: é preciso ao menos dois meses com pagamento do mesmo ativo que você ainda tem. Você também pode lançar um provento à mão.</div>}
       {data && when === 'future' && hasForecast && (
         <>
-          <Bars
+          <Bars sizeKey="inv-proceeds"
             hidden={hidden}
             height={chartHeight(pixels, 330, 70, 150, 90)}
             valueOnSelected
@@ -629,7 +629,7 @@ export function InvProceedsWidget({ now, hidden, pixels, config, setConfig }: Wi
       {data && when === 'past' && !any && <div class="muted">Nenhum provento nos registros. Dividendos, JCP e rendimentos de fundos aparecem aqui quando entram numa conta que o app lê.</div>}
       {data && when === 'past' && any && (
         <>
-          <Bars
+          <Bars sizeKey="inv-proceeds"
             hidden={hidden}
             height={chartHeight(pixels, 330, 70, 150, 90)}
             valueOnSelected

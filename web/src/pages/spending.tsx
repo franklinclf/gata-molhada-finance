@@ -363,7 +363,7 @@ export function SpendingPage({ route, now, hidden }: { route: Route; now: Date; 
                   tip={`Compras no cartão entram na data da compra.${data.creditsNotListed > 0 ? `\nJá descontados ${brl(data.creditsNotListed, hidden)} em estornos.` : ''}`}
                 />
               </div>
-              <LineChart axis points={cumulative(data.daily, data.from, data.to)} hidden={hidden} days={daysBetween(data.from, data.to)} />
+              <LineChart axis sizeKey="spending-cumulative" points={cumulative(data.daily, data.from, data.to)} hidden={hidden} days={daysBetween(data.from, data.to)} />
               <div class="muted chart-range with-axis">
                 <span>{dayMonth(data.from)}</span>
                 <span>{dayMonth(data.to)}</span>
@@ -376,7 +376,7 @@ export function SpendingPage({ route, now, hidden }: { route: Route; now: Date; 
               </div>
               {/* Until the year is back, bars would draw zero months as if they were facts. */}
               {year.data ? (
-                <Bars
+                <Bars sizeKey="spending-year"
                   compact
                   hidden={hidden}
                   height={140}

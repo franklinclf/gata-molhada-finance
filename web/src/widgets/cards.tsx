@@ -63,7 +63,7 @@ export function CardsWidget({ now, hidden, size, pixels }: WidgetProps) {
             <div class="big" data-tip={closedUnpaid > 0 || data.totals.futureInstallments > 0 ? `${brl(data.totals.toPay - closedUnpaid, hidden)} em fatura aberta + ${brl(closedUnpaid, hidden)} em faturas fechadas não pagas${cycle === 'open' && data.totals.futureInstallments > 0 ? `\nFora do total: ${brl(data.totals.futureInstallments, hidden)} de parcelas de faturas futuras` : ''}` : undefined}>{brl(byMonth ? data.totals.cycleTotal : data.totals.toPay, hidden)}</div>
             {size !== 'sm' && bills.data && (pixels === undefined || pixels.height >= 430) && (
               <>
-                <Bars
+                <Bars sizeKey="w-cards"
                   hidden={hidden}
                   height={chartHeight(pixels, 440, 80, 150)}
                   selected={cycle ?? 'open'}
