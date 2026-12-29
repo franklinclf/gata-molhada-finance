@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { setInvestmentCost } from '../../src/api/mutations.ts';
 import { fileURLToPath } from 'node:url';
 import { addManual, readManual, settleByOwner, settleManual } from '../../src/api/manual-investments.ts';
 import { investmentsView } from '../../src/api/investments.ts';
@@ -119,4 +120,36 @@ test('the entry is checked, and lands in the class of its kind', () => {
   const v = allocationView(store, NOW);
   const manual = v.positions.find((p) => p.key.startsWith('manual:'))!;
   assert.equal(v.classes.find((c) => c.id === manual.classId)?.name, 'Renda fixa');
+});
+
+test('a sale typed by hand takes from the position and its cost until the source shows it', () => {
+  const store = seeded();
+  setInvestmentCost(store, 'pluggy:acao', 80_000, NOW);
+  const sale = ok(addManual(store, { side: 'sell', positionId: 'pluggy:acao', quantity: 20, amount: 41_000, day: '2026-12-16' }, NOW));
+  assert.deepEqual([sale.side, sale.code, sale.baseline.quantity], ['sell', 'TEST3', 50]);
+  const view = investmentsView(store, NOW);
+  const row = view.positions.find((p) => p.id === 'pluggy:acao')!;
+  assert.deepEqual([row.quantity, row.value, row.cost, row.result, row.costStale], [30, 60_000, 48_000, 12_000, false]);
+  assert.equal(view.total, 260_000);
+  assert.deepEqual(view.pendingSales.map((x) => [x.id, x.amount]), [[sale.id, 41_000]]);
+  assert.equal(view.positions.some((p) => p.manualSince !== null), false, 'a sale is not a position');
+  assert.equal(addManual(store, { side: 'sell', positionId: 'pluggy:acao', quantity: 31, amount: 1 }, NOW).ok, false, 'only 30 are left');
+  assert.equal(addManual(store, { side: 'sell', positionId: 'pluggy:nada', amount: 1 }, NOW).ok, false);
+  // The same reading does not settle it; the reduced one does.
+  assert.equal(settleManual(store, later(1)), 0);
+  store.replaceSourceInvestments('pluggy', ['item'], [pos('acao', 'Ação Teste', 'EQUITY', 'STOCK', 61_000, { code: 'TEST3', quantity: 30, referenceDate: '2026-12-18' }), pos('tes', 'Tesouro Selic 2031', 'FIXED_INCOME', 'TREASURY', 200_000)], T);
+  assert.equal(settleManual(store, later(2)), 1);
+  assert.equal(investmentsView(store, later(2)).total, 261_000);
+});
+
+test('a position sold whole leaves the portfolio, and settles when the source drops it', () => {
+  const store = seeded();
+  ok(addManual(store, { side: 'sell', positionId: 'pluggy:tes', amount: 200_000, day: '2026-12-16' }, NOW));
+  const view = investmentsView(store, NOW);
+  assert.equal(view.total, 100_000);
+  assert.equal(view.positions.some((p) => p.id === 'pluggy:tes'), false);
+  assert.equal(settleManual(store, later(1)), 0);
+  store.replaceSourceInvestments('pluggy', ['item'], [pos('acao', 'Ação Teste', 'EQUITY', 'STOCK', 100_000, { code: 'TEST3', quantity: 50 })], later(1).toISOString());
+  assert.equal(settleManual(store, later(2)), 1);
+  assert.deepEqual(investmentsView(store, later(2)).pendingSales, []);
 });

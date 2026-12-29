@@ -770,6 +770,11 @@ function investmentIssues(store: Store, now: Date): Array<{ id: string; message:
   // A contribution typed by hand that no source shows after some days: the purchase may have failed, or the source reads it in another way.
   for (const e of readManual(store)) {
     if (e.settledAt !== null || dayNumber(localDay(now.toISOString())) - dayNumber(e.day) <= MANUAL_LATE_DAYS) continue;
+    const when = e.day.split('-').reverse().join('/');
+    if (e.side === 'sell') {
+      issues.push({ id: `manual-investment-${e.id}`, message: `A venda manual de ${e.name} (${formatBRL(e.amount)}, de ${when}) ainda não apareceu nas fontes. Se a posição já diminuiu, marque a venda como liquidada na aba Investimentos; se ela não aconteceu, apague-a.` });
+      continue;
+    }
     issues.push({ id: `manual-investment-${e.id}`, message: `O aporte manual de ${e.name} (${formatBRL(e.amount)}, de ${e.day.split('-').reverse().join('/')}) ainda não apareceu nas fontes. Se a posição já está lá com outro nome, marque o aporte como liquidado na aba Investimentos; se a compra não aconteceu, apague-o.` });
   }
   if (outdated > 0) issues.push({ id: 'investment-cost-outdated', message: `A quantidade de ${outdated} ${outdated === 1 ? 'posição mudou' : 'posições mudaram'} depois de você informar o custo (uma compra ou venda nova). Atualize o custo na aba Investimentos.` });

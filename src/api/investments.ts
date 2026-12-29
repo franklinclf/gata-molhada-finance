@@ -1,7 +1,7 @@
 import { addMonths, dayNumber } from '../core/dates.ts';
 import { localDay } from '../core/time.ts';
 import { mergePositions, positionId, SOURCE_PRIORITY } from '../core/position-merge.ts';
-import { MANUAL_SOURCE, pendingPositions } from './manual-investments.ts';
+import { applySales, MANUAL_SOURCE, pendingPositions, readManual } from './manual-investments.ts';
 import type { Store, StoredSourceInvestment } from '../store/store.ts';
 import { heldOf } from './held.ts';
 import { collectProceeds, totalsOf, type ProceedsTotals } from './proceeds.ts';
@@ -90,6 +90,8 @@ export interface InvestmentsView {
   /** The biggest positions with their share of the total, so a concentration is easy to see. */
   top: Array<{ id: string; name: string; value: number; share: number }>;
   positions: PositionRow[];
+  /** Sales typed by hand that the sources do not show yet; their money is already out of the positions. */
+  pendingSales: Array<{ id: string; name: string; code: string | null; amount: number; quantity: number | null; day: string }>;
   /** Positions with a balance that the owner chose to hide. */
   hiddenPositions: PositionRow[];
   /** Positions that end within three years, soonest first. */
@@ -144,7 +146,7 @@ const MONTHS_SHOWN = 12;
  * connections of one) report for the same account are folded into one (see `mergePositions`); a choice the owner made on either twin, hiding
  * it or giving its cost, holds for the one that is shown. `dropped` counts what was folded or found gone.
  */
-export function activeInvestments(store: Store): { visible: StoredSourceInvestment[]; hidden: StoredSourceInvestment[]; aliases: Map<string, string[]>; dropped: number } {
+export function activeInvestments(store: Store): { visible: StoredSourceInvestment[]; hidden: StoredSourceInvestment[]; aliases: Map<string, string[]>; dropped: number; sold: Map<string, number> } {
   const hiddenKeys = store.listHiddenInvestmentKeys();
   const { kept, aliases, dropped } = mergePositions(store.listSourceInvestments(), SOURCE_PRIORITY);
   const visible: StoredSourceInvestment[] = [];
@@ -156,7 +158,9 @@ export function activeInvestments(store: Store): { visible: StoredSourceInvestme
   }
   // Contributions typed by hand count like positions until a source shows the real ones.
   for (const p of pendingPositions(store)) (hiddenKeys.has(positionId(p)) ? hidden : visible).push(p);
-  return { visible, hidden, aliases, dropped: dropped.length };
+  // Sales typed by hand take from the positions until the sources show them.
+  const after = applySales(store, visible);
+  return { visible: after.positions, hidden, aliases, dropped: dropped.length, sold: after.sold };
 }
 
 /** The owner's costs by position, with the ones given to a folded twin moved to the position that is shown. */
@@ -343,6 +347,13 @@ export function investmentsView(store: Store, now: Date, options: ViewOptions = 
   const held = heldOf(accounts, investmentIds).map(({ account, value }) => heldRow(account, value, today));
   const transactions = effectiveTransactions(store, options, accounts);
   const proceeds = totalsOf(collectProceeds(transactions, accounts), today);
+  // The owner's and the estimated costs are of the whole position: they shrink with what was sold.
+  for (const [id, share] of active.sold) {
+    const typed = costs.get(id);
+    if (typed) costs.set(id, { cost: Math.round(typed.cost * (1 - share)), quantity: typed.quantity === null ? null : typed.quantity * (1 - share) });
+    const guess = estimates.get(id);
+    if (guess) estimates.set(id, { ...guess, cost: Math.round(guess.cost * (1 - share)) });
+  }
   const snapshots = store.listPositionSnapshots();
   const moves = priceChanges(snapshots, [...active.visible, ...active.hidden], today);
   const positions = [...active.visible.map((p) => toRow(p, today, costs, estimates, proceeds.byCode, moves)), ...held].sort(byValue);
@@ -398,6 +409,7 @@ export function investmentsView(store: Store, now: Date, options: ViewOptions = 
     top: positions.slice(0, 5).map((p) => ({ id: p.id, name: p.name, value: p.value, share: positions.reduce((s, x) => s + x.value, 0) > 0 ? p.value / positions.reduce((s, x) => s + x.value, 0) : 0 })),
     positions,
     hiddenPositions,
+    pendingSales: readManual(store).filter((e) => e.side === 'sell' && e.settledAt === null).map((e) => ({ id: e.id, name: e.name, code: e.code, amount: e.amount, quantity: e.quantity, day: e.day })),
     maturities: positions
       .filter((p) => p.dueDay !== null && dayNumber(p.dueDay) >= dayNumber(today) && dayNumber(p.dueDay) <= limit)
       .sort((a, b) => a.dueDay!.localeCompare(b.dueDay!))

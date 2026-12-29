@@ -17,6 +17,12 @@ export const EyeIcon = ({ size = 16 }: { size?: number }) => (
     <circle cx="12" cy="12" r="3" />
   </svg>
 );
+export const SellIcon = () => (
+  <svg {...svg}>
+    <circle cx="12" cy="12" r="9" />
+    <path d="M8 12h8" />
+  </svg>
+);
 export const PlusIcon = () => (
   <svg {...svg}>
     <path d="M12 5v14M5 12h14" />

@@ -1413,6 +1413,7 @@ input[type='checkbox']:indeterminate::before { transform: scale(1); clip-path: p
 .pos-stats span:last-child { font-size: 14px; font-weight: 600; overflow-wrap: anywhere; }
 .pos-stats small { font-size: 12px; font-weight: 500; }
 .pos-filters { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+.pos-sales { margin-top: 10px; }
 .legend-btn { background: none; border: 0; color: inherit; padding: 0; text-align: left; cursor: pointer; font: inherit; }
 .legend-btn:hover { color: var(--accent); }
 .alloc .rows li.on { background: color-mix(in srgb, var(--accent) 12%, transparent); border-radius: var(--radius-sm); }
