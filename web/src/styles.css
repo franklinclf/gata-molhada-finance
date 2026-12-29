@@ -757,7 +757,8 @@ body.wide .main { max-width: none; }
 .refresh-btn { position: relative; }
 .refresh-btn svg { width: 18px; height: 18px; }
 .refresh-btn.stale { color: var(--accent); }
-.refresh-btn.stale::after { content: ''; position: absolute; top: 6px; right: 6px; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); border: 2px solid var(--card-2); box-sizing: content-box; }
+.refresh-btn.stale::after { content: ''; position: absolute; top: -1px; right: -1px; width: 7px; height: 7px; border-radius: 50%; background: var(--accent); border: 2px solid var(--card-2); box-sizing: content-box; box-shadow: 0 0 8px 2px color-mix(in srgb, var(--accent) 70%, transparent); }
+.refresh-btn.stale { border-color: var(--accent); }
 .refresh-btn.spinning svg { animation: spin 0.9s linear infinite; }
 .refresh-btn:disabled { opacity: 1; cursor: progress; }
 @keyframes spin { to { transform: rotate(360deg); } }

@@ -3,7 +3,7 @@ import { api } from './api.ts';
 import { invalidateData } from './invalidate.ts';
 import { BUNDLE_VERSION, isNewer, lastObserved, readingDone } from './version.ts';
 
-const WATCH_EVERY_MS = 5 * 60_000;
+const WATCH_EVERY_MS = 2 * 60_000;
 const POLL_MS = 2_000;
 const POLL_TRIES = 10;
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
