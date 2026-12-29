@@ -62,8 +62,14 @@ export function normalizeInvestment(raw: unknown, institution: string): SourceIn
     referenceDate: optDay(r, 'date'),
     status: optString(r, 'status'),
     rateType: optString(r, 'rateType'),
-    rate: optNumber(r, 'rate'),
+    rate: contractedRate(optString(r, 'rateType'), optNumber(r, 'rate'), optNumber(r, 'fixedAnnualRate')),
   };
+}
+
+/** An IPCA+ or Selic+ title can come as "100" (of the index) with the contracted rate apart: the contracted rate is the one that says something. */
+function contractedRate(rateType: string | null, rate: number | null, fixed: number | null): number | null {
+  const spread = rateType === 'IPCA' || rateType === 'SELIC';
+  return spread && (rate === null || rate === 100) && fixed !== null && fixed > 0 && fixed < 20 ? fixed : rate;
 }
 
 /** One credit contract. Figures the bank does not give stay null; the term counts only when it is in months. */

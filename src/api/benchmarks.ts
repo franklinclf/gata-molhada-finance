@@ -64,7 +64,8 @@ export function parseYahoo(text: string): Array<[string, number]> {
 /** Reads the three series and keeps them in `settings`. A source that fails leaves its old values; nothing fails the caller. */
 export async function refreshBenchmarks(store: Store, now: Date, get: (url: string) => Promise<string>): Promise<boolean> {
   const previous = readCache(store);
-  if (previous && now.getTime() - Date.parse(previous.fetchedAt) < REFRESH_AFTER_MS) return false;
+  // A cache saved before a series existed (or whose read of it failed) does not wait for its age.
+  if (previous && previous.ipca?.length && now.getTime() - Date.parse(previous.fetchedAt) < REFRESH_AFTER_MS) return false;
   const today = localDay(now.toISOString());
   const from = addDays(today, -365 * YEARS);
   const tryGet = async <T,>(url: string, parse: (text: string) => T): Promise<T | null> => {
