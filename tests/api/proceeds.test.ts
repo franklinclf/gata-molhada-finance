@@ -141,3 +141,12 @@ test('a real estate fund repeats its last payout every month, or a newer one typ
   assert.deepEqual(typed.assets.map((a) => [a.code, a.next, a.each]), [['XPTO11', '2027-01-18', 1200], ['QRST11', '2027-01-20', 300]]);
   assert.equal(typed.total, 12 * 1200 + 12 * 300);
 });
+
+test('a fund payout is for the quotas held when it came in, and the forecast follows the quotas held now', () => {
+  const own = { name: 'Fundo X', fund: true, units: 4, unitsOn: () => 4 };
+  const same = forecastProceeds([paid('XPTO11', '2026-11-15', 324)], new Map([['XPTO11', own]]), '2026-12-07');
+  assert.deepEqual([same.assets[0]!.each, same.assets[0]!.units, same.assets[0]!.perUnit], [324, 4, 81], 'the total paid, not a price per quota');
+  const bought = forecastProceeds([paid('XPTO11', '2026-11-15', 324)], new Map([['XPTO11', { ...own, units: 10 }]]), '2026-12-07');
+  assert.equal(bought.assets[0]!.each, 810);
+  assert.equal(bought.total, 12 * 810);
+});

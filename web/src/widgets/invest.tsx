@@ -636,7 +636,7 @@ export function InvProceedsWidget({ now, hidden, pixels, config, setConfig }: Wi
                     <span class="grow">
                       <strong>{a.code}</strong>
                       <span class="muted fine proceeds-line" data-tip={a.name ?? undefined}>
-                        {everyLabel(a.every)} · próximo {fullDay(a.next)} · {brl(a.each, hidden)} cada
+                        {everyLabel(a.every)} · próximo {fullDay(a.next)} · {a.units && a.perUnit ? `${a.units.toLocaleString('pt-BR', { maximumFractionDigits: 4 })} cotas × ${brl(Math.round(a.perUnit), hidden)} = ${brl(a.each, hidden)}` : `${brl(a.each, hidden)} por pagamento`}
                       </span>
                     </span>
                     {!a.steady && <Badge tone="warn" tip="Os últimos pagamentos foram bem diferentes entre si: o valor é só uma média">varia</Badge>}
