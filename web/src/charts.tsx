@@ -393,8 +393,12 @@ const dayNo = (day: string): number => Date.parse(`${day}T00:00:00Z`) / 86_400_0
  * Several lines on one time axis. Moving over the chart (or touching it) puts a marker on the nearest day and lists the value of every
  * line on that day, each at its last known value up to there.
  */
-export function CompareChart({ series, format, height = 150, showRange = false }: { series: CompareSeries[]; format: (value: number) => string; height?: number; /** Adds the highest and the lowest value to the legend, for a chart whose own axis text is hidden. */ showRange?: boolean }) {
+/** Distinguishes the gradients of two charts on one page. */
+let compareCount = 0;
+
+export function CompareChart({ series, format, height = 150, showRange = false, area = false }: { series: CompareSeries[]; format: (value: number) => string; height?: number; /** Adds the highest and the lowest value to the legend, for a chart whose own axis text is hidden. */ showRange?: boolean; /** Fills the space under each line with a soft gradient, so the overlap of the series shows. The first series is drawn first, at the back. */ area?: boolean }) {
   const box = useRef<HTMLDivElement>(null);
+  const uid = useRef(`cmp${++compareCount}`);
   const [at, setAt] = useState<number | null>(null);
   const all = series.flatMap((s) => s.points);
   if (all.length === 0) return null;
@@ -426,6 +430,16 @@ export function CompareChart({ series, format, height = 150, showRange = false }
     <div class="compare" ref={box} onPointerMove={(e) => move(e.clientX)} onPointerDown={(e) => move(e.clientX)} onPointerLeave={() => setAt(null)}>
       <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" width="100%" height={H} role="img" aria-hidden="true">
         {lo < 0 && hi > 0 && <line x1="0" x2={W} y1={Y(0)} y2={Y(0)} stroke="var(--track)" stroke-dasharray="4 4" vector-effect="non-scaling-stroke" />}
+        {area && (
+          <defs>
+            {series.map((s) => (
+              <linearGradient key={s.key} id={`${uid.current}-${s.key}`} x1="0" x2="0" y1="0" y2="1">
+                <stop offset="0" style={{ stopColor: s.color, stopOpacity: 0.34 }} />
+                <stop offset="1" style={{ stopColor: s.color, stopOpacity: 0.03 }} />
+              </linearGradient>
+            ))}
+          </defs>
+        )}
         {series.map((s) => {
           if (s.points.length === 1) return null;
           const path = s.points
@@ -436,7 +450,14 @@ export function CompareChart({ series, format, height = 150, showRange = false }
               return i === 0 ? `M${x},${y}` : s.step && prev ? `L${x},${Y(prev.value)} L${x},${y}` : `L${x},${y}`;
             })
             .join(' ');
-          return <path key={s.key} d={path} fill="none" stroke={s.color} stroke-width="2" vector-effect="non-scaling-stroke" stroke-linejoin="round" />;
+          const first = s.points[0]!;
+          const last = s.points.at(-1)!;
+          return (
+            <g key={s.key}>
+              {area && <path d={`${path} L${X(dayNo(last.day))},${H} L${X(dayNo(first.day))},${H} Z`} fill={`url(#${uid.current}-${s.key})`} stroke="none" />}
+              <path d={path} fill="none" stroke={s.color} stroke-width="2" vector-effect="non-scaling-stroke" stroke-linejoin="round" />
+            </g>
+          );
         })}
         {shownDay !== null && <line x1={X(shownDay)} x2={X(shownDay)} y1="0" y2={H} stroke="var(--muted)" stroke-width="1" vector-effect="non-scaling-stroke" />}
       </svg>

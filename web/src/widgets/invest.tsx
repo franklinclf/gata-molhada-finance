@@ -71,7 +71,7 @@ export function InvTotalWidget({ now, hidden, config, setConfig, pixels }: Widge
   const byPrice = data !== null && data.quotaReturn.length >= QUOTA_MIN_DAYS;
   const first = data ? (byPrice ? data.quotaReturn[0]!.day : (([data.invested[0]?.day, data.history[0]?.day].filter(Boolean) as string[]).sort()[0] ?? null)) : null;
   const bench = useLoad(() => (first ? api.investmentBenchmarks(first) : Promise.resolve(null)), [first, view], 3_600_000, `benchmarks-${first}`);
-  const height = chartHeight(pixels, 250, 90, 260, 140);
+  const height = chartHeight(pixels, 300, 90, 260, 140);
   let chart: preact.ComponentChildren = null;
   // The explanation of the chart lives in an Info tip beside the toggle, so the card keeps only the figures.
   let note: string | null = null;
@@ -79,23 +79,19 @@ export function InvTotalWidget({ now, hidden, config, setConfig, pixels }: Widge
   const spanDays = first ? Math.round((Date.parse(`${today}T00:00:00Z`) - Date.parse(`${first}T00:00:00Z`)) / 86_400_000) : 0;
   const short = spanDays < 30 || (data?.history.length ?? 0) < 3;
   const since = first ? `${first.slice(8, 10)}/${first.slice(5, 7)}` : '';
-  if (data && view === 'value' && short && data.withCost.positions > 0) {
-    const rows: RankRow[] = [
-      { key: 'invested', label: 'Aplicado', value: data.withCost.cost, display: brl(data.withCost.cost, hidden), color: PALETTE[2]! },
-      { key: 'gross', label: 'Bruto', value: data.withCost.value, display: brl(data.withCost.value, hidden), color: 'var(--accent)' },
-    ];
-    chart = (
-      <div class="short-chart">
-        <HBars rows={rows} />
-      </div>
-    );
-    note = spanDays < 30 ? (spanDays <= 0 ? 'Carteira de hoje' : `Carteira com ${count(spanDays)} ${plural(spanDays, 'dia', 'dias')}, desde ${since}`) + ': o gráfico de linha aparece com mais de 30 dias de histórico.' : 'Poucos registros do valor da carteira ao longo do tempo: o gráfico de linha aparece quando houver mais.';
-  } else if (data && view === 'value') {
+  if (data && view === 'value') {
+    // What was put in (a step each time it grew) under the value of the portfolio: the gap between the two areas is the result.
     const series: CompareSeries[] = [];
     if (data.invested.length > 0) series.push({ key: 'invested', label: 'Valor aplicado', color: PALETTE[2]!, step: true, points: data.invested.map((i) => ({ day: i.day, value: i.total })) });
     const gross = data.history.length > 0 ? data.history.map((h) => ({ day: h.day, value: h.total })) : [{ day: today, value: data.total - data.liquid }];
     series.push({ key: 'gross', label: 'Valor bruto', color: 'var(--accent)', points: gross.at(-1)?.day === today ? gross : [...gross, { day: today, value: data.total - data.liquid }] });
-    chart = <CompareChart series={series} height={height} format={(v) => brlCompact(Math.round(v), hidden)} />;
+    const days = new Set(series.flatMap((x) => x.points.map((p) => p.day)));
+    if (days.size >= 2) {
+      chart = <CompareChart area series={series} height={height} format={(v) => brlCompact(Math.round(v), hidden)} />;
+    } else {
+      chart = <div class="muted">O gráfico aparece quando a carteira tiver registros de mais de um dia.</div>;
+    }
+    if (spanDays < 30) note = (spanDays <= 0 ? 'Carteira de hoje' : `Carteira com ${count(spanDays)} ${plural(spanDays, 'dia', 'dias')}, desde ${since}`) + ': com mais histórico as áreas mostram melhor como o valor se afasta do aplicado.';
   }
   if (data && view === 'return' && short && !byPrice && data.withCost.cost > 0 && bench.data) {
     const mine = (data.withCost.result / data.withCost.cost) * 100;
@@ -148,7 +144,7 @@ export function InvTotalWidget({ now, hidden, config, setConfig, pixels }: Widge
       {data && (
         <>
           {chart}
-          <div class="stat-grid">
+          <div class="stat-grid even">
             {data.withCost.positions > 0 && (
               <>
                 <div>
@@ -157,18 +153,16 @@ export function InvTotalWidget({ now, hidden, config, setConfig, pixels }: Widge
                 </div>
                 <div>
                   <span class="muted">Resultado</span>
-                  <strong class={tone(data.withCost.result)}>
-                    {signed(data.withCost.result, hidden)} {data.withCost.cost > 0 && <small>({resultPercent(data.withCost.result, data.withCost.cost)})</small>}
-                  </strong>
+                  <strong class={tone(data.withCost.result)}>{signed(data.withCost.result, hidden)}</strong>
+                  {data.withCost.cost > 0 && <small class={tone(data.withCost.result)}>{resultPercent(data.withCost.result, data.withCost.cost)}</small>}
                 </div>
               </>
             )}
             {data.withCost.income > 0 && data.withCost.cost > 0 && (
               <div>
                 <span class="muted" data-tip="Resultado mais o que as posições pagaram em dividendos, JCP e rendimentos, desde que o app tem registros">Resultado com proventos</span>
-                <strong class={tone(data.withCost.result + data.withCost.income)}>
-                  {signed(data.withCost.result + data.withCost.income, hidden)} <small>({resultPercent(data.withCost.result + data.withCost.income, data.withCost.cost)})</small>
-                </strong>
+                <strong class={tone(data.withCost.result + data.withCost.income)}>{signed(data.withCost.result + data.withCost.income, hidden)}</strong>
+                <small class={tone(data.withCost.result + data.withCost.income)}>{resultPercent(data.withCost.result + data.withCost.income, data.withCost.cost)}</small>
               </div>
             )}
             <div>
@@ -184,7 +178,7 @@ export function InvTotalWidget({ now, hidden, config, setConfig, pixels }: Widge
             {data.withoutCost > 0 && (
               <div>
                 <span class="muted">Sem custo informado</span>
-                <strong>{data.withoutCost}</strong>
+                <strong>{count(data.withoutCost)}</strong>
               </div>
             )}
           </div>
