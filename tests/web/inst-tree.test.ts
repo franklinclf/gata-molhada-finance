@@ -39,9 +39,10 @@ test('ticking every account collapses to the institution', () => {
   assert.deepEqual(toggleAccount(alfa, 'a1', [], []), { institution: [], accountId: ['a1'] });
 });
 
-test('institutions with few accounts start open', () => {
-  assert.equal(startsOpen(alfa, 'off'), true);
+test('every institution starts folded, except one with an account chosen inside', () => {
+  assert.equal(startsOpen(alfa, 'off'), false, 'even with few accounts');
   const many = { institution: 'X', count: 1, accounts: [1, 2, 3, 4].map((n) => ({ id: String(n), institution: 'X', count: 1 })) };
   assert.equal(startsOpen(many, 'off'), false);
   assert.equal(startsOpen(many, 'some'), true);
+  assert.equal(startsOpen(many, 'on'), false, 'chosen as a whole: the box says it');
 });

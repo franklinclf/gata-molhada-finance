@@ -1564,6 +1564,8 @@ input[type='checkbox']:indeterminate::before { transform: scale(1); clip-path: p
 /* Rules as a collapsible tree: group, then category, then the rules. */
 .rule-tree, .tree-children { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
 .tree-children { margin-left: 14px; padding-left: 8px; border-left: 1px solid var(--track); }
+/* The accounts of an institution sit one step to the right of its checkbox, so the two levels read apart. */
+.tree-children.inst-children { margin-left: 14px; padding-left: 22px; }
 .tree-head { display: flex; align-items: center; gap: 8px; width: 100%; background: none; border: 0; color: inherit; padding: 6px 4px; border-radius: 10px; cursor: pointer; text-align: left; min-width: 0; }
 .tree-head:hover { background: var(--card-2); }
 .tree-caret { display: inline-flex; flex: none; color: var(--muted); transition: transform 0.12s; }
