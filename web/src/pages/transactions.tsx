@@ -1,6 +1,7 @@
+import { Fragment } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { api, type ExplorerResult } from '../api.ts';
-import { brl, count, monthName, plural } from '../format.ts';
+import { brl, count, localDay, monthName, plural, signedBrl } from '../format.ts';
 import { accountLabel } from '../names.ts';
 import { useLoad } from '../hooks.ts';
 import { ManualForm } from '../ManualForm.tsx';
@@ -18,10 +19,12 @@ import { boxState } from '../checkbox.ts';
 import { CategorySelect } from '../CategorySelect.tsx';
 import { EyeOffIcon, MoreIcon, PlusIcon, UndoIcon } from '../icons.tsx';
 import { CheckList, Go, Loading, Section, STATE_LABEL, Switch, TxRow } from '../ui.tsx';
+import { groupByDay } from './tx-days.ts';
 import { BILL_TIP, billPaymentNote, countNote, ESTIMATED_TIP, estimatedNote, INTERNAL_TIP, internalNote, tileSums } from './page-logic.ts';
 
 type Row = ExplorerResult['items'][number];
 
+const DAY_KEY = 'gmf.txByDay';
 const SORTS = [
   { value: 'date_desc', label: 'Mais recentes' },
   { value: 'date_asc', label: 'Mais antigas' },
@@ -76,6 +79,8 @@ export function TransactionsPage({ route, now, hidden }: { route: Route; now: Da
   const p = route.params;
   const [text, setText] = useState(p.get('q') ?? '');
   const [sheet, setSheet] = useState(false);
+  // The timeline view (a dot per day, a line through its rows) is the owner's choice and stays between visits.
+  const [byDay, setByDay] = useState(() => localStorage.getItem(DAY_KEY) === '1');
   const [adding, setAdding] = useState(p.get('new') === '1');
   const [version, setVersion] = useState(0);
   const [picking, setPicking] = useState(false);
@@ -208,7 +213,10 @@ export function TransactionsPage({ route, now, hidden }: { route: Route; now: Da
       if (!picking) setPicking(true);
       if (order.includes(id)) toggleRow(id, e.shiftKey);
     } else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
-      const next = (e.key === 'ArrowDown' ? li.nextElementSibling : li.previousElementSibling) as HTMLElement | null;
+      const down = e.key === 'ArrowDown';
+      let next = (down ? li.nextElementSibling : li.previousElementSibling) as HTMLElement | null;
+      // A day heading in between is not a row: step over it.
+      while (next && !next.matches('li.tx')) next = (down ? next.nextElementSibling : next.previousElementSibling) as HTMLElement | null;
       if (!next) return;
       e.preventDefault();
       next.focus();
@@ -402,6 +410,12 @@ export function TransactionsPage({ route, now, hidden }: { route: Route; now: Da
   );
 
   const sortValue = p.get('sort') ?? 'date_desc';
+  const byDate = sortValue.startsWith('date');
+  const grouped = byDay && byDate;
+  const days = grouped ? groupByDay(rows, localDay(new Date().toISOString())) : [];
+  const renderRow = (t: (typeof rows)[number]) => (
+    <TxRow key={t.id} t={t} hidden={hidden} onOpen={(id) => patchParams({ tx: id })} pick={{ on: picked.includes(t.id), active: picking, toggle: (shift) => toggleRow(t.id, shift), hold: () => enter(t.id) }} />
+  );
   const some = picked.length > 0;
   const bulkBar = (
     <div class="bulk-bar" role="toolbar" aria-label="Ações nas selecionadas">
@@ -618,6 +632,21 @@ export function TransactionsPage({ route, now, hidden }: { route: Route; now: Da
                     </div>
                   )}
                 </Popover>
+                <button
+                  type="button"
+                  class={grouped ? 'icon-btn on' : 'icon-btn'}
+                  aria-label="Agrupar por dia"
+                  aria-pressed={grouped}
+                  disabled={!byDate}
+                  data-tip={byDate ? 'Agrupar por dia, com uma linha do tempo' : 'Disponível na ordem por data'}
+                  onClick={() => { const next = !byDay; setByDay(next); localStorage.setItem(DAY_KEY, next ? '1' : '0'); }}
+                >
+                  <Icon>
+                    <circle cx="6" cy="6" r="2" />
+                    <circle cx="6" cy="18" r="2" />
+                    <path d="M6 8v8M11 6h9M11 18h9" />
+                  </Icon>
+                </button>
                 <button type="button" class={picking ? 'icon-btn on' : 'icon-btn'} aria-label="Selecionar" aria-pressed={picking} data-tip={SHORTCUTS} onClick={() => (picking ? leave() : setPicking(true))}>
                   <Icon>
                     <rect x="4" y="4" width="16" height="16" rx="3" />
@@ -643,14 +672,25 @@ export function TransactionsPage({ route, now, hidden }: { route: Route; now: Da
                 </div>
               ) : (
                 <ul
-                  class={picking ? 'rows tall tx-list panel picking' : 'rows tall tx-list panel'}
+                  class={`rows tall tx-list panel${picking ? ' picking' : ''}${grouped ? ' tx-grouped' : ''}`}
                   onKeyDown={onListKey}
                   onPointerOver={(e) => (hovered.current = (e.target as HTMLElement).closest<HTMLElement>('li.tx')?.dataset.id ?? null)}
                   onPointerLeave={() => (hovered.current = null)}
                 >
-                  {rows.map((t) => (
-                    <TxRow key={t.id} t={t} hidden={hidden} onOpen={(id) => patchParams({ tx: id })} pick={{ on: picked.includes(t.id), active: picking, toggle: (shift) => toggleRow(t.id, shift), hold: () => enter(t.id) }} />
-                  ))}
+                  {grouped
+                    ? days.map((g, i) => (
+                        <Fragment key={g.day}>
+                          <li class="tx-day-head">
+                            <span class="tx-dot" aria-hidden="true" />
+                            <strong>{g.label}</strong>
+                            <span class="grow" />
+                            {/* The last day can be cut by the page of rows loaded so far, so its total waits for the rest. */}
+                            {(i < days.length - 1 || rows.length >= data.total || done) && <span class={g.net > 0 ? 'tx-day-net good-text' : 'tx-day-net muted'} data-tip="O que o dia somou, sem as ignoradas e as estimadas">{signedBrl(g.net, hidden)}</span>}
+                          </li>
+                          {g.items.map(renderRow)}
+                        </Fragment>
+                      ))
+                    : rows.map(renderRow)}
                 </ul>
               )}
               {rows.length < data.total && !done && (
