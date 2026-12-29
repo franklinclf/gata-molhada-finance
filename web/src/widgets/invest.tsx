@@ -51,7 +51,6 @@ const QUOTA_MIN_DAYS = 5;
 export function InvTotalWidget({ now, hidden, config, setConfig, pixels }: WidgetProps) {
   const { data, error, loading } = useView();
   const view = config.view === 'return' ? 'return' : 'value';
-  const yieldYear = data?.months.reduce((s, m) => s + m.yield, 0) ?? 0;
   const today = now.toISOString().slice(0, 10);
   // With enough days of prices, the portfolio line is the change in the price of what is held, compared with the indexes from the same first day.
   const byPrice = data !== null && data.quotaReturn.length >= QUOTA_MIN_DAYS;
@@ -155,12 +154,6 @@ export function InvTotalWidget({ now, hidden, config, setConfig, pixels }: Widge
               <span class="muted">Proventos em 12 meses</span>
               <strong>{brl(data.income.last12, hidden)}</strong>
             </div>
-            {yieldYear - data.income.last12 > 0 && (
-              <div>
-                <span class="muted" data-tip="O que o banco pagou sobre o dinheiro parado na conta e no cofrinho">Juros do saldo em 12 meses</span>
-                <strong>{brl(yieldYear - data.income.last12, hidden)}</strong>
-              </div>
-            )}
             {data.withoutCost > 0 && (
               <div>
                 <span class="muted">Sem custo informado</span>
