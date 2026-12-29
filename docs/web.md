@@ -23,6 +23,10 @@ Todo gráfico grande (barras, barras empilhadas, linha, comparação da Carteira
 
 O Open Finance não informa a taxa contratada de todos os títulos (o Tesouro IPCA+ vem como "100% do IPCA" e o Prefixado vem sem taxa). Em Vencimentos, o dono informa em cada título o valor no vencimento, ou a taxa (prefixado, IPCA+, % do CDI ou Selic+), guardados em `settings` (`fixed_terms`, `PUT /api/investments/:id` com `{ terms }`). Quando a fonte traz uma taxa completa (por exemplo CDB a 115% do CDI), a estimativa sai sozinha. O cálculo está em `src/api/fixed-income.ts`: o prefixado cresce do valor aplicado na data da compra; os indexados crescem do valor de hoje, com IPCA e CDI dos últimos 12 meses (séries 433 e 12 do Banco Central) repetidos para a frente; o valor líquido desconta o IR pela tabela regressiva sobre o ganho (LCI, LCA, CRI e CRA são isentos). Títulos com juros semestrais só mostram valor informado. A linha do tempo passa a usar o valor no vencimento quando há um, e a estimativa é marcada com "≈".
 
+## Venda lançada à mão
+
+Na tabela de posições, o botão de venda de cada posição lança a quantidade, o valor recebido e a data (`side: 'sell'` em `POST /api/investments/manual`). A venda desconta da posição na hora, com quantidade, saldo e custo na mesma proporção (`applySales` em `src/api/manual-investments.ts`), então alocação e rebalanceamento já contam sem o que saiu; o dinheiro recebido não entra na carteira. As vendas pendentes aparecem abaixo da tabela, onde podem ser excluídas ou marcadas como liquidadas. Saem sozinhas quando a fonte mostra a redução (ou a posição some) numa leitura a partir do dia da venda, e viram aviso depois de 10 dias.
+
 ## Widgets
 
 O widget Parcelas mostra quando cada compra acaba (`PayoffChart` em `web/src/installments.tsx`): uma linha por compra, a que termina primeiro em cima, com um bloco em cada mês ainda a pagar, na cor da situação, o que falta sob o nome e o total de cada mês embaixo; o nome abre as parcelas. A página Cartões continua com as barras por mês.

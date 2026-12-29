@@ -40,6 +40,10 @@ export interface ManualInvestment {
   settledAt: string | null;
   /** The real position that settled it, or `owner` when the owner said so. */
   settledBy: string | null;
+  /** A sale typed by hand takes from a position until a source shows the reduction. Absent: a purchase. */
+  side?: 'sell';
+  /** The position a sale takes from. */
+  positionId?: string;
 }
 
 export type ManualInvestmentResult<T> = { ok: true; value: T } | { ok: false; status: number; error: string };
@@ -74,6 +78,7 @@ function candidates(entry: Pick<ManualInvestment, 'code' | 'kind' | 'institution
 
 export function addManual(store: Store, input: Record<string, unknown>, now: Date): ManualInvestmentResult<ManualInvestment> {
   const bad = (error: string): ManualInvestmentResult<ManualInvestment> => ({ ok: false, status: 400, error });
+  if (input.side === 'sell') return addSale(store, input, now);
   const kind = typeof input.kind === 'string' && MANUAL_KINDS[input.kind] ? input.kind : null;
   if (kind === null) return bad(`kind must be one of ${Object.keys(MANUAL_KINDS).join(', ')}`);
   const name = typeof input.name === 'string' ? input.name.trim().replace(/\s+/g, ' ') : '';
@@ -110,6 +115,109 @@ export function addManual(store: Store, input: Record<string, unknown>, now: Dat
   return { ok: true, value: entry };
 }
 
+const isSale = (e: ManualInvestment): boolean => e.side === 'sell';
+const isPending = (e: ManualInvestment): boolean => e.settledAt === null;
+
+/** The real positions a sale can take from: the ticker at that institution, or (without one) the chosen position. */
+function soldFrom(entry: Pick<ManualInvestment, 'code' | 'institution' | 'positionId'>, real: StoredSourceInvestment[]): StoredSourceInvestment[] {
+  return real.filter((p) => (entry.code !== null ? cleanCode(p.code) === entry.code && sameInstitution(entry, p) : positionId(p) === entry.positionId));
+}
+
+/** How much of a position the sale takes, 0 to 1: by quantity when both are known, else by the money received. */
+function shareSold(sale: ManualInvestment, p: StoredSourceInvestment): number {
+  if (sale.quantity !== null && p.quantity !== null && p.quantity > 0) return Math.min(1, sale.quantity / p.quantity);
+  return p.balance > 0 ? Math.min(1, sale.amount / p.balance) : 0;
+}
+
+/**
+ * The positions less the pending sales. Balance, quantity and cost shrink together; a position sold whole goes away. `sold` is the share
+ * taken from each position that stays, so the owner's own cost figure can shrink by the same.
+ */
+export function applySales(store: Store, positions: StoredSourceInvestment[]): { positions: StoredSourceInvestment[]; sold: Map<string, number> } {
+  const sales = readManual(store).filter((e) => isSale(e) && isPending(e));
+  const sold = new Map<string, number>();
+  let out = positions;
+  for (const sale of sales) {
+    const target = out.find((p) => positionId(p) === sale.positionId) ?? soldFrom(sale, out)[0];
+    if (!target) continue;
+    const share = shareSold(sale, target);
+    const keep = 1 - share;
+    const id = positionId(target);
+    sold.set(id, 1 - (1 - (sold.get(id) ?? 0)) * keep);
+    out = keep < 1e-6 ? out.filter((p) => p !== target) : out.map((p) => (p === target ? {
+      ...p,
+      balance: Math.round(p.balance * keep),
+      quantity: p.quantity === null ? null : p.quantity * keep,
+      amountOriginal: p.amountOriginal === null ? null : Math.round(p.amountOriginal * keep),
+      tradeCost: p.tradeCost === null || p.tradeCost === undefined ? p.tradeCost : Math.round(p.tradeCost * keep),
+    } : p));
+  }
+  return { positions: out, sold };
+}
+
+/** A sale of part or all of a position the portfolio shows. `amount` is what was received. */
+function addSale(store: Store, input: Record<string, unknown>, now: Date): ManualInvestmentResult<ManualInvestment> {
+  const bad = (error: string): ManualInvestmentResult<ManualInvestment> => ({ ok: false, status: 400, error });
+  const real = realPositions(store);
+  const id = typeof input.positionId === 'string' ? input.positionId : '';
+  const position = applySales(store, real).positions.find((p) => positionId(p) === id);
+  if (!position) return { ok: false, status: 404, error: 'not_found' };
+  const amount = input.amount;
+  if (typeof amount !== 'number' || !Number.isInteger(amount) || amount <= 0 || amount > MAX_MONEY) return bad('amount must be whole cents above zero');
+  const quantity = input.quantity === null || input.quantity === undefined ? null : input.quantity;
+  if (quantity !== null && (typeof quantity !== 'number' || !Number.isFinite(quantity) || quantity <= 0)) return bad('quantity must be a number above zero');
+  if (quantity !== null && position.quantity !== null && quantity > position.quantity + 1e-6) return bad('quantity is more than the position holds');
+  const today = localDay(now.toISOString());
+  const day = typeof input.day === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(input.day) ? input.day : today;
+  if (day > today) return bad('day cannot be in the future');
+  const list = readManual(store);
+  if (list.filter(isPending).length >= MAX_ENTRIES) return bad(`at most ${MAX_ENTRIES} pending entries`);
+  const base = { code: cleanCode(position.code), institution: position.institution, positionId: id };
+  const held = soldFrom(base, real);
+  const entry: ManualInvestment = {
+    id: `v${now.getTime().toString(36)}${Math.random().toString(36).slice(2, 6)}`,
+    side: 'sell',
+    ...base,
+    name: position.name,
+    kind: position.subtype ?? position.type,
+    quantity,
+    amount,
+    day,
+    rateType: null,
+    createdAt: now.toISOString(),
+    baseline: { quantity: held.reduce((s, p) => s + (p.quantity ?? 0), 0), value: held.reduce((s, p) => s + p.balance, 0), values: Object.fromEntries(held.map((p) => [positionId(p), p.balance])) },
+    settledAt: null,
+    settledBy: null,
+  };
+  writeManual(store, [...list, entry], now);
+  return { ok: true, value: entry };
+}
+
+/**
+ * Which pending sales the sources now show: the quantity (or, without one, the value) of what was sold fell by what was sold plus what the
+ * earlier pending sales of the same thing took, in a reading dated on or after the sale, or the position is gone.
+ */
+function findSold(entries: ManualInvestment[], real: StoredSourceInvestment[]): Map<string, string> {
+  const out = new Map<string, string>();
+  for (const e of entries.filter((x) => isSale(x) && isPending(x))) {
+    const near = soldFrom(e, real);
+    const fresh = near.filter((p) => (p.referenceDate ?? p.lastSeenAt.slice(0, 10)) >= e.day);
+    if (near.length > 0 && fresh.length === 0) continue;
+    const same = (f: ManualInvestment) => (e.code !== null ? f.code === e.code && sameInstitution(e, { institution: f.institution ?? '' }) : f.positionId === e.positionId);
+    const before = entries.filter((f) => f.id !== e.id && isSale(f) && same(f) && f.createdAt < e.createdAt && (f.settledAt === null || f.settledAt > e.createdAt));
+    let done: boolean;
+    if (e.quantity !== null && e.baseline.quantity > 0) {
+      const need = e.quantity + before.reduce((s, f) => s + (f.quantity ?? 0), 0);
+      done = e.baseline.quantity - near.reduce((s, p) => s + (p.quantity ?? 0), 0) >= need - 1e-6;
+    } else {
+      const need = e.amount + before.reduce((s, f) => s + f.amount, 0);
+      done = near.length === 0 || e.baseline.value - near.reduce((s, p) => s + p.balance, 0) >= 0.9 * need;
+    }
+    if (done) out.set(e.id, fresh[0] ? positionId(fresh[0]) : (e.positionId ?? 'gone'));
+  }
+  return out;
+}
+
 export function removeManual(store: Store, id: string, now: Date): ManualInvestmentResult<null> {
   const list = readManual(store);
   if (!list.some((e) => e.id === id)) return { ok: false, status: 404, error: 'not_found' };
@@ -137,8 +245,8 @@ export function settleByOwner(store: Store, id: string, now: Date): ManualInvest
  */
 export function findSettled(entries: ManualInvestment[], real: StoredSourceInvestment[]): Map<string, string> {
   const out = new Map<string, string>();
-  const pending = entries.filter((e) => e.settledAt === null).sort((a, b) => a.day.localeCompare(b.day) || a.createdAt.localeCompare(b.createdAt));
-  const used = new Set(entries.filter((e) => e.settledBy !== null).map((e) => e.settledBy!));
+  const pending = entries.filter((e) => isPending(e) && !isSale(e)).sort((a, b) => a.day.localeCompare(b.day) || a.createdAt.localeCompare(b.createdAt));
+  const used = new Set(entries.filter((e) => !isSale(e) && e.settledBy !== null).map((e) => e.settledBy!));
   const dated = (p: StoredSourceInvestment, day: string) => (p.referenceDate ?? p.lastSeenAt.slice(0, 10)) >= day;
   for (const e of pending) {
     const near = candidates(e, real);
@@ -146,7 +254,7 @@ export function findSettled(entries: ManualInvestment[], real: StoredSourceInves
       const fresh = near.filter((p) => dated(p, e.day));
       if (fresh.length === 0) continue;
       // Entries of the same ticker that were still pending when this one was made are not in its baseline either.
-      const before = entries.filter((f) => f.id !== e.id && f.code === e.code && sameInstitution(e, { institution: f.institution ?? '' }) && f.createdAt < e.createdAt && (f.settledAt === null || f.settledAt > e.createdAt));
+      const before = entries.filter((f) => f.id !== e.id && !isSale(f) && f.code === e.code && sameInstitution(e, { institution: f.institution ?? '' }) && f.createdAt < e.createdAt && (f.settledAt === null || f.settledAt > e.createdAt));
       if (e.quantity !== null) {
         const held = near.reduce((s, p) => s + (p.quantity ?? 0), 0);
         const need = e.quantity + before.reduce((s, f) => s + (f.quantity ?? 0), 0);
@@ -184,7 +292,8 @@ export function findSettled(entries: ManualInvestment[], real: StoredSourceInves
 export function settleManual(store: Store, now: Date): number {
   const list = readManual(store);
   if (!list.some((e) => e.settledAt === null)) return 0;
-  const found = findSettled(list, realPositions(store));
+  const real = realPositions(store);
+  const found = new Map([...findSettled(list, real), ...findSold(list, real)]);
   if (found.size === 0) return 0;
   writeManual(store, list.map((e) => (found.has(e.id) ? { ...e, settledAt: now.toISOString(), settledBy: found.get(e.id)! } : e)), now);
   return found.size;
@@ -193,7 +302,7 @@ export function settleManual(store: Store, now: Date): number {
 /** The pending entries as positions, so every screen counts them like the real ones until they settle. */
 export function pendingPositions(store: Store): StoredSourceInvestment[] {
   return readManual(store)
-    .filter((e) => e.settledAt === null)
+    .filter((e) => isPending(e) && !isSale(e))
     .map((e) => ({
       sourceId: MANUAL_SOURCE,
       externalId: e.id,

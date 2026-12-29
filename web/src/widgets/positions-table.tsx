@@ -8,8 +8,9 @@ import { brl, count, percent, plural, positionPercent, signedBrl } from '../form
 import { offerUndo } from '../undo.ts';
 import { useLoad } from '../hooks.ts';
 import { CostForm, EyeIcon, EyeOffIcon, fullDay, IconButton, PencilIcon, tone, useInvestmentActions, useInvestments } from '../invest-parts.tsx';
-import { AlertIcon, ArrowDownIcon, ArrowUpIcon, BanIcon, CheckIcon, ChevronDownIcon, ChevronRightIcon, ColumnsIcon, PauseIcon, PlusIcon, TrashIcon } from '../icons.tsx';
+import { AlertIcon, ArrowDownIcon, ArrowUpIcon, BanIcon, CheckIcon, ChevronDownIcon, ChevronRightIcon, ColumnsIcon, PauseIcon, PlusIcon, SellIcon, TrashIcon } from '../icons.tsx';
 import { invalidateData } from '../invalidate.ts';
+import { ManualSaleForm } from './manual-sale.tsx';
 import { ManualInvestmentForm } from './manual-investment.tsx';
 import { Mark } from '../marks.tsx';
 import { Select } from '../Select.tsx';
@@ -94,6 +95,7 @@ export function InvPositionsWidget({ now, hidden, config, setConfig }: WidgetPro
   const [picking, setPicking] = useState(false);
   const [closed, setClosed] = useState<Set<string>>(new Set());
   const [editing, setEditing] = useState<string | null>(null);
+  const [selling, setSelling] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
   const [manualError, setManualError] = useState<string | null>(null);
   const manualAction = async (work: () => Promise<unknown>) => {
@@ -231,6 +233,11 @@ export function InvPositionsWidget({ now, hidden, config, setConfig }: WidgetPro
                               <span class="popts-gap" aria-hidden="true" />
                             ))}
                             {p.manualSince === null && !p.liquid && (
+                              <IconButton label="Lançar venda" onClick={() => setSelling(selling === p.id ? null : p.id)}>
+                                <SellIcon />
+                              </IconButton>
+                            )}
+                            {p.manualSince === null && !p.liquid && (
                               <IconButton label="Ocultar da carteira" disabled={actions.busy} onClick={() => void hide(p)}>
                                 <EyeOffIcon />
                               </IconButton>
@@ -238,6 +245,13 @@ export function InvPositionsWidget({ now, hidden, config, setConfig }: WidgetPro
                           </td>
                         </tr>,
                       ];
+                      if (selling === p.id) {
+                        rows.push(
+                          <tr key={`${p.id}-sale`} class="pedit">
+                            <td colSpan={span}><ManualSaleForm position={p} today={new Date(now.getTime() - now.getTimezoneOffset() * 60_000).toISOString().slice(0, 10)} onDone={() => setSelling(null)} /></td>
+                          </tr>,
+                        );
+                      }
                       if (editing === p.id) {
                         rows.push(
                           <tr key={`${p.id}-cost`} class="pedit">
@@ -253,6 +267,24 @@ export function InvPositionsWidget({ now, hidden, config, setConfig }: WidgetPro
             </table>
           </ScrollX>
           {data.positions.length === 0 && <div class="muted">Nenhuma posição.</div>}
+          {data.pendingSales.length > 0 && (
+            <div class="pos-sales">
+              <div class="muted fine">Vendas lançadas, aguardando liquidação</div>
+              <ul class="rows">
+                {data.pendingSales.map((sale) => (
+                  <li key={sale.id}>
+                    <span class="grow clip" data-tip={sale.name}>
+                      <strong>{sale.code ?? sale.name}</strong>
+                      <span class="muted"> {fullDay(sale.day)}{sale.quantity !== null ? ` · ${sale.quantity.toLocaleString('pt-BR', { maximumFractionDigits: 4 })} un.` : ''}</span>
+                    </span>
+                    <strong>{brl(sale.amount, hidden)}</strong>
+                    <IconButton label="Já está na fonte: parar de descontar esta venda" onClick={() => void askConfirm({ message: `A venda lançada de “${sale.name}” deixa de ser descontada da carteira, e não dá para desfazer.`, action: 'Remover', danger: true }).then((ok) => (ok ? manualAction(() => api.settleManualInvestment(sale.id)) : undefined))}><CheckIcon /></IconButton>
+                    <IconButton label="Excluir esta venda" onClick={() => void askConfirm({ message: `Excluir a venda lançada de “${sale.name}”? A posição volta a contar inteira.`, action: 'Excluir', danger: true }).then((ok) => (ok ? manualAction(() => api.removeManualInvestment(sale.id)) : undefined))}><TrashIcon /></IconButton>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
           {hiddenList.length > 0 && (
             <div class="pos-filters">
               <Chip on={showHidden} onClick={() => setShowHidden(!showHidden)}>
