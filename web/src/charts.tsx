@@ -1,3 +1,4 @@
+import { ResizeHandle, useChartHeight } from './ResizeHandle.tsx';
 import { CHART_SLOTS, chartColor } from './theme.ts';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { labelPlan, lineExtent } from './chart-scale.ts';
@@ -124,9 +125,11 @@ function barValueFormat(values: number[], columns: number, width: number, gap: n
  * Vertical bars. Hover shows the exact figure; when onSelect is given a bar can be clicked to choose that period,
  * and the selected bar stays highlighted while the others dim.
  */
-export function Bars({ data, hidden, selected, onSelect, height = 130, valueOnSelected = false, compact = false }: { data: BarDatum[]; hidden: boolean; selected?: string | null; onSelect?: (key: string) => void; height?: number; /** On narrow screens only the selected bar keeps its value, because twelve columns are too thin for twelve values. */ valueOnSelected?: boolean; /** Bars stay slim and sit at the left instead of spreading over the whole width, so the chart can share a row with other panels. */ compact?: boolean }) {
+export function Bars({ data, hidden, selected, onSelect, height: base = 130, valueOnSelected = false, compact = false, sizeKey }: { /** Name under which the dragged height is kept; without it the chart is not resizable. */ sizeKey?: string; data: BarDatum[]; hidden: boolean; selected?: string | null; onSelect?: (key: string) => void; height?: number; /** On narrow screens only the selected bar keeps its value, because twelve columns are too thin for twelve values. */ valueOnSelected?: boolean; /** Bars stay slim and sit at the left instead of spreading over the whole width, so the chart can share a row with other panels. */ compact?: boolean }) {
   const max = Math.max(1, ...data.map((d) => d.value));
   const Tag = onSelect ? 'button' : 'div';
+  const size = useChartHeight(sizeKey);
+  const height = size.height ?? base;
   // The labels that fit depend on the width the chart really has, so it is measured and follows the widget when it is resized.
   const [box, width] = useWidth();
   // Bars that share a group (the in and out bars of a month) sit side by side under one label, so the label stays centered under the pair.
@@ -140,7 +143,7 @@ export function Bars({ data, hidden, selected, onSelect, height = 130, valueOnSe
   const gap = window.innerWidth < 600 ? 4 : 6;
   const valueText = valueOnSelected && window.innerWidth <= 760 ? brlCompact : barValueFormat(data.map((d) => d.value), columns.length, width, gap);
   const shownLabel = width > 0 ? labelPlan(columns.length, width, longest * 6.5 + 6, gap) : columns.map(() => true);
-  return (
+  const chart = (
     <div ref={box} class={`${valueOnSelected ? 'bars sel-values' : 'bars'}${compact ? ' compact' : ''}`} style={{ height: `${height}px` }} role="group">
       {columns.map((column, index) => {
         const first = column[0]!;
@@ -172,6 +175,7 @@ export function Bars({ data, hidden, selected, onSelect, height = 130, valueOnSe
       })}
     </div>
   );
+  return sizeKey ? <div class="sizable">{chart}<ResizeHandle size={size} /></div> : chart;
 }
 
 /**
@@ -179,8 +183,10 @@ export function Bars({ data, hidden, selected, onSelect, height = 130, valueOnSe
  * `axis` adds the highest and lowest value of the scale on the left, with a light line at each; `scale="fit"` draws from the lowest
  * point instead of from zero.
  */
-export function LineChart({ points, hidden, days, label: title = 'Gastos acumulados', height: boxHeight, axis = false, scale = 'zero' }: { points: number[]; hidden: boolean; days?: string[]; label?: string; /** Height of the chart in px; 90 when not given. */ height?: number; axis?: boolean; scale?: 'zero' | 'fit' }) {
+export function LineChart({ points, hidden, days, label: title = 'Gastos acumulados', height: base, axis = false, scale = 'zero', sizeKey }: { sizeKey?: string; points: number[]; hidden: boolean; days?: string[]; label?: string; /** Height of the chart in px; 90 when not given. */ height?: number; axis?: boolean; scale?: 'zero' | 'fit' }) {
   const [at, setAt] = useState<number | null>(null);
+  const size = useChartHeight(sizeKey);
+  const boxHeight = size.height ?? base;
   if (points.length < 2) return <div class="empty">Sem dados no período</div>;
   const width = 300;
   const height = 90;
@@ -211,8 +217,9 @@ export function LineChart({ points, hidden, days, label: title = 'Gastos acumula
       </svg>
     </div>
   );
-  if (!axis) return chart;
-  return (
+  const sized = (plot: preact.ComponentChildren) => (sizeKey ? <div class="sizable">{plot}<ResizeHandle size={size} /></div> : plot);
+  if (!axis) return <>{sized(chart)}</>;
+  return <>{sized(
     <div class="line-axis" style={boxHeight ? { height: `${boxHeight}px` } : undefined}>
       <div class="axis-y" aria-hidden="true">
         <span>{brlCompact(max, hidden)}</span>
@@ -220,7 +227,7 @@ export function LineChart({ points, hidden, days, label: title = 'Gastos acumula
       </div>
       {chart}
     </div>
-  );
+  )}</>;
 }
 
 /** One dot per day: green when more came in than went out, red otherwise, grey when nothing happened. */
@@ -253,12 +260,14 @@ export interface StackDatum {
 }
 
 /** Bars made of stacked parts, for a total whose makeup matters (installments, repeating charges, the usual spending). */
-export function StackedBars({ data, hidden, height = 150, selected, onSelect, valueOnSelected = false, compact = false }: { data: StackDatum[]; hidden: boolean; height?: number; selected?: string | null; onSelect?: (key: string) => void; /** On narrow screens only the selected bar keeps its value (see `Bars`). */ valueOnSelected?: boolean; /** Slim bars at the left (see `Bars`). */ compact?: boolean }) {
+export function StackedBars({ data, hidden, height: base = 150, selected, onSelect, valueOnSelected = false, compact = false, sizeKey }: { sizeKey?: string; data: StackDatum[]; hidden: boolean; height?: number; selected?: string | null; onSelect?: (key: string) => void; /** On narrow screens only the selected bar keeps its value (see `Bars`). */ valueOnSelected?: boolean; /** Slim bars at the left (see `Bars`). */ compact?: boolean }) {
   const max = Math.max(1, ...data.map((d) => d.parts.reduce((s, p) => s + p.value, 0)));
   const Tag = onSelect ? 'button' : 'div';
   const [box, width] = useWidth();
   const valueText = valueOnSelected && window.innerWidth <= 760 ? brlCompact : barValueFormat(data.map((d) => d.parts.reduce((s, p) => s + p.value, 0)), data.length, width, window.innerWidth < 600 ? 4 : 6);
-  return (
+  const size = useChartHeight(sizeKey);
+  const height = size.height ?? base;
+  const chart = (
     <div ref={box} class={`${valueOnSelected ? 'bars sel-values' : 'bars'}${compact ? ' compact' : ''}`} style={{ height: `${height}px` }} role="group">
       {data.map((d) => {
         const total = d.parts.reduce((s, p) => s + p.value, 0);
@@ -285,6 +294,7 @@ export function StackedBars({ data, hidden, height = 150, selected, onSelect, va
       })}
     </div>
   );
+  return sizeKey ? <div class="sizable">{chart}<ResizeHandle size={size} /></div> : chart;
 }
 
 /** A small line for one series, with the last point marked. Needs no axes: it is for comparing shapes. */
@@ -396,10 +406,12 @@ const dayNo = (day: string): number => Date.parse(`${day}T00:00:00Z`) / 86_400_0
 /** Distinguishes the gradients of two charts on one page. */
 let compareCount = 0;
 
-export function CompareChart({ series, format, height = 150, showRange = false, area = false }: { series: CompareSeries[]; format: (value: number) => string; height?: number; /** Adds the highest and the lowest value to the legend, for a chart whose own axis text is hidden. */ showRange?: boolean; /** Fills the space under each line with a soft gradient, so the overlap of the series shows. The first series is drawn first, at the back. */ area?: boolean }) {
+export function CompareChart({ series, format, height: base = 150, showRange = false, area = false, sizeKey }: { sizeKey?: string; series: CompareSeries[]; format: (value: number) => string; height?: number; /** Adds the highest and the lowest value to the legend, for a chart whose own axis text is hidden. */ showRange?: boolean; /** Fills the space under each line with a soft gradient, so the overlap of the series shows. The first series is drawn first, at the back. */ area?: boolean }) {
   const box = useRef<HTMLDivElement>(null);
   const uid = useRef(`cmp${++compareCount}`);
   const [at, setAt] = useState<number | null>(null);
+  const size = useChartHeight(sizeKey);
+  const height = size.height ?? base;
   const all = series.flatMap((s) => s.points);
   if (all.length === 0) return null;
   const days = all.map((p) => dayNo(p.day));
@@ -461,6 +473,7 @@ export function CompareChart({ series, format, height = 150, showRange = false, 
         })}
         {shownDay !== null && <line x1={X(shownDay)} x2={X(shownDay)} y1="0" y2={H} stroke="var(--muted)" stroke-width="1" vector-effect="non-scaling-stroke" />}
       </svg>
+      {sizeKey && <ResizeHandle size={size} />}
       {series.map((s) => {
         const last = s.points.length === 1 ? s.points[0]! : null;
         return last ? <span key={`${s.key}-dot`} class="compare-dot" style={{ left: `${(X(dayNo(last.day)) / W) * 100}%`, top: `${(Y(last.value) / H) * 100}%`, background: s.color }} /> : null;

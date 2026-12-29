@@ -1,3 +1,4 @@
+import { ResizeHandle, useChartHeight } from '../ResizeHandle.tsx';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { AllocationView, Plan, PositionAssignment } from '../api.ts';
 import { Info } from '../Info.tsx';
@@ -53,7 +54,8 @@ function PositionsMap({ groups, groupBy, hidden, onPick }: { groups: ClassGroup[
     observer.observe(el);
     return () => observer.disconnect();
   }, []);
-  const height = width < 560 ? Math.round(width * 1.25) : Math.max(320, Math.round(width * 0.42));
+  const size = useChartHeight('allocation-map');
+  const height = size.height ?? (width < 560 ? Math.round(width * 1.25) : Math.max(320, Math.round(width * 0.42)));
   const placed: Array<Placed<TileData>> = layoutTree(treeOf(groups, groupBy !== null), { x: 0, y: 0, w: width, h: height }, 20, 3);
   const tip = (p: Placed<TileData>): string => {
     const d = p.node.data;
@@ -67,6 +69,7 @@ function PositionsMap({ groups, groupBy, hidden, onPick }: { groups: ClassGroup[
     return `${g.name} · ${brl(g.value, hidden)} · ${num(g.pctOfTotal)}% do total${g.targetPct !== null && g.analysedPct !== null ? ` · hoje ${num(g.analysedPct)}%, meta ${num(g.targetPct)}%` : ''}`;
   };
   return (
+    <div class="sizable">
     <div ref={box} class="pos-map" style={{ height: `${height}px` }}>
       {placed.map((p) => {
         const d = p.node.data;
@@ -95,6 +98,8 @@ function PositionsMap({ groups, groupBy, hidden, onPick }: { groups: ClassGroup[
           </div>
         );
       })}
+    </div>
+    <ResizeHandle size={size} />
     </div>
   );
 }

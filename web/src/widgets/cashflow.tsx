@@ -55,7 +55,7 @@ export function CashflowWidget({ now, hidden, size, pixels, config, setConfig }:
                     <strong class="bad-text">{brl(data.outflow, hidden)}</strong>
                   </div>
                 </div>
-                {size !== 'sm' && <Bars
+                {size !== 'sm' && <Bars sizeKey="w-cashflow"
                   hidden={hidden}
                   height={height}
                   data={columns.flatMap((c) => [

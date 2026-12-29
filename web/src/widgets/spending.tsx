@@ -36,7 +36,7 @@ export function SpendingWidget({ now, hidden, size, pixels, config, setConfig }:
             <div class="big">{brl(data.total, hidden)}</div>
             {size !== 'sm' && (
               <>
-                <LineChart points={cumulative(data.daily, data.from, data.to)} hidden={hidden} days={daysIn(data.from, data.to)} height={chartHeight(pixels, 360, 90, 170)} />
+                <LineChart sizeKey="w-spending" points={cumulative(data.daily, data.from, data.to)} hidden={hidden} days={daysIn(data.from, data.to)} height={chartHeight(pixels, 360, 90, 170)} />
                 <div class="tabs">
                   <button class={by === 'category' ? 'tab on' : 'tab'} onClick={() => setConfig({ by: 'category' })}>Categorias</button>
                   <button class={by === 'merchant' ? 'tab on' : 'tab'} onClick={() => setConfig({ by: 'merchant' })}>Estabelecimentos</button>

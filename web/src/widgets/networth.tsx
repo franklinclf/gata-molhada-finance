@@ -37,7 +37,7 @@ export function NetWorthWidget({ now, hidden, size, pixels }: WidgetProps) {
                 ]}
               />
             )}
-            {size !== 'sm' && <LineChart points={data.history.map((p) => p.net)} days={data.history.map((p) => p.day)} hidden={hidden} label="Patrimônio" height={chartHeight(pixels, 330, 90, 180)} />}
+            {size !== 'sm' && <LineChart sizeKey="w-networth" points={data.history.map((p) => p.net)} days={data.history.map((p) => p.day)} hidden={hidden} label="Patrimônio" height={chartHeight(pixels, 330, 90, 180)} />}
           </>
         )
       }
