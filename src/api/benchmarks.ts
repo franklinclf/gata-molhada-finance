@@ -23,6 +23,8 @@ interface Cache {
   /** Closing level by day. */
   ibov: Array<[string, number]>;
   sp500: Array<[string, number]>;
+  /** Monthly IPCA in percent, by the first day of the month. */
+  ipca?: Array<[string, number]>;
 }
 
 const KEY = 'benchmarks_cache';
@@ -72,13 +74,15 @@ export async function refreshBenchmarks(store: Store, now: Date, get: (url: stri
       return null;
     }
   };
-  const [cdi, ibov, sp500] = await Promise.all([
+  const [cdi, ibov, sp500, ipca] = await Promise.all([
     tryGet(`https://api.bcb.gov.br/dados/serie/bcdata.sgs.12/dados?formato=json&dataInicial=${brDate(from)}&dataFinal=${brDate(today)}`, parseCdi),
     tryGet(`https://query1.finance.yahoo.com/v8/finance/chart/%5EBVSP?range=${YEARS}y&interval=1d`, parseYahoo),
     tryGet(`https://query1.finance.yahoo.com/v8/finance/chart/%5EGSPC?range=${YEARS}y&interval=1d`, parseYahoo),
+    // Series 433 has the same shape as the CDI one.
+    tryGet(`https://api.bcb.gov.br/dados/serie/bcdata.sgs.433/dados?formato=json&dataInicial=${brDate(from)}&dataFinal=${brDate(today)}`, parseCdi),
   ]);
   if (!cdi && !ibov && !sp500) return false;
-  const next: Cache = { fetchedAt: now.toISOString(), cdi: cdi ?? previous?.cdi ?? [], ibov: ibov ?? previous?.ibov ?? [], sp500: sp500 ?? previous?.sp500 ?? [] };
+  const next: Cache = { fetchedAt: now.toISOString(), cdi: cdi ?? previous?.cdi ?? [], ibov: ibov ?? previous?.ibov ?? [], sp500: sp500 ?? previous?.sp500 ?? [], ipca: ipca ?? previous?.ipca ?? [] };
   store.setSetting(KEY, JSON.stringify(next), now.toISOString());
   return true;
 }
@@ -109,4 +113,12 @@ export function benchmarkView(store: Store, from: string): BenchmarkView {
     if (inside.length > 0) series.push({ key, label, points: inside.map(([day, close]) => ({ day, index: (close / inside[0]![1]) * 100 })) });
   }
   return { fetchedAt: cache.fetchedAt, series };
+}
+
+/** CDI and IPCA of the last twelve months as yearly percentages; null until enough of each has been read. */
+export function yearlyIndexes(store: Store): { cdi: number | null; ipca: number | null } {
+  const cache = readCache(store);
+  const compound = (rows: Array<[string, number]>, count: number): number | null => (rows.length < count ? null : (rows.slice(-count).reduce((f, [, r]) => f * (1 + r / 100), 1) - 1) * 100);
+  // 252 business days and 12 months.
+  return { cdi: compound(cache?.cdi ?? [], 252), ipca: compound(cache?.ipca ?? [], 12) };
 }

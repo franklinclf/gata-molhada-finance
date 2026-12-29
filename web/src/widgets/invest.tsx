@@ -1,11 +1,12 @@
 import { isPhone } from '../breakpoint.ts';
 import { useState } from 'preact/hooks';
+import { Fragment } from 'preact';
 import type { InvestmentsView, PositionRow, ProceedKind } from '../api.ts';
 import { Bars, CompareChart, DivergingBars, HBars, LineChart, PALETTE, Ring, StackedBars, MaturityLine } from '../charts.tsx';
 import type { CompareSeries, RankRow } from '../charts.tsx';
 import { api } from '../api.ts';
 import { askConfirm } from '../confirm.ts';
-import { Badge, Chip, Tabs } from '../ds.tsx';
+import { Badge, Button, Chip, Tabs } from '../ds.tsx';
 import { brl, brlCompact, count, monthName, percent, plural, signedBrl, signedPercent } from '../format.ts';
 import { useLoad } from '../hooks.ts';
 import { chartHeight, CostForm, EyeIcon, EyeOffIcon, fullDay, Goal, IconButton, PencilIcon, resultPercent, tone, useInvestmentActions, useInvestments } from '../invest-parts.tsx';
@@ -15,6 +16,7 @@ import { invalidateData } from '../invalidate.ts';
 import { Select } from '../Select.tsx';
 import { Loading } from '../ui.tsx';
 import { Widget } from '../Widget.tsx';
+import { TermsForm } from './terms-form.tsx';
 import { ManualProceedForm } from './manual-proceed.tsx';
 import type { WidgetProps } from './index.ts';
 
@@ -456,9 +458,13 @@ function timeLeft(days: number): string {
 export function InvLadderWidget({ now, hidden }: WidgetProps) {
   const { data, error, loading } = useView();
   const [picked, setPicked] = useState<string | null>(null);
+  const [editing, setEditing] = useState<string | null>(null);
   const today = Date.parse(`${now.toISOString().slice(0, 10)}T00:00:00Z`);
   const daysLeft = (day: string) => Math.round((Date.parse(`${day}T00:00:00Z`) - today) / 86_400_000);
   const due = (data?.positions ?? []).filter((p) => p.dueDay !== null && p.dueDay >= now.toISOString().slice(0, 10)).sort((a, b) => a.dueDay!.localeCompare(b.dueDay!));
+  // The timeline shows what each title is expected to pay; without an estimate it shows what it is worth today.
+  const paysAt = (p: PositionRow): number => p.estimate?.gross ?? p.value;
+  const years = (data?.ladder ?? []).map((l) => ({ year: l.year, value: due.filter((p) => p.dueDay!.startsWith(l.year)).reduce((sum, p) => sum + paysAt(p), 0) }));
   const list = picked ? due.filter((p) => p.dueDay!.startsWith(picked)) : due;
   return (
     <Widget
@@ -467,30 +473,44 @@ export function InvLadderWidget({ now, hidden }: WidgetProps) {
       loading={loading && !data}
       error={error}
       empty={data && due.length === 0 ? 'Nenhuma posição com vencimento' : undefined}
-      actions={<Info tip="Cada marca é um título, na data em que vence; quanto maior, mais dinheiro. Em cima, o total de cada ano. Toque numa marca para ver só aquele ano, e de novo para ver todos." />}
+      actions={<Info tip="Cada marca é um título, na data em que vence; quanto maior, mais dinheiro. Em cima, o total de cada ano. Toque numa marca para ver só aquele ano, e de novo para ver todos. O valor no vencimento é uma estimativa (≈) pela taxa do título; o Open Finance não informa a taxa contratada de todos, então informe a sua em cada um. IPCA e CDI futuros repetem os últimos 12 meses." />}
     >
       {data && due.length > 0 && (
         <div>
           <MaturityLine
             hidden={hidden}
             from={now.toISOString().slice(0, 10)}
-            years={data.ladder}
+            years={years}
             selected={picked}
             onSelect={(year) => setPicked(picked === year ? null : year)}
-            items={due.map((p) => ({ id: p.id, day: p.dueDay!, value: p.value, tip: `${p.name}\n${fullDay(p.dueDay!)} · ${brl(p.value, hidden)}` }))}
+            items={due.map((p) => ({ id: p.id, day: p.dueDay!, value: paysAt(p), tip: `${p.name}\n${fullDay(p.dueDay!)}\nhoje ${brl(p.value, hidden)}${p.estimate ? `\nno vencimento ≈ ${brl(p.estimate.gross, hidden)}` : ''}` }))}
           />
           {picked && <div class="muted">Vencem em {picked}: {count(list.length)} {plural(list.length, 'posição', 'posições')}</div>}
           <ul class="rows">
             {list.map((p) => {
               const days = daysLeft(p.dueDay!);
+              const e = p.estimate;
               return (
-                <li key={p.id}>
-                  <div class="grow">
-                    <div class="clip" data-tip={`${p.name} · ${p.institution}`}>{p.name}</div>
-                    <div class="muted fine due-meta">{fullDay(p.dueDay!)} · {timeLeft(days)}</div>
-                  </div>
-                  <strong>{brl(p.value, hidden)}</strong>
-                </li>
+                <Fragment key={p.id}>
+                  <li>
+                    <div class="grow">
+                      <div class="clip" data-tip={`${p.name} · ${p.institution}`}>{p.name}</div>
+                      <div class="muted fine due-meta">{fullDay(p.dueDay!)} · {timeLeft(days)} · hoje {brl(p.value, hidden)}</div>
+                    </div>
+                    {e ? (
+                      <span class="due-pay" data-tip={`${e.from === 'informed' ? 'Valor que você informou' : e.from === 'owner' ? 'Estimado pela taxa que você informou' : 'Estimado pela taxa do banco'}${e.assumption ? `, com ${e.assumption} nos próximos anos` : ''}.\nApós o IR: ${brl(e.net, hidden)}`}>
+                        <strong>{e.from === 'informed' ? '' : '≈ '}{brl(e.gross, hidden)}</strong>
+                        <span class="muted fine">no vencimento</span>
+                      </span>
+                    ) : p.id.startsWith('manual:') ? (
+                      <strong>{brl(p.value, hidden)}</strong>
+                    ) : (
+                      <Button size="sm" onClick={() => setEditing(editing === p.id ? null : p.id)}>Informar taxa</Button>
+                    )}
+                    {e && !p.id.startsWith('manual:') && <IconButton label="Corrigir taxa ou valor final" onClick={() => setEditing(editing === p.id ? null : p.id)}><PencilIcon /></IconButton>}
+                  </li>
+                  {editing === p.id && <li><TermsForm position={p} onDone={() => setEditing(null)} /></li>}
+                </Fragment>
               );
             })}
           </ul>

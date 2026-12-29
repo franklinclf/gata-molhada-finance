@@ -1,3 +1,4 @@
+import type { FixedTerms } from '../../src/api/fixed-income.ts';
 import { invalidateData } from './invalidate.ts';
 import type { TransactionDetail } from '../../src/api/detail.ts';
 import type { Device, Layout, LayoutItem, Page, WidgetId } from '../../src/api/layout.ts';
@@ -293,6 +294,8 @@ export const api = {
   allocationStarter: () => request<{ plan: Plan }>('/api/allocation/starter', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' }),
   setInvestmentHidden: (id: string, hidden: boolean) =>
     request<{ ok: true }>(`/api/investments/${encodeURIComponent(id)}`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ hidden }) }),
+  setInvestmentTerms: (id: string, terms: FixedTerms | null) =>
+    request<{ ok: true }>(`/api/investments/${encodeURIComponent(id)}`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ terms }) }),
   setInvestmentCost: (id: string, cost: number | null) =>
     request<{ ok: true }>(`/api/investments/${encodeURIComponent(id)}`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ cost }) }),
   investmentBenchmarks: (from: string) => request<{ fetchedAt: string | null; series: Array<{ key: string; label: string; points: Array<{ day: string; index: number }> }> }>(`/api/investments/benchmarks?from=${from}`),
@@ -416,3 +419,5 @@ export const api = {
   layout: (device: Device = 'desktop', page: Page = 'dashboard') => request<Layout>(`/api/layout?device=${device}&page=${page}`),
   saveLayout: (layout: Layout, device: Device = 'desktop', page: Page = 'dashboard') => request<Layout>(`/api/layout?device=${device}&page=${page}`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(layout) }),
 };
+
+export type { FixedTerms };
