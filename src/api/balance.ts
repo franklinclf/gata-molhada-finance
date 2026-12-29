@@ -1,5 +1,6 @@
 import { activeInvestments } from './investments.ts';
 import { readLots } from './lots.ts';
+import { readQuotes } from './quotes.ts';
 import type { Store } from '../store/store.ts';
 import { adjustedTargets, allocationView, readPlan, type AllocationResult, type AllocationView, type AssetView, type ClassView, type PlanClass } from './allocation.ts';
 import { monthlyGoalOf } from './investments.ts';
@@ -234,6 +235,8 @@ function withLots(store: Store, classes: BalanceNode[]): BalanceNode[] {
   for (const p of activeInvestments(store).visible) {
     if (p.code && p.quantity && p.quantity > 0 && (TRADED.has(p.subtype ?? '') || p.type === 'ETF')) price.set(p.code.trim().toUpperCase(), Math.round(p.balance / p.quantity));
   }
+  // The market price is newer than the one the position was last read with.
+  for (const [ticker, quote] of Object.entries(readQuotes(store))) price.set(ticker, quote.price);
   const typed = readLots(store);
   const set = (n: BalanceNode): BalanceNode => {
     const unit = typed[n.id]?.unit ?? (n.kind === 'asset' ? price.get(n.name.trim().toUpperCase()) : undefined);
