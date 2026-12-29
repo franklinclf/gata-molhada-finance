@@ -63,6 +63,7 @@ const ROUTES: Array<[string, string, number]> = [
   ['alocacao', 'allocation', 1800],
   ['alocacao-aberta', `allocation?__click=${encodeURIComponent('.alloc-head')}`, 2000],
   ['alocacao-mapa', 'allocation?__clickText=Mapa', 2000],
+  ['alocacao-cotas', `allocation?__clicks=${encodeURIComponent('.bal-sell button[role=switch]|.bal-table li:nth-child(2) .bal-name')}`, 2000],
   ['alocacao-plano-aberto', `allocation?__click=${encodeURIComponent('.bal-table .bal-name')}`, 2000],
   ['alocacao-plano-ajustado', `allocation?__click=${encodeURIComponent('.bal-table .bal-name')}&__range=${encodeURIComponent('.bal-table input[type=range]~0.7')}`, 2200],
   ['alocacao-projecao', 'allocation?__clickText=Proje%C3%A7%C3%A3o', 2000],

@@ -1,3 +1,4 @@
+import { saveLot } from './lots.ts';
 import { confirmChange, declineChange, messagesWithChanges, undoChange, type ChangeResult } from '../ai/analyst-actions.ts';
 import { localDay } from '../core/time.ts';
 import type { Store } from '../store/store.ts';
@@ -315,6 +316,13 @@ export function apiRoute(method: string, pathname: string, params: URLSearchPara
     }
     case 'allocation': {
       const asResult = <T,>(r: AllocationResult<T>): ApiResult => (r.ok ? { status: 200, body: r.value } : { status: r.status, body: { error: r.error } });
+      if (parts.length === 3 && id === 'lots') {
+        if (method !== 'PUT') return methodNotAllowed();
+        const input = parseBody(body);
+        const saved = input ? saveLot(store, input, now) : null;
+        if (saved === null) return badRequest('body must be { key, unit?, min? }');
+        return saved.ok ? { status: 200, body: { ok: true } } : { status: saved.status, body: { error: saved.error } };
+      }
       if (parts.length === 2) {
         if (method === 'GET') {
           const raw = params.get('amount');
