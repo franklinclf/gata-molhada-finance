@@ -10,7 +10,11 @@ import { Select } from '../Select.tsx';
 import { brl, localDay, monthName, parseBrl, percent } from '../format.ts';
 import { useLoad } from '../hooks.ts';
 import { patchParams, type Route } from '../router.ts';
-import { Go, Loading } from '../ui.tsx';
+import { Go, Loading, Switch } from '../ui.tsx';
+import { Badge, Button, Panel, Tabs } from '../ds.tsx';
+import { Checkbox } from '../Checkbox.tsx';
+import { askConfirm } from '../confirm.ts';
+import { offerUndo } from '../undo.ts';
 
 const addMonths = (month: string, n: number): string => {
   const [y, m] = month.split('-').map(Number) as [number, number];
@@ -25,13 +29,15 @@ function Line({ line, month, hidden, onChanged, onError }: { line: BudgetLine; m
   const [editing, setEditing] = useState(false);
   const [text, setText] = useState(line.budget !== null ? reais(line.budget) : '');
   const [recurring, setRecurring] = useState(line.budget === null ? true : line.recurring);
-  const save = async (amount: number | null) => {
+  const save = async (amount: number | null): Promise<boolean> => {
     try {
       await api.setBudget(line.scope, line.name, month, amount, recurring);
       setEditing(false);
       onChanged();
+      return true;
     } catch (e) {
       onError(e instanceof Error ? e.message : 'Não foi possível salvar.');
+      return false;
     }
   };
   const stop = async () => {
@@ -43,6 +49,17 @@ function Line({ line, month, hidden, onChanged, onError }: { line: BudgetLine; m
       onError(e instanceof Error ? e.message : 'Não foi possível salvar.');
     }
   };
+  // Dropping this month's own limit can be reverted by saving it again, so it offers "Desfazer" instead of asking.
+  const removeMonth = async () => {
+    const before = line.budget;
+    const repeats = line.recurring;
+    if (!(await save(null))) return;
+    offerUndo({ message: `Limite de “${line.name}” removido neste mês.`, undo: () => api.setBudget(line.scope, line.name, month, before, repeats) });
+  };
+  // Ending a repetition drops the limit of the following months too, which saving again does not bring back as it was.
+  const stopRepeating = async () => {
+    if (await askConfirm({ message: `Parar de repetir o limite de “${line.name}”? Este mês e os seguintes ficam sem limite.`, action: 'Remover', danger: true })) await stop();
+  };
   const over = line.used !== null && line.used > 1;
   // Spending with no limit is a tile that opens the limit form as a whole: nothing small to aim at.
   if (line.budget === null && !editing) {
@@ -51,7 +68,7 @@ function Line({ line, month, hidden, onChanged, onError }: { line: BudgetLine; m
         <button type="button" class="budget-tile" aria-label={`Definir limite de ${line.name}`} data-tip="Definir limite" onClick={() => setEditing(true)}>
           <span class="grow clip">
             {line.name}
-            {line.scope === 'group' && <span class="badge muted">grupo</span>}
+            {line.scope === 'group' && <Badge>grupo</Badge>}
           </span>
           <strong>{brl(line.actual, hidden)}</strong>
           <PlusIcon />
@@ -69,7 +86,7 @@ function Line({ line, month, hidden, onChanged, onError }: { line: BudgetLine; m
           </Go>
         ) : (
           <span class="grow wrap-name">
-            {line.name} <span class="badge muted">grupo</span>
+            {line.name} <Badge>grupo</Badge>
           </span>
         )}
         <strong class={over ? 'bad-text' : ''}>{brl(line.actual, hidden)}</strong>
@@ -86,28 +103,26 @@ function Line({ line, month, hidden, onChanged, onError }: { line: BudgetLine; m
             {line.expected > 0 ? ` · faltam ${brl(line.expected, hidden)} esperados` : ''}
             {over ? ` · ${brl(line.actual - line.budget, hidden)} acima do limite` : line.pace > line.budget ? ` · previsto fechar em ${brl(line.pace, hidden)}` : ''}
             {line.previous > 0 ? ` · mês passado ${brl(line.previous, hidden)}` : ''}
-            {line.recurring && <span class="badge muted" data-tip={line.source === 'recurring' ? 'Vale dos meses anteriores e segue nos próximos' : 'Repete nos meses seguintes'}>repete</span>}
+            {line.recurring && <Badge tip={line.source === 'recurring' ? 'Vale dos meses anteriores e segue nos próximos' : 'Repete nos meses seguintes'}>repete</Badge>}
           </div>
         </>
       )}
       {editing && (
         <div class="recat budget-edit">
           <input inputMode="decimal" aria-label={`Limite de ${line.name}`} placeholder="Limite em reais" value={text} onInput={(e) => setText((e.currentTarget as HTMLInputElement).value)} />
-          <label class="switch">
-            <input type="checkbox" checked={recurring} onChange={(e) => setRecurring((e.currentTarget as HTMLInputElement).checked)} /> Repetir nos meses seguintes
-          </label>
-          <button class="primary small" disabled={toCents(text) === null} onClick={() => void save(toCents(text))}>
+          <Switch label="Repetir nos meses seguintes" checked={recurring} onChange={setRecurring} />
+          <Button variant="primary" size="sm" disabled={toCents(text) === null} onClick={() => void save(toCents(text))}>
             Salvar
-          </button>
+          </Button>
           {line.budget !== null && line.source === 'month' && (
-            <button class="icon small" onClick={() => void save(null)}>
+            <Button size="sm" onClick={() => void removeMonth()}>
               Remover
-            </button>
+            </Button>
           )}
           {line.budget !== null && line.recurring && (
-            <button class="icon small" title="Sem limite neste mês e nos seguintes. Os meses anteriores ficam como estão." onClick={() => void stop()}>
+            <Button size="sm" data-tip="Sem limite neste mês e nos seguintes. Os meses anteriores ficam como estão." onClick={() => void stopRepeating()}>
               Parar de repetir daqui
-            </button>
+            </Button>
           )}
         </div>
       )}
@@ -125,35 +140,31 @@ function Suggestions({ month, onDone, hidden }: { month: string; onDone: () => v
   const amountOf = (i: SuggestionLine) => picked[i.name] ?? reais(i.amount);
   const chosen = items.filter((i) => picked[i.name] !== undefined);
   return (
-    <section class="panel">
-      <h2>Sugestão pela média</h2>
-      <div class="tabs">
-        {[3, 6, 12].map((n) => (
-          <button key={n} class={months === n ? 'tab on' : 'tab'} onClick={() => setMonths(n)}>
-            {n} meses
-          </button>
-        ))}
-      </div>
-      <div class="muted">Média dos meses fechados antes de {monthName(month)}, arredondada para R$ 10. O mês em andamento não entra. Marque os que quiser e ajuste o valor.</div>
+    <Panel title="Sugestão pela média" actions={<Info label="Como a sugestão é feita" tip={`Média dos meses fechados antes de ${monthName(month)}, arredondada para R$ 10. O mês em andamento não entra. Marque os que quiser e ajuste o valor.`} />}>
+      <Tabs value={months} onChange={setMonths} items={[3, 6, 12].map((n) => ({ id: n, label: `${n} meses` }))} />
       {items.length === 0 ? (
-        <div class="empty">Nada para sugerir: ou não há meses fechados com gastos, ou tudo já tem orçamento.</div>
+        <div class="empty">Nada para sugerir.</div>
       ) : (
         <ul class="rows">
           {items.map((i) => (
             <li key={i.name}>
-              <input type="checkbox" aria-label={`Incluir ${i.name}`} checked={picked[i.name] !== undefined} onChange={(e) => setPicked((p) => { const next = { ...p }; if ((e.currentTarget as HTMLInputElement).checked) next[i.name] = reais(i.amount); else delete next[i.name]; return next; })} />
+              <Checkbox label={`Incluir ${i.name}`} state={picked[i.name] !== undefined} onChange={(on) => setPicked((p) => { const next = { ...p }; if (on) next[i.name] = reais(i.amount); else delete next[i.name]; return next; })} />
               <span class="grow clip">{i.name}</span>
               <span class="muted">{i.months} {i.months === 1 ? 'mês' : 'meses'}</span>
               <input class="amount-input" inputMode="decimal" aria-label={`Valor para ${i.name}`} value={amountOf(i)} disabled={picked[i.name] === undefined} onInput={(e) => setPicked((p) => ({ ...p, [i.name]: (e.currentTarget as HTMLInputElement).value }))} />
-              <span class="muted">{hidden ? '' : brl(i.amount)}</span>
+              <span class="muted money">{brl(i.amount, hidden)}</span>
             </li>
           ))}
         </ul>
       )}
       {message && <div class="error">{message}</div>}
       <div class="links">
-        <button
-          class="primary small"
+        <Button variant="link" onClick={onDone}>
+          Fechar
+        </Button>
+        <Button
+          variant="primary"
+          size="sm"
           disabled={chosen.length === 0 || chosen.some((i) => toCents(amountOf(i)) === null)}
           onClick={async () => {
             try {
@@ -165,12 +176,9 @@ function Suggestions({ month, onDone, hidden }: { month: string; onDone: () => v
           }}
         >
           Criar {chosen.length > 0 ? chosen.length : ''} {chosen.length === 1 ? 'orçamento' : 'orçamentos'}
-        </button>
-        <button class="link" onClick={onDone}>
-          Fechar
-        </button>
+        </Button>
       </div>
-    </section>
+    </Panel>
   );
 }
 
@@ -185,8 +193,9 @@ function NewBudget({ month, onSaved, onError }: { month: string; onSaved: () => 
       <Select ariaLabel="Tipo" value={scope} options={[{ value: 'category', label: 'Categoria' }, { value: 'group', label: 'Grupo' }]} onChange={(next) => { setScope(next as 'category' | 'group'); setName(''); }} />
       {scope === 'category' ? <CategorySelect value={name} onChange={setName} categories={categories.data?.items} creatable={false} placeholder="Escolher categoria" /> : <Select ariaLabel="Grupo" value={name} onChange={setName} options={options.map((o) => ({ value: o, label: o }))} placeholder="Escolher grupo" />}
       <input inputMode="decimal" aria-label="Limite em reais" placeholder="Limite" value={amount} onInput={(e) => setAmount((e.currentTarget as HTMLInputElement).value)} />
-      <button
-        class="primary small"
+      <Button
+        variant="primary"
+        size="sm"
         disabled={name.trim() === '' || toCents(amount) === null}
         onClick={async () => {
           try {
@@ -200,7 +209,7 @@ function NewBudget({ month, onSaved, onError }: { month: string; onSaved: () => 
         }}
       >
         Adicionar
-      </button>
+      </Button>
     </div>
   );
 }
@@ -233,25 +242,25 @@ export function BudgetsPage({ route, now, hidden }: { route: Route; now: Date; h
         <Info label="O que é o orçamento" tip={'O orçamento é um teto de gasto por mês, para uma categoria ou um grupo. A barra mostra quanto já foi gasto.\nA previsão soma o que ainda falta (contas que se repetem e compromissos) ao ritmo do resto dos gastos.\nA renda fixa e o que sobra depois das faturas ficam em Cartões, aba Futuras e parcelas.'} />
       </div>
       <div class="period">
-        <button class="icon small" onClick={() => go(addMonths(month, -1))} aria-label="Mês anterior">
+        <Button size="sm" onClick={() => go(addMonths(month, -1))} aria-label="Mês anterior">
           ‹
-        </button>
+        </Button>
         <strong>{monthName(month)}</strong>
-        <button class="icon small" onClick={() => go(addMonths(month, 1))} aria-label="Próximo mês">
+        <Button size="sm" onClick={() => go(addMonths(month, 1))} aria-label="Próximo mês">
           ›
-        </button>
+        </Button>
         {month !== current && (
-          <button class="link" onClick={() => go(current)}>
+          <Button variant="link" onClick={() => go(current)}>
             Mês atual
-          </button>
+          </Button>
         )}
       </div>
       {error || (loading && !data) ? (
         <Loading error={error} />
       ) : data ? (
         <>
-          <div class="panel">
-            <div class="panel-head">
+          <Panel
+            head={
               <div class="budget-total">
                 {data.totals.budget > 0 ? (
                   <>
@@ -272,6 +281,8 @@ export function BudgetsPage({ route, now, hidden }: { route: Route; now: Date; h
                   </div>
                 )}
               </div>
+            }
+            actions={
               <div class="panel-actions">
                 <button type="button" class={panel === 'suggest' ? 'icon-btn on' : 'icon-btn'} aria-label="Sugerir pela média" aria-pressed={panel === 'suggest'} data-tip="Sugerir pela média" onClick={() => setPanel(panel === 'suggest' ? null : 'suggest')}>
                   <SparkIcon />
@@ -280,55 +291,48 @@ export function BudgetsPage({ route, now, hidden }: { route: Route; now: Date; h
                   <CopyIcon />
                 </button>
               </div>
-            </div>
+            }
+          >
             {data.totals.budget > 0 && <Meter fraction={data.totals.actual / data.totals.budget} color={data.totals.actual > data.totals.budget ? 'var(--bad)' : data.totals.pace > data.totals.budget ? 'var(--warn)' : undefined} />}
             {panel === 'copy' && (
               <div class="recat">
                 <span class="muted">Ajuste em %</span>
                 <input inputMode="decimal" aria-label="Ajuste em porcentagem" value={adjust} onInput={(e) => setAdjust((e.currentTarget as HTMLInputElement).value)} />
-                <label class="switch">
-                  <input type="checkbox" checked={overwrite} onChange={(e) => setOverwrite((e.currentTarget as HTMLInputElement).checked)} /> Substituir os que já existem
-                </label>
-                <button class="primary small" onClick={() => void copy()}>
+                <Switch label="Substituir os que já existem" checked={overwrite} onChange={setOverwrite} />
+                <Button variant="primary" size="sm" onClick={() => void copy()}>
                   Copiar
-                </button>
+                </Button>
               </div>
             )}
             {message && <div class="note">{message}</div>}
-          </div>
+          </Panel>
           {panel === 'suggest' && <Suggestions month={month} hidden={hidden} onDone={() => { setPanel(null); reload(); }} />}
           {data.lines.length === 0 && (
-            <section class="panel">
+            <Panel>
               <div class="empty">Sem gastos nem orçamentos neste mês.</div>
-            </section>
+            </Panel>
           )}
           {withBudget.length > 0 && (
-            <section class="panel">
-              <h2>Com orçamento</h2>
+            <Panel title="Com orçamento">
               <ul class="budget-grid">
                 {withBudget.map((l) => (
                   <Line key={`${month}|${l.scope}|${l.name}|${l.budget}|${l.source}|${l.recurring}`} line={l} month={month} hidden={hidden} onChanged={reload} onError={setMessage} />
                 ))}
               </ul>
-            </section>
+            </Panel>
           )}
           {withoutBudget.length > 0 && (
-            <section class="panel">
-              <h2>Gastos sem orçamento</h2>
+            <Panel title="Gastos sem orçamento">
               <ul class="budget-grid">
                 {withoutBudget.map((l) => (
                   <Line key={`${month}|${l.scope}|${l.name}|${l.budget}|${l.source}|${l.recurring}`} line={l} month={month} hidden={hidden} onChanged={reload} onError={setMessage} />
                 ))}
               </ul>
-            </section>
+            </Panel>
           )}
-          <section class="panel">
-            <div class="panel-head">
-              <h2>Novo orçamento</h2>
-              <Info label="Regra do orçamento" tip="Um grupo e uma categoria dentro dele não podem ter orçamento ao mesmo tempo." />
-            </div>
+          <Panel title="Novo orçamento" actions={<Info label="Regra do orçamento" tip="Um grupo e uma categoria dentro dele não podem ter orçamento ao mesmo tempo." />}>
             <NewBudget month={month} onSaved={reload} onError={setMessage} />
-          </section>
+          </Panel>
         </>
       ) : null}
     </div>

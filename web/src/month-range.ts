@@ -1,7 +1,9 @@
+import { DATA_START } from '../../src/core/time.ts';
 import { monthBounds } from './format.ts';
 
-/** The app browses nothing before this year (DATA_START in src/core/time.ts); the web keeps its own copy to stay free of server code. */
-export const FIRST_YEAR = 2026;
+/** The first day the app browses (2026-01-01), the one lower bound of every date in the interface. src/core/time.ts has no server code. */
+export { DATA_START };
+export const FIRST_YEAR = Number(DATA_START.slice(0, 4));
 
 export const MONTH_SHORT = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
 

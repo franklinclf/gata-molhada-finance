@@ -15,7 +15,7 @@ Regras de UI e UX do app. Elas vêm dos pedidos do dono e do que o código já f
 - A tela é para ler: o número que o dono veio buscar aparece primeiro, o detalhe depois.
 - O mesmo número é igual em todas as telas, e o total de um widget é o total da tela que ele abre.
 - Use bem o espaço sem adensar: cards pequenos em grade, assuntos relacionados na mesma linha, sem grandes áreas vazias.
-- Antes de criar um componente, procure o que já existe (`ds.tsx`, `ui.tsx`, `Widget.tsx`, `charts.tsx`, `icons.tsx`, `Select`, `Popover`, `Info`, `Checkbox`, `DateRangePicker`, `ScrollX`, `marks.tsx`). Um componente novo vira compartilhado antes do segundo uso.
+- Antes de criar um componente, procure o que já existe (`ds.tsx` com `Button`, `Chip`, `Tabs`, `Badge`, `Field` e `Panel`, `ui.tsx`, `Widget.tsx`, `charts.tsx`, `icons.tsx`, `Select`, `Popover`, `Info`, `Checkbox`, `DateField`, `DateRangePicker`, `Dialog` com `askConfirm`, `offerUndo`, `ScrollX`, `marks.tsx`). Um componente novo vira compartilhado antes do segundo uso.
 - Nada de controle nativo do navegador (select, data, checkbox, confirm) nem estilo avulso.
 
 ## Cores
@@ -33,7 +33,7 @@ Regras de UI e UX do app. Elas vêm dos pedidos do dono e do que o código já f
 - Valor de dinheiro nunca é cortado com reticências: ele encolhe (`fit-text.ts`). Zero aparece no tamanho normal. Nome longo quebra em duas linhas quando cabe, e quando é cortado o texto inteiro fica na dica.
 - Colunas de dinheiro usam `tabular-nums`, sem quebra, alinhadas à direita.
 - Espaços: 2, 4, 6, 8, 10, 12, 14, 16, 18, 24, 32 e 48px. Painel 18px por dentro (16 no celular), entre cards 14px.
-- Cantos: `--radius-sm` 8, `--radius-md` 12 (campos e blocos), `--radius-lg` 20 (painéis no celular), 24px nos painéis do computador, `--radius-pill` nos controles.
+- Cantos: `--radius-sm` 8, `--radius-md` 12 (campos e blocos), `--radius-lg` 20 (painéis no celular), `--radius-xl` 24 (painéis do computador), `--radius-pill` nos controles. Só marcas menores que 8px (barras, pontos) ficam fora.
 - Sombra só no que flutua (`--shadow-1` em popover e gaveta, `--shadow-2` em janela). Animações até 0,25s (o giro de carregamento é a exceção) e reduzidas com `prefers-reduced-motion`.
 
 ## Layout e navegação

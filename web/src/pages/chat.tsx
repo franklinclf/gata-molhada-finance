@@ -1,7 +1,10 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { api } from '../api.ts';
 import type { ChangeView, ChatConversation, ChatMessageView } from '../api.ts';
+import { askConfirm } from '../confirm.ts';
+import { Button, Chip, Panel } from '../ds.tsx';
 import { maskMoney } from '../format.ts';
+import { Info } from '../Info.tsx';
 import { useLoad } from '../hooks.ts';
 import { invalidateData } from '../invalidate.ts';
 import { patchParams, type Route } from '../router.ts';
@@ -16,7 +19,7 @@ const EXAMPLES = ['Quanto gastei por categoria em cada um dos últimos 3 meses?'
 const TOOL_LABEL: Record<string, string> = {
   summary: 'visão geral', spending: 'gastos', cashflow: 'fluxo de caixa', transactions: 'transações', cards: 'cartões', card_forecast: 'faturas futuras', budgets: 'orçamento', recurring: 'recorrentes', net_worth: 'patrimônio', goals: 'metas', trend: 'tendência', outlook: 'o mês em curso',
   aggregate: 'agrupamento', suggestions: 'sugestões', categories: 'categorias', accounts: 'contas', rules: 'regras', income_items: 'rendas cadastradas',
-  set_category: 'mudar categoria', set_ignored: 'ignorar transações', create_rule: 'criar regra', delete_rule: 'apagar regra', link_reversal: 'vincular estorno', unlink_reversal: 'desvincular estorno', resolve_finding: 'possível duplicata', set_budget: 'orçamento', upsert_income: 'renda', delete_income: 'apagar renda',
+  set_category: 'mudar categoria', set_ignored: 'ignorar transações', create_rule: 'criar regra', delete_rule: 'excluir regra', link_reversal: 'vincular estorno', unlink_reversal: 'desvincular estorno', resolve_finding: 'possível duplicata', set_budget: 'orçamento', upsert_income: 'renda', delete_income: 'excluir renda',
 };
 
 const CHANGE_STATUS: Record<ChangeView['status'], string> = {
@@ -32,20 +35,20 @@ function Changes({ changes, hidden, busy, onAct }: { changes: ChangeView[]; hidd
         {changes.map((c) => (
           <li key={c.id} class={c.status === 'pending' ? 'pending' : undefined}>
             <span class="chat-change-label">{maskMoney(c.label, hidden)}</span>
-            <span class="muted chat-change-status">{CHANGE_STATUS[c.status]}{c.status === 'pending' && c.destructive ? ' (apaga algo)' : ''}{c.status === 'pending' && !c.undoable ? ' (não dá para desfazer)' : ''}</span>
+            <span class="muted chat-change-status">{CHANGE_STATUS[c.status]}{c.status === 'pending' && c.destructive ? ' (exclui algo)' : ''}{c.status === 'pending' && !c.undoable ? ' (não dá para desfazer)' : ''}</span>
             {c.status === 'applied' && c.undoable && (
-              <button class="link" disabled={busy} onClick={() => onAct(c, 'undo')}>
+              <Button variant="link" disabled={busy} onClick={() => onAct(c, 'undo')}>
                 Desfazer
-              </button>
+              </Button>
             )}
             {c.status === 'pending' && (
               <span class="chat-change-actions">
-                <button class="primary small" disabled={busy} onClick={() => onAct(c, 'confirm')}>
+                <Button variant="primary" size="sm" disabled={busy} onClick={() => onAct(c, 'confirm')}>
                   Confirmar
-                </button>
-                <button class="link" disabled={busy} onClick={() => onAct(c, 'decline')}>
+                </Button>
+                <Button variant="link" disabled={busy} onClick={() => onAct(c, 'decline')}>
                   Cancelar
-                </button>
+                </Button>
               </span>
             )}
           </li>
@@ -135,7 +138,7 @@ export function ChatPage({ route, hidden }: { route: Route; hidden: boolean }) {
     return (
       <div class="page-body">
         <h1 class="page-title">Analista</h1>
-        <div class="panel empty">O analista precisa da IA ligada (Ajustes, aba IA, Opções da IA) e da chave da OpenRouter no servidor.</div>
+        <Panel class="empty">O analista precisa da IA ligada (Ajustes, aba IA) e da chave da OpenRouter no servidor.</Panel>
       </div>
     );
   }
@@ -179,10 +182,16 @@ export function ChatPage({ route, hidden }: { route: Route; hidden: boolean }) {
   };
 
   const removeChat = (id: number) => {
-    if (!window.confirm('Excluir esta conversa?')) return;
-    void api.deleteChat(id).then(() => {
-      if (id === current) patchParams({ c: null });
-      conversations.reload();
+    const title = conversations.data?.items.find((c) => c.id === id)?.title;
+    void askConfirm({ message: `Excluir a conversa${title ? ` “${title}”` : ''} e todas as mensagens dela?`, action: 'Excluir', danger: true }).then(async (ok) => {
+      if (!ok) return;
+      try {
+        await api.deleteChat(id);
+        if (id === current) patchParams({ c: null });
+        conversations.reload();
+      } catch (e) {
+        setError(e instanceof Error ? e.message : 'Não foi possível excluir.');
+      }
     });
   };
 
@@ -191,13 +200,13 @@ export function ChatPage({ route, hidden }: { route: Route; hidden: boolean }) {
       <h1 class="page-title">Analista</h1>
       <div class="chat">
         <aside class="chat-list">
-          <button class="primary small chat-new" onClick={() => patchParams({ c: null })}>
+          <Button variant="primary" size="sm" class="chat-new" onClick={() => patchParams({ c: null })}>
             Nova conversa
-          </button>
+          </Button>
           <ul class="rows">
             {(conversations.data?.items ?? []).map((c: ChatConversation) => (
               <li key={c.id} class={c.id === current ? 'chat-item on' : 'chat-item'}>
-                <button class="chat-title" title={c.title} aria-current={c.id === current ? 'true' : undefined} onClick={() => patchParams({ c: String(c.id) })}>
+                <button class="chat-title" data-tip={c.title} aria-current={c.id === current ? 'true' : undefined} onClick={() => patchParams({ c: String(c.id) })}>
                   <span class="clip">{c.title}</span>
                   <small class="muted">{localStamp(c.updatedAt)}</small>
                 </button>
@@ -219,16 +228,18 @@ export function ChatPage({ route, hidden }: { route: Route; hidden: boolean }) {
             </IconButton>
           )}
         </div>
-        <section class="panel chat-main">
+        <Panel class="chat-main">
           <div class="chat-scroll" ref={scroller}>
             {messages.length === 0 && (
               <div class="chat-empty">
-                <p class="muted">Pergunte sobre as suas finanças. O analista consulta os seus dados por ferramentas e mostra o que consultou. Se você pedir uma mudança (trocar a categoria de compras, criar uma regra, ajustar um orçamento), ele aplica as pequenas na hora e lista cada uma abaixo da resposta, com o botão Desfazer. Mudanças em mais de 20 transações, apagar algo e o que não dá para desfazer esperam o seu toque em Confirmar, por até 30 minutos. As descrições e os valores das transações que ele consulta vão ao modelo de IA; documentos e números de conta não.</p>
+                <p class="muted">
+                  Pergunte sobre as suas finanças. <Info label="Sobre o analista" tip={'O analista consulta os seus dados por ferramentas e mostra o que consultou.\nSe você pedir uma mudança (trocar a categoria de compras, criar uma regra, ajustar um orçamento), ele aplica as pequenas na hora e lista cada uma abaixo da resposta, com o botão Desfazer. Mudanças em mais de 20 transações, excluir algo e o que não dá para desfazer esperam o seu toque em Confirmar, por até 30 minutos.\nAs descrições e os valores das transações que ele consulta vão ao modelo de IA; documentos e números de conta não.'} />
+                </p>
                 <div class="links">
                   {EXAMPLES.map((e) => (
-                    <button key={e} class="chip" onClick={() => void send(e)}>
+                    <Chip key={e} onClick={() => void send(e)}>
                       {e}
-                    </button>
+                    </Chip>
                   ))}
                 </div>
               </div>
@@ -247,11 +258,11 @@ export function ChatPage({ route, hidden }: { route: Route; hidden: boolean }) {
             }}
           >
             <input class="search grow" aria-label="Pergunta" placeholder="Pergunte algo…" maxLength={1000} value={text} disabled={busy} onInput={(e) => setText((e.currentTarget as HTMLInputElement).value)} />
-            <button class="primary" disabled={busy || text.trim() === ''}>
+            <Button type="submit" variant="primary" disabled={busy || text.trim() === ''}>
               Perguntar
-            </button>
+            </Button>
           </form>
-        </section>
+        </Panel>
       </div>
     </div>
   );

@@ -1,6 +1,8 @@
 import { useRef, useState } from 'preact/hooks';
 import { ChevronDownIcon, ChevronUpIcon, CollapseIcon, DownloadIcon, ExpandIcon, EyeIcon, EyeOffIcon, GripIcon, IconButton, PencilIcon, PlusIcon, TrashIcon, UploadIcon, XIcon } from '../icons.tsx';
-import { Button } from '../ds.tsx';
+import { Badge, Button, Panel } from '../ds.tsx';
+import { DateField } from '../DateField.tsx';
+import { askConfirm } from '../confirm.ts';
 import { useDnd } from '../dnd.ts';
 import { Info } from '../Info.tsx';
 import { api, ApiError } from '../api.ts';
@@ -9,7 +11,7 @@ import { CategorySelect } from '../CategorySelect.tsx';
 import { Select } from '../Select.tsx';
 import { brl, count, dayMonth, parseBrl, plural } from '../format.ts';
 import { useLoad } from '../hooks.ts';
-import { Loading } from '../ui.tsx';
+import { Loading, Switch } from '../ui.tsx';
 
 type Leaf = { field: string; operator: string; value: string | number };
 type Group = { match: 'all' | 'any'; leaves: Leaf[] };
@@ -53,15 +55,15 @@ function toCents(text: string): number | null {
   return parseBrl(text, { allowZero: true, allowNegative: true });
 }
 
-function valueText(leaf: Leaf): string {
-  if (leaf.field === 'amount') return brl(Number(leaf.value));
+function valueText(leaf: Leaf, hidden: boolean): string {
+  if (leaf.field === 'amount') return brl(Number(leaf.value), hidden);
   if (leaf.field === 'date') return dayMonth(String(leaf.value)) + '/' + String(leaf.value).slice(0, 4);
   const options = fieldOf(leaf.field).options;
   return options?.find(([id]) => id === leaf.value)?.[1] ?? `“${leaf.value}”`;
 }
 
-function describe(conditions: RuleConditions): string {
-  const leafText = (l: Leaf) => `${fieldOf(l.field).label.split(' (')[0]} ${opLabel(l.field, l.operator)} ${valueText(l)}`;
+function describe(conditions: RuleConditions, hidden: boolean): string {
+  const leafText = (l: Leaf) => `${fieldOf(l.field).label.split(' (')[0]} ${opLabel(l.field, l.operator)} ${valueText(l, hidden)}`;
   const joiner = conditions.match === 'all' ? ' e ' : ' ou ';
   return (conditions.items as Item[]).map((i) => (isGroup(i) ? `(${i.leaves.map(leafText).join(i.match === 'all' ? ' e ' : ' ou ')})` : leafText(i))).join(joiner);
 }
@@ -85,7 +87,7 @@ function LeafEditor({ leaf, onChange, onRemove, accounts }: { leaf: Leaf; onChan
       {field.kind === 'enum' ? (
         <Select ariaLabel="Valor" value={String(leaf.value)} options={field.options!.map(([id, label]) => ({ value: id, label }))} onChange={(value) => onChange({ ...leaf, value })} />
       ) : field.kind === 'date' ? (
-        <input type="date" aria-label="Valor" value={String(leaf.value)} onInput={(e) => onChange({ ...leaf, value: (e.currentTarget as HTMLInputElement).value })} />
+        <DateField label="Valor" value={String(leaf.value)} onChange={(value) => onChange({ ...leaf, value })} />
       ) : field.kind === 'number' ? (
         <input
           inputMode="decimal"
@@ -101,9 +103,9 @@ function LeafEditor({ leaf, onChange, onRemove, accounts }: { leaf: Leaf; onChan
       ) : (
         <input aria-label="Valor" list={leaf.field === 'account' ? 'rule-accounts' : undefined} placeholder={leaf.operator === 'regex' ? 'ex.: ^uber( eats)?' : 'texto'} value={String(leaf.value)} maxLength={200} onInput={(e) => onChange({ ...leaf, value: (e.currentTarget as HTMLInputElement).value })} />
       )}
-      <button class="link" type="button" onClick={onRemove} aria-label="Remover condição">
+      <Button variant="link" onClick={onRemove} aria-label="Remover condição">
         Remover
-      </button>
+      </Button>
       {accounts.length > 0 && <datalist id="rule-accounts">{accounts.map((a) => <option key={a.id} value={a.id}>{a.label}</option>)}</datalist>}
     </div>
   );
@@ -138,8 +140,7 @@ function RuleEditor({ draft, setDraft, categories, onSaved, onCancel, hidden }: 
     }
   };
   return (
-    <section class="panel rule-editor">
-      <h2>{draft.id === undefined ? 'Nova regra' : 'Editar regra'}</h2>
+    <Panel class="rule-editor" title={draft.id === undefined ? 'Nova regra' : 'Editar regra'}>
       <input class="search" aria-label="Nome da regra" placeholder="Nome da regra" maxLength={80} value={draft.name} onInput={(e) => setDraft({ ...draft, name: (e.currentTarget as HTMLInputElement).value })} />
       <div class="rule-match">
         Quando
@@ -151,47 +152,48 @@ function RuleEditor({ draft, setDraft, categories, onSaved, onCancel, hidden }: 
           <div class="rule-group" key={i}>
             <div class="rule-match">
               Grupo: <Select ariaLabel="Combinar grupo" value={item.match} options={[{ value: 'any', label: 'qualquer uma destas' }, { value: 'all', label: 'todas estas' }]} onChange={(match) => setItem(i, { ...item, match: match as 'all' | 'any' })} />
-              <button class="link" type="button" onClick={() => setDraft({ ...draft, items: draft.items.filter((_, at) => at !== i) })}>
+              <Button variant="link" onClick={() => setDraft({ ...draft, items: draft.items.filter((_, at) => at !== i) })}>
                 Remover grupo
-              </button>
+              </Button>
             </div>
             {item.leaves.map((leaf, j) => (
               <LeafEditor key={j} leaf={leaf} accounts={[]} onChange={(l) => setItem(i, { ...item, leaves: item.leaves.map((x, at) => (at === j ? l : x)) })} onRemove={() => (item.leaves.length > 1 ? setItem(i, { ...item, leaves: item.leaves.filter((_, at) => at !== j) }) : setDraft({ ...draft, items: draft.items.filter((_, at) => at !== i) }))} />
             ))}
-            <button class="link" type="button" onClick={() => setItem(i, { ...item, leaves: [...item.leaves, emptyLeaf()] })}>
+            <Button variant="link" onClick={() => setItem(i, { ...item, leaves: [...item.leaves, emptyLeaf()] })}>
               + condição no grupo
-            </button>
+            </Button>
           </div>
         ) : (
           <LeafEditor key={i} leaf={item} accounts={[]} onChange={(l) => setItem(i, l)} onRemove={() => setDraft({ ...draft, items: draft.items.length > 1 ? draft.items.filter((_, at) => at !== i) : [emptyLeaf()] })} />
         ),
       )}
       <div class="links">
-        <button class="link" type="button" onClick={() => setDraft({ ...draft, items: [...draft.items, emptyLeaf()] })}>
+        <Button variant="link" onClick={() => setDraft({ ...draft, items: [...draft.items, emptyLeaf()] })}>
           + condição
-        </button>
-        <button class="link" type="button" onClick={() => setDraft({ ...draft, items: [...draft.items, { match: 'any', leaves: [emptyLeaf(), emptyLeaf()] }] })}>
+        </Button>
+        <Button variant="link" onClick={() => setDraft({ ...draft, items: [...draft.items, { match: 'any', leaves: [emptyLeaf(), emptyLeaf()] }] })}>
           + grupo (ou)
-        </button>
+        </Button>
       </div>
       <div class="rule-match">
         Então a categoria é
         <CategorySelect value={draft.category} categories={categories} onChange={(category) => setDraft({ ...draft, category })} placeholder="Escolher categoria" />
       </div>
-      <label class="switch">
-        <input type="checkbox" checked={draft.active} onChange={(e) => setDraft({ ...draft, active: (e.currentTarget as HTMLInputElement).checked })} /> Regra ativa
-      </label>
+      <div>
+        <Switch label="Regra ativa" checked={draft.active} onChange={(active) => setDraft({ ...draft, active })} />
+      </div>
       {message && <div class="error">{message}</div>}
       <div class="links">
-        <button class="icon small" type="button" disabled={busy} onClick={() => void run(async () => setPreview(await api.previewRule(conditions(), draft.category)))}>
+        <Button size="sm" disabled={busy} onClick={() => void run(async () => setPreview(await api.previewRule(conditions(), draft.category)))}>
           Ver o que mudaria
-        </button>
-        <button class="primary small" type="button" disabled={busy || draft.name.trim() === '' || draft.category.trim() === ''} onClick={() => void run(async () => { await api.saveRule({ id: draft.id, name: draft.name, active: draft.active, conditions: conditions(), actions: { category: draft.category } }); onSaved(); })}>
-          Salvar
-        </button>
-        <button class="link" type="button" onClick={onCancel}>
+        </Button>
+        <span class="grow" />
+        <Button variant="link" onClick={onCancel}>
           Cancelar
-        </button>
+        </Button>
+        <Button variant="primary" size="sm" disabled={busy || draft.name.trim() === '' || draft.category.trim() === ''} onClick={() => void run(async () => { await api.saveRule({ id: draft.id, name: draft.name, active: draft.active, conditions: conditions(), actions: { category: draft.category } }); onSaved(); })}>
+          Salvar
+        </Button>
       </div>
       {preview && (
         <div class="rule-preview">
@@ -211,7 +213,7 @@ function RuleEditor({ draft, setDraft, categories, onSaved, onCancel, hidden }: 
           {preview.matched > preview.sample.length && <div class="note">Mostrando as {preview.sample.length} mais recentes.</div>}
         </div>
       )}
-    </section>
+    </Panel>
   );
 }
 
@@ -232,8 +234,8 @@ export function RulesTab({ hidden }: { hidden: boolean }) {
       setMessage(e instanceof Error ? e.message : 'Não foi possível concluir.');
     }
   };
-  // Which branches of the tree are open; null is the starting point, with the groups open and the categories closed.
-  const [opened, setOpened] = useState<Set<string> | null>(null);
+  // Which branches of the tree are open; it starts folded.
+  const [opened, setOpened] = useState<Set<string>>(new Set());
   const moveTo = (id: number, targetId: number) => {
     const ids = (rules.data?.items ?? []).map((r) => r.id);
     const from = ids.indexOf(id);
@@ -257,9 +259,9 @@ export function RulesTab({ hidden }: { hidden: boolean }) {
   }
   const tree = [...groups].map(([name, cats]) => ({ name, cats: [...cats].map(([category, list]) => ({ category, list })).sort((x, y) => x.category.localeCompare(y.category, 'pt-BR')), count: [...cats.values()].reduce((n, l) => n + l.length, 0), matches: [...cats.values()].reduce((n, l) => n + l.reduce((m, r) => m + r.matches, 0), 0) })).sort((x, y) => (x.name === 'Sem grupo' ? 1 : y.name === 'Sem grupo' ? -1 : x.name.localeCompare(y.name, 'pt-BR')));
   const allKeys = tree.flatMap((g) => [`g:${g.name}`, ...g.cats.map((c) => `c:${c.category}`)]);
-  const isOpen = (key: string) => (opened === null ? key.startsWith('g:') : opened.has(key));
+  const isOpen = (key: string) => opened.has(key);
   const toggle = (key: string) => {
-    const next = new Set(opened ?? allKeys.filter((k) => k.startsWith('g:')));
+    const next = new Set(opened);
     if (next.has(key)) next.delete(key);
     else next.add(key);
     setOpened(next);
@@ -290,7 +292,7 @@ export function RulesTab({ hidden }: { hidden: boolean }) {
     try {
       await send(false);
     } catch (e) {
-      if (e instanceof ApiError && e.status === 409 && window.confirm('Já existem regras. Substituir todas pelas do arquivo?')) await run(() => send(true));
+      if (e instanceof ApiError && e.status === 409 && (await askConfirm({ message: 'Já existem regras. Substituir todas pelas do arquivo exclui as atuais.', action: 'Substituir', danger: true }))) await run(() => send(true));
       else if (!(e instanceof ApiError && e.status === 409)) setMessage(e instanceof Error ? e.message : 'Não foi possível importar.');
     }
   };
@@ -314,11 +316,7 @@ export function RulesTab({ hidden }: { hidden: boolean }) {
       </div>
       {message && <div class="note">{message}</div>}
       {suggestions.data && suggestions.data.items.length > 0 && !draft && (
-        <section class="panel">
-          <div class="panel-head">
-            <h2>Regras sugeridas</h2>
-            <Info label="Sobre as regras sugeridas" tip={'Estabelecimentos em que quase todas as transações têm a mesma categoria.\nUma regra mantém assim, acerta as que destoam e já cobre o próximo texto que o banco inventar para o mesmo lugar. Achadas contando, sem usar IA.'} />
-          </div>
+        <Panel title="Regras sugeridas" actions={<Info label="Sobre as regras sugeridas" tip={'Estabelecimentos em que quase todas as transações têm a mesma categoria.\nUma regra mantém assim, acerta as que destoam e já cobre o próximo texto que o banco inventar para o mesmo lugar. Achadas contando, sem usar IA.'} />}>
           <ul class="mini-grid wide">
             {suggestions.data.items.map((s) => (
               <li key={s.merchant} class="suggestion">
@@ -332,9 +330,9 @@ export function RulesTab({ hidden }: { hidden: boolean }) {
                   </div>
                 </div>
                 <div class="links" data-no-nav>
-                  <button class="primary small" onClick={() => void run(() => api.acceptRuleSuggestion(s.merchant, s.category))}>
+                  <Button variant="primary" size="sm" onClick={() => void run(() => api.acceptRuleSuggestion(s.merchant, s.category))}>
                     Criar regra
-                  </button>
+                  </Button>
                   <IconButton label="Dispensar sugestão" onClick={() => void run(() => api.dismissRuleSuggestion(s.merchant))}>
                     <XIcon />
                   </IconButton>
@@ -342,13 +340,13 @@ export function RulesTab({ hidden }: { hidden: boolean }) {
               </li>
             ))}
           </ul>
-        </section>
+        </Panel>
       )}
       {draft && <RuleEditor draft={draft} setDraft={setDraft} categories={categories.data?.items ?? []} hidden={hidden} onCancel={() => setDraft(null)} onSaved={() => { setDraft(null); rules.reload(); }} />}
-      <section class="panel">
-        <div class="panel-head">
-          <h2>Regras ({items.length})</h2>
-          {items.length > 0 && (
+      <Panel
+        title={`Regras (${items.length})`}
+        actions={
+          items.length > 0 && (
             <span class="icon-row">
               <IconButton label="Expandir tudo" onClick={() => setOpened(new Set(allKeys))}>
                 <ExpandIcon />
@@ -357,10 +355,11 @@ export function RulesTab({ hidden }: { hidden: boolean }) {
                 <CollapseIcon />
               </IconButton>
             </span>
-          )}
-        </div>
+          )
+        }
+      >
         {items.length === 0 ? (
-          <div class="empty">Nenhuma regra ainda. Crie uma, por exemplo “descrição contém uber” vai para Transporte por aplicativo.</div>
+          <div class="empty">Nenhuma regra ainda.</div>
         ) : (
           <>
             <ul class="rule-tree">
@@ -390,10 +389,10 @@ export function RulesTab({ hidden }: { hidden: boolean }) {
                                   <span class="rule-n muted" data-tip="Ordem entre todas as regras: a menor vale primeiro">{position.get(r.id)}</span>
                                   <div class="grow">
                                     <div class="clip">
-                                      <strong>{r.name}</strong> {!r.active && <span class="badge muted">desligada</span>}
+                                      <strong>{r.name}</strong> {!r.active && <Badge>desligada</Badge>}
                                     </div>
                                     <div class="muted rule-desc">
-                                      {describe(r.conditions)} · {count(r.matches)} {plural(r.matches, 'transação', 'transações')}
+                                      {describe(r.conditions, hidden)} · {count(r.matches)} {plural(r.matches, 'transação', 'transações')}
                                     </div>
                                   </div>
                                   <div class="icon-row" data-no-nav>
@@ -411,7 +410,7 @@ export function RulesTab({ hidden }: { hidden: boolean }) {
                                     <IconButton label="Editar" onClick={() => setDraft({ id: r.id, name: r.name, active: r.active, match: r.conditions.match, items: structuredClone(r.conditions.items) as Item[], category: r.actions.category })}>
                                       <PencilIcon />
                                     </IconButton>
-                                    <IconButton label="Excluir" onClick={() => window.confirm(`Excluir a regra “${r.name}”?`) && void run(() => api.deleteRuleById(r.id))}>
+                                    <IconButton label="Excluir" onClick={() => void askConfirm({ message: `Excluir a regra “${r.name}”? As transações dela deixam de receber essa categoria.`, action: 'Excluir', danger: true }).then((ok) => { if (ok) void run(() => api.deleteRuleById(r.id)); })}>
                                       <TrashIcon />
                                     </IconButton>
                                   </div>
@@ -428,24 +427,20 @@ export function RulesTab({ hidden }: { hidden: boolean }) {
             </ul>
           </>
         )}
-      </section>
+      </Panel>
       {categories.data && categories.data.rules.length > 0 && (
-        <section class="panel">
-          <div class="panel-head">
-            <h2>Atalhos por descrição ({categories.data.rules.length})</h2>
-            <Info label="Sobre os atalhos" tip={'Criados ao marcar "Aplicar a todas com a mesma descrição" numa transação.\nCada um vale para um texto exato e passa na frente das regras acima.'} />
-          </div>
+        <Panel title={`Atalhos por descrição (${categories.data.rules.length})`} actions={<Info label="Sobre os atalhos" tip={'Criados ao marcar "Aplicar a todas com a mesma descrição" numa transação.\nCada um vale para um texto exato e passa na frente das regras acima.'} />}>
           <ul class="mini-grid wide">
             {categories.data.rules.map((r) => (
               <li key={r.match}>
                 <span class="grow clip">“{r.match}” → {r.category}</span>
-                <IconButton label="Remover atalho" onClick={() => void run(async () => { await api.deleteRule(r.match); categories.reload(); })}>
+                <IconButton label="Excluir atalho" onClick={() => void askConfirm({ message: `Excluir o atalho de “${r.match}”? As transações com essa descrição deixam de receber a categoria dele.`, action: 'Excluir', danger: true }).then((ok) => { if (ok) void run(async () => { await api.deleteRule(r.match); categories.reload(); }); })}>
                   <TrashIcon />
                 </IconButton>
               </li>
             ))}
           </ul>
-        </section>
+        </Panel>
       )}
     </>
   );

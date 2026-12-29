@@ -22,9 +22,7 @@ export function BalancesWidget({ now, hidden, size, pixels }: WidgetProps) {
   const idle = (data?.institutions ?? []).filter((i) => !live.includes(i));
   const wanted = live.length + live.reduce((sum, i) => sum + (i.accounts > 1 ? used.filter((a) => a.institution === i.institution).length : 0), 0) + (idle.length > 0 ? 1 : 0);
   const withAccounts = data !== null && wanted <= room;
-  // A narrow column lists only the banks that fit under the figure; the rest is one line that counts them.
-  const columnRows = pixels ? Math.floor((pixels.height - 190) / 40) : live.length;
-  const rows = live.slice(0, !column ? live.length : columnRows < 2 ? 0 : live.length > columnRows ? columnRows - 1 : live.length).flatMap((i) => column ? [
+  const rows = live.flatMap((i) => column ? [
     <li key={i.institution} class="stack">
       <Go class="clip" page="transactions" params={{ institution: i.institution }}>
         {i.institution}
@@ -57,13 +55,6 @@ export function BalancesWidget({ now, hidden, size, pixels }: WidgetProps) {
           ))
       : []),
   ]);
-  if (column && columnRows >= 2 && live.length > columnRows) {
-    rows.push(
-      <li key="rest" class="muted">
-        + {live.length - (columnRows - 1)} {plural(live.length - (columnRows - 1), 'instituição', 'instituições')}
-      </li>,
-    );
-  }
   if (idle.length > 0 && !column) {
     const names = idle.map((i) => i.institution).join(', ');
     rows.push(
@@ -95,14 +86,14 @@ export function BalancesWidget({ now, hidden, size, pixels }: WidgetProps) {
                   ? `${count(used.length)} ${plural(used.length, 'conta', 'contas')}`
                   : `${used.length} ${plural(used.length, 'conta', 'contas')} · ${live.length} ${plural(live.length, 'instituição', 'instituições')}`}
             </div>
-            {(size !== 'sm' || column) && <StackBar parts={data.institutions.map((i, n) => ({ value: Math.max(i.balance, 0), color: PALETTE[n % PALETTE.length]!, label: i.institution, tip: `${i.institution}\n${hidden ? '••••' : brl(i.balance)} · ${shareLabel(i.share)}` }))} />}
+            {(size !== 'sm' || column) && <StackBar parts={data.institutions.map((i, n) => ({ value: Math.max(i.balance, 0), color: PALETTE[n % PALETTE.length]!, label: i.institution, tip: `${i.institution}\n${brl(i.balance, hidden)} · ${shareLabel(i.share)}` }))} />}
           </>
         )
       }
     >
       {data && size === 'lg' && (
         <div class="split">
-          <Ring size={120} segments={data.institutions.map((i, n) => ({ value: Math.max(i.balance, 0), color: PALETTE[n % PALETTE.length]!, tip: `${i.institution}\n${hidden ? '••••' : brl(i.balance)} · ${shareLabel(i.share)}` }))}>
+          <Ring size={120} segments={data.institutions.map((i, n) => ({ value: Math.max(i.balance, 0), color: PALETTE[n % PALETTE.length]!, tip: `${i.institution}\n${brl(i.balance, hidden)} · ${shareLabel(i.share)}` }))}>
             <span class="muted">{data.institutions.length} instituições</span>
           </Ring>
         </div>

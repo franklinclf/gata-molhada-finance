@@ -17,7 +17,11 @@ import { patchParams, type Route } from '../router.ts';
 import { Checkbox } from '../Checkbox.tsx';
 import { boxState } from '../checkbox.ts';
 import { CategorySelect } from '../CategorySelect.tsx';
-import { EyeOffIcon, MoreIcon, PlusIcon, UndoIcon } from '../icons.tsx';
+import { CheckIcon, EyeOffIcon, MoreIcon, PlusIcon, UndoIcon, XIcon } from '../icons.tsx';
+import { Button, Chip, Tabs } from '../ds.tsx';
+import { Dialog } from '../Dialog.tsx';
+import { askConfirm } from '../confirm.ts';
+import { offerUndo } from '../undo.ts';
 import { CheckList, Go, Loading, Section, STATE_LABEL, Switch, TxRow } from '../ui.tsx';
 import { groupByDay } from './tx-days.ts';
 import { BILL_TIP, billPaymentNote, countNote, ESTIMATED_TIP, estimatedNote, INTERNAL_TIP, internalNote, tileSums } from './page-logic.ts';
@@ -258,10 +262,18 @@ export function TransactionsPage({ route, now, hidden }: { route: Route; now: Da
       // Moving to a bill only applies to card purchases, so the skipped ones are named by that reason.
       const skipped = 'cycleKey' in change ? `${r.skipped} não ${r.skipped === 1 ? 'é' : 'são'} de cartão` : `${r.skipped} não se aplica${r.skipped === 1 ? '' : 'm'}`;
       const ruled = r.ruled ? ` Regra salva para ${r.ruled} ${r.ruled === 1 ? 'descrição' : 'descrições'}, que vale também para as próximas.` : '';
-      setNote(`${r.changed} alterada${r.changed === 1 ? '' : 's'}${r.skipped > 0 ? `, ${skipped}` : ''}.${ruled} A seleção continua, para você poder voltar atrás.`);
+      setNote(`${r.changed} alterada${r.changed === 1 ? '' : 's'}${r.skipped > 0 ? `, ${skipped}` : ''}.${ruled}`);
     } catch (e) {
       setNote(e instanceof Error ? e.message : 'Não foi possível alterar.');
     }
+  };
+
+  // Ignoring can be reverted, so it is done at once with "Desfazer"; above 20 rows it asks first, like any change in bulk.
+  const ignore = async () => {
+    const ids = rows.filter((t) => picked.includes(t.id) && t.state !== 'ignored').map((t) => t.id);
+    if (picked.length > 20 && !(await askConfirm({ message: `Ignorar ${count(picked.length)} transações? Elas saem dos totais até você restaurar.`, action: 'Ignorar' }))) return;
+    await bulk({ ignored: true });
+    if (ids.length > 0) offerUndo({ message: `${count(ids.length)} ${plural(ids.length, 'transação ignorada', 'transações ignoradas')}.`, undo: () => api.bulkEdit(ids, { ignored: false }) });
   };
 
   // ---------- filters ----------
@@ -300,7 +312,7 @@ export function TransactionsPage({ route, now, hidden }: { route: Route; now: Da
     ...(p.get('cycle') ? [{ label: p.get('cycle') === 'open' ? 'Fatura em aberto' : `Fatura ${monthName(p.get('cycle')!)}`, remove: () => set({ cycle: null }) }] : []),
     ...(p.get('status') ? [{ label: p.get('status') === 'pending' ? 'Só pendentes' : 'Só lançadas', remove: () => set({ status: null }) }] : []),
     ...(p.get('installment') ? [{ label: p.get('installment') === 'only' ? 'Só parceladas' : 'Sem parcelas', remove: () => set({ installment: null }) }] : []),
-    ...(p.get('min') || p.get('max') ? [{ label: `Valor ${p.get('min') ? `de ${brl(Number(p.get('min')))}` : ''} ${p.get('max') ? `até ${brl(Number(p.get('max')))}` : ''}`.trim(), remove: () => set({ min: null, max: null }) }] : []),
+    ...(p.get('min') || p.get('max') ? [{ label: `Valor ${p.get('min') ? `de ${brl(Number(p.get('min')), hidden)}` : ''} ${p.get('max') ? `até ${brl(Number(p.get('max')), hidden)}` : ''}`.trim(), remove: () => set({ min: null, max: null }) }] : []),
     ...(flag('future') ? [{ label: 'Com datas futuras', remove: () => set({ future: null }) }] : []),
     ...(flag('spendingOnly') ? [{ label: 'Só gastos reais', remove: () => set({ spendingOnly: null }) }] : []),
     ...(flag('international') ? [{ label: 'Compras internacionais', remove: () => set({ international: null }) }] : []),
@@ -316,13 +328,7 @@ export function TransactionsPage({ route, now, hidden }: { route: Route; now: Da
   const segmented = (label: string, name: string, current: string, options: Array<[string, string]>) => (
     <div class="ffield">
       <span class="muted">{label}</span>
-      <div class="seg" role="group" aria-label={label}>
-        {options.map(([value, text]) => (
-          <button key={value} type="button" class={current === value ? 'tab on' : 'tab'} aria-pressed={current === value} onClick={() => set({ [name]: value === '' ? null : value })}>
-            {text}
-          </button>
-        ))}
-      </div>
+      <Tabs kind="seg" label={label} value={current} items={options.map(([id, text]) => ({ id, label: text }))} onChange={(value) => set({ [name]: value === '' ? null : value })} />
     </div>
   );
 
@@ -420,9 +426,7 @@ export function TransactionsPage({ route, now, hidden }: { route: Route; now: Da
   const bulkBar = (
     <div class="bulk-bar" role="toolbar" aria-label="Ações nas selecionadas">
       <button type="button" class="icon-btn bulk-exit" aria-label="Sair da seleção" data-tip="Sair da seleção (Esc)" onClick={leave}>
-        <Icon>
-          <path d="M6 6l12 12M18 6L6 18" />
-        </Icon>
+        <XIcon />
       </button>
       <Checkbox state={boxState(picked.length, pickable.length)} label="Selecionar todas as carregadas" onChange={(on) => setPicked(on ? order : [])} />
       <span class="bulk-count" aria-label={`${picked.length} ${plural(picked.length, 'selecionada', 'selecionadas')}`} data-tip={data && data.total > rows.length ? `${count(rows.length)} de ${count(data.total)} no filtro; role a lista para carregar mais.` : undefined}>
@@ -431,9 +435,9 @@ export function TransactionsPage({ route, now, hidden }: { route: Route; now: Da
         <span class="bulk-short"> sel.</span>
       </span>
       {picked.length < pickable.length && (
-        <button type="button" class="link bulk-all" onClick={() => setPicked(order)}>
+        <Button variant="link" class="bulk-all" onClick={() => setPicked(order)}>
           Todas as {count(pickable.length)} carregadas
-        </button>
+        </Button>
       )}
       <span class="grow" />
       <CategorySelect class="bulk-select" ariaLabel="Categoria das selecionadas" placeholder="Categoria" icon={<TagIcon />} tip="Mudar a categoria" disabled={!some} value="" onChange={(category) => category !== '' && some && void bulk({ category })} />
@@ -459,14 +463,12 @@ export function TransactionsPage({ route, now, hidden }: { route: Route; now: Da
         options={[{ value: 'auto', label: 'Voltar ao automático' }, ...(cards.data?.cycles ?? []).map((c) => ({ value: c, label: `Fatura com venc. ${monthName(c)}` }))]}
         onChange={(value) => value !== '' && void bulk({ cycleKey: value === 'auto' ? null : value })}
       />
-      <button type="button" class="chip with-icon" aria-label="Ignorar" data-tip="Ignorar: sai dos totais até você restaurar" disabled={!some} onClick={() => (picked.length <= 20 || window.confirm(`Ignorar ${count(picked.length)} transações? Elas saem dos totais até você restaurar.`)) && void bulk({ ignored: true })}>
-        <EyeOffIcon />
+      <Chip icon={<EyeOffIcon />} aria-label="Ignorar" data-tip="Ignorar: sai dos totais até você restaurar" disabled={!some} onClick={() => void ignore()}>
         <span class="bulk-label">Ignorar</span>
-      </button>
-      <button type="button" class="chip with-icon" aria-label="Restaurar" data-tip="Restaurar: volta aos totais" disabled={!some} onClick={() => void bulk({ ignored: false })}>
-        <UndoIcon />
+      </Chip>
+      <Chip icon={<UndoIcon />} aria-label="Restaurar" data-tip="Restaurar: volta aos totais" disabled={!some} onClick={() => void bulk({ ignored: false })}>
         <span class="bulk-label">Restaurar</span>
-      </button>
+      </Chip>
       <Popover
         menu
         align="right"
@@ -484,9 +486,7 @@ export function TransactionsPage({ route, now, hidden }: { route: Route; now: Da
             <button type="button" role="menuitemcheckbox" aria-checked={similar} class={similar ? 'menu-item on' : 'menu-item'} onClick={() => setSimilar(!similar)}>
               Valer também para as de mesma descrição
               <span class="menu-box" aria-hidden="true">
-                <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                  <path d="M3 8.5l3.2 3L13 4.5" />
-                </svg>
+                <CheckIcon />
               </span>
             </button>
             <button
@@ -541,11 +541,12 @@ export function TransactionsPage({ route, now, hidden }: { route: Route; now: Da
       {active.length > 0 && (
         <div class="active">
           {active.map((a) => (
-            <button key={a.label} class="chip on" onClick={a.remove}>
-              {a.label} ×
-            </button>
+            <Chip key={a.label} class="on with-icon" onClick={a.remove}>
+              {a.label}
+              <XIcon />
+            </Chip>
           ))}
-          <button class="link" onClick={clearFilters}>Limpar tudo</button>
+          <Button variant="link" onClick={clearFilters}>Limpar tudo</Button>
         </div>
       )}
 
@@ -624,9 +625,9 @@ export function TransactionsPage({ route, now, hidden }: { route: Route; now: Da
                           }}
                         >
                           {s.label}
-                          <svg class="menu-check" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                            <path d="M3 8.5l3.2 3L13 4.5" />
-                          </svg>
+                          <span class="menu-check">
+                            <CheckIcon />
+                          </span>
                         </button>
                       ))}
                     </div>
@@ -658,9 +659,9 @@ export function TransactionsPage({ route, now, hidden }: { route: Route; now: Da
               {picking && note && (
                 <div class="bulk-note" role="status">
                   <span>{note}</span>
-                  <button type="button" class="link" aria-label="Fechar aviso" onClick={() => setNote(null)}>
-                    ×
-                  </button>
+                  <Button variant="link" aria-label="Fechar aviso" onClick={() => setNote(null)}>
+                    <XIcon />
+                  </Button>
                 </div>
               )}
               </div>
@@ -668,7 +669,7 @@ export function TransactionsPage({ route, now, hidden }: { route: Route; now: Da
               {picking && <p class="bulk-legend muted">Ações: categoria, status, fatura, ignorar, restaurar e mais.</p>}
               {data.items.length === 0 ? (
                 <div class="empty">
-                  Nenhuma transação com esses filtros. <button class="link" onClick={clearFilters}>Limpar filtros</button>
+                  Nenhuma transação com esses filtros. <Button variant="link" onClick={clearFilters}>Limpar filtros</Button>
                 </div>
               ) : (
                 <ul
@@ -706,18 +707,15 @@ export function TransactionsPage({ route, now, hidden }: { route: Route; now: Da
       </div>
 
       {sheet && (
-        <div class="overlay sheet-overlay" onClick={() => setSheet(false)}>
-          <div class="drawer sheet filter-sheet" role="dialog" aria-label="Filtros" onClick={(e) => e.stopPropagation()}>
-            <div class="sheet-handle" aria-hidden="true" />
-            <div class="row-head">
-              <h2>Filtros</h2>
-              <button class="primary" onClick={() => setSheet(false)}>
-                Ver {data ? count(data.total) : ''} {data ? plural(data.total, 'resultado', 'resultados') : 'resultados'}
-              </button>
-            </div>
-            {panel}
+        <Dialog kind="sheet" class="filter-sheet" label="Filtros" onClose={() => setSheet(false)}>
+          <div class="row-head">
+            <h2>Filtros</h2>
+            <Button variant="primary" onClick={() => setSheet(false)}>
+              Ver {data ? count(data.total) : ''} {data ? plural(data.total, 'resultado', 'resultados') : 'resultados'}
+            </Button>
           </div>
-        </div>
+          {panel}
+        </Dialog>
       )}
     </div>
   );

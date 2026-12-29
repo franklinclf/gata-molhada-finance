@@ -1,7 +1,10 @@
 import { useState } from 'preact/hooks';
 import { api, ApiError, type AccountPreview, type ApplyResult, type BillPreview, type ImageOnly, type PreviewLine } from './api.ts';
 import { gapText } from './bill-check.ts';
-import { Badge, Button } from './ds.tsx';
+import { Badge, Button, Panel } from './ds.tsx';
+import { Checkbox } from './Checkbox.tsx';
+import { askConfirm } from './confirm.ts';
+import { Loading } from './ui.tsx';
 import { Info } from './Info.tsx';
 import { brl, dayMonth } from './format.ts';
 import { useLoad } from './hooks.ts';
@@ -116,7 +119,7 @@ export function BillImportPanel({ hidden }: { hidden: boolean }) {
   };
 
   const undo = async (id: number, key?: number) => {
-    if (!window.confirm('Desfazer a importação apaga os lançamentos desta fatura que vieram do PDF e devolve as transações digitadas que ela substituiu. Continuar?')) return;
+    if (!(await askConfirm({ message: 'Desfazer a importação, excluindo os lançamentos que vieram deste PDF e devolvendo as transações digitadas que ele substituiu?', action: 'Desfazer', danger: true }))) return;
     setMessage(null);
     try {
       const done = await api.undoBillImport(id);
@@ -129,7 +132,7 @@ export function BillImportPanel({ hidden }: { hidden: boolean }) {
   };
 
   const readWithAi = async (item: Item) => {
-    const ok = window.confirm('Para ler uma fatura que é só imagem, a página inteira vai para o provedor de IA (OpenRouter), com o seu nome e o seu endereço visíveis nela. Continuar?');
+    const ok = await askConfirm({ message: 'Enviar a página inteira, com o seu nome e o seu endereço visíveis, ao provedor de IA (OpenRouter) para ler a fatura?', action: 'Enviar' });
     if (!ok) return;
     patch(item.key, { note: 'Preparando a imagem…' });
     try {
@@ -157,23 +160,26 @@ export function BillImportPanel({ hidden }: { hidden: boolean }) {
 
   const past = imports.data?.items ?? [];
   return (
-    <section class="panel">
-      <div class="panel-head">
-        <h2 class="card-title">Importar fatura em PDF</h2>
+    <Panel
+      title="Importar fatura em PDF"
+      titleClass="card-title"
+      actions={
         <Info label="Sobre a importação" tip={'Fatura mensal em PDF do Bradescard, Bradesco, Nubank ou Itaú, ou extrato da conta 99Pay (PDF com texto, até 6 MB).\nO app lê o arquivo, mostra o que entraria e só grava quando você aplica: o que as fontes já têm continua valendo uma vez, e o que falta passa a contar.\nFicam só os lançamentos e uma impressão digital (hash); o PDF, seu nome, CPF e endereço não são guardados.'} />
-      </div>
+      }
+    >
       <div class="links">
         <label class="primary small file-pick">
           Escolher PDFs
           <input type="file" accept="application/pdf,.pdf" multiple hidden onChange={(e) => { const input = e.currentTarget as HTMLInputElement; const files = [...(input.files ?? [])]; input.value = ''; if (files.length > 0) void choose(files); }} />
         </label>
         {items.length > 0 && items.every((i) => i.state !== 'reading' && i.state !== 'waiting' && i.state !== 'applying') && (
-          <button class="icon small" onClick={() => setItems([])}>
+          <Button size="sm" onClick={() => setItems([])}>
             Limpar a fila
-          </button>
+          </Button>
         )}
       </div>
-      {message && <div class="note">{message}</div>}
+      {message && <div class="note" role="status">{message}</div>}
+      {!imports.data && <Loading error={imports.error} />}
       {items.length > 0 && (
         <ul class="rows tall">
           {items.map((item) => {
@@ -200,7 +206,10 @@ export function BillImportPanel({ hidden }: { hidden: boolean }) {
                       <div>
                         Extrato {ISSUER[item.account.issuer] ?? item.account.issuer} · de {fullDay(item.account.from)} a {fullDay(item.account.to)} · saldo do período {brl(item.account.total, hidden)}
                       </div>
-                      <div class="muted">O extrato não traz saldo, então não há conta de conferência: o app avisa das linhas repetidas ou ilegíveis e mostra o que já existe no Meu Pluggy.</div>
+                      <div class="muted">
+                        Extrato sem saldo: não há conferência{' '}
+                        <Info label="Sobre a conferência do extrato" tip="O app avisa das linhas repetidas ou ilegíveis e mostra o que já existe no Meu Pluggy." />
+                      </div>
                       {item.account.warnings.map((w) => (
                         <div class="note" key={w}>
                           {w}
@@ -221,10 +230,10 @@ export function BillImportPanel({ hidden }: { hidden: boolean }) {
                       </div>
                       {item.state !== 'applied' && item.account.manualCandidates.length > 0 && (
                         <div>
-                          <div class="muted">Transações que você digitou e que este extrato parece trazer. Marque as que devem sair para não contar duas vezes:</div>
+                          <div class="muted">Marque as transações digitadas que devem sair:</div>
                           {item.account.manualCandidates.map((m) => (
                             <label class="check" key={m.id}>
-                              <input type="checkbox" checked={item.removeManual.includes(m.id)} onChange={(e) => patch(item.key, { removeManual: (e.currentTarget as HTMLInputElement).checked ? [...item.removeManual, m.id] : item.removeManual.filter((x) => x !== m.id) })} /> {dayMonth(m.day)} · {m.description} · {brl(m.amount, hidden)}
+                              <Checkbox state={item.removeManual.includes(m.id)} onChange={(on) => patch(item.key, { removeManual: on ? [...item.removeManual, m.id] : item.removeManual.filter((x) => x !== m.id) })} /> {dayMonth(m.day)} · {m.description} · {brl(m.amount, hidden)}
                             </label>
                           ))}
                         </div>
@@ -238,7 +247,7 @@ export function BillImportPanel({ hidden }: { hidden: boolean }) {
                                 {dayMonth(l.day)} {l.time.slice(0, 5)} · {l.description}
                                 {l.note && <div class="muted">{l.note}</div>}
                               </div>
-                              <span>{brl(l.amount, hidden)}</span>
+                              <span class="money">{brl(l.amount, hidden)}</span>
                               <Badge tone={MATCH[l.match].tone}>{MATCH[l.match].label}</Badge>
                             </li>
                           ))}
@@ -249,9 +258,9 @@ export function BillImportPanel({ hidden }: { hidden: boolean }) {
                       {item.state === 'applied' && item.applied ? (
                         <div class="note">
                           Extrato importado: {item.applied.lines} lançamentos{item.applied.removedManual > 0 ? `, ${item.applied.removedManual} transações digitadas removidas` : ''}.{' '}
-                          <button class="link" onClick={() => void undo(item.applied!.importId, item.key)}>
+                          <Button variant="link" onClick={() => void undo(item.applied!.importId, item.key)}>
                             Desfazer
-                          </button>
+                          </Button>
                         </div>
                       ) : (
                         <div class="links">
@@ -299,10 +308,10 @@ export function BillImportPanel({ hidden }: { hidden: boolean }) {
                       {item.state !== 'applied' && <div class="muted">Conferir hoje: {gapLine(p.gap, hidden)}.{p.otherBill && p.otherBill.total === p.total ? ' O Meu Pluggy tem esta fatura com o mesmo total.' : ''}</div>}
                       {item.state !== 'applied' && p.manualCandidates.length > 0 && (
                         <div>
-                          <div class="muted">Transações que você digitou e que esta fatura parece trazer. Marque as que devem sair para não contar duas vezes:</div>
+                          <div class="muted">Marque as transações digitadas que devem sair:</div>
                           {p.manualCandidates.map((m) => (
                             <label class="check" key={m.id}>
-                              <input type="checkbox" checked={item.removeManual.includes(m.id)} onChange={(e) => patch(item.key, { removeManual: (e.currentTarget as HTMLInputElement).checked ? [...item.removeManual, m.id] : item.removeManual.filter((x) => x !== m.id) })} /> {dayMonth(m.day)} · {m.description} · {brl(m.amount, hidden)}
+                              <Checkbox state={item.removeManual.includes(m.id)} onChange={(on) => patch(item.key, { removeManual: on ? [...item.removeManual, m.id] : item.removeManual.filter((x) => x !== m.id) })} /> {dayMonth(m.day)} · {m.description} · {brl(m.amount, hidden)}
                             </label>
                           ))}
                         </div>
@@ -317,7 +326,7 @@ export function BillImportPanel({ hidden }: { hidden: boolean }) {
                                 {l.installment ? ` ${l.installment.number}/${l.installment.total}` : ''}
                                 {l.note && <div class="muted">{l.note}</div>}
                               </div>
-                              <span>{brl(l.amount, hidden)}</span>
+                              <span class="money">{brl(l.amount, hidden)}</span>
                               <Badge tone={MATCH[l.match].tone}>{MATCH[l.match].label}</Badge>
                             </li>
                           ))}
@@ -329,9 +338,9 @@ export function BillImportPanel({ hidden }: { hidden: boolean }) {
                         <div class="note">
                           Fatura importada: {item.applied.lines} lançamentos{item.applied.removedManual > 0 ? `, ${item.applied.removedManual} transações digitadas removidas` : ''}.{' '}
                           {item.applied.gaps.map((g) => `Conferir antes: ${gapLine(g.before, hidden)}; depois: ${gapLine(g.after, hidden)}.`).join(' ')}{' '}
-                          <button class="link" onClick={() => void undo(item.applied!.importId, item.key)}>
+                          <Button variant="link" onClick={() => void undo(item.applied!.importId, item.key)}>
                             Desfazer
-                          </button>
+                          </Button>
                         </div>
                       ) : (
                         <div class="links">
@@ -366,15 +375,15 @@ export function BillImportPanel({ hidden }: { hidden: boolean }) {
                   </div>
                 </div>
                 {i.status === 'applied' && (
-                  <button class="link" onClick={() => void undo(i.id)}>
+                  <Button variant="link" onClick={() => void undo(i.id)}>
                     Desfazer importação
-                  </button>
+                  </Button>
                 )}
               </li>
             ))}
           </ul>
         </details>
       )}
-    </section>
+    </Panel>
   );
 }

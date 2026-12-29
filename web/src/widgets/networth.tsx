@@ -32,8 +32,8 @@ export function NetWorthWidget({ now, hidden, size, pixels }: WidgetProps) {
             {size !== 'sm' && data.liabilities > 0 && (
               <StackBar
                 parts={[
-                  { value: data.assets, color: 'var(--good)', label: 'Bens e saldos', tip: `Bens e saldos\n${hidden ? '••••' : brl(data.assets)} · ${shareLabel(data.assets / total)}` },
-                  { value: data.liabilities, color: 'var(--bad)', label: 'Dívidas', tip: `Dívidas\n${hidden ? '••••' : brl(data.liabilities)} · ${shareLabel(data.liabilities / total)}` },
+                  { value: data.assets, color: 'var(--good)', label: 'Bens e saldos', tip: `Bens e saldos\n${brl(data.assets, hidden)} · ${shareLabel(data.assets / total)}` },
+                  { value: data.liabilities, color: 'var(--bad)', label: 'Dívidas', tip: `Dívidas\n${brl(data.liabilities, hidden)} · ${shareLabel(data.liabilities / total)}` },
                 ]}
               />
             )}

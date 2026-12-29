@@ -38,8 +38,8 @@ export const GRID_COLUMNS = 13;
 export const MAX_GRID_COLUMNS = 36;
 /** The phone layout is a stack with two half-width columns: a widget takes one or both. */
 export const MOBILE_COLUMNS = 2;
-/** A viewport narrower than this (px) uses the mobile layout; wider ones use the desktop layout. The web app reads it for its media query. */
-export const MOBILE_BREAKPOINT = 700;
+/** A viewport up to this width (px) uses the mobile layout; wider ones use the desktop layout. The web app reads it for its media query, the same limit as the CSS. */
+export const MOBILE_BREAKPOINT = 760;
 const MAX_ITEMS = 40;
 const MAX_ROWS = 500;
 const MAX_HEIGHT = 40;
@@ -229,12 +229,12 @@ const DESKTOP_DEFAULT: Array<[WidgetId, number, number, number, number]> = [
 const INVESTMENTS_DEFAULT: Array<[WidgetId, number, number, number, number]> = [
   ['inv-total', 0, 0, 8, 6],
   ['inv-months', 8, 0, 5, 6],
-  ['inv-costs', 0, 6, 13, 4],
-  ['inv-alloc', 0, 10, 8, 6],
-  ['inv-result', 8, 10, 5, 6],
-  ['inv-positions', 0, 16, 13, 10],
-  ['inv-ladder', 0, 26, 13, 6],
-  ['inv-proceeds', 0, 32, 13, 8],
+  ['inv-costs', 0, 6, 13, 2],
+  ['inv-alloc', 0, 8, 8, 4],
+  ['inv-result', 8, 8, 5, 4],
+  ['inv-positions', 0, 12, 13, 10],
+  ['inv-ladder', 0, 22, 13, 4],
+  ['inv-proceeds', 0, 26, 13, 8],
 ];
 
 export function defaultLayout(device: Device = 'desktop', page: Page = 'dashboard'): Layout {

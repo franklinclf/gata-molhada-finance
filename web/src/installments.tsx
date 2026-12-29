@@ -4,7 +4,7 @@ import { Bars } from './charts.tsx';
 import { brl, monthName } from './format.ts';
 import { Info } from './Info.tsx';
 import { IconButton, ListIcon } from './icons.tsx';
-import { Go } from './ui.tsx';
+import { Go, ScrollX } from './ui.tsx';
 
 export const SLOT_LABEL: Record<InstallmentSlot['status'], string> = {
   paid: 'paga',
@@ -29,7 +29,7 @@ export function SlotStrip({ p, hidden }: { p: InstallmentPurchase; hidden: boole
           key={s.number}
           class={s.inferred ? 'slot inferred' : 'slot'}
           style={{ background: SLOT_COLOR[s.status] }}
-          data-tip={`Parcela ${s.number} de ${p.total}\nFatura com venc. ${monthName(s.cycle)}\n${SLOT_LABEL[s.status]}${s.inferred ? ' (mês estimado)' : ''}\n${hidden ? '••••' : brl(p.amount)}`}
+          data-tip={`Parcela ${s.number} de ${p.total}\nFatura com venc. ${monthName(s.cycle)}\n${SLOT_LABEL[s.status]}${s.inferred ? ' (mês estimado)' : ''}\n${brl(p.amount, hidden)}`}
         />
       ))}
     </div>
@@ -39,7 +39,7 @@ export function SlotStrip({ p, hidden }: { p: InstallmentPurchase; hidden: boole
 /** Installment by installment: bill, status and date. */
 function SlotTable({ p }: { p: InstallmentPurchase }) {
   return (
-    <div class="scroll-x">
+    <ScrollX stickyFirst>
       <table class="table">
         <thead>
           <tr>
@@ -79,7 +79,7 @@ function SlotTable({ p }: { p: InstallmentPurchase }) {
           ))}
         </tbody>
       </table>
-    </div>
+    </ScrollX>
   );
 }
 
@@ -154,7 +154,7 @@ export function MonthBars({ months, hidden, selected, onSelect, height = 110, va
           label: monthName(m.cycle).slice(0, 3),
           value: total,
           color: status === 'future' ? 'var(--muted)' : SLOT_COLOR[status],
-          tip: `Fatura com venc. ${monthName(m.cycle)} · ${m.count} parcela(s)\n${hidden ? '••••' : brl(total)}\n${m.paid > 0 ? `pagas ${hidden ? '••••' : brl(m.paid)}\n` : ''}${m.billed > 0 ? `a pagar ${hidden ? '••••' : brl(m.billed)}\n` : ''}${m.open > 0 ? `no ciclo aberto ${hidden ? '••••' : brl(m.open)}\n` : ''}${m.future > 0 ? `ainda não cobradas ${hidden ? '••••' : brl(m.future)}` : ''}`.trim(),
+          tip: `Fatura com venc. ${monthName(m.cycle)} · ${m.count} parcela(s)\n${brl(total, hidden)}\n${m.paid > 0 ? `pagas ${brl(m.paid, hidden)}\n` : ''}${m.billed > 0 ? `a pagar ${brl(m.billed, hidden)}\n` : ''}${m.open > 0 ? `no ciclo aberto ${brl(m.open, hidden)}\n` : ''}${m.future > 0 ? `ainda não cobradas ${brl(m.future, hidden)}` : ''}`.trim(),
         };
       })}
     />

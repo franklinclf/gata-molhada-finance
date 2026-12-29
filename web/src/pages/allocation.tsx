@@ -2,11 +2,15 @@ import { useState } from 'preact/hooks';
 import { api } from '../api.ts';
 import type { FillSuggestion, AllocationView, AssetStatus, AssetView, ClassView, DimensionView, Orientation, Plan, PlanClass, PlanDimension, PlanValue, PositionAssignment } from '../api.ts';
 import { Info } from '../Info.tsx';
-import { brl, parseBrl } from '../format.ts';
+import { brl, parseBrl, percent } from '../format.ts';
+import { Button, Chip, Field, Panel } from '../ds.tsx';
+import { Checkbox } from '../Checkbox.tsx';
+import { askConfirm } from '../confirm.ts';
+import { dismissUndo, offerUndo } from '../undo.ts';
 import { useLoad } from '../hooks.ts';
 import { invalidateData } from '../invalidate.ts';
 import { Select } from '../Select.tsx';
-import { Loading } from '../ui.tsx';
+import { Loading, Switch } from '../ui.tsx';
 import { Mark, OrientationMark, type Tone } from '../marks.tsx';
 import { AlertIcon, BanIcon, CheckIcon, ChevronDownIcon, ChevronRightIcon, IconButton, PauseIcon, PencilIcon, PlusIcon, StarIcon, TrashIcon } from '../icons.tsx';
 import { ReportPanel } from './allocation-report.tsx';
@@ -21,7 +25,7 @@ const FAMILY_OPTIONS = ['Renda fixa', 'Ações', 'Fundos imobiliários', 'BDRs',
 function TargetBar({ pct, target, max }: { pct: number; target: number | null; max: number }) {
   const scale = Math.max(max, 1);
   return (
-    <span class="target-bar" role="img" aria-label={`Atual ${num(pct)}%${target === null ? '' : `, meta ${num(target)}%`}`}>
+    <span class="target-bar" role="img" aria-label={`Atual ${percent(pct / 100)}${target === null ? '' : `, meta ${num(target)}%`}`}>
       <i style={{ width: `${Math.min(100, (pct / scale) * 100)}%` }} />
       {target !== null && <b style={{ left: `${Math.min(100, (target / scale) * 100)}%` }} />}
     </span>
@@ -39,7 +43,7 @@ function DimensionTable({ dimension, hidden }: { dimension: DimensionView; hidde
             <span class="c-name clip" data-tip={v.name}>{v.name}</span>
             <TargetBar pct={v.pct} target={v.targetPct} max={max} />
             <span class="alloc-figs">
-              <span class="alloc-num">{num(v.pct)}%{v.targetPct !== null && <span class="muted"> / {num(v.targetPct)}%</span>}</span>
+              <span class="alloc-num">{percent(v.pct / 100)}{v.targetPct !== null && <span class="muted"> / {num(v.targetPct)}%</span>}</span>
               <span class="alloc-money">{brl(v.value, hidden)}</span>
             </span>
             <OrientationMark orientation={v.orientation} />
@@ -72,10 +76,10 @@ function AssetsTable({ c, hidden, onRemove }: { c: ClassView; hidden: boolean; o
             <Mark tone={STATUS[a.status].tone} label={STATUS[a.status].label}>
               {(() => { const Icon = STATUS[a.status].icon; return <Icon />; })()}
             </Mark>
-            <span class="alloc-num">{a.held ? `${num(a.pct)}%` : '—'}{a.weightPct !== null && <span class="muted"> / {num(a.weightPct)}%</span>}</span>
+            <span class="alloc-num">{a.held ? percent(a.pct / 100) : '—'}{a.weightPct !== null && <span class="muted"> / {num(a.weightPct)}%</span>}</span>
             <span class="alloc-money muted">{a.held ? brl(a.value, hidden) : a.targetValue !== null ? `falta ${brl(a.targetValue, hidden)}` : '—'}</span>
             <OrientationMark orientation={a.orientation} />
-            <IconButton label={`Tirar ${a.code} da lista`} onClick={() => onRemove(a.id)}><TrashIcon /></IconButton>
+            <IconButton label={`Remover ${a.code} da lista`} onClick={() => onRemove(a.id)}><TrashIcon /></IconButton>
           </li>
         ))}
       </ul>
@@ -103,22 +107,20 @@ function ImportBox({ c, onDone, onError }: { c: ClassView; onDone: (text: string
   };
   return (
     <div class="alloc-import">
-      <label class="field">
-        <span class="muted">Cole a tabela do consultor: um ativo por linha, com o código primeiro. O resto é reconhecido (peso em %, situação, setor).</span>
+      <Field label="Tabela do consultor" info="Um ativo por linha, com o código primeiro. O resto é reconhecido (peso em %, situação, setor).">
         <textarea aria-label="Lista de ativos" rows={5} placeholder={'WEGE3; Motores e Compressores; 7,5%; Carteira recomendada\nPETR4; Petróleo e Gás; Não recomendada'} value={text} onInput={(e) => setText((e.currentTarget as HTMLTextAreaElement).value)} />
-      </label>
+      </Field>
       {c.dimensions.length > 0 && (
-        <div class="field">
-          <span class="muted">O texto livre de cada linha é o valor de</span>
+        <Field group label="O texto livre de cada linha é o valor de">
           <Select ariaLabel="Divisão do texto" value={dimensionId} onChange={setDimensionId} options={[{ value: '', label: 'Nenhuma (ignorar)' }, ...c.dimensions.map((d) => ({ value: d.id, label: d.name }))]} />
-        </div>
+        </Field>
       )}
-      <button class="primary small" disabled={busy || text.trim() === ''} onClick={() => void go()}>Importar</button>
+      <Button variant="primary" size="sm" disabled={busy || text.trim() === ''} onClick={() => void go()}>Importar</Button>
     </div>
   );
 }
 
-function ClassRow({ c, hidden, max, open, onToggle, config, onSave, onImported, onError }: { c: ClassView; hidden: boolean; max: number; open: boolean; onToggle: () => void; config: Plan; onSave: (next: Plan) => Promise<void>; onImported: (text: string) => void; onError: (m: string) => void }) {
+function ClassRow({ c, hidden, max, open, onToggle, config, onRemoveAsset, onImported, onError }: { c: ClassView; hidden: boolean; max: number; open: boolean; onToggle: () => void; config: Plan; onRemoveAsset: (config: Plan, id: string) => void; onImported: (text: string) => void; onError: (m: string) => void }) {
   const [importing, setImporting] = useState(false);
   const note = c.inactive ? `Meta zerada até o patrimônio analisado passar de ${brl(c.minWealth ?? 0, hidden)}; a parte dela foi para as outras classes.` : c.capped ? `Meta travada no limite de ${num(c.capPct ?? 0)}%.` : null;
   return (
@@ -128,7 +130,7 @@ function ClassRow({ c, hidden, max, open, onToggle, config, onSave, onImported, 
         <TargetBar pct={c.pct} target={c.adjustedPct} max={max} />
         <span class="alloc-figs">
           <span class="alloc-num">
-            {num(c.pct)}%<span class="muted"> / {num(c.adjustedPct)}%</span>
+            {percent(c.pct / 100)}<span class="muted"> / {num(c.adjustedPct)}%</span>
           </span>
           <span class="alloc-money">{brl(c.value, hidden)}</span>
         </span>
@@ -141,13 +143,13 @@ function ClassRow({ c, hidden, max, open, onToggle, config, onSave, onImported, 
             {c.adjustedPct !== c.targetPct ? <Info label={`Sobre a meta de ${c.name}`} tip={`A meta-base é ${num(c.targetPct)}%. Ela é ajustada ao tamanho do patrimônio, e a meta que vale hoje é ${num(c.adjustedPct)}%.`}>Meta {num(c.adjustedPct)}%</Info> : `Meta ${num(c.adjustedPct)}%`} · {c.gap > 0 ? `faltam ${brl(c.gap, hidden)} para a meta` : c.gap < 0 ? `${brl(-c.gap, hidden)} acima da meta` : 'na meta'} · {c.positionCount} {c.positionCount === 1 ? 'posição' : 'posições'}
           </div>
           {note && <div class="muted alloc-note">{note}</div>}
-          {c.dimensions.length === 0 && <div class="muted alloc-note">Sem divisões. Em Editar, acrescente setor, indexador, emissor ou o que fizer sentido para esta classe.</div>}
+          {c.dimensions.length === 0 && <div class="muted alloc-note">Sem divisões. <Info label="Como dividir a classe" tip="Em Editar, acrescente setor, indexador, emissor ou o que fizer sentido para esta classe." /></div>}
           {c.dimensions.map((d) => (
             <DimensionTable key={d.id} dimension={d} hidden={hidden} />
           ))}
-          {c.assets.length > 0 && <AssetsTable c={c} hidden={hidden} onRemove={(id) => void onSave({ ...config, assets: (config.assets ?? []).filter((a) => a.id !== id) })} />}
+          {c.assets.length > 0 && <AssetsTable c={c} hidden={hidden} onRemove={(id) => onRemoveAsset(config, id)} />}
           <div class="links">
-            <button type="button" class="chip with-icon" aria-expanded={importing} aria-label={c.assets.length > 0 ? 'Colar mais ativos do consultor' : 'Colar lista de ativos do consultor'} data-tip={c.assets.length > 0 ? 'Colar mais ativos do consultor' : 'Colar lista de ativos do consultor'} onClick={() => setImporting(!importing)}><PlusIcon />{c.assets.length > 0 ? 'Colar mais' : 'Colar lista'}</button>
+            <Chip icon={<PlusIcon />} aria-expanded={importing} aria-label={c.assets.length > 0 ? 'Colar mais ativos do consultor' : 'Colar lista de ativos do consultor'} data-tip={c.assets.length > 0 ? 'Colar mais ativos do consultor' : 'Colar lista de ativos do consultor'} onClick={() => setImporting(!importing)}>{c.assets.length > 0 ? 'Colar mais' : 'Colar lista'}</Chip>
           </div>
           {importing && <ImportBox c={c} onError={onError} onDone={(text) => { onImported(text); setImporting(false); }} />}
         </div>
@@ -169,45 +171,36 @@ function ClassEditor({ cls, onChange, onRemove }: { cls: PlanClass; onChange: (n
   return (
     <li class="alloc-edit">
       <div class="alloc-edit-head">
-        <label class="field grow">
-          <span class="muted">Classe</span>
+        <Field class="grow" label="Classe">
           <input aria-label="Nome da classe" value={cls.name} maxLength={60} onInput={(e) => set({ name: (e.currentTarget as HTMLInputElement).value })} />
-        </label>
-        <label class="field">
-          <span class="muted">Meta (%)</span>
+        </Field>
+        <Field label="Meta (%)">
           <input aria-label={`Meta de ${cls.name}`} inputMode="decimal" value={String(cls.targetPct).replace('.', ',')} disabled={cls.outside} onInput={(e) => set({ targetPct: pctValue((e.currentTarget as HTMLInputElement).value) ?? 0 })} />
-        </label>
-        <label class="field">
-          <span class="muted">Limite (%)</span>
+        </Field>
+        <Field label="Limite (%)">
           <input aria-label={`Limite de ${cls.name}`} inputMode="decimal" placeholder="sem" value={cls.capPct === null ? '' : String(cls.capPct).replace('.', ',')} disabled={cls.outside} onInput={(e) => set({ capPct: pctValue((e.currentTarget as HTMLInputElement).value) })} />
-        </label>
-        <label class="field">
-          <span class="muted">Só vale a partir de (R$)</span>
+        </Field>
+        <Field label="Só vale a partir de (R$)">
           <input aria-label={`Patrimônio mínimo de ${cls.name}`} inputMode="decimal" placeholder="sempre" value={cls.minWealth === null ? '' : String(cls.minWealth / 100).replace('.', ',')} disabled={cls.outside} onInput={(e) => set({ minWealth: parseBrl((e.currentTarget as HTMLInputElement).value, { allowZero: true }) })} />
-        </label>
-        <div class="field">
-          <span class="muted">Entram aqui por padrão</span>
+        </Field>
+        <Field group label="Entram aqui por padrão">
           <Select ariaLabel={`Tipo padrão de ${cls.name}`} value={cls.autoKind ?? ''} onChange={(v) => set({ autoKind: v === '' ? null : v })} options={[{ value: '', label: 'Nenhum (escolho à mão)' }, ...FAMILY_OPTIONS.map((k) => ({ value: k, label: k }))]} />
-        </div>
+        </Field>
       </div>
       <div class="alloc-edit-flags">
-        <label class="check">
-          <input type="checkbox" checked={cls.outside} onChange={(e) => set({ outside: (e.currentTarget as HTMLInputElement).checked })} /> Fora da análise (reserva de emergência)
-        </label>
-        <button class="link" onClick={onRemove}>Remover classe</button>
+        <Switch label="Fora da análise (reserva de emergência)" checked={cls.outside} onChange={(outside) => set({ outside })} />
+        <Button variant="link" onClick={onRemove}>Remover classe</Button>
       </div>
       {cls.dimensions.map((d) => (
         <div key={d.id} class="alloc-edit-dim">
           <div class="alloc-edit-head">
-            <label class="field grow">
-              <span class="muted">Divisão (setor, indexador, emissor...)</span>
+            <Field class="grow" label="Divisão (setor, indexador, emissor…)">
               <input aria-label="Nome da divisão" value={d.name} maxLength={60} onInput={(e) => setDim(d.id, { name: (e.currentTarget as HTMLInputElement).value })} />
-            </label>
-            <div class="field">
-              <span class="muted">Preencher sozinho por</span>
+            </Field>
+            <Field group label="Preencher sozinho por">
               <Select ariaLabel={`Preenchimento de ${d.name}`} value={d.auto ?? ''} onChange={(v) => setDim(d.id, { auto: v === 'indexer' || v === 'issuer' ? v : null })} options={[{ value: '', label: 'Nada (escolho à mão)' }, { value: 'indexer', label: 'Indexador do título' }, { value: 'issuer', label: 'Emissor (público, bancário, privado)' }]} />
-            </div>
-            <button class="link" onClick={() => set({ dimensions: cls.dimensions.filter((x) => x.id !== d.id) })}>Remover divisão</button>
+            </Field>
+            <Button variant="link" onClick={() => set({ dimensions: cls.dimensions.filter((x) => x.id !== d.id) })}>Remover divisão</Button>
           </div>
           <ul class="alloc-edit-values">
             {d.values.map((v) => (
@@ -219,10 +212,10 @@ function ClassEditor({ cls, onChange, onRemove }: { cls: PlanClass; onChange: (n
               </li>
             ))}
           </ul>
-          <button class="chip" onClick={() => setDim(d.id, { values: [...d.values, { id: newId(), name: '', targetPct: null, aliases: [] }] })}>+ Valor</button>
+          <Chip onClick={() => setDim(d.id, { values: [...d.values, { id: newId(), name: '', targetPct: null, aliases: [] }] })}>+ Valor</Chip>
         </div>
       ))}
-      <button class="chip" onClick={() => set({ dimensions: [...cls.dimensions, { id: newId(), name: '', auto: null, values: [] }] })}>+ Divisão</button>
+      <Chip onClick={() => set({ dimensions: [...cls.dimensions, { id: newId(), name: '', auto: null, values: [] }] })}>+ Divisão</Chip>
     </li>
   );
 }
@@ -252,9 +245,11 @@ function GapsPanel({ view, onApplied, onError }: { view: AllocationView; onAppli
   };
   const apply = async () => {
     if (!suggestions) return;
+    const chosen = suggestions.filter((s) => !skipped.has(s.key));
+    // A change in bulk proposed by the AI waits for a confirmation above 20 items.
+    if (chosen.length > 20 && !(await askConfirm({ message: `Preencher ${chosen.length} posições com o que a IA propôs?`, action: 'Aplicar' }))) return;
     setBusy(true);
     try {
-      const chosen = suggestions.filter((s) => !skipped.has(s.key));
       const reply = await api.applyAllocationFill(chosen.map((s) => ({ key: s.key, ...(s.classId !== null ? { classId: s.classId } : {}), ...(s.values.length > 0 ? { values: s.values.map((v) => ({ dimensionId: v.dimensionId, ...(v.valueId !== null ? { valueId: v.valueId } : { valueName: v.valueName }) })) } : {}) })));
       setSuggestions(null);
       onApplied(`${reply.applied} ${reply.applied === 1 ? 'posição preenchida' : 'posições preenchidas'}${reply.created.length > 0 ? `; valores novos: ${reply.created.join(', ')}` : ''}.${chosen.some((s) => s.classId !== null) ? ' Peça as sugestões de novo para preencher setores e segmentos das posições que entraram em uma classe.' : ''}`);
@@ -265,11 +260,7 @@ function GapsPanel({ view, onApplied, onError }: { view: AllocationView; onAppli
     }
   };
   return (
-    <div class="panel">
-      <div class="panel-head">
-        <h3>Lacunas a preencher</h3>
-        <Info label="Sobre as lacunas" tip={'O Pluggy não informa setor, segmento nem a classe de alguns ativos (um ETF de CDI, por exemplo). A IA propõe o valor de cada lacuna, preferindo os valores que você já tem, e nada é salvo até você aceitar. Ela devolve vazio quando não conhece o ativo.\nDepois de aceitar uma classe, peça de novo para preencher os setores das posições que entraram nela.'} />
-      </div>
+    <Panel level={3} title="Lacunas a preencher" actions={<Info label="Sobre as lacunas" tip={'O Pluggy não informa setor, segmento nem a classe de alguns ativos (um ETF de CDI, por exemplo). A IA propõe o valor de cada lacuna, preferindo os valores que você já tem, e nada é salvo até você aceitar. Ela devolve vazio quando não conhece o ativo.\nDepois de aceitar uma classe, peça de novo para preencher os setores das posições que entraram nela.'} />}>
       <div class="muted">
         {classes > 0 ? `${classes} ${classes === 1 ? 'posição sem classe' : 'posições sem classe'}` : ''}
         {classes > 0 && divisions > 0 ? ' · ' : ''}
@@ -277,8 +268,8 @@ function GapsPanel({ view, onApplied, onError }: { view: AllocationView; onAppli
       </div>
       {suggestions === null ? (
         <div class="links">
-          <button class="primary" disabled={busy || status.data?.available === false} onClick={() => void ask()}>{busy ? 'Consultando…' : 'Sugerir com IA'}</button>
-          {status.data?.available === false && <span class="muted">A IA não está ligada. Escolha à mão na lista de posições, mais abaixo.</span>}
+          <Button variant="primary" disabled={busy || status.data?.available === false} onClick={() => void ask()}>{busy ? 'Consultando…' : 'Sugerir com IA'}</Button>
+          {status.data?.available === false && <span class="muted">A IA não está ligada.</span>}
         </div>
       ) : (
         <>
@@ -287,7 +278,7 @@ function GapsPanel({ view, onApplied, onError }: { view: AllocationView; onAppli
               {suggestions.map((s) => (
                 <li key={s.key}>
                   <label class="check grow">
-                    <input type="checkbox" checked={!skipped.has(s.key)} onChange={() => setSkipped((prev) => { const next = new Set(prev); if (next.has(s.key)) next.delete(s.key); else next.add(s.key); return next; })} />
+                    <Checkbox label={`Aplicar em ${s.name}`} state={!skipped.has(s.key)} onChange={() => setSkipped((prev) => { const next = new Set(prev); if (next.has(s.key)) next.delete(s.key); else next.add(s.key); return next; })} />
                     <span class="grow clip"><strong>{s.name}</strong></span>
                   </label>
                   <span class="muted">
@@ -298,14 +289,14 @@ function GapsPanel({ view, onApplied, onError }: { view: AllocationView; onAppli
             </ul>
           )}
           <div class="loan-actions">
-            <button class="link" onClick={() => setSuggestions(null)}>Descartar</button>
             <span class="grow" />
-            {suggestions.length > 0 && <button class="primary" disabled={busy || skipped.size === suggestions.length} onClick={() => void apply()}>Aplicar as marcadas</button>}
+            <Button variant="link" onClick={() => setSuggestions(null)}>Descartar</Button>
+            {suggestions.length > 0 && <Button variant="primary" disabled={busy || skipped.size === suggestions.length} onClick={() => void apply()}>Aplicar as marcadas</Button>}
           </div>
         </>
       )}
       {note && <div class="muted">{note}</div>}
-    </div>
+    </Panel>
   );
 }
 
@@ -315,11 +306,7 @@ function SummaryPanel({ view, hidden }: { view: AllocationView; hidden: boolean 
   const sumOff = Math.abs(view.targetSum - 100) > 0.01;
   const sign = (v: number): string => `${v > 0 ? '+' : v < 0 ? '−' : ''}${num(Math.abs(v))}`;
   return (
-    <div class="panel">
-      <div class="panel-head">
-        <h3>Resumo</h3>
-        <Info label="Sobre o resumo" tip={'A distância é a parte da carteira que teria de mudar de mãos para tudo ficar na meta: metade da soma dos desvios das classes, em pontos percentuais. Uma classe está na meta quando fica a até 2 p.p. dela.\nO patrimônio analisado deixa de fora a reserva e as posições sem classe.'} />
-      </div>
+    <Panel level={3} title="Resumo" actions={<Info label="Sobre o resumo" tip={'A distância é a parte da carteira que teria de mudar de mãos para tudo ficar na meta: metade da soma dos desvios das classes, em pontos percentuais. Uma classe está na meta quando fica a até 2 p.p. dela.\nO patrimônio analisado deixa de fora a reserva e as posições sem classe.'} />}>
       <ul class="rows alloc-summary">
         <li><span class="grow muted">Patrimônio analisado</span><strong>{brl(view.wealth, hidden)}</strong></li>
         {view.outside > 0 && <li><span class="grow muted">Fora da análise (reserva)</span><strong>{brl(view.outside, hidden)}</strong></li>}
@@ -347,7 +334,7 @@ function SummaryPanel({ view, hidden }: { view: AllocationView; hidden: boolean 
           </li>
         )}
       </ul>
-    </div>
+    </Panel>
   );
 }
 
@@ -376,6 +363,22 @@ export function AllocationPage({ hidden, now }: { hidden: boolean; now: Date }) 
     }
   };
   const save = (next: Plan) => run(() => api.saveAllocation(next)).catch(() => undefined);
+  // Taking an asset out of the list or a class out of the draft can be put back, so neither asks first.
+  const removeAsset = (config: Plan, id: string) => {
+    const gone = (config.assets ?? []).find((a) => a.id === id);
+    void save({ ...config, assets: (config.assets ?? []).filter((a) => a.id !== id) });
+    if (gone) offerUndo({ message: `${gone.code} saiu da lista.`, undo: () => run(() => api.saveAllocation(config)) });
+  };
+  const removeClass = (plan: Plan, cls: PlanClass) => {
+    const at = plan.classes.findIndex((x) => x.id === cls.id);
+    setDraft({ ...plan, classes: plan.classes.filter((x) => x.id !== cls.id) });
+    offerUndo({ message: `Classe “${cls.name}” removida.`, undo: () => setDraft((now) => (now ? { ...now, classes: [...now.classes.slice(0, at), cls, ...now.classes.slice(at)] } : now)) });
+  };
+  // Leaving the editor drops the draft, and with it what "Desfazer" would put back.
+  const closeEditor = () => {
+    dismissUndo();
+    setDraft(null);
+  };
 
   if (!view) return <div class="page-body"><h1 class="page-title">Alocação e metas</h1><Loading error={loaded.error} /></div>;
   const max = Math.max(1, ...view.classes.filter((c) => !c.outside).map((c) => Math.max(c.pct, c.adjustedPct)));
@@ -387,38 +390,37 @@ export function AllocationPage({ hidden, now }: { hidden: boolean; now: Date }) 
       {message && <div class="error">{message}</div>}
       {notice && <div class="note">{notice}</div>}
       {!view.configured ? (
-        <div class="panel">
-          <h3>Nenhuma divisão criada</h3>
-          <div class="muted">Comece pelas classes de costume (reserva de emergência, renda fixa, ações, internacional, fundos imobiliários e criptoativos) e ajuste: metas, divisões e o que entra em cada uma.</div>
+        <Panel level={3} title="Nenhuma divisão criada" actions={<Info label="O que são as classes de costume" tip="Reserva de emergência, renda fixa, ações, internacional, fundos imobiliários e criptoativos. Depois de criar, ajuste as metas, as divisões e o que entra em cada uma." />}>
           <div class="links">
-            <button class="primary" disabled={busy} onClick={() => void run(() => api.allocationStarter())}>Criar as classes de costume</button>
+            <Button variant="primary" disabled={busy} onClick={() => void run(() => api.allocationStarter())}>Criar as classes de costume</Button>
           </div>
-        </div>
+        </Panel>
       ) : (
         <>
           <div class={open !== null ? 'alloc-grid open' : 'alloc-grid'}>
             <div class="alloc-col">
-              <div class="panel">
-                <div class="panel-head">
-                  <h3>Alocação por classe</h3>
+              <Panel
+                level={3}
+                title="Alocação por classe"
+                actions={
                   <span class="icon-row">
                     <Info label="Sobre a alocação" tip={'Divida a carteira em classes com metas, e cada classe em setores, indexadores, emissores ou o que fizer sentido, para ver onde ela está em relação ao plano.\nA barra mostra o peso atual da classe no patrimônio analisado, e o traço mostra a meta. Os números são atual / meta. A meta pode ser ajustada para o tamanho do patrimônio: uma classe com patrimônio mínimo fica em 0% abaixo dele, e a parte dela se divide entre as outras na proporção das metas, sem passar do limite de cada uma.\nO símbolo redondo vem da análise do consultor: seta para cima é continuar aportando, pausa é parar de aportar.'} />
                     {draft === null && <IconButton label="Editar metas e divisões" onClick={() => setDraft(structuredClone(view.config))}><PencilIcon /></IconButton>}
                   </span>
-                </div>
+                }
+              >
                 <ul class="rows alloc-classes">
                   {analysed.map((c) => (
-                    <ClassRow key={c.id} c={c} hidden={hidden} max={max} open={open === c.id} onToggle={() => setOpen(open === c.id ? null : c.id)} config={view.config} onSave={save} onError={setMessage} onImported={(text) => { setNotice(text); loaded.reload(); invalidateData(); }} />
+                    <ClassRow key={c.id} c={c} hidden={hidden} max={max} open={open === c.id} onToggle={() => setOpen(open === c.id ? null : c.id)} config={view.config} onRemoveAsset={removeAsset} onError={setMessage} onImported={(text) => { setNotice(text); loaded.reload(); invalidateData(); }} />
                   ))}
                 </ul>
-              </div>
+              </Panel>
             </div>
             <div class="alloc-col">
               <SummaryPanel view={view} hidden={hidden} />
               {view.gaps.length > 0 && <GapsPanel view={view} onError={setMessage} onApplied={(text) => { setNotice(text); loaded.reload(); invalidateData(); }} />}
               {view.attention.length > 0 && (
-                <div class="panel">
-                  <h3>Ativos que pedem atenção</h3>
+                <Panel level={3} title="Ativos que pedem atenção">
                   <ul class="rows tall">
                     {view.attention.map((a) => (
                       <li key={`${a.classId}${a.name}`}>
@@ -428,27 +430,24 @@ export function AllocationPage({ hidden, now }: { hidden: boolean; now: Date }) 
                       </li>
                     ))}
                   </ul>
-                </div>
+                </Panel>
               )}
             </div>
           </div>
           {draft !== null && (
-            <div class="panel">
-              <div class="panel-head">
-                <h3>Editar metas e divisões</h3>
-              </div>
+            <Panel level={3} title="Editar metas e divisões">
               <ul class="alloc-editor">
                 {draft.classes.map((c) => (
-                  <ClassEditor key={c.id} cls={c} onChange={(next) => setDraft({ ...draft, classes: draft.classes.map((x) => (x.id === c.id ? next : x)) })} onRemove={() => window.confirm(`Remover a classe “${c.name}” e as divisões dela?`) && setDraft({ ...draft, classes: draft.classes.filter((x) => x.id !== c.id) })} />
+                  <ClassEditor key={c.id} cls={c} onChange={(next) => setDraft({ ...draft, classes: draft.classes.map((x) => (x.id === c.id ? next : x)) })} onRemove={() => removeClass(draft, c)} />
                 ))}
               </ul>
               <div class="loan-actions">
-                <button class="chip" onClick={() => setDraft({ ...draft, classes: [...draft.classes, { id: newId(), name: '', targetPct: 0, capPct: null, minWealth: null, outside: false, autoKind: null, dimensions: [] }] })}>+ Classe</button>
+                <Chip onClick={() => setDraft({ ...draft, classes: [...draft.classes, { id: newId(), name: '', targetPct: 0, capPct: null, minWealth: null, outside: false, autoKind: null, dimensions: [] }] })}>+ Classe</Chip>
                 <span class="grow" />
-                <button class="link" onClick={() => setDraft(null)}>Cancelar</button>
-                <button class="primary" disabled={busy} onClick={() => void save(draft).then(() => setDraft(null))}>Salvar</button>
+                <Button variant="link" onClick={closeEditor}>Cancelar</Button>
+                <Button variant="primary" disabled={busy} onClick={() => void save(draft).then(closeEditor)}>Salvar</Button>
               </div>
-            </div>
+            </Panel>
           )}
           <BalancePanel hidden={hidden} now={now} />
           <PositionsPanel view={view} config={view.config} hidden={hidden} onSave={save} />

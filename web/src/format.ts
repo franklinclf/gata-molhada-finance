@@ -1,5 +1,10 @@
 const BRL = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
+/**
+ * The one rule for hidden values: an amount in text (and in tooltips) is MASK, "R$ ••••", which `brl(cents, true)` and `signedBrl`
+ * write; a label drawn on a chart or in a tight figure is CHART_MASK, which `brlCompact`, `numCompact` and `brlShort` write.
+ */
 export const MASK = 'R$ ••••';
+export const CHART_MASK = '••••';
 
 /** An amount in another currency, from its minor units, for example 900 EUR as "€ 9,00". */
 export function foreignMoney(cents: number, currency: string): string {
@@ -47,19 +52,19 @@ const BRL_WHOLE = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 
 
 /** "R$ 437", "R$ 12,3 mil", "R$ 1,2 mi": a value on a chart, where there is room for a few characters. Under a thousand it is whole reais, because a decimal there reads as cents. */
 export function brlCompact(cents: number, hidden = false): string {
-  if (hidden) return '••••';
+  if (hidden) return CHART_MASK;
   const reais = cents / 100;
   return withMinus((Math.abs(Math.round(reais)) < 1000 ? BRL_WHOLE : BRL_COMPACT).format(reais));
 }
 
 /** brlCompact without the "R$", for a bar so thin that the currency would cut the figure ("3,7 mil"). */
 export function numCompact(cents: number, hidden = false): string {
-  return hidden ? '••••' : brlCompact(cents).replace(/R\$\s*/, '');
+  return hidden ? CHART_MASK : brlCompact(cents).replace(/R\$\s*/, '');
 }
 
 /** Whole reais without the currency, for a figure beside a name that already says what it is. Chart labels use brlCompact. */
 export function brlShort(cents: number, hidden = false): string {
-  if (hidden) return '••••';
+  if (hidden) return CHART_MASK;
   const reais = cents / 100;
   if (Math.abs(reais) >= 1000) return withMinus(`${(reais / 1000).toFixed(1).replace('.', ',')} mil`);
   return withMinus(String(Math.round(reais)));
@@ -93,9 +98,30 @@ export function parseBrl(text: string, options: { allowZero?: boolean; allowNega
   return negative ? -cents : cents;
 }
 
+/*
+ * The three percentage rules. All take a fraction (0.5 is 50%); divide by 100 when the number is already in points.
+ * Participation and progress: `percent`. Change and return: `signedPercent`. The positions table only: `positionPercent`.
+ */
+
+/** Participation and progress: a whole number. "<1%" for a positive share that rounds to nothing, so a real amount never sits beside "0%". */
 export function percent(fraction: number): string {
-  return `${Math.round(fraction * 100)}%`;
+  if (fraction > 0 && fraction < 0.005) return '<1%';
+  // `+ 0` turns -0 into 0, so a tiny negative share is "0%".
+  return withMinus(`${Math.round(fraction * 100) + 0}%`);
 }
+
+/** The sign goes by what is written, so a value that rounds to zero has none. */
+function signed(fraction: number, digits: number): string {
+  const text = Math.abs(fraction * 100).toFixed(digits);
+  const sign = Number(text) === 0 ? '' : fraction > 0 ? '+' : MINUS;
+  return `${sign}${text.replace('.', ',')}%`;
+}
+
+/** Change and return: one decimal and the sign, "+12,3%", "−4,0%", "0,0%". */
+export const signedPercent = (fraction: number): string => signed(fraction, 1);
+
+/** Two decimals and the sign, for the positions table: "+12,34%". */
+export const positionPercent = (fraction: number): string => signed(fraction, 2);
 
 /** "há 5 min", "há 3 h", "há 2 dias". Returns "sem data" when the time is missing. */
 export function ago(iso: string | null, now: Date): string {

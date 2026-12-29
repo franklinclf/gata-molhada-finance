@@ -16,7 +16,13 @@ export const NAV: Array<[string, string]> = [
   ['settings', 'Ajustes'],
 ];
 
-const KEY = 'gmf-nav-order';
+/** The sections kept on the bottom bar of a phone; every other one of NAV sits behind "Mais". */
+export const PHONE_TAB_IDS: readonly string[] = ['', 'transactions', 'spending', 'cards'];
+
+/** What "Mais" lists on a phone, in the order given. */
+export const phoneMoreItems = (items: Array<[string, string]>): Array<[string, string]> => items.filter(([id]) => !PHONE_TAB_IDS.includes(id));
+
+const KEY = 'gmf.nav-order';
 
 /** The saved order with unknown ids dropped and any new section placed at the end. */
 export function applyNavOrder(saved: string[], known: string[]): string[] {

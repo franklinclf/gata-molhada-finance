@@ -1,6 +1,10 @@
 import { useEffect, useRef } from 'preact/hooks';
+import { Checkbox } from './Checkbox.tsx';
+import { Button } from './ds.tsx';
+import { ChevronDownIcon, ChevronUpIcon } from './icons.tsx';
 import { useControls } from './layout-controls.ts';
 import { hrefFor } from './router.ts';
+import { Select } from './Select.tsx';
 import { Switch } from './ui.tsx';
 
 /**
@@ -29,29 +33,26 @@ export function LayoutPanel({ onDashboard, onClose, focus = true }: { onDashboar
       <div class="dash-env" role="status">
         Editando: {controls.deviceName}
       </div>
-      {controls.canWiden && <Switch label="Largura total" checked={controls.wide} onChange={controls.setWide} title="Usar toda a largura da tela" />}
+      {controls.canWiden && (
+        <span data-tip="Usar toda a largura da tela">
+          <Switch label="Largura total" checked={controls.wide} onChange={controls.setWide} />
+        </span>
+      )}
       <ul class="layout-list" aria-label="Widgets do painel">
         {controls.rows.map((row) => (
           <li key={row.widget} class={row.id ? 'layout-row' : 'layout-row off'}>
             <label class="layout-show">
-              <input type="checkbox" checked={row.id !== null} onChange={() => controls.toggle(row)} aria-label={`Mostrar ${row.title}`} />
+              <Checkbox state={row.id !== null} onChange={() => controls.toggle(row)} label={`Mostrar ${row.title}`} />
               <span class="clip">{row.title}</span>
             </label>
             {row.id && (
               <>
-                <select class="size-pick" aria-label={`Tamanho de ${row.title}`} value={row.size} onChange={(e) => controls.setSize(row, e.currentTarget.value)}>
-                  {row.size === '' && <option value="">{row.sizeLabel}</option>}
-                  {row.sizes.map(([value, label]) => (
-                    <option key={value} value={value}>
-                      {label}
-                    </option>
-                  ))}
-                </select>
-                <button class="icon" disabled={!row.canUp} onClick={() => controls.shift(row, -1)} aria-label={`Subir ${row.title}`}>
-                  ↑
+                <Select class="size-pick" ariaLabel={`Tamanho de ${row.title}`} value={row.size} placeholder={row.sizeLabel} options={row.sizes.map(([value, label]) => ({ value, label }))} onChange={(value) => controls.setSize(row, value)} />
+                <button type="button" class="icon-btn sm" disabled={!row.canUp} onClick={() => controls.shift(row, -1)} aria-label={`Subir ${row.title}`} data-tip="Subir">
+                  <ChevronUpIcon />
                 </button>
-                <button class="icon" disabled={!row.canDown} onClick={() => controls.shift(row, 1)} aria-label={`Descer ${row.title}`}>
-                  ↓
+                <button type="button" class="icon-btn sm" disabled={!row.canDown} onClick={() => controls.shift(row, 1)} aria-label={`Descer ${row.title}`} data-tip="Descer">
+                  <ChevronDownIcon />
                 </button>
               </>
             )}
@@ -60,13 +61,13 @@ export function LayoutPanel({ onDashboard, onClose, focus = true }: { onDashboar
       </ul>
       <div class="layout-actions">
         {controls.spread && (
-          <button class="icon" onClick={controls.spread} title="Reparte os widgets pelas colunas da tela">
+          <Button onClick={controls.spread} data-tip="Reparte os widgets pelas colunas da tela">
             Distribuir na largura
-          </button>
+          </Button>
         )}
-        <button class="icon" onClick={controls.restore} title={`Volta o painel do ${controls.deviceName} ao padrão dele; o do outro ambiente não muda`}>
+        <Button onClick={controls.restore} data-tip={`Volta o painel do ${controls.deviceName} ao padrão dele; o do outro ambiente não muda`}>
           Restaurar padrão do {controls.deviceName}
-        </button>
+        </Button>
       </div>
     </div>
   );

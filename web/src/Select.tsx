@@ -1,7 +1,7 @@
 import type { ComponentChildren } from 'preact';
 import { createPortal } from 'preact/compat';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
-import { SparkIcon, XIcon } from './icons.tsx';
+import { CheckIcon, ChevronDownIcon, SparkIcon, XIcon } from './icons.tsx';
 import { canCreate, enterChoice, filterOptions, step, toRows, type Option } from './select-model.ts';
 
 export type { Option } from './select-model.ts';
@@ -27,6 +27,8 @@ interface Props {
   tip?: string;
   /** The value to mark with a check in the list when the button itself shows something else (a placeholder). */
   current?: string;
+  /** For a control on a bar that drags: stop the event here so the press opens the list instead of starting a drag. */
+  onPointerDown?: (event: PointerEvent) => void;
 }
 
 const PANEL_MAX = 340;
@@ -34,9 +36,10 @@ const PANEL_MAX = 340;
 /**
  * A dropdown that replaces the browser's own: the same list on every system, with headings for groups, a search box,
  * keyboard use (arrows, Enter, Esc, type to search) and, when asked, a way to create a new option. On a phone it opens
- * as a sheet from the bottom.
+ * as a sheet from the bottom. The compact look of a toolbar is `class="size-pick"`. Clicks in the list stay in the list, so
+ * a menu that closes on an outside click stays open.
  */
-export function Select({ value, onChange, options, placeholder = 'Escolher', ariaLabel, searchable, creatable = false, createNoun, emptyLabel, disabled = false, class: className, icon, tip, current: marked }: Props) {
+export function Select({ value, onChange, options, placeholder = 'Escolher', ariaLabel, searchable, creatable = false, createNoun, emptyLabel, disabled = false, class: className, icon, tip, current: marked, onPointerDown }: Props) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
   const [at, setAt] = useState(0);
@@ -146,6 +149,7 @@ export function Select({ value, onChange, options, placeholder = 'Escolher', ari
         aria-label={ariaLabel}
         disabled={disabled}
         data-tip={tip}
+        onPointerDown={onPointerDown}
         onClick={() => setOpen(!open)}
         onKeyDown={(e) => {
           if (!open && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
@@ -157,13 +161,13 @@ export function Select({ value, onChange, options, placeholder = 'Escolher', ari
         {icon && <span class="select-icon" aria-hidden="true">{icon}</span>}
         {current?.auto && <span class="select-auto" role="img" aria-label="Escolhido pelo app" data-tip="Escolhido pelo app"><SparkIcon /></span>}
         <span class={current ? 'select-value clip' : 'select-value clip muted'}>{current ? (current.short ?? current.label) : value !== '' ? value : placeholder}</span>
-        <span aria-hidden="true" class="select-chevron">▾</span>
+        <span aria-hidden="true" class="select-chevron"><ChevronDownIcon /></span>
       </button>
       {open &&
         createPortal(
           <>
-            <div class="select-backdrop" onClick={() => close()} />
-            <div class="select-panel" style={{ top: place.top, bottom: place.bottom, left: place.left, width: place.width }} onKeyDown={onKeyDown}>
+            <div class="select-backdrop" data-float onClick={(e) => (e.stopPropagation(), close())} />
+            <div class="select-panel" data-float style={{ top: place.top, bottom: place.bottom, left: place.left, width: place.width }} onKeyDown={onKeyDown} onClick={(e) => e.stopPropagation()}>
               <div class="select-sheet-head">
                 <span class="clip">{ariaLabel ?? placeholder}</span>
                 <button type="button" class="icon-btn sm" aria-label="Fechar" onClick={() => close()}>
@@ -187,7 +191,7 @@ export function Select({ value, onChange, options, placeholder = 'Escolher', ari
                   const selected = hasMark && row.option.value === mark;
                   return (
                     <li key={`o${row.option.group ?? ''}|${row.option.value}`} role="option" aria-selected={selected} data-active={index === at} class={`select-option${index === at && (moved || hasMark || query !== '') ? ' active' : ''}${row.option.group ? ' nested' : ''}`} onMouseEnter={() => (setMoved(true), setAt(index))} onClick={() => choose(row.option.value)}>
-                      {hasMark && <span class="select-check" aria-hidden="true">{selected ? '✓' : ''}</span>}
+                      {hasMark && <span class="select-check" aria-hidden="true">{selected && <CheckIcon />}</span>}
                       <span class="grow clip">{row.option.label}</span>
                       {row.option.hint && <span class="muted">{row.option.hint}</span>}
                     </li>

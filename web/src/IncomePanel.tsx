@@ -1,5 +1,7 @@
 import { Info } from './Info.tsx';
 import type { ComponentChildren } from 'preact';
+import { askConfirm } from './confirm.ts';
+import { Button, Chip, Field, Panel } from './ds.tsx';
 import { IconButton, PencilIcon, TrashIcon } from './icons.tsx';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { api } from './api.ts';
@@ -42,22 +44,29 @@ export function readDraft(form: Draft): { error: string } | { value: { name: str
 export function IncomeForm({ form, setForm, onSubmit, onCancel, children }: { form: Draft; setForm: (draft: Draft) => void; onSubmit: () => void; onCancel: () => void; children?: ComponentChildren }) {
   return (
     <form
-      class="recat income-form"
+      class="income-form"
       onSubmit={(e) => {
         e.preventDefault();
         onSubmit();
       }}
     >
-      <input aria-label="Nome da renda" placeholder="Nome (ex.: Salário)" value={form.name} maxLength={60} onInput={(e) => setForm({ ...form, name: (e.currentTarget as HTMLInputElement).value })} />
-      <input aria-label="Valor" inputMode="decimal" placeholder="Valor" value={form.amount} onInput={(e) => setForm({ ...form, amount: (e.currentTarget as HTMLInputElement).value })} />
-      <input aria-label="Dia do mês" type="number" min="1" max="31" placeholder="Dia (1 a 31)" value={form.day} onInput={(e) => setForm({ ...form, day: (e.currentTarget as HTMLInputElement).value })} />
-      <div class="income-rule">
-        <span class="muted">Se cair em fim de semana ou feriado:</span>
+      <Field label="Nome">
+        <input aria-label="Nome da renda" placeholder="Ex.: Salário" value={form.name} maxLength={60} onInput={(e) => setForm({ ...form, name: (e.currentTarget as HTMLInputElement).value })} />
+      </Field>
+      <Field label="Valor (R$)">
+        <input aria-label="Valor" inputMode="decimal" placeholder="0,00" value={form.amount} onInput={(e) => setForm({ ...form, amount: (e.currentTarget as HTMLInputElement).value })} />
+      </Field>
+      <Field label="Dia do mês">
+        <input aria-label="Dia do mês" type="number" min="1" max="31" placeholder="1 a 31" value={form.day} onInput={(e) => setForm({ ...form, day: (e.currentTarget as HTMLInputElement).value })} />
+      </Field>
+      <Field label="Se cair em fim de semana ou feriado" class="wide" group>
         <Select ariaLabel="Se cair em fim de semana ou feriado" value={form.rule} onChange={(rule) => setForm({ ...form, rule: rule as NonBusinessRule })} options={RULES.map((r) => ({ value: r.value, label: r.label }))} />
+      </Field>
+      {children && <div class="form-extra">{children}</div>}
+      <div class="dialog-foot">
+        <Button variant="link" onClick={onCancel}>Cancelar</Button>
+        <Button type="submit" variant="primary" disabled={form.name.trim() === ''}>Salvar</Button>
       </div>
-      <button class="primary" disabled={form.name.trim() === ''}>Salvar</button>
-      <button type="button" class="link" onClick={onCancel}>Cancelar</button>
-      {children}
     </form>
   );
 }
@@ -73,7 +82,7 @@ export function IncomePanel({ months, hidden, focus = false, prefill = null }: {
   const [message, setMessage] = useState<string | null>(null);
   // The entry just saved, so a second payment day of the same income takes one click.
   const [last, setLast] = useState<{ name: string; amount: string; rule: NonBusinessRule } | null>(null);
-  const top = useRef<HTMLDivElement>(null);
+  const top = useRef<HTMLElement>(null);
   const focused = useRef(false);
   const items = list.data?.items ?? [];
   // Credits the app saw every month on a bank account. Registered income replaces them in the outlook, so one that no registered
@@ -102,14 +111,18 @@ export function IncomePanel({ months, hidden, focus = false, prefill = null }: {
     }
   };
   return (
-    <div class="panel" ref={top}>
-      <div class="panel-head">
-        <h3 class="card-title">Renda fixa e o que sobra</h3>
+    <Panel
+      ref={top}
+      level={3}
+      titleClass="card-title"
+      title="Renda fixa e o que sobra"
+      actions={
         <span class="icon-row">
           <Info label="Sobre a renda fixa" tip={'Cadastre o que entra todo mês (salário, aluguel recebido).\nA previsão desconta as faturas já conhecidas e mostra quanto sobra para gastar fora do cartão.\nSe o salário cai em dois dias do mês, cadastre uma renda para cada dia, cada uma com o valor daquele pagamento.\nCadastre o dia em que o pagamento é feito: se ele cai em fim de semana ou feriado, a previsão usa o dia útil que você escolher abaixo.\nSe um crédito de valor parecido já chegou perto dessa data (até 6 dias antes ou 3 depois), a renda não é somada de novo.'} />
-          <button class="chip" onClick={() => setForm(blank())}>+ Nova renda</button>
+          <Chip onClick={() => setForm(blank())}>+ Nova renda</Chip>
         </span>
-      </div>
+      }
+    >
       {items.length > 0 && (
         <ul class="rows">
           {items.map((i) => (
@@ -117,11 +130,11 @@ export function IncomePanel({ months, hidden, focus = false, prefill = null }: {
               <span class="grow wrap-phone">
                 <span class="muted nowrap" data-tip={`Se cair em fim de semana ou feriado: ${RULES.find((r) => r.value === i.nonBusinessRule)?.label.toLowerCase()}`}>dia {String(i.dayOfMonth).padStart(2, '0')}</span> {i.name} <span class="muted">· {RULES.find((r) => r.value === i.nonBusinessRule)?.short}</span>
               </span>
-              <strong>{brl(i.amount, hidden)}</strong>
+              <strong class="money">{brl(i.amount, hidden)}</strong>
               <IconButton label="Editar renda" onClick={() => setForm({ id: i.id, name: i.name, amount: String(i.amount / 100).replace('.', ','), day: String(i.dayOfMonth), rule: i.nonBusinessRule })}>
                 <PencilIcon />
               </IconButton>
-              <IconButton label="Remover renda" onClick={() => window.confirm(`Remover a renda “${i.name}”? A previsão deixa de contar esse valor.`) && void run(() => api.deleteIncome(i.id))}>
+              <IconButton label="Excluir renda" onClick={() => void askConfirm({ message: `Excluir a renda “${i.name}” e tirar esse valor da previsão?`, action: 'Excluir', danger: true }).then((ok) => void (ok && run(() => api.deleteIncome(i.id))))}>
                 <TrashIcon />
               </IconButton>
             </li>
@@ -130,15 +143,14 @@ export function IncomePanel({ months, hidden, focus = false, prefill = null }: {
       )}
       {uncovered.length > 0 && (
         <div class="note">
-          {items.length > 0
-            ? 'Com renda cadastrada, a previsão conta só o que está cadastrado. Estas entradas que se repetem ficaram de fora; cadastre-as com o dia certo:'
-            : 'Entradas que se repetem nas suas contas. Cadastre cada uma com o dia em que o pagamento é feito (o banco às vezes lança no dia seguinte):'}
+          {items.length > 0 ? 'Entradas que se repetem e ficaram de fora:' : 'Entradas que se repetem nas suas contas:'}{' '}
+          <Info label="Sobre as entradas que se repetem" tip={'Com renda cadastrada, a previsão conta só o que está cadastrado.\nCadastre cada uma com o dia em que o pagamento é feito (o banco às vezes lança no dia seguinte).'} />
           <ul class="rows">
             {uncovered.map((r) => (
               <li key={`${r.key}|${r.dayOfMonth}`}>
                 <span class="grow clip">{r.name} <span class="muted">o banco lança por volta do dia {r.dayOfMonth}</span></span>
-                <strong>{brl(r.amount, hidden)}</strong>
-                <button class="link" onClick={() => fill(r)}>Cadastrar</button>
+                <strong class="money">{brl(r.amount, hidden)}</strong>
+                <Button variant="link" onClick={() => fill(r)}>Cadastrar</Button>
               </li>
             ))}
           </ul>
@@ -147,9 +159,9 @@ export function IncomePanel({ months, hidden, focus = false, prefill = null }: {
       {last && !form && (
         <div class="note">
           Renda salva.{' '}
-          <button class="link" onClick={() => setForm({ ...blank(), name: last.name, amount: last.amount, rule: last.rule })}>
+          <Button variant="link" onClick={() => setForm({ ...blank(), name: last.name, amount: last.amount, rule: last.rule })}>
             Cadastrar o mesmo valor em outro dia
-          </button>
+          </Button>
         </div>
       )}
       {form && (
@@ -169,12 +181,12 @@ export function IncomePanel({ months, hidden, focus = false, prefill = null }: {
         <ScrollX stickyFirst minWidth={300}>
         <table class="table">
           <thead>
-            <tr><th>Mês</th><th class="hide-phone">Renda</th><th>Faturas previstas</th><th>Sobra</th></tr>
+            <tr><th>Mês</th><th class="num hide-phone">Renda</th><th class="num">Faturas previstas</th><th class="num">Sobra</th></tr>
           </thead>
           <tbody>
             {months.map((m) => (
               <tr key={m.key}>
-                <td class="num">{monthName(m.key)}</td>
+                <td>{monthName(m.key)}</td>
                 <td class="num hide-phone">{brl(m.income, hidden)}</td>
                 <td class="num">{brl(m.bills, hidden)}</td>
                 <td class="num"><strong class={m.income - m.bills < 0 ? 'bad-text' : 'good-text'}>{brl(m.income - m.bills, hidden)}</strong></td>
@@ -184,6 +196,6 @@ export function IncomePanel({ months, hidden, focus = false, prefill = null }: {
         </table>
         </ScrollX>
       )}
-    </div>
+    </Panel>
   );
 }

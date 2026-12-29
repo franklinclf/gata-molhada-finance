@@ -2,7 +2,11 @@ import { useState } from 'preact/hooks';
 import { api } from '../api.ts';
 import type { GoalView } from '../api.ts';
 import { Meter } from '../charts.tsx';
-import { Button } from '../ds.tsx';
+import { askConfirm } from '../confirm.ts';
+import { DateField } from '../DateField.tsx';
+import { Badge, Button, Field, Panel } from '../ds.tsx';
+import { IconButton, TrashIcon } from '../icons.tsx';
+import { offerUndo } from '../undo.ts';
 import { Info } from '../Info.tsx';
 import { Select } from '../Select.tsx';
 import { brl, dayMonth, parseBrl, percent } from '../format.ts';
@@ -10,13 +14,13 @@ import { accountLabel } from '../names.ts';
 import { useLoad } from '../hooks.ts';
 import { Loading } from '../ui.tsx';
 
-const STATUS: Record<GoalView['status'], [string, string]> = {
-  achieved: ['atingida', 'badge good'],
-  overdue: ['atrasada', 'badge bad'],
-  ahead: ['adiantada', 'badge good'],
-  on_track: ['no ritmo', 'badge info'],
-  behind: ['atrás do ritmo', 'badge bad'],
-  open: ['sem prazo', 'badge muted'],
+const STATUS: Record<GoalView['status'], [string, 'good' | 'bad' | 'info' | 'muted']> = {
+  achieved: ['atingida', 'good'],
+  overdue: ['atrasada', 'bad'],
+  ahead: ['adiantada', 'good'],
+  on_track: ['no ritmo', 'info'],
+  behind: ['atrás do ritmo', 'bad'],
+  open: ['sem prazo', 'muted'],
 };
 
 const PROGRESS_INFO = 'O progresso é quanto do valor da meta já está guardado.\nCom data limite, o ritmo esperado é uma reta entre hoje e a data. Quem começou com dinheiro guardado só está adiantado se andou mais que essa reta a partir do ponto de partida.';
@@ -35,15 +39,22 @@ function GoalRow({ goal, hidden, onChanged, onError }: { goal: GoalView; hidden:
       onError(e instanceof Error ? e.message : 'Não foi possível concluir.');
     }
   };
-  const [label, badge] = STATUS[goal.status];
+  const [label, tone] = STATUS[goal.status];
   const base = { id: goal.id, name: goal.name, target: goal.target, targetDay: goal.targetDay, track: goal.track, trackRef: goal.trackRef };
+  // Archiving can be taken back, so it happens at once and offers the way back.
+  const archive = () =>
+    run(async () => {
+      const next = !goal.archived;
+      await api.saveGoal({ ...base, archived: next });
+      if (next) offerUndo({ message: `“${goal.name}” foi arquivada.`, undo: () => api.saveGoal({ ...base, archived: false }).then(onChanged) });
+    });
   return (
     <li class="budget-line">
       <div class="budget-head">
-        <span class="grow clip">
-          {goal.name} <span class={badge}>{label}</span> {goal.archived && <span class="badge muted">arquivada</span>}
+        <span class="grow clip wrap-phone">
+          {goal.name} <Badge tone={tone}>{label}</Badge> {goal.archived && <Badge>arquivada</Badge>}
         </span>
-        <strong>{brl(goal.current, hidden)}</strong>
+        <strong class="money">{brl(goal.current, hidden)}</strong>
         <span class="muted">de {brl(goal.target, hidden)}</span>
       </div>
       <Meter fraction={goal.progress} color="var(--good)" tip={`${percent(goal.progress)} da meta`} />
@@ -55,25 +66,27 @@ function GoalRow({ goal, hidden, onChanged, onError }: { goal: GoalView; hidden:
         {goal.track === 'networth' ? ' · acompanha o patrimônio' : goal.track === 'account' ? ' · acompanha uma conta' : goal.track === 'asset' ? ' · acompanha um bem' : ''}
         {goal.linkLost ? ' · o item acompanhado sumiu, vale o valor digitado' : ''}
       </div>
-      <div class="links">
+      <div class="actions">
         {(goal.track === 'manual' || goal.linkLost) && (
-          <button class="link" onClick={() => setSaving(!saving)}>
+          <Button size="sm" aria-expanded={saving} onClick={() => setSaving(!saving)}>
             Atualizar valor guardado
-          </button>
+          </Button>
         )}
-        <button class="link" onClick={() => void run(() => api.saveGoal({ ...base, archived: !goal.archived }))}>
+        <Button size="sm" onClick={() => void archive()}>
           {goal.archived ? 'Reativar' : 'Arquivar'}
-        </button>
-        <button class="link" onClick={() => window.confirm(`Excluir a meta “${goal.name}”?`) && void run(() => api.deleteGoal(goal.id))}>
-          Excluir
-        </button>
+        </Button>
+        <IconButton label={`Excluir a meta ${goal.name}`} onClick={() => void askConfirm({ message: `Excluir a meta “${goal.name}” e o progresso dela?`, action: 'Excluir', danger: true }).then((ok) => void (ok && run(() => api.deleteGoal(goal.id))))}>
+          <TrashIcon />
+        </IconButton>
       </div>
       {saving && (
-        <div class="recat">
-          <input inputMode="decimal" aria-label="Valor guardado em reais" value={text} onInput={(e) => setText((e.currentTarget as HTMLInputElement).value)} />
-          <button class="primary small" disabled={toCents(text) === null} onClick={() => void run(() => api.saveGoal({ ...base, saved: toCents(text)! }))}>
+        <div class="field-row">
+          <Field label="Valor guardado (R$)">
+            <input inputMode="decimal" aria-label="Valor guardado em reais" value={text} onInput={(e) => setText((e.currentTarget as HTMLInputElement).value)} />
+          </Field>
+          <Button variant="primary" size="sm" disabled={toCents(text) === null} onClick={() => void run(() => api.saveGoal({ ...base, saved: toCents(text)! }))}>
             Salvar
-          </button>
+          </Button>
         </div>
       )}
     </li>
@@ -113,39 +126,35 @@ export function GoalsPage({ now, hidden }: { now: Date; hidden: boolean }) {
       <h1 class="page-title">Metas</h1>
       {message && <div class="error">{message}</div>}
       {goals.data.items.length > 0 && (
-        <section class="panel">
-          <h2>Suas metas</h2>
+        <Panel title="Suas metas">
           <ul class="rows tall">
             {goals.data.items.map((g) => (
               <GoalRow key={g.id} goal={g} hidden={hidden} onChanged={goals.reload} onError={setMessage} />
             ))}
           </ul>
-        </section>
+        </Panel>
       )}
-      <section class="panel">
-        <h2>Nova meta</h2>
+      <Panel title="Nova meta">
         <form class="goal-form" onSubmit={(e) => { e.preventDefault(); if (canAdd) void add(); }}>
-          <label class="field"><span class="muted">Nome</span><input aria-label="Nome da meta" placeholder="Reserva de emergência, Viagem..." maxLength={60} value={name} onInput={(e) => setName((e.currentTarget as HTMLInputElement).value)} /></label>
+          <Field label="Nome"><input aria-label="Nome da meta" placeholder="Reserva de emergência, Viagem..." maxLength={60} value={name} onInput={(e) => setName((e.currentTarget as HTMLInputElement).value)} /></Field>
           <div class="goal-pair">
-            <label class="field"><span class="muted">Valor da meta</span><input inputMode="decimal" aria-label="Valor da meta em reais" placeholder="10.000,00" value={target} onInput={(e) => setTarget((e.currentTarget as HTMLInputElement).value)} /></label>
-            <label class="field"><span class="muted">Data limite (opcional)</span><input type="date" aria-label="Data limite" min={tomorrow} value={day} onInput={(e) => setDay((e.currentTarget as HTMLInputElement).value)} /></label>
+            <Field label="Valor da meta (R$)"><input inputMode="decimal" aria-label="Valor da meta em reais" placeholder="10.000,00" value={target} onInput={(e) => setTarget((e.currentTarget as HTMLInputElement).value)} /></Field>
+            <Field label="Data limite (opcional)"><DateField label="Data limite" min={tomorrow} value={day} onChange={setDay} clearable /></Field>
           </div>
-          <div class="field">
-            <span class="muted">Progresso <Info label="Como o progresso é calculado" tip={PROGRESS_INFO} /></span>
+          <Field label="Progresso" info={PROGRESS_INFO}>
             <Select ariaLabel="Progresso" value={track} onChange={(next) => { setTrack(next as typeof track); setRef(''); }} options={[{ value: 'manual', label: 'Um valor que eu atualizo' }, { value: 'account', label: 'O saldo de uma conta' }, { value: 'asset', label: 'Um bem lançado em Patrimônio' }, { value: 'networth', label: 'O patrimônio total' }]} />
-          </div>
+          </Field>
           {(track === 'account' || track === 'asset') && (
-            <div class="field">
-              <span class="muted">{track === 'account' ? 'Conta' : 'Bem'}</span>
+            <Field label={track === 'account' ? 'Conta' : 'Bem'} group>
               <Select ariaLabel="Qual" value={ref} onChange={setRef} placeholder="Escolher" options={options.map(([id, label]) => ({ value: id, label }))} />
-            </div>
+            </Field>
           )}
-          {track === 'manual' && <label class="field"><span class="muted">Já guardado (opcional)</span><input inputMode="decimal" aria-label="Quanto já tem guardado" placeholder="0,00" value={saved} onInput={(e) => setSaved((e.currentTarget as HTMLInputElement).value)} /></label>}
-          <div class="actions">
-            <Button type="submit" variant="primary" size="sm" disabled={!canAdd}>Criar meta</Button>
+          {track === 'manual' && <Field label="Já guardado (R$, opcional)"><input inputMode="decimal" aria-label="Quanto já tem guardado" placeholder="0,00" value={saved} onInput={(e) => setSaved((e.currentTarget as HTMLInputElement).value)} /></Field>}
+          <div class="dialog-foot">
+            <Button type="submit" variant="primary" disabled={!canAdd}>Criar meta</Button>
           </div>
         </form>
-      </section>
+      </Panel>
     </div>
   );
 }

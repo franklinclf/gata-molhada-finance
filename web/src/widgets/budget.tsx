@@ -48,7 +48,7 @@ export function BudgetWidget({ now, hidden, size, pixels }: WidgetProps) {
         <FitList
           rows={budgeted.map((l) => {
             const passed = l.budget !== null && l.actual > l.budget;
-            const figure = passed ? <span class="bad-text" data-tip={`Passou ${hidden ? '••••' : brl(l.actual - l.budget!)} do orçado`}>+{brl(l.actual - l.budget!, hidden)}</span> : <span class="muted">{shareLabel(l.used ?? 0)}</span>;
+            const figure = passed ? <span class="bad-text" data-tip={`Passou ${brl(l.actual - l.budget!, hidden)} do orçado`}>+{brl(l.actual - l.budget!, hidden)}</span> : <span class="muted">{shareLabel(l.used ?? 0)}</span>;
             return detailed ? (
               <li key={`${l.scope}${l.name}`} class="budget-line">
                 <div class="budget-head">
@@ -64,7 +64,7 @@ export function BudgetWidget({ now, hidden, size, pixels }: WidgetProps) {
                 </div>
               </li>
             ) : (
-              <li key={`${l.scope}${l.name}`} data-tip={`${l.name}: ${hidden ? '••••' : brl(l.actual)} de ${hidden ? '••••' : brl(l.budget ?? 0)} orçados`}>
+              <li key={`${l.scope}${l.name}`} data-tip={`${l.name}: ${brl(l.actual, hidden)} de ${brl(l.budget ?? 0, hidden)} orçados`}>
                 <Go class="grow clip" page="budgets" params={{ month }}>
                   {l.name}
                 </Go>

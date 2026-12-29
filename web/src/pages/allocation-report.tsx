@@ -3,6 +3,10 @@ import { api } from '../api.ts';
 import type { ReportComparison, ReportReview, ReportSummary, TimelinePoint } from '../api.ts';
 import { Info } from '../Info.tsx';
 import { brl, parseBrl } from '../format.ts';
+import { Badge, Button, Chip, Panel } from '../ds.tsx';
+import { Checkbox } from '../Checkbox.tsx';
+import { askConfirm } from '../confirm.ts';
+import { ScrollX } from '../ui.tsx';
 import { useLoad } from '../hooks.ts';
 import { Select } from '../Select.tsx';
 import { invalidateData } from '../invalidate.ts';
@@ -25,7 +29,7 @@ const SECTIONS = [
 ] as const;
 type Section = (typeof SECTIONS)[number][0];
 
-const PRIORITY = { high: ['Prioridade alta', 'badge bad'], medium: ['Prioridade média', 'badge warn'], low: ['Prioridade baixa', 'badge'] } as const;
+const PRIORITY = { high: ['Prioridade alta', 'bad'], medium: ['Prioridade média', 'warn'], low: ['Prioridade baixa', 'muted'] } as const;
 
 function Notes({ title, items }: { title: string; items: Array<{ title: string; text: string }> }) {
   if (items.length === 0) return null;
@@ -59,7 +63,7 @@ function Qualitative({ q }: { q: NonNullable<ReportReview['qualitative']> }) {
                   <div class="muted">{[r.className, r.assets.length > 0 ? r.assets.join(', ') : null].filter(Boolean).join(' · ')}</div>
                   <div class="muted">{r.text}</div>
                 </span>
-                {r.priority && <span class={PRIORITY[r.priority][1]}>{PRIORITY[r.priority][0]}</span>}
+                {r.priority && <Badge tone={PRIORITY[r.priority][1]}>{PRIORITY[r.priority][0]}</Badge>}
               </li>
             ))}
           </ul>
@@ -81,8 +85,8 @@ function ClassTable({ review, hidden }: { review: ReportReview; hidden: boolean 
   const total = rows.reduce((sum, c) => ({ value: sum.value + c.reported!.value, pct: sum.pct + c.reported!.pct, target: sum.target + c.reported!.adjustedTargetPct }), { value: 0, pct: 0, target: 0 });
   return (
     <div>
-      <h4>Alocação por classe de ativo, como no relatório</h4>
-      <div class="table-scroll">
+      <h4>Alocação por classe de ativo, como no relatório <Info label="Meta hoje e meta oficial" tip="Meta hoje é a meta ajustada ao patrimônio de agora. Meta oficial é a que vale quando todas as classes estão ativas, e é a que o plano guarda." /></h4>
+      <ScrollX stickyFirst>
         <table class="table">
           <thead>
             <tr><th>Classe</th><th class="num">Valor atual</th><th class="num">Atual</th><th class="num">Meta hoje</th><th class="num">Meta oficial</th><th>Orientação</th></tr>
@@ -112,8 +116,7 @@ function ClassTable({ review, hidden }: { review: ReportReview; hidden: boolean 
             </tr>
           </tbody>
         </table>
-      </div>
-      <div class="muted">Meta hoje é a meta ajustada ao patrimônio de agora. Meta oficial é a que vale quando todas as classes estão ativas, e é a que o plano guarda.</div>
+      </ScrollX>
     </div>
   );
 }
@@ -162,7 +165,7 @@ function EditData({ review, busy, hidden, onSave, onCancel }: { review: ReportRe
       <div class="alloc-split">
         <div class="alloc-half">
           <h4>Classes</h4>
-          <div class="table-scroll">
+          <ScrollX stickyFirst>
             <table class="table">
               <thead><tr><th>Classe</th><th>Meta oficial (%)</th><th>Teto (%)</th><th>Zera até (R$)</th></tr></thead>
               <tbody>
@@ -176,12 +179,12 @@ function EditData({ review, busy, hidden, onSave, onCancel }: { review: ReportRe
                 ))}
               </tbody>
             </table>
-          </div>
+          </ScrollX>
         </div>
         {slices.length > 0 && (
           <div class="alloc-half">
             <h4>Indexadores e emissores da renda fixa (% da classe)</h4>
-            <div class="table-scroll">
+            <ScrollX stickyFirst>
               <table class="table">
                 <tbody>
                   {slices.map((x, i) => (
@@ -192,12 +195,13 @@ function EditData({ review, busy, hidden, onSave, onCancel }: { review: ReportRe
                   ))}
                 </tbody>
               </table>
-            </div>
+            </ScrollX>
           </div>
         )}
       </div>
       <h4>Ativos ({assets.length})</h4>
-      <div class="table-scroll alloc-assets-edit">
+      <div class="alloc-assets-edit">
+        <ScrollX stickyFirst>
         <table class="table">
           <thead><tr><th>Código</th><th>Classe</th><th>Setor ou segmento</th><th>Situação</th><th>Peso (%)</th><th /></tr></thead>
           <tbody>
@@ -210,20 +214,21 @@ function EditData({ review, busy, hidden, onSave, onCancel }: { review: ReportRe
                   <Select ariaLabel={`Situação de ${a.code}`} value={a.status} onChange={(v) => setAssets(patch(assets, i, { status: v }))} options={[{ value: 'recommended', label: STATUS.recommended }, { value: 'approved', label: STATUS.approved }, { value: 'avoid', label: STATUS.avoid }]} />
                 </td>
                 <td><input class="short" aria-label={`Peso de ${a.code}`} inputMode="decimal" disabled={a.status !== 'recommended'} value={a.status === 'recommended' ? a.weight : ''} onInput={(e) => setAssets(patch(assets, i, { weight: (e.currentTarget as HTMLInputElement).value }))} /></td>
-                <td><IconButton label={`Tirar ${a.code}`} onClick={() => setAssets(assets.filter((_, at) => at !== i))}><TrashIcon /></IconButton></td>
+                <td><IconButton label={`Remover ${a.code}`} onClick={() => setAssets(assets.filter((_, at) => at !== i))}><TrashIcon /></IconButton></td>
               </tr>
             ))}
           </tbody>
         </table>
+        </ScrollX>
       </div>
       <div class="muted">
-        Soma dos pesos recomendados: {[...sums].map(([name, sum]) => `${name} ${num(Math.round(sum * 100) / 100)}%`).join(' · ') || 'nenhum'}. Uma soma até 0,5 ponto acima de 100% é ajustada ao aplicar.
+        Soma dos pesos recomendados: {[...sums].map(([name, sum]) => `${name} ${num(Math.round(sum * 100) / 100)}%`).join(' · ') || 'nenhum'}. <Info label="Sobre a soma dos pesos" tip="Uma soma até 0,5 ponto acima de 100% é ajustada ao aplicar." />
       </div>
       {message && <div class="error">{message}</div>}
       <div class="loan-actions">
         <span class="grow" />
-        <button class="link" onClick={onCancel}>Cancelar</button>
-        <button class="primary" disabled={busy} onClick={save}>Salvar correções</button>
+        <Button variant="link" onClick={onCancel}>Cancelar</Button>
+        <Button variant="primary" disabled={busy} onClick={save}>Salvar correções</Button>
       </div>
     </div>
   );
@@ -250,8 +255,8 @@ function ReviewView({ review, hidden, busy, onApply, onEdit }: { review: ReportR
     <div class="alloc-report">
       <div class="alloc-meta">
         <span class="muted">{[review.profile, monthOf(review.month), review.baseDay ? `posição de ${dayOf(review.baseDay)}` : null, review.wealth !== null ? `patrimônio analisado ${brl(review.wealth, hidden)}` : null].filter(Boolean).join(' · ')}</span>
-        {review.edited && <span class="badge warn">Corrigido por você</span>}
-        {!editing && <button class="chip" onClick={() => setEditing(true)}>Corrigir dados lidos</button>}
+        {review.edited && <Badge tone="warn">Corrigido por você</Badge>}
+        {!editing && <Chip onClick={() => setEditing(true)}>Corrigir dados lidos</Chip>}
       </div>
       {editing && <EditData review={review} busy={busy} hidden={hidden} onCancel={() => setEditing(false)} onSave={(body) => { setEditing(false); onEdit(body); }} />}
       {review.warnings.length > 0 && <div class="note">{review.warnings.join(' ')}</div>}
@@ -280,8 +285,8 @@ function ReviewView({ review, hidden, busy, onApply, onEdit }: { review: ReportR
           <details key={key} open={key === 'classes'}>
             <summary>
               <label class="check">
-                <input type="checkbox" checked={chosen.has(key)} onClick={(e) => e.stopPropagation()} onChange={() => toggle(chosen, key, setChosen)} />
-                <strong>{label}</strong> <span class="muted">{items.length} {items.length === 1 ? 'mudança' : 'mudanças'}. {help}</span>
+                <Checkbox label={`Aplicar ${label}`} state={chosen.has(key)} onChange={() => toggle(chosen, key, setChosen)} />
+                <strong>{label}</strong> <span class="muted">{items.length} {items.length === 1 ? 'mudança' : 'mudanças'}</span> <Info label={`Sobre ${label}`} tip={help} />
               </label>
             </summary>
             <ul class="rows tall">
@@ -308,11 +313,11 @@ function ReviewView({ review, hidden, busy, onApply, onEdit }: { review: ReportR
               ))}
               {key === 'assets' && review.missing.length > 0 && (
                 <>
-                  <li class="muted">No plano, mas fora do relatório. Marque os que devem sair do plano:</li>
+                  <li class="muted">No plano, fora do relatório. Marque os que devem sair:</li>
                   {review.missing.map((m) => (
                     <li key={m.assetId}>
                       <label class="check grow">
-                        <input type="checkbox" checked={removed.has(m.assetId)} onChange={() => toggle(removed, m.assetId, setRemoved)} />
+                        <Checkbox label={`Remover ${m.code} do plano`} state={removed.has(m.assetId)} onChange={() => toggle(removed, m.assetId, setRemoved)} />
                         <strong>{m.code}</strong> <span class="muted">{m.className}</span>
                       </label>
                     </li>
@@ -326,7 +331,7 @@ function ReviewView({ review, hidden, busy, onApply, onEdit }: { review: ReportR
       {!nothing && (
         <div class="loan-actions">
           <span class="grow" />
-          <button class="primary" disabled={busy || chosen.size === 0} onClick={() => onApply([...chosen], chosen.has('assets') ? [...removed] : [])}>Aplicar as seções marcadas</button>
+          <Button variant="primary" disabled={busy || chosen.size === 0} onClick={() => onApply([...chosen], chosen.has('assets') ? [...removed] : [])}>Aplicar as seções marcadas</Button>
         </div>
       )}
     </div>
@@ -357,10 +362,11 @@ function Comparison({ reports, hidden, onError }: { reports: ReportSummary[]; hi
         <Select ariaLabel="Relatório anterior" value={from} onChange={setFrom} options={options} />
         <span class="muted">para</span>
         <Select ariaLabel="Relatório novo" value={to} onChange={setTo} options={options} />
-        <button class="primary small" disabled={from === to} onClick={() => void go()}>Comparar</button>
+        <Button variant="primary" size="sm" disabled={from === to} onClick={() => void go()}>Comparar</Button>
       </div>
       {result && (
         <>
+          <ScrollX stickyFirst>
           <table class="table">
             <thead><tr><th>Classe</th><th class="num">Atual antes</th><th class="num">Atual depois</th><th class="num">Meta antes</th><th class="num">Meta depois</th></tr></thead>
             <tbody>
@@ -375,6 +381,7 @@ function Comparison({ reports, hidden, onError }: { reports: ReportSummary[]; hi
               ))}
             </tbody>
           </table>
+          </ScrollX>
           {result.from.wealth !== null && result.to.wealth !== null && <div class="muted">Patrimônio analisado: {brl(result.from.wealth, hidden)} → {brl(result.to.wealth, hidden)}.</div>}
           {result.assets.length === 0 ? (
             <div class="muted">Nenhum ativo mudou ({result.unchangedAssets} iguais).</div>
@@ -392,8 +399,8 @@ function Comparison({ reports, hidden, onError }: { reports: ReportSummary[]; hi
       )}
       {points.length >= 2 && (
         <>
-          <h4>Atual e meta de cada classe, relatório a relatório</h4>
-          <div class="table-scroll">
+          <h4>Atual e meta de cada classe, relatório a relatório <Info label="Como ler a tabela" tip="Cada célula mostra o peso na carteira e a meta, os dois como o relatório trazia na data dele." /></h4>
+          <ScrollX stickyFirst>
             <table class="table">
               <thead><tr><th>Classe</th>{points.map((p) => <th key={p.id} class="num">{monthOf(p.month)}</th>)}</tr></thead>
               <tbody>
@@ -408,8 +415,7 @@ function Comparison({ reports, hidden, onError }: { reports: ReportSummary[]; hi
                 ))}
               </tbody>
             </table>
-          </div>
-          <div class="muted">Cada célula mostra o peso na carteira e a meta, os dois como o relatório trazia na data dele.</div>
+          </ScrollX>
         </>
       )}
     </>
@@ -470,20 +476,22 @@ export function ReportPanel({ hidden, onApplied, onError }: { hidden: boolean; o
     }, 'Não foi possível excluir.');
 
   return (
-    <div class="panel">
-      <div class="panel-head">
-        <h3>Análise do consultor</h3>
+    <Panel
+      level={3}
+      title="Análise do consultor"
+      actions={
         <span class="icon-row">
           <Info label="Sobre a análise do consultor" tip={'Envie o PDF da análise de carteira. O app lê as tabelas que conhece e mostra o que mudaria no plano, com conferências (as metas somam 100%, a meta ajustada recalculada bate com a coluna Meta do relatório). Nada muda no plano até você aplicar, seção por seção.\nA IA lê o que o consultor diz (metas, recomendações, dicas, insights, riscos) e, se as tabelas não fecharem ou o formato for outro, lê as tabelas também. O texto vai ao modelo sem o nome do cliente, CPF, e-mail e telefone.\nSó o que foi lido fica guardado: o PDF e o nome do cliente não.'} />
           <IconButton label={busy ? 'Lendo o PDF…' : 'Enviar PDF da análise'} disabled={busy} onClick={() => picker.current?.click()}><UploadIcon /></IconButton>
           <input ref={picker} type="file" accept="application/pdf" hidden disabled={busy} onChange={(e) => { const input = e.currentTarget as HTMLInputElement; upload(input.files?.[0]); input.value = ''; }} />
         </span>
-      </div>
+      }
+    >
       {current && aiNote && <div class="note">{aiNote}</div>}
       {current && (
         <>
           <ReviewView key={`${current.id}:${current.rev}`} review={current.review} hidden={hidden} busy={busy} onApply={(sections, removeAssetIds) => void apply(sections, removeAssetIds)} onEdit={(body) => void edit(body)} />
-          <div class="loan-actions"><button class="link" onClick={() => setCurrent(null)}>Fechar</button></div>
+          <div class="loan-actions"><Button variant="link" onClick={() => setCurrent(null)}>Fechar</Button></div>
         </>
       )}
       {reports.length > 0 && (
@@ -495,8 +503,8 @@ export function ReportPanel({ hidden, onApplied, onError }: { hidden: boolean; o
               <li key={r.id}>
                 <span class="grow clip">{monthOf(r.month)} <span class="muted">{r.profile ?? ''}{r.baseDay ? `, posição de ${dayOf(r.baseDay)}` : ''}</span></span>
                 <span class="muted">{r.appliedSections.length > 0 ? `aplicado: ${sectionNames(r.appliedSections)}` : 'não aplicado'}</span>
-                <button class="link" disabled={busy} onClick={() => void open(r.id)}>Abrir</button>
-                <IconButton label="Excluir este relatório" disabled={busy} onClick={() => window.confirm('Excluir este relatório do histórico? O plano não muda.') && void remove(r.id)}><TrashIcon /></IconButton>
+                <Button variant="link" disabled={busy} onClick={() => void open(r.id)}>Abrir</Button>
+                <IconButton label="Excluir este relatório" disabled={busy} onClick={() => void askConfirm({ message: `Excluir o relatório de ${monthOf(r.month)} do histórico? O plano não muda.`, action: 'Excluir', danger: true }).then((ok) => { if (ok) void remove(r.id); })}><TrashIcon /></IconButton>
               </li>
             ))}
           </ul>
@@ -504,6 +512,6 @@ export function ReportPanel({ hidden, onApplied, onError }: { hidden: boolean; o
          {reports.length >= 2 && <div class="alloc-half"><Comparison reports={reports} hidden={hidden} onError={onError} /></div>}
         </div>
       )}
-    </div>
+    </Panel>
   );
 }

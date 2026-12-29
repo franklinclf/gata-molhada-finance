@@ -1,6 +1,7 @@
 import { ResizeHandle, useChartHeight } from './ResizeHandle.tsx';
 import { CHART_SLOTS, chartColor } from './theme.ts';
 import { useEffect, useRef, useState } from 'preact/hooks';
+import { isPhone } from './breakpoint.ts';
 import { labelPlan, lineExtent } from './chart-scale.ts';
 import { brl, brlCompact, dayMonth, numCompact } from './format.ts';
 
@@ -140,8 +141,8 @@ export function Bars({ data, hidden, selected, onSelect, height: base = 130, val
     else columns.push([d]);
   }
   const longest = Math.max(1, ...columns.map((c) => (c.map((d) => d.label).find((l) => l !== '') ?? '').length));
-  const gap = window.innerWidth < 600 ? 4 : 6;
-  const valueText = valueOnSelected && window.innerWidth <= 760 ? brlCompact : barValueFormat(data.map((d) => d.value), columns.length, width, gap);
+  const gap = isPhone() ? 4 : 6;
+  const valueText = valueOnSelected && isPhone() ? brlCompact : barValueFormat(data.map((d) => d.value), columns.length, width, gap);
   const shownLabel = width > 0 ? labelPlan(columns.length, width, longest * 6.5 + 6, gap) : columns.map(() => true);
   const chart = (
     <div ref={box} class={`${valueOnSelected ? 'bars sel-values' : 'bars'}${compact ? ' compact' : ''}`} style={{ height: `${height}px` }} role="group">
@@ -195,7 +196,7 @@ export function LineChart({ points, hidden, days, label: title = 'Gastos acumula
   const y = (v: number) => height - ((v - min) / (max - min)) * (height - 6) - 3;
   const path = points.map((v, i) => `${i === 0 ? 'M' : 'L'}${x(i).toFixed(1)} ${y(v).toFixed(1)}`).join(' ');
   const shown = at ?? points.length - 1;
-  const label = `${days?.[shown] ? `${dayMonth(days[shown]!)}: ` : ''}${hidden ? '••••' : brl(points[shown] ?? 0)}`;
+  const label = `${days?.[shown] ? `${dayMonth(days[shown]!)}: ` : ''}${brl(points[shown] ?? 0, hidden)}`;
   const chart = (
     <div
       class="line-wrap"
@@ -244,7 +245,7 @@ export function DayDots({ days, from, to, hidden = false, onSelect }: { days: Ar
       {cells.map((c) => {
         const net = c.inflow - c.outflow;
         const tone = !c.has ? 'dot' : net >= 0 ? 'dot good' : 'dot bad';
-        const tip = c.has ? `${dayMonth(c.day)}\nEntrou ${hidden ? '••••' : brl(c.inflow)}\nSaiu ${hidden ? '••••' : brl(c.outflow)}` : `${dayMonth(c.day)}: sem movimento`;
+        const tip = c.has ? `${dayMonth(c.day)}\nEntrou ${brl(c.inflow, hidden)}\nSaiu ${brl(c.outflow, hidden)}` : `${dayMonth(c.day)}: sem movimento`;
         const Tag = onSelect ? 'button' : 'span';
         return <Tag key={c.day} class={onSelect ? `${tone} clickable` : tone} data-tip={tip} onClick={() => onSelect?.(c.day)} aria-label={tip} />;
       })}
@@ -264,7 +265,7 @@ export function StackedBars({ data, hidden, height: base = 150, selected, onSele
   const max = Math.max(1, ...data.map((d) => d.parts.reduce((s, p) => s + p.value, 0)));
   const Tag = onSelect ? 'button' : 'div';
   const [box, width] = useWidth();
-  const valueText = valueOnSelected && window.innerWidth <= 760 ? brlCompact : barValueFormat(data.map((d) => d.parts.reduce((s, p) => s + p.value, 0)), data.length, width, window.innerWidth < 600 ? 4 : 6);
+  const valueText = valueOnSelected && isPhone() ? brlCompact : barValueFormat(data.map((d) => d.parts.reduce((s, p) => s + p.value, 0)), data.length, width, isPhone() ? 4 : 6);
   const size = useChartHeight(sizeKey);
   const height = size.height ?? base;
   const chart = (

@@ -6,13 +6,13 @@ export const PencilIcon = () => (
     <path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z" />
   </svg>
 );
-export const EyeOffIcon = () => (
-  <svg {...svg}>
+export const EyeOffIcon = ({ size = 16 }: { size?: number }) => (
+  <svg {...svg} width={size} height={size}>
     <path d="M17.9 17.9A10 10 0 0 1 12 20C5 20 1 12 1 12a18 18 0 0 1 5.1-5.9M9.9 4.2A9 9 0 0 1 12 4c7 0 11 8 11 8a18 18 0 0 1-2.2 3.2M1 1l22 22M14.1 14.1a3 3 0 0 1-4.2-4.2" />
   </svg>
 );
-export const EyeIcon = () => (
-  <svg {...svg}>
+export const EyeIcon = ({ size = 16 }: { size?: number }) => (
+  <svg {...svg} width={size} height={size}>
     <path d="M1 12S5 4 12 4s11 8 11 8-4 8-11 8S1 12 1 12Z" />
     <circle cx="12" cy="12" r="3" />
   </svg>
@@ -54,6 +54,12 @@ export function IconButton({ label, onClick, disabled, children }: { label: stri
     </button>
   );
 }
+export const CalendarIcon = () => (
+  <svg {...svg}>
+    <rect x="3" y="5" width="18" height="16" rx="2" />
+    <path d="M3 10h18M8 3v4M16 3v4" />
+  </svg>
+);
 export const XIcon = () => (
   <svg {...svg}>
     <path d="M6 6l12 12M18 6L6 18" />
@@ -185,3 +191,57 @@ export function IconLink({ label, href, onClick, children }: { label: string; hr
     </a>
   );
 }
+/** The two icons of the top bar menu and of leaving, a little larger than the rest. */
+export const DotsIcon = () => (
+  <svg {...svg} width="18" height="18">
+    <circle cx="5" cy="12" r="1.2" />
+    <circle cx="12" cy="12" r="1.2" />
+    <circle cx="19" cy="12" r="1.2" />
+  </svg>
+);
+export const LogOutIcon = () => (
+  <svg {...svg} width="18" height="18">
+    <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
+    <path d="M16 17l5-5-5-5M21 12H9" />
+  </svg>
+);
+export const RingIcon = () => (
+  <svg {...svg}>
+    <circle cx="12" cy="12" r="8" />
+    <circle cx="12" cy="12" r="3" />
+  </svg>
+);
+/** Horizontal bars, for a ranking. */
+export const RankIcon = () => (
+  <svg {...svg}>
+    <path d="M4 6h12M4 12h16M4 18h8" />
+  </svg>
+);
+export const ColumnsIcon = () => (
+  <svg {...svg}>
+    <rect x="3" y="4" width="18" height="16" rx="2" />
+    <path d="M9 4v16M15 4v16" />
+  </svg>
+);
+/** The small marks beside an expected payment. */
+const mark = { ...svg, width: 14, height: 14 } as const;
+export const EstimateIcon = () => (
+  <svg {...mark}>
+    <path d="M4 9c3-3 5 3 8 0s5 3 8 0M4 16c3-3 5 3 8 0s5 3 8 0" />
+  </svg>
+);
+export const NextMonthIcon = () => (
+  <svg {...mark}>
+    <path d="M3 5h18v16H3zM3 10h18M8 3v4M16 3v4M10 15h4M12 13l2 2-2 2" />
+  </svg>
+);
+export const DetailIcon = () => (
+  <svg {...mark}>
+    <path d="M12 16v-4M12 8h.01M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z" />
+  </svg>
+);
+export const HistoryIcon = () => (
+  <svg {...mark}>
+    <path d="M12 7v5l3 2M21 12a9 9 0 1 1-3-6.7M21 4v5h-5" />
+  </svg>
+);

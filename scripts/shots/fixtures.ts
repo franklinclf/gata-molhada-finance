@@ -330,6 +330,8 @@ function screenResponses(store: Store, now: Date, pick: { detailId: string | nul
     ...(pastCycle ? { [`/api/cards?cycle=${pastCycle}`]: call('/api/cards', `cycle=${pastCycle}`) } : {}),
     ...(currentCycle ? { [`/api/cards?cycle=${currentCycle}`]: call('/api/cards', `cycle=${currentCycle}`) } : {}),
     '/api/income': call('/api/income'),
+    '/api/loans': call('/api/loans'),
+    '/api/bill-imports': call('/api/bill-imports'),
     '/api/version': { version: 'dev', startedAt: at, canDeploy: true },
     '/api/reset': { available: true, running: false, mode: null, step: null, startedAt: null, finishedAt: null, result: null },
     '/api/rules/suggestions': call('/api/rules/suggestions'),
@@ -423,7 +425,7 @@ function emptyFixtures(now: Date): Fixtures {
   const range = monthRange(now);
   const before = previousMonth(range.from);
   const call = (path: string, query = '') => apiRoute('GET', path, new URLSearchParams(query), store, now, '')?.body;
-  const paths = ['/api/layout', '/api/proceeds', '/api/balances', '/api/cards', '/api/cards/bills', '/api/cards/forecast', '/api/installments', '/api/freshness', '/api/connections', '/api/commitments', '/api/bill-check', '/api/rules', '/api/budgets', '/api/networth', '/api/investments', '/api/allocation', '/api/goals', '/api/chat/conversations', '/api/calendar', '/api/findings', '/api/categories', '/api/accounts', '/api/ai', '/api/income', '/api/rules/suggestions', '/api/budgets/suggestions'];
+  const paths = ['/api/layout', '/api/proceeds', '/api/balances', '/api/cards', '/api/cards/bills', '/api/cards/forecast', '/api/installments', '/api/freshness', '/api/connections', '/api/commitments', '/api/bill-check', '/api/rules', '/api/budgets', '/api/networth', '/api/investments', '/api/allocation', '/api/goals', '/api/chat/conversations', '/api/calendar', '/api/findings', '/api/categories', '/api/accounts', '/api/ai', '/api/income', '/api/loans', '/api/bill-imports', '/api/rules/suggestions', '/api/budgets/suggestions'];
   const responses: Record<string, unknown> = Object.fromEntries(paths.map((p) => [p, call(p)]));
   Object.assign(responses, {
     '/api/layout?device=desktop': call('/api/layout', 'device=desktop'),

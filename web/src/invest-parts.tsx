@@ -1,17 +1,17 @@
 import type { ComponentChildren } from 'preact';
 import { useState } from 'preact/hooks';
+import { Button, Tabs } from './ds.tsx';
 import { api } from './api.ts';
 import type { InvestmentsView, PositionRow } from './api.ts';
-import { brl, parseBrl, percent } from './format.ts';
+import { brl, parseBrl, percent, signedPercent } from './format.ts';
 import { invalidateData } from './invalidate.ts';
 import { useLoad } from './hooks.ts';
 
 /** "01/03/2031" from YYYY-MM-DD. */
 export const fullDay = (day: string): string => `${day.slice(8, 10)}/${day.slice(5, 7)}/${day.slice(0, 4)}`;
-export const signed = (cents: number, hidden: boolean): string => `${cents > 0 ? '+' : cents < 0 ? '−' : ''}${brl(Math.abs(cents), hidden)}`;
 export const tone = (cents: number): string => (cents > 0 ? 'good-text' : cents < 0 ? 'bad-text' : '');
 /** "+5,2%" from a result and its cost. */
-export const resultPercent = (result: number, cost: number): string => `${result >= 0 ? '+' : '−'}${Math.abs((result / cost) * 100).toFixed(1).replace('.', ',')}%`;
+export const resultPercent = (result: number, cost: number): string => signedPercent(result / cost);
 
 /** The investments, shared by every widget of the page (one request, reloaded together after a change). */
 export function useInvestments() {
@@ -22,14 +22,17 @@ export function useInvestments() {
 export function useInvestmentActions() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const run = async (action: () => Promise<unknown>) => {
+  /** True when the change was saved. */
+  const run = async (action: () => Promise<unknown>): Promise<boolean> => {
     setBusy(true);
     setError(null);
     try {
       await action();
       invalidateData();
+      return true;
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Não foi possível salvar.');
+      return false;
     } finally {
       setBusy(false);
     }
@@ -37,9 +40,9 @@ export function useInvestmentActions() {
   return {
     busy,
     error,
-    saveCost: (id: string, cost: number | null) => run(() => api.setInvestmentCost(id, cost)),
+    saveCost: async (id: string, cost: number | null): Promise<void> => void (await run(() => api.setInvestmentCost(id, cost))),
     setHidden: (ids: string[], hide: boolean) => run(() => Promise.all(ids.map((id) => api.setInvestmentHidden(id, hide)))),
-    saveGoal: (goal: number | null) => run(() => api.setInvestmentGoal(goal)),
+    saveGoal: async (goal: number | null): Promise<void> => void (await run(() => api.setInvestmentGoal(goal))),
   };
 }
 
@@ -74,17 +77,11 @@ export function CostForm({ p, busy, onCost, onDone, cancellable = true, fixed }:
   };
   return (
     <div class="inline-edit">
-      {modes.length > 1 && (
-        <span class="seg" role="group" aria-label="Como informar o custo">
-          {modes.map((m) => (
-            <button key={m} class={m === mode ? 'tab on' : 'tab'} aria-pressed={m === mode} onClick={() => setMode(m)}>{modeLabel[m]}</button>
-          ))}
-        </span>
-      )}
+      {modes.length > 1 && <Tabs kind="seg" label="Como informar o custo" value={mode} onChange={setMode} items={modes.map((m) => ({ id: m, label: modeLabel[m] }))} />}
       <input class="search" type="text" inputMode="decimal" aria-label={`${modeLabel[mode]} de ${p.name}`} placeholder={mode === 'total' ? 'Custo total, ex.: 1.250,00' : 'Por unidade, ex.: 9,85'} value={text} onInput={(e) => setText((e.currentTarget as HTMLInputElement).value)} />
       {cost !== null && mode !== 'total' && <span class="muted">Custo total: {brl(cost, false)}</span>}
-      <button class="primary small" disabled={busy || cost === null} onClick={() => void save()}>Salvar</button>
-      {cancellable && <button class="icon small" onClick={onDone}>Cancelar</button>}
+      <Button variant="primary" size="sm" disabled={busy || cost === null} onClick={() => void save()}>Salvar</Button>
+      {cancellable && <Button variant="link" onClick={onDone}>Cancelar</Button>}
     </div>
   );
 }
@@ -104,8 +101,8 @@ export function Goal({ view, hidden, onGoal, busy }: { view: InvestmentsView; hi
     return (
       <div class="inline-edit">
         <input class="search" type="text" inputMode="decimal" aria-label="Meta de aporte por mês" placeholder="Valor por mês, ex.: 1.000,00" value={text} onInput={(e) => setText((e.currentTarget as HTMLInputElement).value)} />
-        <button class="primary small" disabled={busy} onClick={() => void save()}>Salvar</button>
-        <button class="icon small" onClick={() => setEditing(false)}>Cancelar</button>
+        <Button variant="primary" size="sm" disabled={busy} onClick={() => void save()}>Salvar</Button>
+        <Button variant="link" onClick={() => setEditing(false)}>Cancelar</Button>
       </div>
     );
   }

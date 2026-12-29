@@ -13,6 +13,8 @@ import { patchParams, type Route } from '../router.ts';
 import { localDay } from '../format.ts';
 import { CHART_SLOTS, chartColor } from '../theme.ts';
 import { Go, Loading, TxRow } from '../ui.tsx';
+import { Badge, Button, Panel, Tabs } from '../ds.tsx';
+import { ChevronDownIcon, ChevronRightIcon } from '../icons.tsx';
 import { CHANGES_SHOWN, deltaChip, nameList, trendBadge, trendChange } from './page-logic.ts';
 
 /** What a category (or merchant) is made of: the individual transactions, loaded when the row is opened. */
@@ -68,15 +70,6 @@ function daysBetween(from: string, to: string): string[] {
   return out;
 }
 
-/** The same shape for every figure that says how much something moved: a pill with a tone (red rose, green fell) and the longer reading in its tip. */
-function Chip({ tone, tip, children }: { tone: 'bad' | 'good' | 'warn' | 'muted' | 'info'; tip?: string; children: ComponentChildren }) {
-  return (
-    <span class={`badge ${tone}`} data-tip={tip}>
-      {children}
-    </span>
-  );
-}
-
 /**
  * The month so far against the same days of the month before and against the closed months: one row per change, each with its figure as
  * a chip. The rule of the comparison is in the "i". Only the first few rows show; the rest opens with "Ver mais".
@@ -106,16 +99,16 @@ function Changes({ month, today, hidden }: { month: string; today: string; hidde
         </div>
         <div class="change-side">
           {vsPrevious ? (
-            <Chip tone={vsPrevious.tone} tip={`Contra o mesmo trecho de ${prevName}: ${money(c.total.previous)}`}>
+            <Badge tone={vsPrevious.tone} tip={`Contra o mesmo trecho de ${prevName}: ${money(c.total.previous)}`}>
               {vsPrevious.text} vs {prevName}
-            </Chip>
+            </Badge>
           ) : (
-            <Chip tone="muted" tip={`Em ${prevName} não houve gastos nesse trecho`}>sem gastos em {prevName}</Chip>
+            <Badge tone="muted" tip={`Em ${prevName} não houve gastos nesse trecho`}>sem gastos em {prevName}</Badge>
           )}
           {vsAverage && (
-            <Chip tone={vsAverage.tone} tip={`Média dos ${c.baselineMonths.length === 1 ? 'último mês fechado' : `últimos ${c.baselineMonths.length} meses fechados`} nesse trecho: ${money(c.total.average!)}`}>
+            <Badge tone={vsAverage.tone} tip={`Média dos ${c.baselineMonths.length === 1 ? 'último mês fechado' : `últimos ${c.baselineMonths.length} meses fechados`} nesse trecho: ${money(c.total.average!)}`}>
               {vsAverage.text} vs média
-            </Chip>
+            </Badge>
           )}
         </div>
       </li>
@@ -145,9 +138,9 @@ function Changes({ month, today, hidden }: { month: string; today: string; hidde
             )}
           </div>
           <div class="change-side">
-            <Chip tone="bad" tip={`Subiu contra o mesmo trecho de ${prevName}${d.merchants.length > 0 ? `\n${d.merchants.map((m) => `${m.name} ${signedBrl(m.delta, hidden)}`).join('\n')}` : ''}`}>
+            <Badge tone="bad" tip={`Subiu contra o mesmo trecho de ${prevName}${d.merchants.length > 0 ? `\n${d.merchants.map((m) => `${m.name} ${signedBrl(m.delta, hidden)}`).join('\n')}` : ''}`}>
               {signedBrl(d.delta, hidden)}
-            </Chip>
+            </Badge>
           </div>
         </li>
       ),
@@ -184,9 +177,9 @@ function Changes({ month, today, hidden }: { month: string; today: string; hidde
             </span>
           </div>
           <div class="change-side">
-            <Chip tone="muted" tip={c.newMerchants.map((m) => `${m.name} ${money(m.amount)}`).join('\n')}>
+            <Badge tone="muted" tip={c.newMerchants.map((m) => `${m.name} ${money(m.amount)}`).join('\n')}>
               {money(sum)}
-            </Chip>
+            </Badge>
           </div>
         </li>
       ),
@@ -209,9 +202,9 @@ function Changes({ month, today, hidden }: { month: string; today: string; hidde
             </span>
           </div>
           <div class="change-side">
-            <Chip tone="warn" tip={`O valor usual é ${money(b.usual)}`}>
+            <Badge tone="warn" tip={`O valor usual é ${money(b.usual)}`}>
               {String(b.times).replace('.', ',')}× o usual
-            </Chip>
+            </Badge>
           </div>
         </li>
       ),
@@ -219,11 +212,11 @@ function Changes({ month, today, hidden }: { month: string; today: string; hidde
   }
   const shown = all ? rows : rows.slice(0, CHANGES_SHOWN);
   return (
-    <section class="panel changes">
-      <div class="panel-head">
-        <h2>{thisMonth ? 'O que mudou neste mês' : `O que mudou em ${monthName(c.month)}`}</h2>
-        <Info label="Como a comparação é feita" tip="Compara os mesmos dias de cada mês, pela data da compra. Vermelho é gasto maior, verde é menor. A média usa os meses fechados antes deste." />
-      </div>
+    <Panel
+      class="changes"
+      title={thisMonth ? 'O que mudou neste mês' : `O que mudou em ${monthName(c.month)}`}
+      actions={<Info label="Como a comparação é feita" tip="Compara os mesmos dias de cada mês, pela data da compra. Vermelho é gasto maior, verde é menor. A média usa os meses fechados antes deste." />}
+    >
       {nothing ? (
         <div class="muted">Ainda não há gastos para comparar neste trecho.</div>
       ) : (
@@ -234,13 +227,13 @@ function Changes({ month, today, hidden }: { month: string; today: string; hidde
             ))}
           </ul>
           {rows.length > CHANGES_SHOWN && (
-            <button type="button" class="link change-more" aria-expanded={all} onClick={() => setAll(!all)}>
+            <Button variant="link" class="change-more" aria-expanded={all} onClick={() => setAll(!all)}>
               {all ? 'Ver menos' : `Ver mais (${rows.length - CHANGES_SHOWN})`}
-            </button>
+            </Button>
           )}
         </>
       )}
-    </section>
+    </Panel>
   );
 }
 
@@ -282,25 +275,21 @@ export function SpendingPage({ route, now, hidden }: { route: Route; now: Date; 
         <DateRangePicker arrows from={from} to={to} now={now} onChange={(r) => patchParams({ from: r.from ?? month.from, to: r.to ?? month.to })} />
       </div>
       {/* The tabs wrap on a phone (see .tabs), so none is cut at the edge. */}
-      <div class="tabs spending-tabs">
-        {TABS.map((t) => (
-          <button key={t.view} class={view === t.view ? 'tab on' : 'tab'} onClick={() => patchParams({ by: t.by })}>
-            {t.label}
-          </button>
-        ))}
-      </div>
+      <Tabs class="spending-tabs" value={view} onChange={(id) => patchParams({ by: TABS.find((t) => t.view === id)!.by })} items={TABS.map((t) => ({ id: t.view, label: t.label }))} />
       {view === 'trend' ? (
         !trend.data ? (
           <Loading error={trend.error} />
         ) : (
-          <section class="panel trend-panel">
-            <div class="panel-head">
-              <h2>Gasto por categoria nos últimos {trend.data.months.length} meses</h2>
+          <Panel
+            class="trend-panel"
+            title={`Gasto por categoria nos últimos ${trend.data.months.length} meses`}
+            actions={
               <Info
                 label="Como ler a tendência"
                 tip={`De ${monthName(trend.data.months[0]!)} a ${monthName(trend.data.months.at(-1)!)}; o último ponto do gráfico é o mês em andamento, que ainda não terminou.\nO selo ao lado do nome compara este mês com a média dos meses fechados: a seta para cima só aparece quando passou da média, e "novo" é uma categoria sem gasto nesses meses.\nO número pequeno abaixo do valor deste mês compara com o mês passado inteiro. Só uma alta é destacada, porque o mês em andamento ainda não acabou.\nO gráfico de cada categoria começa em zero.`}
               />
-            </div>
+            }
+          >
             <ul class="trend-grid">
               {trend.data.rows.map((r) => {
                 // The current month is partial, so being under the average of whole months says nothing yet; only a rise is a signal.
@@ -310,14 +299,14 @@ export function SpendingPage({ route, now, hidden }: { route: Route; now: Date; 
                 const change = trendChange(r.current, previous, hidden);
                 return (
                   <li key={r.name} class="trend-card">
-                    <div class="trend-name" title={r.parent ?? 'Sem grupo'}>
+                    <div class="trend-name" data-tip={r.parent ?? 'Sem grupo'}>
                       <Go class="clip" page="transactions" params={{ category: r.name, from: `${today.slice(0, 7)}-01`, to: today, netSpending: 'true' }}>
                         {r.name}
                       </Go>
                       {badge && (
-                        <span class={`badge ${badge.tone}`} data-tip={badge.tone === 'info' ? 'Sem gasto nos meses fechados' : `Este mês contra a média dos meses fechados: ${brl(r.average, hidden)}`}>
+                        <Badge tone={badge.tone} tip={badge.tone === 'info' ? 'Sem gasto nos meses fechados' : `Este mês contra a média dos meses fechados: ${brl(r.average, hidden)}`}>
                           {badge.text}
-                        </span>
+                        </Badge>
                       )}
                       <span class="trend-group muted clip">{r.parent ?? 'Sem grupo'}</span>
                     </div>
@@ -347,14 +336,14 @@ export function SpendingPage({ route, now, hidden }: { route: Route; now: Date; 
                 );
               })}
             </ul>
-          </section>
+          </Panel>
         )
       ) : error || (loading && !data) ? (
         <Loading error={error} />
       ) : data ? (
         <>
           <div class="chart-grid">
-            <div class="panel">
+            <Panel>
               <div class="big">{brl(data.total, hidden)}</div>
               <div class="muted">
                 {count(rows.length)} {noun}{' '}
@@ -368,12 +357,8 @@ export function SpendingPage({ route, now, hidden }: { route: Route; now: Date; 
                 <span>{dayMonth(data.from)}</span>
                 <span>{dayMonth(data.to)}</span>
               </div>
-            </div>
-            <div class="panel year-bars">
-              <div class="panel-head">
-                <h3>Últimos 12 meses</h3>
-                <Info label="Como ler as barras" tip="Clique em uma barra para ver só aquele mês. Passe o mouse ou toque para ver o valor exato." />
-              </div>
+            </Panel>
+            <Panel class="year-bars" level={3} title="Últimos 12 meses" actions={<Info label="Como ler as barras" tip="Clique em uma barra para ver só aquele mês. Passe o mouse ou toque para ver o valor exato." />}>
               {/* Until the year is back, bars would draw zero months as if they were facts. */}
               {year.data ? (
                 <Bars sizeKey="spending-year"
@@ -383,22 +368,22 @@ export function SpendingPage({ route, now, hidden }: { route: Route; now: Date; 
                   valueOnSelected
                   selected={selectedMonth}
                   onSelect={(m) => patchParams(monthBounds(m, today))}
-                  data={months.map((m) => ({ key: m, label: monthName(m).slice(0, 3), value: perMonth.get(m) ?? 0, tip: `${monthName(m)}: ${hidden ? '••••' : brl(perMonth.get(m) ?? 0)}` }))}
+                  data={months.map((m) => ({ key: m, label: monthName(m).slice(0, 3), value: perMonth.get(m) ?? 0, tip: `${monthName(m)}: ${brl(perMonth.get(m) ?? 0, hidden)}` }))}
                 />
               ) : (
                 <Loading error={year.error} />
               )}
-            </div>
+            </Panel>
           </div>
           <Changes month={selectedMonth ?? today.slice(0, 7)} today={today} hidden={hidden} />
-          <div class="panel split top">
+          <Panel class="split top">
             <Ring
               size={170}
               selected={open}
               onSelect={(k) => setOpen(open === k ? null : k)}
               segments={[
-                ...ringRows.map((g, i) => ({ key: g.name, value: g.amount, color: chartColor(i), tip: `${g.name}\n${hidden ? '••••' : brl(g.amount)} · ${shareLabel(g.share)}` })),
-                ...(rest > 0 ? [{ value: rest, color: 'var(--muted)', tip: `Outros\n${hidden ? '••••' : brl(rest)}` }] : []),
+                ...ringRows.map((g, i) => ({ key: g.name, value: g.amount, color: chartColor(i), tip: `${g.name}\n${brl(g.amount, hidden)} · ${shareLabel(g.share)}` })),
+                ...(rest > 0 ? [{ value: rest, color: 'var(--muted)', tip: `Outros\n${brl(rest, hidden)}` }] : []),
               ]}
             >
               <span class="ring-label">{picked ? picked.name : 'Total'}</span>
@@ -415,7 +400,7 @@ export function SpendingPage({ route, now, hidden }: { route: Route; now: Date; 
                     </span>
                     <span class="grp-meta muted">{purchases(g.count)} · {shareLabel(g.share)}</span>
                     <strong class="grp-amount">{brl(g.amount, hidden)}</strong>
-                    <span class="grp-caret" aria-hidden="true">{open === g.name ? '▾' : '▸'}</span>
+                    <span class="grp-caret" aria-hidden="true">{open === g.name ? <ChevronDownIcon /> : <ChevronRightIcon />}</span>
                   </button>
                   {open === g.name && g.children.length === 0 && <Members name={g.name} by={by} from={from} to={to} hidden={hidden} />}
                   {open === g.name && g.children.length > 0 && (
@@ -429,7 +414,7 @@ export function SpendingPage({ route, now, hidden }: { route: Route; now: Date; 
                             </span>
                             <span class="grp-meta muted">{purchases(c.count)} · {shareLabel(c.amount / g.amount)}</span>
                             <strong class="grp-amount">{brl(c.amount, hidden)}</strong>
-                            <span class="grp-caret" aria-hidden="true">{openChild === c.name ? '▾' : '▸'}</span>
+                            <span class="grp-caret" aria-hidden="true">{openChild === c.name ? <ChevronDownIcon /> : <ChevronRightIcon />}</span>
                           </button>
                           {openChild === c.name && <Members name={c.name} by="category" from={from} to={to} hidden={hidden} />}
                         </li>
@@ -439,7 +424,7 @@ export function SpendingPage({ route, now, hidden }: { route: Route; now: Date; 
                 </li>
               ))}
             </ul>
-          </div>
+          </Panel>
         </>
       ) : null}
     </div>

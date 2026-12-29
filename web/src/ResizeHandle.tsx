@@ -1,7 +1,8 @@
 import { useState } from 'preact/hooks';
+import { isPhone } from './breakpoint.ts';
 import { KEY_STEP, STORAGE_KEY, clampHeight, savedHeight, withHeight, type Device } from './chart-size.ts';
 
-const device = (): Device => (window.innerWidth < 700 ? 'phone' : 'desktop');
+const device = (): Device => (isPhone() ? 'phone' : 'desktop');
 
 const read = (): string | null => {
   try {
@@ -70,7 +71,7 @@ export function ResizeHandle({ size }: { size: ChartHeight }) {
       aria-orientation="horizontal"
       aria-label="Altura do gráfico"
       tabIndex={0}
-      title="Arraste para mudar a altura; duplo clique volta ao padrão"
+      data-tip="Arraste para mudar a altura; duplo clique volta ao padrão"
       onPointerDown={drag}
       onClick={(e) => e.stopPropagation()}
       onDblClick={(e) => {

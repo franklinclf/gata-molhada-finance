@@ -1,9 +1,13 @@
-import { useState } from 'preact/hooks';
-import { Button } from './ds.tsx';
+import { useEffect, useState } from 'preact/hooks';
+import { Badge, Button, Field } from './ds.tsx';
+import { Checkbox } from './Checkbox.tsx';
+import { askConfirm } from './confirm.ts';
+import { Dialog } from './Dialog.tsx';
+import { offerUndo } from './undo.ts';
 import { api } from './api.ts';
 import { ApiError } from './api.ts';
 import type { CategoryRow, TransactionDetail } from './api.ts';
-import { brl, count, dayMonth, foreignMoney, localDay, monthName } from './format.ts';
+import { brl, count, dayMonth, foreignMoney, localDay, MASK, monthName, plural } from './format.ts';
 import { accountName, cardName, inSource, sourceLabel, theSource } from './names.ts';
 import { useLoad } from './hooks.ts';
 import { navigate, patchParams } from './router.ts';
@@ -14,8 +18,7 @@ import { ManualForm } from './ManualForm.tsx';
 import { Select } from './Select.tsx';
 import { Loading, StatusBadge } from './ui.tsx';
 import { SLOT_LABEL } from './installments.tsx';
-import type { ComponentChildren } from 'preact';
-import { ArrowRightIcon, ChevronRightIcon, CopyIcon, EyeIcon, EyeOffIcon, IconButton, LinkIcon, SparkIcon, TrashIcon, UndoIcon } from './icons.tsx';
+import { ArrowRightIcon, ChevronRightIcon, CopyIcon, EyeIcon, EyeOffIcon, IconButton, LinkIcon, PencilIcon, SparkIcon, TrashIcon, UndoIcon } from './icons.tsx';
 import { Info } from './Info.tsx';
 
 type Detail = TransactionDetail;
@@ -41,18 +44,6 @@ function useAction() {
 }
 type Act = ReturnType<typeof useAction>;
 
-/** A labelled control, the same in every section of the drawer. */
-function Field({ label, hint, children }: { label: string; hint?: string; children: ComponentChildren }) {
-  return (
-    <div class="field">
-      <span class="muted">
-        {label} {hint && <Info tip={hint} label={`Sobre ${label}`} />}
-      </span>
-      {children}
-    </div>
-  );
-}
-
 /** "Aplicar também ..." says who gets the change the same way in the button, the box and the message. */
 /** "nas 12" or "na outra". */
 const n1 = (n: number) => (n === 1 ? 'na outra' : `nas ${count(n)}`);
@@ -67,21 +58,25 @@ function InstallmentField({ id, d, act }: { id: string; d: Detail; act: Act }) {
   const [number, setNumber] = useState(String(d.transaction.installment?.number ?? ''));
   const [total, setTotal] = useState(String(d.transaction.installment?.total ?? ''));
   const changed = number !== String(d.transaction.installment?.number ?? '') || total !== String(d.transaction.installment?.total ?? '');
+  const remove = async () => {
+    const was = d.transaction.installment;
+    if ((await act.run(() => api.setInstallment(id, null, null))) && was) offerUndo({ message: 'Parcela informada removida.', undo: () => api.setInstallment(id, was.number, was.total) });
+  };
   return (
-    <Field label={`Parcela${d.installmentByUser ? ' (informada por você)' : ''}`} hint={d.transaction.installment ? undefined : 'Se for parcelada, informe: o app passa a contar as próximas faturas.'}>
+    <Field group label={`Parcela${d.installmentByUser ? ' (informada por você)' : ''}`} info={d.transaction.installment ? undefined : 'Se for parcelada, informe: o app passa a contar as próximas faturas.'}>
       <div class="inline-inputs">
         <input inputMode="numeric" placeholder="Atual" aria-label="Número da parcela" value={number} onInput={(e) => setNumber((e.currentTarget as HTMLInputElement).value)} />
         <span class="muted">de</span>
         <input inputMode="numeric" placeholder="Total" aria-label="Total de parcelas" value={total} onInput={(e) => setTotal((e.currentTarget as HTMLInputElement).value)} />
         {changed && number !== '' && total !== '' && (
-          <button class="primary small" disabled={act.busy} onClick={() => void act.run(() => api.setInstallment(id, Number(number), Number(total)))}>
+          <Button variant="primary" size="sm" disabled={act.busy} onClick={() => void act.run(() => api.setInstallment(id, Number(number), Number(total)))}>
             Salvar
-          </button>
+          </Button>
         )}
         {d.installmentByUser && !changed && (
-          <button class="link" disabled={act.busy} onClick={() => void act.run(() => api.setInstallment(id, null, null))}>
+          <Button variant="link" disabled={act.busy} onClick={() => void remove()}>
             Remover
-          </button>
+          </Button>
         )}
       </div>
     </Field>
@@ -98,6 +93,8 @@ const MAX_NAME = 60;
 function NameField({ id, current, installment, act }: { id: string; current: string | null; installment: { number: number; total: number } | null; act: Act }) {
   const [value, setValue] = useState(current ?? '');
   const [saved, setSaved] = useState<string | null>(null);
+  // Follows the name on the server, so an undone "Limpar" shows again in the field.
+  useEffect(() => setValue(current ?? ''), [current]);
   const typed = value.replace(/\s+/g, ' ').trim();
   const canSave = typed !== '' && typed !== (current ?? '');
   const save = async (name: string | null) => {
@@ -106,6 +103,7 @@ function NameField({ id, current, installment, act }: { id: string; current: str
     if (name === null) {
       setValue('');
       setSaved('Nome removido. Volta o nome padrão.');
+      if (current !== null) offerUndo({ message: 'Nome personalizado removido.', undo: () => api.setName(id, current).then(() => setSaved(null)) });
     } else {
       setValue(name);
       setSaved(installment ? 'Nome salvo em todas as parcelas desta compra.' : 'Nome salvo.');
@@ -113,7 +111,7 @@ function NameField({ id, current, installment, act }: { id: string; current: str
   };
   const hint = installment ? `Vale para todas as parcelas; o contador (${installment.number}/${installment.total}) é automático.` : 'Aparece nas listas no lugar do nome padrão. O texto do banco continua guardado e é o que as regras usam.';
   return (
-    <Field label="Nome personalizado" hint={saved ?? hint}>
+    <Field group label="Nome personalizado" info={saved ?? hint}>
       <div class="inline-inputs">
         <input
           class="wide"
@@ -125,14 +123,14 @@ function NameField({ id, current, installment, act }: { id: string; current: str
           onKeyDown={(e) => e.key === 'Enter' && canSave && void save(typed)}
         />
         {canSave && (
-          <button class="primary small" disabled={act.busy} onClick={() => void save(typed)}>
+          <Button variant="primary" size="sm" disabled={act.busy} onClick={() => void save(typed)}>
             Salvar
-          </button>
+          </Button>
         )}
         {current !== null && (
-          <button class="link" disabled={act.busy} onClick={() => void save(null)}>
+          <Button variant="link" disabled={act.busy} onClick={() => void save(null)}>
             Limpar
-          </button>
+          </Button>
         )}
       </div>
     </Field>
@@ -143,7 +141,7 @@ function NameField({ id, current, installment, act }: { id: string; current: str
 const MIN_RECURRING_KEY = 4;
 
 /** Everything the owner can fix about this one transaction, as one grid of the same kind of control. */
-function Corrections({ id, d, manual, act }: { id: string; d: Detail; manual: boolean; act: Act }) {
+function Corrections({ id, d, hidden, manual, act }: { id: string; d: Detail; hidden: boolean; manual: boolean; act: Act }) {
   const r = d.recurrence;
   const detected = r.detected ? (r.detectedLabel === 'subscription' ? 'o app detectou assinatura' : 'o app detectou conta recorrente') : 'o app não detectou';
   const cycleLabel = (c: { key: string; from: string; to: string; dueDate: string }) => `Vence ${dayMonth(c.dueDate)}/${c.dueDate.slice(0, 4)} (${dayMonth(c.from)} a ${dayMonth(c.to)})`;
@@ -158,9 +156,15 @@ function Corrections({ id, d, manual, act }: { id: string; d: Detail; manual: bo
   const [wide, setWide] = useState<boolean | null>(null);
   const toAll = wide ?? (scoped ? false : !manySizes);
   const target = toAll ? r.key.replace(/#\d+$/, '') : r.scopeKey;
-  const markRecurring = (value: string) => {
-    if (value !== '' && value !== 'none' && toAll && shortKey && !window.confirm(`A chave desta cobrança tem só ${r.name.length} ${r.name.length === 1 ? 'caractere' : 'caracteres'} (“${r.name}”) e vale para toda cobrança com esse nome, mesmo de outro estabelecimento. Marcar mesmo assim?`)) return;
-    void act.run(() => api.markRecurring(value === '' ? r.key : target, value === '' ? null : (value as 'subscription' | 'recurring' | 'none')));
+  const markRecurring = async (value: string) => {
+    if (value !== '' && value !== 'none' && toAll && shortKey) {
+      const message = `Marcar toda cobrança com o nome “${r.name}” (só ${r.name.length} ${plural(r.name.length, 'caractere', 'caracteres')}), mesmo de outro estabelecimento?`;
+      if (!(await askConfirm({ message, action: 'Marcar' }))) return;
+    }
+    const key = value === '' ? r.key : target;
+    const before = r.label;
+    const ok = await act.run(() => api.markRecurring(key, value === '' ? null : (value as 'subscription' | 'recurring' | 'none')));
+    if (ok && value === 'none') offerUndo({ message: 'Marcada como não recorrente.', undo: () => api.markRecurring(key, before === 'subscription' || before === 'recurring' ? before : null) });
   };
   return (
     <div class="dsec">
@@ -168,7 +172,7 @@ function Corrections({ id, d, manual, act }: { id: string; d: Detail; manual: bo
       <div class="correct">
         {!manual && <NameField key={id} id={id} current={d.transaction.customName} installment={d.transaction.installment} act={act} />}
         {!manual && (
-          <Field label={`Status${d.statusByUser ? ' (definido por você)' : ''}`} hint={d.statusByUser ? undefined : d.statusByBill ? 'A fonte ainda diz pendente, mas a fatura desta compra já fechou.' : `A fonte diz: ${d.transaction.status === 'pending' ? 'pendente' : 'lançada'}.`}>
+          <Field group label={`Status${d.statusByUser ? ' (definido por você)' : ''}`} info={d.statusByUser ? undefined : d.statusByBill ? 'A fonte ainda diz pendente, mas a fatura desta compra já fechou.' : `A fonte diz: ${d.transaction.status === 'pending' ? 'pendente' : 'lançada'}.`}>
             <Select
               ariaLabel="Status da transação"
               value={d.statusByUser ? d.transaction.status : ''}
@@ -179,7 +183,7 @@ function Corrections({ id, d, manual, act }: { id: string; d: Detail; manual: bo
           </Field>
         )}
         {!manual && d.cycleOptions.length > 0 && (
-          <Field label={`Fatura${d.cycleByUser ? ' (movida por você)' : d.cycleByBank ? ' (definida pelo banco)' : ''}`}>
+          <Field group label={`Fatura${d.cycleByUser ? ' (movida por você)' : d.cycleByBank ? ' (definida pelo banco)' : ''}`}>
             <Select
               ariaLabel="Fatura da compra"
               value={d.cycleByUser && d.cycle ? d.cycle.key : ''}
@@ -189,32 +193,32 @@ function Corrections({ id, d, manual, act }: { id: string; d: Detail; manual: bo
             />
           </Field>
         )}
-        <Field label="Assinatura ou recorrente" hint={`${detected.charAt(0).toUpperCase()}${detected.slice(1)}. Chave “${r.name}”.${shortKey ? ' A chave é curta e pode pegar cobranças de outros lugares.' : ''}`}>
+        <Field group label="Assinatura ou recorrente" info={`${detected.charAt(0).toUpperCase()}${detected.slice(1)}. Chave “${r.name}”.${shortKey ? ' A chave é curta e pode pegar cobranças de outros lugares.' : ''}`}>
           <Select
             ariaLabel="Recorrência"
             value={r.label ?? ''}
             emptyLabel="Automático"
             options={[{ value: 'subscription', label: 'Assinatura (streaming, app, plano)' }, { value: 'recurring', label: 'Conta recorrente (aluguel, internet)' }, { value: 'none', label: 'Não é recorrente' }]}
-            onChange={markRecurring}
+            onChange={(value) => void markRecurring(value)}
           />
         </Field>
         {r.total > 1 && (
-          <Field label="Vale para" hint="Quais cobranças deste estabelecimento recebem a marcação de assinatura ou recorrente.">
+          <Field group label="Vale para" info="Quais cobranças deste estabelecimento recebem a marcação de assinatura ou recorrente.">
             <Select
               ariaLabel="A que cobranças vale"
               value={toAll ? 'all' : 'similar'}
-              options={[{ value: 'similar', label: `Só as parecidas com ${brl(Math.abs(d.transaction.amount))} (${count(r.similar)})` }, { value: 'all', label: `Todas deste estabelecimento (${count(r.total)})` }]}
+              options={[{ value: 'similar', label: `Só as parecidas com ${brl(Math.abs(d.transaction.amount), hidden)} (${count(r.similar)})` }, { value: 'all', label: `Todas deste estabelecimento (${count(r.total)})` }]}
               onChange={(value) => setWide(value === 'all')}
             />
           </Field>
         )}
         {!manual && (rev || d.reversalCandidates.length > 0) && (
-          <Field label={credit ? 'Este crédito é estorno de' : 'Esta compra foi estornada por'} hint={rev ? `${rev.byUser ? 'Definido por você' : 'O app achou sozinho'}${rev.partial ? ' · estorno parcial' : ''}` : undefined}>
+          <Field group label={credit ? 'Este crédito é estorno de' : 'Esta compra foi estornada por'} info={rev ? `${rev.byUser ? 'Definido por você' : 'O app achou sozinho'}${rev.partial ? ' · estorno parcial' : ''}` : undefined}>
             <Select
               ariaLabel="Estorno"
               value={rev?.other?.id ?? ''}
               emptyLabel={rev ? 'Não é estorno' : 'Nenhum'}
-              options={[...(rev?.other && !d.reversalCandidates.some((c) => c.id === rev.other!.id) ? [rev.other] : []), ...d.reversalCandidates].map((c) => ({ value: c.id, label: `${dayMonth(c.day)} · ${c.title} · ${brl(c.amount)}` }))}
+              options={[...(rev?.other && !d.reversalCandidates.some((c) => c.id === rev.other!.id) ? [rev.other] : []), ...d.reversalCandidates].map((c) => ({ value: c.id, label: `${dayMonth(c.day)} · ${c.title} · ${brl(c.amount, hidden)}` }))}
               onChange={(value) => void act.run(() => api.setReversal(id, value === '' ? null : value))}
             />
           </Field>
@@ -248,7 +252,7 @@ function CategorySection({ id, d, manual, act }: { id: string; d: Detail; manual
     setFollowUp(null);
     if (await act.run(() => api.setCategory(id, category, apply))) {
       setSimilar(false);
-      if (category === null) setSaved(d.rule !== null ? 'Voltou à regra desta descrição, que continua valendo para as outras. Para tirar a regra, use “Remover a regra”.' : 'Voltou à categoria da fonte.');
+      if (category === null) setSaved(d.rule !== null ? 'Voltou à regra desta descrição.' : 'Voltou à categoria da fonte.');
       else if (apply) setSaved(`Categoria salva também ${n1(others)} com a mesma descrição e nas próximas.`);
       else {
         setSaved('Categoria salva só nesta transação.');
@@ -269,7 +273,19 @@ function CategorySection({ id, d, manual, act }: { id: string; d: Detail; manual
   const removeRule = async () => {
     setSaved(null);
     setFollowUp(null);
-    if (await act.run(() => api.deleteRule(d.merchant.key))) setSaved('Regra removida. A categoria voltou à da fonte.');
+    const rule = d.rule?.category;
+    if (!(await act.run(() => api.deleteRule(d.merchant.key)))) return;
+    setSaved('Regra excluída. A categoria voltou à da fonte.');
+    if (rule === undefined) return;
+    offerUndo({
+      message: 'Regra desta descrição excluída.',
+      undo: async () => {
+        await api.setCategory(id, rule, true);
+        // Saving the rule also sets this transaction by hand; a source record goes back to following the rule.
+        if (!manual) await api.setCategory(id, null, false);
+        setSaved(null);
+      },
+    });
   };
   const ask = async () => {
     setAiNote(null);
@@ -299,7 +315,7 @@ function CategorySection({ id, d, manual, act }: { id: string; d: Detail; manual
       <CategorySelect value="" current={t.category ?? undefined} onChange={pick} categories={categories.data?.items} suggested={suggestionsFor(d)} placeholder="Trocar a categoria..." />
       {followUp !== null && others > 0 && (
         <div class="actions">
-          <Button size="sm" disabled={act.busy} onClick={() => void save(followUp, true)} title="Cria uma regra para esta descrição: vale para as que já existem e para as próximas">
+          <Button size="sm" disabled={act.busy} onClick={() => void save(followUp, true)} data-tip="Cria uma regra para esta descrição: vale para as que já existem e para as próximas">
             Aplicar também {alsoTo(others)}
           </Button>
         </div>
@@ -307,14 +323,14 @@ function CategorySection({ id, d, manual, act }: { id: string; d: Detail; manual
       {/* While the follow-up button is shown the choice is already made, so a box to tick before choosing would do nothing. */}
       {others > 0 && followUp === null && (
         <label class="check">
-          <input type="checkbox" checked={similar} onChange={(e) => setSimilar((e.currentTarget as HTMLInputElement).checked)} />
+          <Checkbox state={similar} onChange={setSimilar} />
           Aplicar também {alsoTo(others)}
         </label>
       )}
       {partyRuleApplies(t) && <PartyRule key={t.counterparty!.name} d={d} categories={categories.data?.items} act={act} onSaved={setSaved} />}
       <div class="icon-row">
         {t.categoryOrigin === 'rule' && d.rule !== null && (
-          <IconButton label={`Remover a regra desta descrição (afeta as ${d.merchant.count}, com esta)`} disabled={act.busy} onClick={() => void removeRule()}>
+          <IconButton label={`Excluir a regra desta descrição (afeta as ${count(d.merchant.count)}, com esta)`} disabled={act.busy} onClick={() => void removeRule()}>
             <TrashIcon />
           </IconButton>
         )}
@@ -356,10 +372,10 @@ function PartyRule({ d, categories, act, onSaved }: { d: Detail; categories: rea
         throw e;
       }
     });
-    if (ok) onSaved(`Regra criada: as transferências ${direction === 'out' ? 'para' : 'de'} ${name} vão para “${category}”, as que já existem e as próximas. Uma escolha sua para uma transação sozinha continua valendo.`);
+    if (ok) onSaved(`Regra criada: transferências ${direction === 'out' ? 'para' : 'de'} ${name} vão para “${category}”.`);
   };
   return (
-    <Field label={`Criar regra para todas as transferências ${direction === 'out' ? 'para' : 'de'} ${name}${count === undefined ? '' : ` (${count})`}`} hint="Vale para o nome, qualquer que seja o texto do banco.">
+    <Field group label={`Criar regra para todas as transferências ${direction === 'out' ? 'para' : 'de'} ${name}${count === undefined ? '' : ` (${count})`}`} info="Vale para o nome, qualquer que seja o texto do banco.">
       <CategorySelect value="" onChange={(category) => void create(category)} categories={categories} ariaLabel="Categoria da regra" placeholder="Escolher a categoria da regra..." />
     </Field>
   );
@@ -388,6 +404,12 @@ function Mapping({ id, hidden, d, onChange }: { id: string; hidden: boolean; d: 
     }
   };
   const ignored = d.transaction.state === 'ignored';
+  // Leaving the totals can be taken back, so it happens at once and offers the way back.
+  const setIgnored = (next: boolean) =>
+    run(async () => {
+      await api.setIgnored(id, next);
+      if (next) offerUndo({ message: 'Transação fora dos totais.', undo: () => api.setIgnored(id, false) });
+    });
   return (
     <>
       <div class="source-line">
@@ -408,7 +430,7 @@ function Mapping({ id, hidden, d, onChange }: { id: string; hidden: boolean; d: 
               <CopyIcon />
             </IconButton>
           )}
-          <IconButton label={ignored ? 'Voltar a considerar nos totais' : 'Ignorar (tirar dos totais)'} disabled={busy} onClick={() => void run(() => api.setIgnored(id, !ignored))}>
+          <IconButton label={ignored ? 'Voltar a considerar nos totais' : 'Ignorar (tirar dos totais)'} disabled={busy} onClick={() => void setIgnored(!ignored)}>
             {ignored ? <EyeIcon /> : <EyeOffIcon />}
           </IconButton>
         </span>
@@ -421,20 +443,20 @@ function Mapping({ id, hidden, d, onChange }: { id: string; hidden: boolean; d: 
             <div class="muted">Nenhuma outra transação desta conta com o mesmo valor em até 5 dias.</div>
           ) : (
             <>
-              <div class="muted">Escolha a original. Esta transação sai dos totais e a escolhida continua.</div>
+              <div class="muted">Escolha a original; esta sai dos totais.</div>
               <ul class="rows">
                 {duplicates.data.items.map((c) => (
                   <li key={c.id}>
                     <div class="grow">
                       <div class="clip">{c.description}</div>
                       <div class="muted">
-                        {dayMonth(localDay(c.occurredAt))} · {c.status === 'pending' ? 'pendente' : 'lançada'} · {c.daysApart === 0 ? 'mesmo dia' : `${c.daysApart} dia(s) de diferença`}
+                        {dayMonth(localDay(c.occurredAt))} · {c.status === 'pending' ? 'pendente' : 'lançada'} · {c.daysApart === 0 ? 'mesmo dia' : `${c.daysApart} ${plural(c.daysApart, 'dia', 'dias')} de diferença`}
                       </div>
                     </div>
-                    <strong>{brl(c.amount, hidden)}</strong>
-                    <button class="primary small" disabled={busy} onClick={() => void run(() => api.setIgnored(id, true))}>
+                    <strong class="money">{brl(c.amount, hidden)}</strong>
+                    <Button variant="primary" size="sm" disabled={busy} onClick={() => void setIgnored(true)}>
                       Esta é a cópia
-                    </button>
+                    </Button>
                   </li>
                 ))}
               </ul>
@@ -455,14 +477,14 @@ function Mapping({ id, hidden, d, onChange }: { id: string; hidden: boolean; d: 
                   <div class="grow">
                     <div class="clip">{c.description}</div>
                     <div class="muted">
-                      {dayMonth(localDay(c.occurredAt))} · {c.sourceIds.map(sourceLabel).join(', ')} · {c.daysApart === 0 ? 'mesmo dia' : `${c.daysApart} dia(s) de diferença`}
+                      {dayMonth(localDay(c.occurredAt))} · {c.sourceIds.map(sourceLabel).join(', ')} · {c.daysApart === 0 ? 'mesmo dia' : `${c.daysApart} ${plural(c.daysApart, 'dia', 'dias')} de diferença`}
                       {c.amount === d.transaction.amount ? ' · mesmo valor' : ''}
                     </div>
                   </div>
-                  <strong>{brl(c.amount, hidden)}</strong>
-                  <button class="primary small" disabled={busy} onClick={() => void run(() => api.join(id, c.id), true)}>
+                  <strong class="money">{brl(c.amount, hidden)}</strong>
+                  <Button variant="primary" size="sm" disabled={busy} onClick={() => void run(() => api.join(id, c.id), true)}>
                     Juntar
-                  </button>
+                  </Button>
                 </li>
               ))}
             </ul>
@@ -479,18 +501,18 @@ function Chips({ d, manual }: { d: Detail; manual: boolean }) {
   const t = d.transaction;
   return (
     <div class="chips">
-      <span class={`badge ${t.status === 'pending' ? 'warn' : 'muted'}`}>{t.status === 'pending' ? 'Pendente' : 'Lançada'}</span>
+      <Badge tone={t.status === 'pending' ? 'warn' : 'muted'}>{t.status === 'pending' ? 'Pendente' : 'Lançada'}</Badge>
       {d.cycle && (
-        <span class="badge">
+        <Badge>
           Fatura {dayMonth(d.cycle.dueDate)} <StatusBadge status={d.cycle.status} />
-        </span>
+        </Badge>
       )}
-      {d.reversal && <span class="badge good">{d.reversal.side === 'charge' ? (d.reversal.partial ? 'Estorno parcial' : 'Estornada') : 'Estorno'}</span>}
-      {d.recurrence.label && d.recurrence.label !== 'none' && <span class="badge info">{RECURRENCE_LABEL[d.recurrence.label]}</span>}
-      {manual && <span class="badge">Digitada por você</span>}
-      {t.state === 'ignored' && <span class="badge bad">Ignorada</span>}
-      {t.excluded && t.state !== 'ignored' && <span class="badge bad" data-tip="Pendente antiga que só uma fonte vê">Fora dos totais</span>}
-      {t.state === 'conflict' && <span class="badge warn">Fontes discordam</span>}
+      {d.reversal && <Badge tone="good">{d.reversal.side === 'charge' ? (d.reversal.partial ? 'Estorno parcial' : 'Estornada') : 'Estorno'}</Badge>}
+      {d.recurrence.label && d.recurrence.label !== 'none' && <Badge tone="info">{RECURRENCE_LABEL[d.recurrence.label]}</Badge>}
+      {manual && <Badge>Digitada por você</Badge>}
+      {t.state === 'ignored' && <Badge tone="bad">Ignorada</Badge>}
+      {t.excluded && t.state !== 'ignored' && <Badge tone="bad" tip="Pendente antiga que só uma fonte vê">Fora dos totais</Badge>}
+      {t.state === 'conflict' && <Badge tone="warn">Fontes discordam</Badge>}
     </div>
   );
 }
@@ -505,7 +527,7 @@ function SameDescription({ d, hidden }: { d: Detail; hidden: boolean }) {
   const r = found.data;
   return (
     <details>
-      <summary>Neste estabelecimento ({r ? `${r.total} · ${brl(r.sums.net, hidden)}` : '…'})</summary>
+      <summary>Neste estabelecimento ({r ? `${count(r.total)} · ${brl(r.sums.net, hidden)}` : '…'})</summary>
       <ul class="rows">
         {r?.items.map((t) => (
           <li key={t.id}>
@@ -541,28 +563,23 @@ function EstimatedDrawer({ id, hidden }: { id: string; hidden: boolean }) {
   const close = () => patchParams({ tx: null });
   const d = detail.data;
   return (
-    <div class="overlay" onClick={close}>
-      <div class="drawer" onClick={(e) => e.stopPropagation()} role="dialog" aria-label="Detalhes da parcela estimada">
-        <div class="sheet-handle" aria-hidden="true" />
-        <button class="x close" onClick={close} aria-label="Fechar">
-          ×
-        </button>
+    <Dialog kind="drawer" label="Detalhes da parcela estimada" closeButton onClose={close}>
         {!d ? (
           <Loading error={detail.error} />
         ) : (
           <>
             <div>
               <h2>{d.transaction.customName !== null ? d.transaction.title : d.transaction.description}</h2>
-              <div class="muted">Parcela estimada{d.transaction.customName !== null ? ` · Banco: ${d.transaction.description}` : ''}</div>
+              <div class="muted">
+                Parcela estimada <Info label="Sobre a parcela estimada" tip={'O banco cobra esta parcela na fatura, mas não a listou como transação. O app a calcula contando os meses a partir das parcelas desta compra que ele viu.\nA parcela já está no total da fatura; aqui ela aparece só para que as análises por transação não a deixem de fora. Se o banco passar a listá-la, esta linha deixa de existir.\nPor ser uma estimativa, não dá para mudar a categoria nem ignorar. O nome personalizado vale para a compra toda.'} />
+                {d.transaction.customName !== null ? ` · Banco: ${d.transaction.description}` : ''}
+              </div>
             </div>
             <div class="big">{brl(d.transaction.amount, hidden)}</div>
             <div class="chips">
-              <span class="badge info">estimada</span>
-              {d.transaction.status === 'pending' && <span class="badge">fatura que ainda não chegou</span>}
+              <Badge tone="info">estimada</Badge>
+              {d.transaction.status === 'pending' && <Badge>fatura que ainda não chegou</Badge>}
             </div>
-            <p>
-              O banco cobra esta parcela na fatura, mas não a listou como transação. O app a calcula contando os meses a partir das parcelas desta compra que ele viu. A parcela já está no total da fatura; aqui ela aparece só para que as análises por transação não a deixem de fora. Se o banco passar a listá-la, esta linha deixa de existir. Por ser uma estimativa, não dá para mudar a categoria nem ignorar. O nome personalizado vale para a compra toda.
-            </p>
             {act.error && <div class="error" role="alert">{act.error}</div>}
             <NameField key={id} id={id} current={d.purchase.customName} installment={d.transaction.installment} act={act} />
             <dl class="facts">
@@ -623,8 +640,7 @@ function EstimatedDrawer({ id, hidden }: { id: string; hidden: boolean }) {
             )}
           </>
         )}
-      </div>
-    </div>
+    </Dialog>
   );
 }
 
@@ -641,12 +657,7 @@ function RecordDrawer({ id, hidden }: { id: string; hidden: boolean }) {
   const manual = /^man_\d+$/.test(id);
 
   return (
-    <div class="overlay" onClick={close}>
-      <div class="drawer" onClick={(e) => e.stopPropagation()} role="dialog" aria-label="Detalhes da transação">
-        <div class="sheet-handle" aria-hidden="true" />
-        <button class="x close" onClick={close} aria-label="Fechar">
-          ×
-        </button>
+    <Dialog kind="drawer" label="Detalhes da transação" closeButton onClose={close}>
         {!d ? (
           <Loading error={detail.error} />
         ) : (
@@ -692,7 +703,7 @@ function RecordDrawer({ id, hidden }: { id: string; hidden: boolean }) {
                 <>
                   <dt>Valor original</dt>
                   <dd>
-                    {hidden ? '••••' : foreignMoney(d.transaction.foreign.amount, d.transaction.foreign.currency)}
+                    {hidden ? MASK : foreignMoney(d.transaction.foreign.amount, d.transaction.foreign.currency)}
                     <span class="hint"> {d.transaction.foreign.converted ? '· cobrado em reais pelo banco' : '· sem conversão'}</span>
                   </dd>
                 </>
@@ -701,7 +712,7 @@ function RecordDrawer({ id, hidden }: { id: string; hidden: boolean }) {
             {act.error && <div class="error" role="alert">{act.error}</div>}
 
             <CategorySection key={id} id={id} d={d} manual={manual} act={act} />
-            <Corrections id={id} d={d} manual={manual} act={act} />
+            <Corrections id={id} d={d} hidden={hidden} manual={manual} act={act} />
 
             {manual && (
               <div class="dsec">
@@ -714,13 +725,21 @@ function RecordDrawer({ id, hidden }: { id: string; hidden: boolean }) {
                     onCancel={() => setEditing(false)}
                   />
                 ) : (
-                  <div class="links">
-                    <button class="link" onClick={() => setEditing(true)}>
-                      Editar
-                    </button>
-                    <button class="link" onClick={() => window.confirm('Excluir esta transação?') && void act.run(() => api.deleteManual(id).then(() => patchParams({ tx: null })), 'Não foi possível excluir.')}>
-                      Excluir
-                    </button>
+                  <div class="icon-row">
+                    <IconButton label="Editar transação" onClick={() => setEditing(true)}>
+                      <PencilIcon />
+                    </IconButton>
+                    <IconButton
+                      label="Excluir transação"
+                      disabled={act.busy}
+                      onClick={() =>
+                        void askConfirm({ message: `Excluir a transação “${d.transaction.title}” de ${brl(d.transaction.amount, hidden)} e tirá-la dos totais?`, action: 'Excluir', danger: true }).then(
+                          (ok) => ok && act.run(() => api.deleteManual(id).then(() => patchParams({ tx: null })), 'Não foi possível excluir.'),
+                        )
+                      }
+                    >
+                      <TrashIcon />
+                    </IconButton>
                   </div>
                 )}
               </div>
@@ -735,9 +754,9 @@ function RecordDrawer({ id, hidden }: { id: string; hidden: boolean }) {
                       <span class="grow">
                         {i.number} de {i.total} · {dayMonth(i.day)}/{i.day.slice(0, 4)}
                       </span>
-                      <button class="link" onClick={() => patchParams({ tx: i.id })}>
+                      <Button variant="link" class="money" onClick={() => patchParams({ tx: i.id })}>
                         {brl(i.amount, hidden)}
-                      </button>
+                      </Button>
                     </li>
                   ))}
                 </ul>
@@ -778,7 +797,7 @@ function RecordDrawer({ id, hidden }: { id: string; hidden: boolean }) {
                         <dt>Valor</dt>
                         <dd>{brl(s.record.amount, hidden)}</dd>
                         <dt>Vista desde</dt>
-                        <dd>{s.record.firstSeenAt.slice(0, 10)}</dd>
+                        <dd>{dayMonth(localDay(s.record.firstSeenAt))}/{localDay(s.record.firstSeenAt).slice(0, 4)}</dd>
                       </dl>
                     ) : (
                       <div class="muted">Registro não está mais nos dados da fonte.</div>
@@ -813,7 +832,6 @@ function RecordDrawer({ id, hidden }: { id: string; hidden: boolean }) {
             )}
           </>
         )}
-      </div>
-    </div>
+    </Dialog>
   );
 }

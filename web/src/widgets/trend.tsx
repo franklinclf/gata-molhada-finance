@@ -11,9 +11,9 @@ const MIN_RISE = 2000;
 /** The categories that rose most against the same days of last month, with the merchants behind each rise. */
 export function TrendWidget({ now, hidden, size }: WidgetProps) {
   const { data, error, loading } = useLoad(() => api.spendingCompare(), [], 300_000);
-  // A small widget shows the biggest rise; a larger one lists every rise and fits as many as the height allows, the rest open in place.
-  const limit = size === 'sm' ? 1 : 40;
-  const rises = (data?.categories ?? []).filter((l) => l.delta >= MIN_RISE).slice(0, limit);
+  // A small widget shows the biggest rise; a larger one lists every rise and scrolls.
+  const all = (data?.categories ?? []).filter((l) => l.delta >= MIN_RISE);
+  const rises = size === 'sm' ? all.slice(0, 1) : all;
   const drivers = new Map((data?.drivers ?? []).map((d) => [d.category, d.merchants]));
   const prevName = data ? monthName(data.previous.from.slice(0, 7)) : '';
   const day = data ? Number(data.to.slice(8, 10)) : 0;

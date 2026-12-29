@@ -214,11 +214,8 @@ export function chartHeight(pixels: Pixels | undefined, reserved: number, min: n
   return Math.round(Math.min(max, Math.max(min, pixels.height - reserved)));
 }
 
-/** "<1%" for a positive share that rounds to nothing, so a real amount never sits beside "0%". */
-export function shareLabel(fraction: number): string {
-  if (fraction > 0 && fraction < 0.005) return '<1%';
-  return `${Math.round(fraction * 100)}%`;
-}
+/** The share of a total: `percent` under the name the widgets use. */
+export { percent as shareLabel } from './format.ts';
 
 /** Height, px, from which a small widget that is narrow but tall also lists its detail. */
 export const COLUMN_HEIGHT = 120;
