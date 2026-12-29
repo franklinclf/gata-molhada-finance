@@ -3,13 +3,16 @@ import type { InvestmentsView, PositionRow, ProceedKind } from '../api.ts';
 import { Bars, CompareChart, DivergingBars, HBars, LineChart, PALETTE, Ring } from '../charts.tsx';
 import type { CompareSeries, RankRow } from '../charts.tsx';
 import { api } from '../api.ts';
-import { brl, brlCompact, count, monthName, percent, plural } from '../format.ts';
+import { askConfirm } from '../confirm.ts';
+import { Badge, Chip, Tabs } from '../ds.tsx';
+import { brl, brlCompact, count, monthName, percent, plural, signedBrl, signedPercent } from '../format.ts';
 import { useLoad } from '../hooks.ts';
-import { chartHeight, CostForm, EyeIcon, EyeOffIcon, fullDay, Goal, IconButton, PencilIcon, resultPercent, signed, tone, useInvestmentActions, useInvestments } from '../invest-parts.tsx';
+import { chartHeight, CostForm, EyeIcon, EyeOffIcon, fullDay, Goal, IconButton, PencilIcon, resultPercent, tone, useInvestmentActions, useInvestments } from '../invest-parts.tsx';
 import { Info } from '../Info.tsx';
-import { PlusIcon, TrashIcon } from '../icons.tsx';
+import { PlusIcon, RankIcon, RingIcon, TrashIcon } from '../icons.tsx';
 import { invalidateData } from '../invalidate.ts';
 import { Select } from '../Select.tsx';
+import { Loading } from '../ui.tsx';
 import { Widget } from '../Widget.tsx';
 import { ManualProceedForm } from './manual-proceed.tsx';
 import type { WidgetProps } from './index.ts';
@@ -20,33 +23,12 @@ function useView() {
   return { data, error, loading };
 }
 
-const Seg = ({ value, options, onChange, label }: { value: string; options: Array<[string, string]>; onChange: (next: string) => void; label: string }) => (
-  <span class="seg" role="group" aria-label={label}>
-    {options.map(([key, text]) => (
-      <button key={key} class={key === value ? 'tab on' : 'tab'} aria-pressed={key === value} onClick={() => onChange(key)}>
-        {text}
-      </button>
-    ))}
-  </span>
-);
-
-const ringIcon = { width: 16, height: 16, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-width': 2, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'aria-hidden': true } as const;
-const RingIcon = () => (
-  <svg {...ringIcon}>
-    <circle cx="12" cy="12" r="8" />
-    <circle cx="12" cy="12" r="3" />
-  </svg>
-);
-const BarsIcon = () => (
-  <svg {...ringIcon}>
-    <path d="M4 6h12M4 12h16M4 18h8" />
-  </svg>
-);
+const Seg = ({ value, options, onChange, label }: { value: string; options: Array<[string, string]>; onChange: (next: string) => void; label: string }) => <Tabs kind="seg" label={label} value={value} onChange={onChange} items={options.map(([id, text]) => ({ id, label: text }))} />;
 
 /** Two icon buttons that pick how a split is drawn, with the name of each as its tip. */
 const DrawToggle = ({ value, onChange }: { value: 'ring' | 'bars'; onChange: (next: 'ring' | 'bars') => void }) => (
   <span class="icon-row" role="group" aria-label="Mostrar como">
-    {([['ring', 'Anel', <RingIcon />], ['bars', 'Barras', <BarsIcon />]] as const).map(([key, label, icon]) => (
+    {([['ring', 'Anel', <RingIcon />], ['bars', 'Barras', <RankIcon />]] as const).map(([key, label, icon]) => (
       <button key={key} type="button" class={key === value ? 'icon-btn sm on' : 'icon-btn sm'} aria-label={label} aria-pressed={key === value} data-tip={label} onClick={() => onChange(key)}>
         {icon}
       </button>
@@ -56,7 +38,8 @@ const DrawToggle = ({ value, onChange }: { value: 'ring' | 'bars'; onChange: (ne
 
 const share = (value: number, total: number): string => percent(total > 0 ? value / total : 0);
 
-const pct = (value: number): string => `${value >= 0 ? '+' : '−'}${Math.abs(value).toFixed(1).replace('.', ',')}%`;
+/** A return given in points. */
+const pct = (value: number): string => signedPercent(value / 100);
 
 /** Days of prices needed before the return is drawn from them (it needs a few changes to show a line). */
 const QUOTA_MIN_DAYS = 5;
@@ -114,7 +97,7 @@ export function InvTotalWidget({ now, hidden, config, setConfig, pixels }: Widge
     const mine = data.withCost.cost > 0 ? (data.withCost.result / data.withCost.cost) * 100 : null;
     if (byPrice) lines.push({ key: 'portfolio', label: 'Carteira (variação das cotas)', color: 'var(--accent)', points: data.quotaReturn.map((p) => ({ day: p.day, value: p.index - 100 })) });
     else if (mine !== null) lines.push({ key: 'portfolio', label: 'Carteira', color: 'var(--accent)', points: first && first < today ? [{ day: first, value: 0 }, { day: today, value: mine }] : [{ day: today, value: mine }] });
-    chart = lines.length > 0 ? <div class="carteira-chart"><CompareChart series={lines} sizeKey="inv-return" height={height} format={(v) => pct(v)} showRange /></div> : <div class="muted">{bench.loading ? 'Carregando índices…' : 'Os índices ainda não foram lidos. O app os busca ao iniciar e duas vezes por dia.'}</div>;
+    chart = lines.length > 0 ? <div class="carteira-chart"><CompareChart series={lines} sizeKey="inv-return" height={height} format={(v) => pct(v)} showRange /></div> : bench.loading ? <Loading /> : <div class="muted">Os índices ainda não foram lidos. <Info tip="O app os busca ao iniciar e duas vezes por dia." label="Sobre os índices" /></div>;
     if (!byPrice && data.withCost.cost > 0) note = `Carteira: ${pct((data.withCost.result / data.withCost.cost) * 100)} sobre o custo, nas posições com custo informado. Os índices contam desde ${first ? fullDay(first) : 'o início'}. Com ${QUOTA_MIN_DAYS} dias de preços lidos, a linha passa a mostrar a variação das cotas.`;
   }
   return (
@@ -153,7 +136,7 @@ export function InvTotalWidget({ now, hidden, config, setConfig, pixels }: Widge
                 </div>
                 <div>
                   <span class="muted">Resultado</span>
-                  <strong class={tone(data.withCost.result)}>{signed(data.withCost.result, hidden)}</strong>
+                  <strong class={tone(data.withCost.result)}>{signedBrl(data.withCost.result, hidden)}</strong>
                   {data.withCost.cost > 0 && <small class={tone(data.withCost.result)}>{resultPercent(data.withCost.result, data.withCost.cost)}</small>}
                 </div>
               </>
@@ -161,7 +144,7 @@ export function InvTotalWidget({ now, hidden, config, setConfig, pixels }: Widge
             {data.withCost.income > 0 && data.withCost.cost > 0 && (
               <div>
                 <span class="muted" data-tip="Resultado mais o que as posições pagaram em dividendos, JCP e rendimentos, desde que o app tem registros">Resultado com proventos</span>
-                <strong class={tone(data.withCost.result + data.withCost.income)}>{signed(data.withCost.result + data.withCost.income, hidden)}</strong>
+                <strong class={tone(data.withCost.result + data.withCost.income)}>{signedBrl(data.withCost.result + data.withCost.income, hidden)}</strong>
                 <small class={tone(data.withCost.result + data.withCost.income)}>{resultPercent(data.withCost.result + data.withCost.income, data.withCost.cost)}</small>
               </div>
             )}
@@ -282,7 +265,7 @@ export function InvAllocWidget({ now, hidden, config, setConfig }: WidgetProps) 
   const rows = data ? capped(groupRows(data, by)) : [];
   const current = rows.find((r) => r.key === picked) ?? null;
   const color = (i: number) => PALETTE[i % PALETTE.length]!;
-  const bars: RankRow[] = rows.map((g, i) => ({ key: g.key, label: g.label, value: g.value, color: color(i), display: `${share(g.value, data?.total ?? 0)} · ${brlCompact(g.value, hidden)}`, tip: `${g.label}\n${hidden ? '••••' : brl(g.value)}` }));
+  const bars: RankRow[] = rows.map((g, i) => ({ key: g.key, label: g.label, value: g.value, color: color(i), display: `${share(g.value, data?.total ?? 0)} · ${brlCompact(g.value, hidden)}`, tip: `${g.label}\n${brl(g.value, hidden)}` }));
   return (
     <Widget
       title="Alocação"
@@ -307,7 +290,7 @@ export function InvAllocWidget({ now, hidden, config, setConfig }: WidgetProps) 
                 size={120}
                 selected={picked}
                 onSelect={(key) => setPicked(picked === key ? null : key)}
-                segments={rows.map((r, i) => ({ key: r.key, value: r.value, color: color(i), tip: `${r.label}\n${hidden ? '••••' : brl(r.value)} · ${share(r.value, data.total)}` }))}
+                segments={rows.map((r, i) => ({ key: r.key, value: r.value, color: color(i), tip: `${r.label}\n${brl(r.value, hidden)} · ${share(r.value, data.total)}` }))}
               >
                 {current ? (
                   <>
@@ -360,7 +343,7 @@ export function InvMonthsWidget({ now, hidden, pixels }: WidgetProps) {
           <>
             <div class="big">{brl(current.applied, hidden)}</div>
             <div class="muted">aplicados em {monthName(current.month)}</div>
-            <div class="muted" data-tip="Aplicações menos resgates nos últimos 12 meses">líquido em 12 meses <strong class={tone(net12)}>{signed(net12, hidden)}</strong></div>
+            <div class="muted" data-tip="Aplicações menos resgates nos últimos 12 meses">líquido em 12 meses <strong class={tone(net12)}>{signedBrl(net12, hidden)}</strong></div>
           </>
         )
       }
@@ -376,7 +359,7 @@ export function InvMonthsWidget({ now, hidden, pixels }: WidgetProps) {
                 onSelect={(key) => { const m = key.split(':')[0]!; setPicked(picked === m ? null : m); }}
                 data={data.months.flatMap((m) => {
                   const label = monthName(m.month).slice(0, 3);
-                  const tip = `${monthName(m.month)}\naplicado ${hidden ? '••••' : brl(m.applied)}\nresgatado ${hidden ? '••••' : brl(m.redeemed)}\nrendimento ${hidden ? '••••' : brl(m.yield)}`;
+                  const tip = `${monthName(m.month)}\naplicado ${brl(m.applied, hidden)}\nresgatado ${brl(m.redeemed, hidden)}\nrendimento ${brl(m.yield, hidden)}`;
                   return [
                     { key: `${m.month}:a`, group: m.month, label, value: m.applied, color: 'var(--accent)', tip },
                     { key: `${m.month}:r`, group: m.month, label: '', value: m.redeemed, color: PALETTE[2], tip },
@@ -403,7 +386,7 @@ export function InvMonthsWidget({ now, hidden, pixels }: WidgetProps) {
                   </div>
                   <div>
                     <span class="muted">Líquido</span>
-                    <strong class={tone(month.applied - month.redeemed)}>{signed(month.applied - month.redeemed, hidden)}</strong>
+                    <strong class={tone(month.applied - month.redeemed)}>{signedBrl(month.applied - month.redeemed, hidden)}</strong>
                   </div>
                 </div>
               )}
@@ -439,7 +422,7 @@ export function InvResultWidget({ now, hidden }: WidgetProps) {
             <DivergingBars
               selected={picked}
               onSelect={setPicked}
-              rows={ranked.map((p) => ({ key: p.id, label: p.name, value: p.result! / p.cost!, display: resultPercent(p.result!, p.cost!), tip: `${p.name} · ${p.institution}\n${hidden ? '••••' : signed(p.result!, false)} sobre ${hidden ? '••••' : brl(p.cost!)}` }))}
+              rows={ranked.map((p) => ({ key: p.id, label: p.name, value: p.result! / p.cost!, display: resultPercent(p.result!, p.cost!), tip: `${p.name} · ${p.institution}\n${signedBrl(p.result!, hidden)} sobre ${brl(p.cost!, hidden)}` }))}
             />
           </div>
           {current && (
@@ -448,7 +431,7 @@ export function InvResultWidget({ now, hidden }: WidgetProps) {
               <ul>
                 <li><span>Valor bruto</span><span>{brl(current.value, hidden)}</span></li>
                 <li><span>Aplicado</span><span>{brl(current.cost!, hidden)}</span></li>
-                <li><span>Resultado</span><span class={tone(current.result!)}>{signed(current.result!, hidden)} ({resultPercent(current.result!, current.cost!)})</span></li>
+                <li><span>Resultado</span><span class={tone(current.result!)}>{signedBrl(current.result!, hidden)} ({resultPercent(current.result!, current.cost!)})</span></li>
               </ul>
             </div>
           )}
@@ -493,7 +476,7 @@ export function InvLadderWidget({ now, hidden, pixels }: WidgetProps) {
               height={chartHeight(pixels, 330, 70, 110, 80)}
               selected={picked}
               onSelect={(key) => setPicked(picked === key ? null : key)}
-              data={data.ladder.map((l) => ({ key: l.year, label: l.year, value: l.value, color: 'var(--chart-2)', tip: `${l.year}\n${hidden ? '••••' : brl(l.value)} em ${count(l.count)} ${plural(l.count, 'posição', 'posições')}` }))}
+              data={data.ladder.map((l) => ({ key: l.year, label: l.year, value: l.value, color: 'var(--chart-2)', tip: `${l.year}\n${brl(l.value, hidden)} em ${count(l.count)} ${plural(l.count, 'posição', 'posições')}` }))}
             />
             {picked && <div class="muted">Vencem em {picked}: {count(list.length)} {plural(list.length, 'posição', 'posições')}</div>}
           </div>
@@ -541,7 +524,7 @@ export function InvProceedsWidget({ now, hidden, pixels, config, setConfig }: Wi
       await api.removeManualProceed(id);
       invalidateData();
     } catch (e) {
-      setRemoveError(e instanceof Error ? e.message : 'Não foi possível apagar.');
+      setRemoveError(e instanceof Error ? e.message : 'Não foi possível excluir.');
     }
   };
   const hasForecast = (forecast?.assets.length ?? 0) > 0 || (data?.manual.length ?? 0) > 0;
@@ -553,7 +536,7 @@ export function InvProceedsWidget({ now, hidden, pixels, config, setConfig }: Wi
       error={error ?? removeError}
       actions={
         <span class="icon-row">
-          {when === 'future' && <button class={adding ? 'chip with-icon on' : 'chip with-icon'} aria-pressed={adding} onClick={() => setAdding(!adding)} data-tip="Lançar um provento que você sabe que vem"><PlusIcon />Provento</button>}
+          {when === 'future' && <Chip on={adding} icon={<PlusIcon />} onClick={() => setAdding(!adding)} data-tip="Lançar um provento que você sabe que vem">Provento</Chip>}
           <Info tip={'Os proventos recebidos vêm dos créditos nas contas que o app lê (dividendos, JCP, rendimentos de fundos e cupons).\nOs previstos juntam o que você lançou à mão com uma estimativa do histórico de cada ativo que você ainda tem: o ritmo entre os pagamentos e a média dos últimos três. Um provento lançado à mão vale no lugar da estimativa do mesmo ativo e mês, e sai sozinho quando o pagamento de verdade cai numa conta. O mês atual só conta o que ainda falta chegar. O Open Finance e o AUVP só informam o que já foi pago, não o calendário de proventos, então anúncios novos, mudança de valor e de quantidade só entram se você lançar.'} />
           <Seg value={when} onChange={(next) => { setPicked(null); setAdding(false); setConfig({ ...config, when: next }); }} label="Período" options={[['past', 'Recebidos'], ['future', 'Previstos']]} />
         </span>
@@ -568,7 +551,7 @@ export function InvProceedsWidget({ now, hidden, pixels, config, setConfig }: Wi
       }
     >
       {data && when === 'future' && adding && <ManualProceedForm held={data.held} today={today} onDone={() => setAdding(false)} />}
-      {data && when === 'future' && !hasForecast && !adding && <div class="muted">Sem histórico para estimar: é preciso ao menos dois meses com pagamento do mesmo ativo que você ainda tem. Você também pode lançar um provento à mão.</div>}
+      {data && when === 'future' && !hasForecast && !adding && <div class="muted">Sem histórico para estimar. <Info tip="É preciso ao menos dois meses com pagamento do mesmo ativo que você ainda tem. Você também pode lançar um provento à mão." label="Sobre a estimativa" /></div>}
       {data && when === 'future' && hasForecast && (
         <>
           <Bars sizeKey="inv-proceeds"
@@ -583,7 +566,7 @@ export function InvProceedsWidget({ now, hidden, pixels, config, setConfig }: Wi
               value: m.amount,
               // A month with something announced by hand is firmer than one that is only an estimate, so it is drawn solid.
               color: m.manual > 0 ? 'var(--good)' : FORECAST_COLOR,
-              tip: `${monthName(m.month)}\n${hidden ? '••••' : brl(m.amount)} previstos${m.manual > 0 && m.manual < m.amount ? `\n${hidden ? '••••' : brl(m.manual)} lançados por você` : ''}`,
+              tip: `${monthName(m.month)}\n${brl(m.amount, hidden)} previstos${m.manual > 0 && m.manual < m.amount ? `\n${brl(m.manual, hidden)} lançados por você` : ''}`,
             }))}
           />
           {data.manual.length > 0 && (
@@ -596,10 +579,10 @@ export function InvProceedsWidget({ now, hidden, pixels, config, setConfig }: Wi
                       <strong>{e.code}</strong>
                       <span class="muted fine proceeds-line" data-tip="Data estimada do pagamento">{fullDay(e.day)}</span>
                     </span>
-                    {e.late && <span class="badge warn" data-tip="A data passou e o provento ainda não apareceu numa conta que o app lê">atrasado</span>}
-                    <span class="badge">{PROCEED_KIND[e.kind]}</span>
+                    {e.late && <Badge tone="warn" tip="A data passou e o provento ainda não apareceu numa conta que o app lê">atrasado</Badge>}
+                    <Badge>{PROCEED_KIND[e.kind]}</Badge>
                     <strong>{brl(e.amount, hidden)}</strong>
-                    <IconButton label="Apagar este provento" onClick={() => window.confirm(`Apagar o provento de ${e.code}?`) && void remove(e.id)}><TrashIcon /></IconButton>
+                    <IconButton label="Excluir este provento" onClick={() => void askConfirm({ message: `Excluir o provento de ${e.code}, de ${brl(e.amount, hidden)}? Não dá para desfazer.`, action: 'Excluir', danger: true }).then((ok) => (ok ? remove(e.id) : undefined))}><TrashIcon /></IconButton>
                   </li>
                 ))}
               </ul>
@@ -617,7 +600,7 @@ export function InvProceedsWidget({ now, hidden, pixels, config, setConfig }: Wi
                         {everyLabel(a.every)} · próximo {fullDay(a.next)} · {brl(a.each, hidden)} cada
                       </span>
                     </span>
-                    {!a.steady && <span class="badge warn" data-tip="Os últimos pagamentos foram bem diferentes entre si: o valor é só uma média">varia</span>}
+                    {!a.steady && <Badge tone="warn" tip="Os últimos pagamentos foram bem diferentes entre si: o valor é só uma média">varia</Badge>}
                     <strong data-tip="Previsto em 12 meses">{brl(a.total, hidden)}</strong>
                   </li>
                 ))}
@@ -626,7 +609,7 @@ export function InvProceedsWidget({ now, hidden, pixels, config, setConfig }: Wi
           )}
         </>
       )}
-      {data && when === 'past' && !any && <div class="muted">Nenhum provento nos registros. Dividendos, JCP e rendimentos de fundos aparecem aqui quando entram numa conta que o app lê.</div>}
+      {data && when === 'past' && !any && <div class="muted">Nenhum provento nos registros. <Info tip="Dividendos, JCP e rendimentos de fundos aparecem aqui quando entram numa conta que o app lê." label="Sobre os proventos" /></div>}
       {data && when === 'past' && any && (
         <>
           <Bars sizeKey="inv-proceeds"
@@ -635,7 +618,7 @@ export function InvProceedsWidget({ now, hidden, pixels, config, setConfig }: Wi
             valueOnSelected
             selected={picked}
             onSelect={(key) => setPicked(picked === key ? null : key)}
-            data={data.months.map((m) => ({ key: m.month, label: monthName(m.month).slice(0, 3), value: m.amount, color: 'var(--good)', tip: `${monthName(m.month)}\n${hidden ? '••••' : brl(m.amount)}` }))}
+            data={data.months.map((m) => ({ key: m.month, label: monthName(m.month).slice(0, 3), value: m.amount, color: 'var(--good)', tip: `${monthName(m.month)}\n${brl(m.amount, hidden)}` }))}
           />
           <div class="stat-grid">
             <div>
@@ -659,8 +642,8 @@ export function InvProceedsWidget({ now, hidden, pixels, config, setConfig }: Wi
                   <span class="grow clip" data-tip={a.name ?? undefined}>
                     <strong>{a.code}</strong>{a.name && <span class="muted"> {a.name}</span>}
                   </span>
-                  {!a.held && <span class="badge muted" data-tip="Não está mais na carteira">vendido</span>}
-                  {a.yieldPct !== null && a.last12 > 0 && <span class="badge good" data-tip="O que pagou em 12 meses sobre o valor de hoje">{a.yieldPct.toFixed(1).replace('.', ',')}%</span>}
+                  {!a.held && <Badge tip="Não está mais na carteira">vendido</Badge>}
+                  {a.yieldPct !== null && a.last12 > 0 && <Badge tone="good" tip="O que pagou em 12 meses sobre o valor de hoje">{signedPercent(a.yieldPct / 100)}</Badge>}
                   <span class="muted" data-tip="Último pagamento">{fullDay(a.lastDay)}</span>
                   <strong>{brl(a.last12 > 0 ? a.last12 : a.total, hidden)}</strong>
                 </li>
@@ -674,7 +657,7 @@ export function InvProceedsWidget({ now, hidden, pixels, config, setConfig }: Wi
                   <span class="grow clip" data-tip={e.description}>
                     <strong>{e.code ?? '—'}</strong> <span class="muted">{e.institution}</span>
                   </span>
-                  <span class="badge">{PROCEED_KIND[e.kind]}</span>
+                  <Badge>{PROCEED_KIND[e.kind]}</Badge>
                   <strong>{brl(e.amount, hidden)}</strong>
                 </li>
               ))}

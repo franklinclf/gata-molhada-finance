@@ -1,22 +1,26 @@
 import { useEffect, useState } from 'preact/hooks';
 import { api } from '../api.ts';
 import type { CalendarDay } from '../api.ts';
+import { Badge, Button } from '../ds.tsx';
 import { brl, count, dayMonth, localDay, monthName, plural } from '../format.ts';
 import { useLoad } from '../hooks.ts';
 import { navigate, patchParams } from '../router.ts';
 import { Select } from '../Select.tsx';
-import { TxRow } from '../ui.tsx';
+import { Loading, TxRow } from '../ui.tsx';
 import { MAX_WINDOW, monthsCovering, parseWindow, upcomingItems, upcomingTotals, WINDOW_PRESETS, windowLabel } from '../upcoming.ts';
 import { Widget } from '../Widget.tsx';
 import type { WidgetProps } from './index.ts';
 
 const WEEKDAYS = ['D', 'S', 'T', 'Q', 'Q', 'S', 'S'];
 
+/** The most the API gives in one request; past it the rest is behind a link to Transações. */
+const MAX_ROWS = 500;
+
 type Picked = { from: string; to: string } | null;
 
 /** The transactions and what is expected in the chosen day or days, in a few lines. */
-function Selection({ picked, days, hidden, month, rows }: { picked: { from: string; to: string }; days: CalendarDay[]; hidden: boolean; month: string; rows: number }) {
-  const list = useLoad(() => api.explore(new URLSearchParams({ from: picked.from, to: picked.to, limit: String(rows), sort: 'date_desc', includeExcluded: 'false' })), [picked.from, picked.to, rows]);
+function Selection({ picked, days, hidden, month }: { picked: { from: string; to: string }; days: CalendarDay[]; hidden: boolean; month: string }) {
+  const list = useLoad(() => api.explore(new URLSearchParams({ from: picked.from, to: picked.to, limit: String(MAX_ROWS), sort: 'date_desc', includeExcluded: 'false' })), [picked.from, picked.to]);
   const expected = days.filter((d) => d.day >= picked.from && d.day <= picked.to).flatMap((d) => d.projected.map((p) => ({ ...p, day: d.day })));
   const title = picked.from === picked.to ? dayMonth(picked.from) : `${dayMonth(picked.from)} a ${dayMonth(picked.to)}`;
   return (
@@ -31,7 +35,7 @@ function Selection({ picked, days, hidden, month, rows }: { picked: { from: stri
         )}
       </div>
       {!list.data ? (
-        <div class="muted">Carregando...</div>
+        <Loading error={list.error} />
       ) : list.data.items.length === 0 && expected.length === 0 ? (
         <div class="muted">Nada neste {picked.from === picked.to ? 'dia' : 'período'}.</div>
       ) : (
@@ -53,13 +57,13 @@ function Selection({ picked, days, hidden, month, rows }: { picked: { from: stri
         </ul>
       )}
       {list.data && list.data.total > list.data.items.length && (
-        <button class="link" data-no-nav onClick={() => navigate('transactions', { from: picked.from, to: picked.to })}>
+        <Button variant="link" data-no-nav onClick={() => navigate('transactions', { from: picked.from, to: picked.to })}>
           Ver as {list.data.total} em Transações
-        </button>
+        </Button>
       )}
-      <button class="link" data-no-nav onClick={() => navigate('calendar', { month })}>
+      <Button variant="link" data-no-nav onClick={() => navigate('calendar', { month })}>
         Abrir o calendário
-      </button>
+      </Button>
     </div>
   );
 }
@@ -157,7 +161,7 @@ export function CalendarWidget({ now, size, hidden, pixels, config, setConfig }:
               </button>
             ))}
           </div>
-          {picked && <Selection picked={picked} days={data.days} hidden={hidden} month={month} rows={pixels ? Math.max(3, Math.min(20, Math.floor((pixels.height - 340) / 46))) : size === 'lg' ? 8 : 5} />}
+          {picked && <Selection picked={picked} days={data.days} hidden={hidden} month={month} />}
           {!picked && size !== 'sm' && (
             <div class="upcoming">
               <div class="upcoming-head">
@@ -184,7 +188,7 @@ export function CalendarWidget({ now, size, hidden, pixels, config, setConfig }:
                     <li key={`${p.day}${p.name}${i}`}>
                       <span class="muted">{dayMonth(p.day)}</span>
                       <span class="grow clip">
-                        {p.name} {p.late && <span class="badge bad">atrasado</span>}
+                        {p.name} {p.late && <Badge tone="bad">atrasado</Badge>}
                       </span>
                       <strong class={p.direction === 'in' ? 'good-text' : ''}>
                         {p.direction === 'in' ? '+' : '−'}

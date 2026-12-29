@@ -10,7 +10,9 @@ import { ChevronDownIcon, ChevronUpIcon, XIcon } from './icons.tsx';
 import { publishControls } from './layout-controls.ts';
 import { shiftReading, widgetRows } from './layout-rows.ts';
 import { useLoad, useStoredFlag } from './hooks.ts';
+import { Select } from './Select.tsx';
 import { Loading } from './ui.tsx';
+import { currentUndo, dismissUndo, offerUndo } from './undo.ts';
 import { FixedHeight, WidgetSize, WidgetTiny } from './Widget.tsx';
 import { WIDGETS } from './widgets/index.ts';
 
@@ -68,13 +70,18 @@ export function Dashboard({ hidden, now, editing, page = 'dashboard' }: { hidden
     }, 500);
   }
 
-  // A removed widget can be put back for a few seconds.
-  const [removed, setRemoved] = useState<{ title: string; items: LayoutItem[] } | null>(null);
-  useEffect(() => {
-    if (!removed) return;
-    const gone = setTimeout(() => setRemoved(null), 10_000);
-    return () => clearTimeout(gone);
-  }, [removed]);
+  // A change that can be put back offers "Desfazer". The offer ends with this page and environment, whose layout it would restore.
+  const offered = useRef<number | undefined>(undefined);
+  useEffect(
+    () => () => {
+      if (offered.current !== undefined) dismissUndo(offered.current);
+    },
+    [device, page],
+  );
+  function undoable(message: string, before: LayoutItem[]) {
+    offerUndo({ message, undo: () => update(before) });
+    offered.current = currentUndo()?.id;
+  }
 
   function add(widget: WidgetId) {
     const id = `${widget}-${Date.now().toString(36)}`;
@@ -115,7 +122,7 @@ export function Dashboard({ hidden, now, editing, page = 'dashboard' }: { hidden
   function remove(id: string) {
     const gone = items!.find((i) => i.id === id);
     if (!gone) return;
-    setRemoved({ title: WIDGETS[gone.widget].title, items: items! });
+    undoable(`${WIDGETS[gone.widget].title} saiu ${page === 'investments' ? 'da página' : 'do painel'}.`, items!);
     const rest = items!.filter((i) => i.id !== id);
     // The ones below move up into the hole.
     update(narrow ? packStack(rest) : compact(fitToColumns(items!, columns).filter((i) => i.id !== id)));
@@ -159,7 +166,10 @@ export function Dashboard({ hidden, now, editing, page = 'dashboard' }: { hidden
         if (row.id) update(narrow ? shiftInStack(items, row.id, delta) : shiftReading(fitToColumns(items, columns), row.id, delta, columns));
       },
       spread: !narrow && columns > 12 ? () => update(reflow(items, columns)) : null,
-      restore: () => update(defaultLayout(device, page).items),
+      restore: () => {
+        update(defaultLayout(device, page).items);
+        undoable(`Padrão do ${DEVICE_NAME[device]} restaurado.`, items);
+      },
     });
   }, [items, device, wide, columns, page]);
   useEffect(() => () => publishControls(null), []);
@@ -177,13 +187,7 @@ export function Dashboard({ hidden, now, editing, page = 'dashboard' }: { hidden
                 {editing && (
                   <div class="stack-bar">
                     <span class="grow clip">{WIDGETS[item.widget].title}</span>
-                    <select class="size-pick" aria-label={`Tamanho de ${WIDGETS[item.widget].title}`} value={mobileChoice(item)} onChange={(e) => chooseMobileSize(item, e.currentTarget.value)}>
-                      {MOBILE_CHOICES.map(([value, label]) => (
-                        <option key={value} value={value}>
-                          {label}
-                        </option>
-                      ))}
-                    </select>
+                    <Select class="size-pick" ariaLabel={`Tamanho de ${WIDGETS[item.widget].title}`} value={mobileChoice(item)} options={MOBILE_CHOICES.map(([value, label]) => ({ value, label }))} onChange={(value) => chooseMobileSize(item, value)} />
                     <button class="edit-btn" disabled={n === 0} onClick={() => update(shiftInStack(items, item.id, -1))} aria-label={`Subir ${WIDGETS[item.widget].title}`} data-tip="Subir">
                       <ChevronUpIcon />
                     </button>
@@ -203,21 +207,7 @@ export function Dashboard({ hidden, now, editing, page = 'dashboard' }: { hidden
       ) : (
         <Grid items={items} editing={editing} canDrag={!narrow} wide={wide} onColumns={setColumns} onChange={update} renderItem={render} onRemove={remove} titleOf={(i) => WIDGETS[i.widget].title} />
       )}
-      {removed && (
-        <div class="dash-undo" role="status">
-          {removed.title} saiu {page === 'investments' ? 'da página' : 'do painel'}.
-          <button
-            class="icon"
-            onClick={() => {
-              update(removed.items);
-              setRemoved(null);
-            }}
-          >
-            Desfazer
-          </button>
-        </div>
-      )}
-      {items.length === 0 && <div class="empty page">{page === 'investments' ? 'A página está vazia.' : 'O painel está vazio.'} Abra o menu (⋯ no alto ou Mais no celular) e use Personalizar painel para adicionar widgets.</div>}
+      {items.length === 0 && <div class="empty page">{page === 'investments' ? 'A página está vazia' : 'O painel está vazio'}: adicione widgets em Personalizar painel.</div>}
     </>
   );
 }

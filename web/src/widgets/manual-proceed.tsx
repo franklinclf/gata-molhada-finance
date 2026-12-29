@@ -1,4 +1,6 @@
 import { useState } from 'preact/hooks';
+import { DateField } from '../DateField.tsx';
+import { Button, Field } from '../ds.tsx';
 import { api } from '../api.ts';
 import type { ProceedKind } from '../api.ts';
 import { parseBrl } from '../format.ts';
@@ -41,32 +43,25 @@ export function ManualProceedForm({ held, today, onDone }: { held: Array<{ code:
   return (
     <div class="manual-form">
       <div class="manual-fields">
-        <label class="field">
-          <span class="muted fine">Tipo</span>
+        <Field label="Tipo" group>
           <Select ariaLabel="Tipo do provento" value={kind} onChange={(next) => setKind(next as ProceedKind)} options={KINDS.map(([value, label]) => ({ value, label }))} />
-        </label>
-        <label class="field">
-          <span class="muted fine">Ativo</span>
-          <input aria-label="Código do ativo" list="proceed-codes" placeholder="Ex.: XPTO11" value={code} onInput={(e) => setCode((e.currentTarget as HTMLInputElement).value.toUpperCase())} />
-          <datalist id="proceed-codes">
-            {held.map((h) => <option key={h.code} value={h.code}>{h.name}</option>)}
-          </datalist>
-        </label>
-        <label class="field">
-          <span class="muted fine">Valor (R$)</span>
+        </Field>
+        <Field label="Ativo" group>
+          <Select ariaLabel="Código do ativo" placeholder="Ex.: XPTO11" creatable createNoun="o ativo" value={code} onChange={(next) => setCode(next.toUpperCase())} options={held.map((h) => ({ value: h.code, label: h.code, hint: h.name }))} />
+        </Field>
+        <Field label="Valor (R$)">
           <input aria-label="Valor do provento" inputMode="decimal" placeholder="0,00" value={amount} onInput={(e) => setAmount((e.currentTarget as HTMLInputElement).value)} />
-        </label>
-        <label class="field">
-          <span class="muted fine">Data estimada</span>
-          <input aria-label="Data estimada do pagamento" type="date" min={shifted(today, -45)} value={day} onInput={(e) => setDay((e.currentTarget as HTMLInputElement).value)} />
-        </label>
+        </Field>
+        <Field label="Data estimada" group>
+          <DateField label="Data estimada do pagamento" min={shifted(today, -45)} max={shifted(today, 730)} value={day} onChange={setDay} />
+        </Field>
       </div>
       {error && <div class="error">{error}</div>}
       <div class="loan-actions">
         <Info tip="Conta nas previsões até o provento de verdade cair numa conta que o app lê (mesmo ativo e tipo, de 10 dias antes a 45 dias depois da data), e depois sai sozinho. O valor não precisa bater." />
         <span class="grow" />
-        <button class="link" onClick={onDone}>Cancelar</button>
-        <button class="primary" disabled={!ready || busy} onClick={() => void save()}>Lançar</button>
+        <Button variant="link" onClick={onDone}>Cancelar</Button>
+        <Button variant="primary" disabled={!ready || busy} onClick={() => void save()}>Lançar</Button>
       </div>
     </div>
   );

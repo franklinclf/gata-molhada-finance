@@ -1,5 +1,6 @@
 import { api } from '../api.ts';
 import { LineChart, PALETTE, Ring } from '../charts.tsx';
+import { Tabs } from '../ds.tsx';
 import { brl, cumulative, PERIODS, periodRange, type PeriodId } from '../format.ts';
 import { chartHeight, shareLabel } from '../grid.ts';
 import { useLoad } from '../hooks.ts';
@@ -18,8 +19,7 @@ export function SpendingWidget({ now, hidden, size, pixels, config, setConfig }:
   const by = config.by === 'merchant' ? 'merchant' : 'category';
   const range = periodRange(period, now);
   const { data, error, loading } = useLoad(() => api.spending(range.from, range.to, by), [range.from, range.to, by], 120_000);
-  const limit = 60;
-  const groups = data?.groups.slice(0, limit) ?? [];
+  const groups = data?.groups ?? [];
   const link = (name: string) => (by === 'category' ? { from: range.from, to: range.to, category: name, netSpending: 'true' } : { from: range.from, to: range.to, q: name, netSpending: 'true' });
   return (
     <Widget
@@ -37,10 +37,7 @@ export function SpendingWidget({ now, hidden, size, pixels, config, setConfig }:
             {size !== 'sm' && (
               <>
                 <LineChart sizeKey="w-spending" points={cumulative(data.daily, data.from, data.to)} hidden={hidden} days={daysIn(data.from, data.to)} height={chartHeight(pixels, 360, 90, 170)} />
-                <div class="tabs">
-                  <button class={by === 'category' ? 'tab on' : 'tab'} onClick={() => setConfig({ by: 'category' })}>Categorias</button>
-                  <button class={by === 'merchant' ? 'tab on' : 'tab'} onClick={() => setConfig({ by: 'merchant' })}>Estabelecimentos</button>
-                </div>
+                <Tabs value={by} onChange={(id) => setConfig({ by: id })} items={[{ id: 'category', label: 'Categorias' }, { id: 'merchant', label: 'Estabelecimentos' }]} />
               </>
             )}
           </>
@@ -49,7 +46,7 @@ export function SpendingWidget({ now, hidden, size, pixels, config, setConfig }:
     >
       {data && size !== 'sm' && (
         <div class="split top">
-          {size === 'lg' && <Ring size={120} segments={groups.slice(0, 8).map((g, i) => ({ value: g.amount, color: PALETTE[i % PALETTE.length]!, tip: `${g.name}\n${hidden ? '••••' : brl(g.amount)} · ${shareLabel(g.share)}` }))} />}
+          {size === 'lg' && <Ring size={120} segments={groups.slice(0, 8).map((g, i) => ({ value: g.amount, color: PALETTE[i % PALETTE.length]!, tip: `${g.name}\n${brl(g.amount, hidden)} · ${shareLabel(g.share)}` }))} />}
           <div class="grow">
             <FitList
               rows={groups.map((g, i) => (

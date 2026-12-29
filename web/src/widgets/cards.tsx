@@ -1,7 +1,7 @@
 import { useState } from 'preact/hooks';
 import { api } from '../api.ts';
 import { Bars, Meter, Ring, usageColor } from '../charts.tsx';
-import { brl, dayMonth, localDay, monthName } from '../format.ts';
+import { brl, dayMonth, localDay, monthName, percent } from '../format.ts';
 import { cardName } from '../names.ts';
 import { choiceOf, CURRENT_CYCLE, CURRENT_TIP, currentLabel, cycleOption, OPEN_TIP, otherCycles, resolveCycle } from '../pages/page-logic.ts';
 import { Select } from '../Select.tsx';
@@ -73,7 +73,7 @@ export function CardsWidget({ now, hidden, size, pixels }: WidgetProps) {
                     label: monthName(b.key).slice(0, 3),
                     value: b.total,
                     color: barColor(b.status),
-                    tip: `Venc. ${monthName(b.key)}${b.current ? ' · ciclo atual' : ''}\n${hidden ? '••••' : brl(b.total)}${b.open ? ` · ${b.openCards} em aberto${b.closedCards > 0 ? `, ${b.closedCards} já fechada${b.closedCards === 1 ? '' : 's'}` : ''}` : b.outstanding > 0 ? ` · falta ${hidden ? '••••' : brl(b.outstanding)}` : ' · paga'}`,
+                    tip: `Venc. ${monthName(b.key)}${b.current ? ' · ciclo atual' : ''}\n${brl(b.total, hidden)}${b.open ? ` · ${b.openCards} em aberto${b.closedCards > 0 ? `, ${b.closedCards} já fechada${b.closedCards === 1 ? '' : 's'}` : ''}` : b.outstanding > 0 ? ` · falta ${brl(b.outstanding, hidden)}` : ' · paga'}`,
                   }))}
                 />
                 <div class="legend">
@@ -94,9 +94,9 @@ export function CardsWidget({ now, hidden, size, pixels }: WidgetProps) {
         <>
           {size === 'lg' && cycle === 'open' && (
             <div class="split">
-              <Ring size={100} segments={[{ value: data.totals.used, color: 'var(--accent)', tip: `Usado ${hidden ? '••••' : brl(data.totals.used)}` }, { value: data.totals.available, color: 'transparent' }]}>
+              <Ring size={100} segments={[{ value: data.totals.used, color: 'var(--accent)', tip: `Usado ${brl(data.totals.used, hidden)}` }, { value: data.totals.available, color: 'transparent' }]}>
                 <span class="muted">limite usado</span>
-                <strong>{Math.round(used * 100)}%</strong>
+                <strong>{percent(used)}</strong>
               </Ring>
               <div class="muted">
                 Disponível {brl(data.totals.available, hidden)}

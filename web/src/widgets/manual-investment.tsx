@@ -1,4 +1,6 @@
 import { useState } from 'preact/hooks';
+import { DateField } from '../DateField.tsx';
+import { Button, Field } from '../ds.tsx';
 import { api, MANUAL_KINDS } from '../api.ts';
 import { parseBrl } from '../format.ts';
 import { Info } from '../Info.tsx';
@@ -43,50 +45,42 @@ export function ManualInvestmentForm({ institutions, today, onDone }: { institut
   return (
     <div class="manual-form">
       <div class="manual-fields">
-        <label class="field">
-          <span class="muted fine">Tipo</span>
+        <Field label="Tipo" group>
           <Select ariaLabel="Tipo do aporte" value={kind} onChange={setKind} options={Object.entries(MANUAL_KINDS).map(([value, k]) => ({ value, label: k.label }))} />
-        </label>
+        </Field>
         {coded ? (
-          <label class="field">
-            <span class="muted fine">Código</span>
+          <Field label="Código">
             <input aria-label="Código do ativo" placeholder="Ex.: ABCD3" value={code} onInput={(e) => setCode((e.currentTarget as HTMLInputElement).value.toUpperCase())} />
-          </label>
+          </Field>
         ) : (
-          <label class="field">
-            <span class="muted fine">Nome</span>
+          <Field label="Nome">
             <input aria-label="Nome do título" placeholder="Ex.: Tesouro IPCA+ 2035" value={name} onInput={(e) => setName((e.currentTarget as HTMLInputElement).value)} />
-          </label>
+          </Field>
         )}
-        <label class="field">
-          <span class="muted fine">{coded ? 'Quantidade' : 'Quantidade (opcional)'}</span>
+        <Field label={coded ? 'Quantidade' : 'Quantidade (opcional)'}>
           <input aria-label="Quantidade" inputMode="decimal" placeholder={coded ? 'Ex.: 10' : '—'} value={quantity} onInput={(e) => setQuantity((e.currentTarget as HTMLInputElement).value)} />
-        </label>
-        <label class="field">
-          <span class="muted fine">Valor total (R$)</span>
+        </Field>
+        <Field label="Valor total (R$)">
           <input aria-label="Valor total" inputMode="decimal" placeholder="0,00" value={amount} onInput={(e) => setAmount((e.currentTarget as HTMLInputElement).value)} />
-        </label>
-        <label class="field">
-          <span class="muted fine">Data da compra</span>
-          <input aria-label="Data da compra" type="date" max={today} value={day} onInput={(e) => setDay((e.currentTarget as HTMLInputElement).value)} />
-        </label>
-        <label class="field">
-          <span class="muted fine">Instituição</span>
+        </Field>
+        <Field label="Data da compra" group>
+          <DateField label="Data da compra" max={today} value={day} onChange={setDay} />
+        </Field>
+        <Field label="Instituição" group>
           <Select ariaLabel="Instituição" value={institution} onChange={setInstitution} options={[{ value: '', label: 'Qualquer uma' }, ...institutions.map((i) => ({ value: i, label: i }))]} />
-        </label>
+        </Field>
         {!coded && (
-          <label class="field">
-            <span class="muted fine">Indexador</span>
+          <Field label="Indexador" group>
             <Select ariaLabel="Indexador" value={rate} onChange={setRate} options={RATES.map(([value, label]) => ({ value, label: value === '' ? 'Não sei' : label }))} />
-          </label>
+          </Field>
         )}
       </div>
       {error && <div class="error">{error}</div>}
       <div class="loan-actions">
         <Info tip="Conta na carteira até a fonte mostrar a posição de verdade, depois sai sozinho." />
         <span class="grow" />
-        <button class="link" onClick={onDone}>Cancelar</button>
-        <button class="primary" disabled={!ready || busy} onClick={() => void save()}>Lançar</button>
+        <Button variant="link" onClick={onDone}>Cancelar</Button>
+        <Button variant="primary" disabled={!ready || busy} onClick={() => void save()}>Lançar</Button>
       </div>
     </div>
   );

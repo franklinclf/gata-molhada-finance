@@ -4,7 +4,7 @@ import { Bars } from './charts.tsx';
 import { brl, monthName } from './format.ts';
 import { Info } from './Info.tsx';
 import { IconButton, ListIcon } from './icons.tsx';
-import { Go } from './ui.tsx';
+import { Go, ScrollX } from './ui.tsx';
 
 export const SLOT_LABEL: Record<InstallmentSlot['status'], string> = {
   paid: 'paga',
@@ -39,7 +39,7 @@ export function SlotStrip({ p, hidden }: { p: InstallmentPurchase; hidden: boole
 /** Installment by installment: bill, status and date. */
 function SlotTable({ p }: { p: InstallmentPurchase }) {
   return (
-    <div class="scroll-x">
+    <ScrollX stickyFirst>
       <table class="table">
         <thead>
           <tr>
@@ -79,7 +79,7 @@ function SlotTable({ p }: { p: InstallmentPurchase }) {
           ))}
         </tbody>
       </table>
-    </div>
+    </ScrollX>
   );
 }
 
