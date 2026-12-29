@@ -268,9 +268,11 @@ export function StackedBars({ data, hidden, height: base = 150, selected, onSele
   const valueText = valueOnSelected && isPhone() ? brlCompact : barValueFormat(data.map((d) => d.parts.reduce((s, p) => s + p.value, 0)), data.length, width, isPhone() ? 4 : 6);
   const size = useChartHeight(sizeKey);
   const height = size.height ?? base;
+  // Many columns on a narrow chart: only the labels that fit are written, as in `Bars`.
+  const shownLabel = width > 0 ? labelPlan(data.length, width, Math.max(1, ...data.map((d) => d.label.length)) * 6.5 + 6, isPhone() ? 4 : 6) : data.map(() => true);
   const chart = (
     <div ref={box} class={`${valueOnSelected ? 'bars sel-values' : 'bars'}${compact ? ' compact' : ''}`} style={{ height: `${height}px` }} role="group">
-      {data.map((d) => {
+      {data.map((d, index) => {
         const total = d.parts.reduce((s, p) => s + p.value, 0);
         const on = selected === undefined || selected === null || selected === d.key;
         return (
@@ -281,7 +283,7 @@ export function StackedBars({ data, hidden, height: base = 150, selected, onSele
             onClick={() => onSelect?.(d.key)}
             aria-pressed={onSelect ? selected === d.key : undefined}
           >
-            <span class="bar-value">{valueText(total, hidden)}</span>
+            <span class="bar-value">{total > 0 ? valueText(total, hidden) : '\u00a0'}</span>
             <span class="bar-track">
               <span class="stacked" style={{ height: `${(total / max) * 100}%`, opacity: on ? 1 : 0.35 }}>
                 {d.parts.map((p, i) => (
@@ -289,7 +291,7 @@ export function StackedBars({ data, hidden, height: base = 150, selected, onSele
                 ))}
               </span>
             </span>
-            <span class="bar-label">{d.label}</span>
+            <span class="bar-label">{shownLabel[index] ? d.label : '\u00a0'}</span>
           </Tag>
         );
       })}
