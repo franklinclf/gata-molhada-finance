@@ -1,4 +1,5 @@
 import { refreshBenchmarks } from './api/benchmarks.ts';
+import { refreshQuotes } from './api/quotes.ts';
 import { randomBytes } from 'node:crypto';
 import { chmodSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
@@ -123,14 +124,19 @@ const deployNow = () => deployDebounce.allow() && (writeFileSync(deployFile, `${
 // Pluggy tells the app when an item changed. Its dashboard sends no headers, so the secret is the last part of the URL.
 const pluggySecret = process.env.PLUGGY_WEBHOOK_SECRET?.trim();
 pruneAlerts(store, new Set(pluggyLabelsOf(store).keys()), new Date());
-// The CDI, Ibovespa and S&P 500 the investments page compares the portfolio with: read at start and twice a day, never required.
-const readBenchmarks = () => void refreshBenchmarks(store, new Date(), async (url) => {
+// The CDI, Ibovespa and S&P 500 the investments page compares the portfolio with, and the last price of each ticker: never required.
+const readPublic = async (url: string): Promise<string> => {
   const response = await fetch(url, { headers: { 'User-Agent': 'Mozilla/5.0' }, signal: AbortSignal.timeout(15_000) });
   if (!response.ok) throw new Error(`HTTP ${response.status}`);
   return response.text();
-}).catch(() => false);
+};
+const readBenchmarks = () => void refreshBenchmarks(store, new Date(), readPublic).catch(() => false);
 readBenchmarks();
 setInterval(readBenchmarks, 12 * 3_600_000).unref();
+// Each ticker is asked at most once an hour; the shorter timer picks up one that was just added.
+const readPrices = () => void refreshQuotes(store, new Date(), readPublic).catch(() => 0);
+readPrices();
+setInterval(readPrices, 10 * 60_000).unref();
 let observer: Observer | undefined;
 let wakeTimer: NodeJS.Timeout | undefined;
 /** What the events of one burst asked for, merged: a forced read wins over a check, and the oldest start wins. */
