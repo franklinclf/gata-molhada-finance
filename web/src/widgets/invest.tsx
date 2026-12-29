@@ -191,34 +191,6 @@ export function InvTotalWidget({ now, hidden, config, setConfig, pixels }: Widge
   );
 }
 
-/** What went in minus what came out, month by month, over the last year. */
-export function InvNetWidget({ now, hidden, pixels }: WidgetProps) {
-  const { data, error, loading } = useView();
-  const net = (data?.months ?? []).reduce<number[]>((acc, m) => [...acc, (acc.at(-1) ?? 0) + m.applied - m.redeemed], []);
-  const any = net.some((n) => n !== 0);
-  return (
-    <Widget
-      title="Aporte líquido"
-      now={now}
-      loading={loading && !data}
-      error={error}
-      actions={<Info tip="Aplicações menos resgates, somados mês a mês nos últimos 12 meses." />}
-      empty={data && !any ? 'Sem aplicações nem resgates em 12 meses' : undefined}
-      head={data && <div class="big">{brl(net.at(-1) ?? 0, hidden)}</div>}
-    >
-      {data && any && (
-        <>
-          <LineChart points={net} days={data.months.map((m) => `${m.month}-01`)} hidden={hidden} label="Aporte líquido" axis scale="fit" height={chartHeight(pixels, 155, 70, 200, 110)} />
-          <div class="chart-range with-axis muted">
-            <span>{monthName(data.months[0]!.month).slice(0, 3)}</span>
-            <span>{monthName(data.months.at(-1)!.month).slice(0, 3)}</span>
-          </div>
-        </>
-      )}
-    </Widget>
-  );
-}
-
 /** Stocks and funds come without cost from the broker: the owner types the average price, and the result of the position appears. */
 export function InvCostsWidget({ now }: WidgetProps) {
   const { data, error, loading } = useView();
@@ -379,6 +351,7 @@ export function InvMonthsWidget({ now, hidden, pixels }: WidgetProps) {
   const current = data?.months.at(-1);
   const month = data?.months.find((m) => m.month === picked) ?? current;
   const any = (data?.months ?? []).some((m) => m.applied > 0 || m.redeemed > 0 || m.yield > 0);
+  const net12 = (data?.months ?? []).reduce((sum, m) => sum + m.applied - m.redeemed, 0);
   return (
     <Widget
       title="Aplicações por mês"
@@ -390,6 +363,7 @@ export function InvMonthsWidget({ now, hidden, pixels }: WidgetProps) {
           <>
             <div class="big">{brl(current.applied, hidden)}</div>
             <div class="muted">aplicados em {monthName(current.month)}</div>
+            <div class="muted" data-tip="Aplicações menos resgates nos últimos 12 meses">líquido em 12 meses <strong class={tone(net12)}>{signed(net12, hidden)}</strong></div>
           </>
         )
       }
@@ -549,28 +523,68 @@ export function InvLadderWidget({ now, hidden, pixels }: WidgetProps) {
 const PROCEED_KIND: Record<ProceedKind, string> = { dividend: 'Dividendo', jcp: 'JCP', fund: 'Rendimento', coupon: 'Cupom', other: 'Provento' };
 
 /** What the assets paid: the total of the last twelve months, the amount by month, and a list by asset or payment by payment. */
+const EVERY: Record<number, string> = { 1: 'mensal', 3: 'trimestral', 6: 'semestral', 12: 'anual' };
+const everyLabel = (months: number): string => EVERY[months] ?? `a cada ${months} meses`;
+/** The estimated bars: the color of the received ones, lighter, so a forecast is never taken for money that came in. */
+const FORECAST_COLOR = 'color-mix(in srgb, var(--good) 45%, transparent)';
+
 export function InvProceedsWidget({ now, hidden, pixels, config, setConfig }: WidgetProps) {
   const { data, error, loading } = useLoad(() => api.proceeds(), []);
   const [picked, setPicked] = useState<string | null>(null);
   const mode = config.view === 'payments' ? 'payments' : 'assets';
+  const when = config.when === 'future' ? 'future' : 'past';
   const any = (data?.entryCount ?? 0) > 0;
+  const forecast = data?.forecast;
   return (
     <Widget
       title="Proventos"
       now={now}
       loading={loading && !data}
       error={error}
+      actions={
+        <span class="icon-row">
+          <Info tip={'Os proventos recebidos vêm dos créditos nas contas que o app lê (dividendos, JCP, rendimentos de fundos e cupons).\nOs previstos são uma estimativa com o histórico de cada ativo que você ainda tem: o ritmo entre os pagamentos e a média dos últimos três. O mês atual só conta o que ainda falta chegar. O Open Finance e o AUVP só informam o que já foi pago, não o calendário de proventos, então anúncios novos, mudança de valor e de quantidade não entram.'} />
+          <Seg value={when} onChange={(next) => { setPicked(null); setConfig({ ...config, when: next }); }} label="Período" options={[['past', 'Recebidos'], ['future', 'Previstos']]} />
+        </span>
+      }
       head={
         data && (
           <>
-            <div class="big">{brl(data.totals.last12, hidden)}</div>
-            <div class="muted">recebidos em 12 meses</div>
+            <div class="big">{brl(when === 'future' ? forecast!.total : data.totals.last12, hidden)}</div>
+            <div class="muted">{when === 'future' ? 'previstos em 12 meses (estimativa)' : 'recebidos em 12 meses'}</div>
           </>
         )
       }
     >
-      {data && !any && <div class="muted">Nenhum provento nos registros. Dividendos, JCP e rendimentos de fundos aparecem aqui quando entram numa conta que o app lê.</div>}
-      {data && any && (
+      {data && when === 'future' && forecast!.assets.length === 0 && <div class="muted">Sem histórico para estimar: é preciso ao menos dois meses com pagamento do mesmo ativo que você ainda tem.</div>}
+      {data && when === 'future' && forecast!.assets.length > 0 && (
+        <>
+          <Bars
+            hidden={hidden}
+            height={chartHeight(pixels, 330, 70, 150, 90)}
+            valueOnSelected
+            selected={picked}
+            onSelect={(key) => setPicked(picked === key ? null : key)}
+            data={forecast!.months.map((m) => ({ key: m.month, label: monthName(m.month).slice(0, 3), value: m.amount, color: FORECAST_COLOR, tip: `${monthName(m.month)}\n${hidden ? '••••' : brl(m.amount)} previstos` }))}
+          />
+          <ul class="rows">
+            {forecast!.assets.map((a) => (
+              <li key={a.code}>
+                <span class="grow clip" data-tip={a.name ?? undefined}>
+                  <strong>{a.code}</strong>{a.name && <span class="muted"> {a.name}</span>}
+                </span>
+                <span class="badge muted">{everyLabel(a.every)}</span>
+                {!a.steady && <span class="badge warn" data-tip="Os últimos pagamentos foram bem diferentes entre si: o valor é só uma média">varia</span>}
+                <span class="muted" data-tip="Próximo pagamento esperado">{fullDay(a.next)}</span>
+                <span class="muted" data-tip="Valor de cada pagamento">{brl(a.each, hidden)}</span>
+                <strong data-tip="Previsto em 12 meses">{brl(a.total, hidden)}</strong>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+      {data && when === 'past' && !any && <div class="muted">Nenhum provento nos registros. Dividendos, JCP e rendimentos de fundos aparecem aqui quando entram numa conta que o app lê.</div>}
+      {data && when === 'past' && any && (
         <>
           <Bars
             hidden={hidden}

@@ -217,3 +217,17 @@ test('a saved Concentração becomes Alocação shown as bars, unless the page a
   assert.deepEqual(both.items.map((i) => i.widget), ['inv-alloc']);
   assert.equal(INVESTMENT_WIDGET_IDS.includes('inv-concentration' as never), false);
 });
+
+test('a saved Aporte líquido is left out, the widgets below it move up, and the default layout has none', () => {
+  assert.equal(INVESTMENT_WIDGET_IDS.includes('inv-net' as never), false);
+  const saved = parseLayout({ version: 2, items: [
+    { id: 't1', widget: 'inv-total', x: 0, y: 0, w: 8, h: 5 },
+    { id: 'n1', widget: 'inv-net', x: 8, y: 0, w: 5, h: 5 },
+    { id: 'c1', widget: 'inv-costs', x: 0, y: 5, w: 13, h: 4 },
+  ] }, 'desktop', 'investments')!;
+  assert.deepEqual(saved.items.map((i) => i.widget), ['inv-total', 'inv-costs']);
+  assert.equal(saved.items.find((i) => i.widget === 'inv-costs')!.y, 5, 'the row of the left widget still holds it');
+  for (const device of ['desktop', 'mobile'] as const) {
+    assert.equal(defaultLayout(device, 'investments').items.some((i) => (i.widget as string) === 'inv-net'), false, device);
+  }
+});

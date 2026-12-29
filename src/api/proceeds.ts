@@ -82,6 +82,97 @@ export function totalsOf(proceeds: readonly Proceed[], today: string): { totals:
   return { totals, byCode };
 }
 
+/** One asset that is expected to pay again, from its own history. */
+export interface ForecastAsset {
+  code: string;
+  name: string | null;
+  /** The next expected payment day. */
+  next: string;
+  /** Months between payments (1 monthly, 3 quarterly, 6 half-yearly, 12 yearly). */
+  every: number;
+  /** One payment, in cents: the mean of the last three. */
+  each: number;
+  /** What it adds up to in the twelve months ahead. */
+  total: number;
+  /** The last payments were within a quarter of each other (a fund's monthly income), so the figure is firmer. */
+  steady: boolean;
+}
+
+export interface ProceedsForecast {
+  /** The current month and the eleven after it. The current month counts only what is still to come. */
+  months: Array<{ month: string; amount: number }>;
+  total: number;
+  assets: ForecastAsset[];
+}
+
+const FORECAST_LOOKBACK_MONTHS = 24;
+const STEADY_SPREAD = 0.25;
+
+const monthIndex = (month: string): number => {
+  const [y, m] = month.split('-').map(Number) as [number, number];
+  return y * 12 + (m - 1);
+};
+
+/**
+ * What the assets still held are expected to pay in the next twelve months, from what each paid before. There is no payout calendar
+ * in the data the app reads (Open Finance and AUVP report only what was paid), so this is an estimate and says so:
+ * an asset needs at least two paying months in the last 24; the gap between them (the middle one) is its rhythm; the amount is the mean of its last
+ * three payments; and one that missed more than two rhythms has stopped and is left out. Quantities are not tracked per payment,
+ * so buying or selling units since then is not reflected.
+ */
+export function forecastProceeds(proceeds: readonly Proceed[], held: ReadonlyMap<string, { name: string }>, today: string): ProceedsForecast {
+  const currentMonth = today.slice(0, 7);
+  const todayDay = Number(today.slice(8, 10));
+  const since = addMonths(currentMonth, -(FORECAST_LOOKBACK_MONTHS - 1));
+  const last = addMonths(currentMonth, 11);
+  const months = new Map<string, number>();
+  for (let m = currentMonth; m <= last; m = addMonths(m, 1)) months.set(m, 0);
+
+  const byCode = new Map<string, Map<string, { amount: number; day: number }>>();
+  for (const p of proceeds) {
+    if (p.code === null || !held.has(p.code) || p.day.slice(0, 7) < since) continue;
+    const perMonth = byCode.get(p.code) ?? new Map<string, { amount: number; day: number }>();
+    const key = p.day.slice(0, 7);
+    const row = perMonth.get(key) ?? { amount: 0, day: 0 };
+    row.amount += p.amount;
+    row.day = Math.max(row.day, Number(p.day.slice(8, 10)));
+    perMonth.set(key, row);
+    byCode.set(p.code, perMonth);
+  }
+
+  const assets: ForecastAsset[] = [];
+  for (const [code, perMonth] of byCode) {
+    const paid = [...perMonth.keys()].sort();
+    if (paid.length < 2) continue;
+    const gaps = paid.slice(1).map((m, i) => monthIndex(m) - monthIndex(paid[i]!)).sort((a, b) => a - b);
+    const every = Math.min(12, Math.max(1, gaps[Math.floor((gaps.length - 1) / 2)]!));
+    const lastMonth = paid.at(-1)!;
+    if (monthIndex(currentMonth) - monthIndex(lastMonth) > every * 2) continue;
+    const recent = paid.slice(-3).map((m) => perMonth.get(m)!.amount);
+    const mean = recent.reduce((s, v) => s + v, 0) / recent.length;
+    const each = Math.round(mean);
+    if (each <= 0) continue;
+    const steady = recent.every((v) => Math.abs(v - mean) <= mean * STEADY_SPREAD);
+    const payDay = perMonth.get(lastMonth)!.day;
+
+    let month = addMonths(lastMonth, every);
+    // Due before today and not seen: it is late, not still to come, so the next one is the estimate.
+    while (month < currentMonth || (month === currentMonth && payDay < todayDay)) month = addMonths(month, every);
+    let next: string | null = null;
+    let total = 0;
+    for (; month <= last; month = addMonths(month, every)) {
+      const [y, m] = month.split('-').map(Number) as [number, number];
+      const day = `${month}-${String(Math.min(payDay, new Date(Date.UTC(y, m, 0)).getUTCDate())).padStart(2, '0')}`;
+      next ??= day;
+      total += each;
+      months.set(month, (months.get(month) ?? 0) + each);
+    }
+    if (next !== null) assets.push({ code, name: held.get(code)?.name ?? null, next, every, each, total, steady });
+  }
+  assets.sort((a, b) => a.next.localeCompare(b.next) || b.total - a.total || a.code.localeCompare(b.code));
+  return { months: [...months].map(([month, amount]) => ({ month, amount })), total: assets.reduce((s, a) => s + a.total, 0), assets };
+}
+
 export interface ProceedsView {
   generatedAt: string;
   totals: ProceedsTotals;
@@ -93,6 +184,8 @@ export interface ProceedsView {
   entries: Proceed[];
   /** How many payouts there are in all (`entries` is cut). */
   entryCount: number;
+  /** An estimate of the next twelve months from each asset's own history; the app has no payout calendar. */
+  forecast: ProceedsForecast;
 }
 
 const ENTRIES_SHOWN = 100;
@@ -125,5 +218,5 @@ export function proceedsView(store: Store, now: Date, options: ViewOptions = {})
     return { code, name: own?.name ?? null, total: row.total, last12: row.last12, count: row.count, lastDay: row.lastDay, kinds: [...row.kinds], held: own !== undefined, yieldPct: own && own.value > 0 ? (row.last12 / own.value) * 100 : null };
   }).sort((a, b) => b.last12 - a.last12 || b.total - a.total || (a.code ?? '').localeCompare(b.code ?? ''));
 
-  return { generatedAt: now.toISOString(), totals, months: [...months].map(([month, amount]) => ({ month, amount })), assets, entries: proceeds.slice(0, ENTRIES_SHOWN), entryCount: proceeds.length };
+  return { generatedAt: now.toISOString(), totals, months: [...months].map(([month, amount]) => ({ month, amount })), assets, entries: proceeds.slice(0, ENTRIES_SHOWN), entryCount: proceeds.length, forecast: forecastProceeds(proceeds, held, today) };
 }

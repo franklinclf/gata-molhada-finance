@@ -18,7 +18,7 @@ import { ReviewWidget } from './review.tsx';
 import { SummaryWidget } from './summary.tsx';
 import { TrendWidget } from './trend.tsx';
 import { SpendingWidget } from './spending.tsx';
-import { InvAllocWidget, InvCostsWidget, InvLadderWidget, InvMonthsWidget, InvNetWidget, InvProceedsWidget, InvResultWidget, InvTotalWidget } from './invest.tsx';
+import { InvAllocWidget, InvCostsWidget, InvLadderWidget, InvMonthsWidget, InvProceedsWidget, InvResultWidget, InvTotalWidget } from './invest.tsx';
 import { InvPositionsWidget } from './positions-table.tsx';
 
 export interface WidgetProps {
@@ -52,7 +52,6 @@ export const WIDGETS: Record<WidgetId, { title: string; component: FunctionCompo
   freshness: { title: 'Atualização das fontes', component: FreshnessWidget },
   findings: { title: 'Para conferir', component: FindingsWidget },
   'inv-total': { title: 'Carteira', component: InvTotalWidget },
-  'inv-net': { title: 'Aporte líquido', component: InvNetWidget },
   'inv-costs': { title: 'Custos para informar', component: InvCostsWidget },
   'inv-alloc': { title: 'Alocação', component: InvAllocWidget },
   'inv-months': { title: 'Aplicações por mês', component: InvMonthsWidget },

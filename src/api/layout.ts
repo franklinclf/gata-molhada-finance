@@ -3,7 +3,7 @@ import type { Store } from '../store/store.ts';
 /** The widgets of the main dashboard. */
 export const WIDGET_IDS = ['outlook', 'balances', 'cards', 'cashflow', 'spending', 'installments', 'budget', 'networth', 'investments', 'goals', 'summary', 'calendar', 'trend', 'review', 'recent', 'freshness', 'findings'] as const;
 /** The widgets of the investments dashboard. */
-export const INVESTMENT_WIDGET_IDS = ['inv-total', 'inv-net', 'inv-costs', 'inv-alloc', 'inv-months', 'inv-positions', 'inv-result', 'inv-ladder', 'inv-proceeds'] as const;
+export const INVESTMENT_WIDGET_IDS = ['inv-total', 'inv-costs', 'inv-alloc', 'inv-months', 'inv-positions', 'inv-result', 'inv-ladder', 'inv-proceeds'] as const;
 const ALL_WIDGET_IDS = [...WIDGET_IDS, ...INVESTMENT_WIDGET_IDS] as const;
 export type WidgetId = (typeof ALL_WIDGET_IDS)[number];
 
@@ -70,7 +70,6 @@ export const DEFAULT_SIZES: Record<WidgetId, Size> = {
   calendar: { w: 5, h: 7 },
   trend: { w: 4, h: 5 },
   'inv-total': { w: 8, h: 5 },
-  'inv-net': { w: 5, h: 5 },
   'inv-costs': { w: 13, h: 4 },
   'inv-alloc': { w: 4, h: 6 },
   'inv-months': { w: 5, h: 6 },
@@ -107,7 +106,6 @@ export const MIN_SIZES: Record<WidgetId, Size> = {
   freshness: { w: 1, h: 1 },
   findings: { w: 1, h: 1 },
   'inv-total': { w: 2, h: 2 },
-  'inv-net': { w: 2, h: 2 },
   'inv-costs': { w: 3, h: 2 },
   'inv-alloc': { w: 2, h: 3 },
   'inv-months': { w: 2, h: 3 },
@@ -145,7 +143,6 @@ const MOBILE_INVESTMENTS: Array<[WidgetId, number, number]> = [
   ['inv-positions', 2, 9],
   ['inv-alloc', 2, 6],
   ['inv-months', 2, 6],
-  ['inv-net', 2, 5],
   ['inv-result', 2, 6],
   ['inv-ladder', 2, 5],
   ['inv-proceeds', 2, 8],
@@ -228,17 +225,16 @@ const DESKTOP_DEFAULT: Array<[WidgetId, number, number, number, number]> = [
   ['recent', 8, 15, 5, 6],
 ];
 
-/** Desktop default of the investments page: the figures, what needs the owner (costs), the shares, the positions as cards, then the results and the dates. */
+/** Desktop default of the investments page: the figures and the monthly applications, what needs the owner (costs), the shares and the results, the positions, then the dates and the proventos. */
 const INVESTMENTS_DEFAULT: Array<[WidgetId, number, number, number, number]> = [
-  ['inv-total', 0, 0, 8, 5],
-  ['inv-net', 8, 0, 5, 5],
-  ['inv-costs', 0, 5, 13, 4],
-  ['inv-alloc', 0, 9, 8, 6],
-  ['inv-months', 8, 9, 5, 6],
-  ['inv-positions', 0, 15, 13, 10],
-  ['inv-result', 0, 25, 4, 6],
-  ['inv-ladder', 4, 25, 9, 6],
-  ['inv-proceeds', 0, 31, 13, 8],
+  ['inv-total', 0, 0, 8, 6],
+  ['inv-months', 8, 0, 5, 6],
+  ['inv-costs', 0, 6, 13, 4],
+  ['inv-alloc', 0, 10, 8, 6],
+  ['inv-result', 8, 10, 5, 6],
+  ['inv-positions', 0, 16, 13, 10],
+  ['inv-ladder', 0, 26, 13, 6],
+  ['inv-proceeds', 0, 32, 13, 8],
 ];
 
 export function defaultLayout(device: Device = 'desktop', page: Page = 'dashboard'): Layout {
