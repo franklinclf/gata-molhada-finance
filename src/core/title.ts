@@ -44,6 +44,20 @@ function operationOf(text: string): string | null {
   return null;
 }
 
+/** A broker writes what happened and to which title: "VENDA - CDB BANCO X S.A. - Venc: 01/01/2030 CODE". */
+const ASSET_LINE = /^\s*(emiss[aã]o|venda|compra|resgate|vencimento|aplica[cç][aã]o|irrf|iof)\s+-\s+((?:cdb|rdb|lci|lca|lc|lf|cri|cra|deb[eê]nture)\b.*?)(?:\s+-\s+venc\b.*)?$/i;
+const ASSET_VERB: Record<string, string> = { emissao: 'Aplicação', compra: 'Aplicação', aplicacao: 'Aplicação', venda: 'Resgate', resgate: 'Resgate', vencimento: 'Resgate', irrf: 'IR', iof: 'IOF' };
+
+/** The title of a line about one asset ("Resgate · CDB Banco X"), so its taxes read beside it. Null for any other text. */
+export function assetTitle(description: string): string | null {
+  const found = ASSET_LINE.exec(description);
+  if (!found) return null;
+  const asset = found[2]!.replace(/\s+s[./]?a\.?(?=\s|$)/i, '').trim().split(/\s+/);
+  // Short words are the acronyms of the paper and the bank (CDB, LCA, BTG); the others are written as names.
+  const name = asset.map((w) => (w.length <= 3 ? w.toUpperCase() : w[0]!.toUpperCase() + w.slice(1).toLowerCase())).join(' ');
+  return `${ASSET_VERB[normalizeName(found[1]!)]} · ${name}`;
+}
+
 /**
  * One name for each kind of transaction, so a Pix, a card bill payment or an investment reads the same whatever the bank
  * wrote ("PAGTO. POR DEB EM C/C", "Pagamento recebido", "GASTOS CARTAO DE CREDITO - DOCTO: 3990288" are all "Pagamento
@@ -54,6 +68,9 @@ export function titleOf(t: TitleInput): string {
   const out = t.amount < 0;
   // What a piggy bank pays on its balance is a yield, not money put in.
   if (t.role === null && !out && /^rendimento_aplic_financeira$/.test((t.operation ?? '').toLowerCase()) && /piggybank|cofrinho/.test(normalizeName(t.description))) return 'Rendimento do cofrinho';
+  // A yield, a tax or a move of one asset says which asset; a role the owner or the app gave (own transfer, loan) comes first.
+  const asset = t.role === null || t.role === 'investment' ? assetTitle(t.description) : null;
+  if (asset) return asset;
   if (t.role === 'card_payment') return 'Pagamento de fatura';
   if (t.role === 'loan_payment') return t.amount > 0 ? 'Empréstimo recebido' : 'Pagamento de empréstimo';
   if (t.role === 'own_transfer') return out ? 'Transferência para suas contas' : 'Transferência de suas contas';

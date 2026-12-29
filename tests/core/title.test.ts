@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { titleOf, type TitleInput } from '../../src/core/title.ts';
+import { evidenceRole } from '../../src/api/roles.ts';
+import { assetTitle, titleOf, type TitleInput } from '../../src/core/title.ts';
 
 const t = (over: Partial<TitleInput>): TitleInput => ({ description: 'X', amount: -1000, role: null, operation: null, counterparty: null, ...over });
 
@@ -63,4 +64,19 @@ test('what a piggy bank pays is named a yield, not an aporte', () => {
   const credit = { description: 'Fintech_Payment_optimization_piggybank', amount: 102, counterparty: null };
   assert.equal(titleOf({ ...credit, role: null, operation: 'RENDIMENTO_APLIC_FINANCEIRA' }), 'Rendimento do cofrinho');
   assert.equal(titleOf({ ...credit, role: 'investment', operation: 'APLICACAO_FINANCEIRA' }), 'Aporte no cofrinho');
+});
+
+test('a broker line about one asset says the move and the asset, and its taxes read beside it', () => {
+  assert.equal(assetTitle('VENDA - CDB BANCO TESTE S.A. - Venc: 01/01/2030 CDB000XX0AA'), 'Resgate · CDB Banco Teste');
+  assert.equal(assetTitle('EMISSAO - LCA BANCO TESTE S.A. - Venc: 01/01/2030 X'), 'Aplicação · LCA Banco Teste');
+  assert.equal(assetTitle('IRRF - CDB BANCO TESTE S.A. - Venc: 01/01/2030 CDB000XX0AA'), 'IR · CDB Banco Teste');
+  assert.equal(assetTitle('IOF - CDB BANCO TESTE - Venc: 01/01/2030'), 'IOF · CDB Banco Teste');
+  assert.equal(assetTitle('COMPRA - LOJA EXEMPLO'), null);
+  assert.equal(assetTitle('IOF - compra internacional'), null);
+});
+
+test('the sale of a title is an investment move by its own words, whatever the source calls it', () => {
+  assert.equal(evidenceRole('Same person transfer', 'VENDA - CDB BANCO TESTE S.A. - Venc: 01/01/2030'), 'investment');
+  assert.equal(evidenceRole('Same person transfer', 'IRRF - CDB BANCO TESTE S.A. - Venc: 01/01/2030'), null);
+  assert.equal(titleOf({ description: 'VENDA - CDB BANCO TESTE - Venc: 01/01/2030', amount: 50_000, role: 'investment', operation: null, counterparty: null }), 'Resgate · CDB Banco Teste');
 });

@@ -40,7 +40,7 @@ const DESCRIPTION: Array<[RegExp, Role]> = [
  * Buying or selling a security, a bond or crypto, or a broker's own movements. The words say it, whatever label the source put on it:
  * a bank may call a purchase "Shopping", and a broker labels a Treasury purchase "Same person transfer".
  */
-const INVESTMENT_TEXT = /tesouro direto|provisao de compra|(compra|venda) de renda (variavel|fixa)|(compra|venda) de cripto|valor recebido de investimentos|\bliq bolsa\b|\bcor (itaucor )?(liquidacao|operacoes b3)\b|conta remunerada|aplicacao automatica|\b(piggybank|cofrinhos?)\b/;
+const INVESTMENT_TEXT = /tesouro direto|provisao de compra|^(emissao|venda|compra|resgate|vencimento|aplicacao) (cdb|rdb|lci|lca|lc|lf|cri|cra|debenture)\b|(compra|venda) de renda (variavel|fixa)|(compra|venda) de cripto|valor recebido de investimentos|\bliq bolsa\b|\bcor (itaucor )?(liquidacao|operacoes b3)\b|conta remunerada|aplicacao automatica|\b(piggybank|cofrinhos?)\b/;
 
 /** A piggy bank (99Pay's cofrinho) sits inside the account's own balance, and the source lists the money going into it as a credit. */
 export function isPiggybank(description: string): boolean {
