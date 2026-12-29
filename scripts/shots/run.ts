@@ -37,7 +37,7 @@ const SIZES: Record<string, [number, number]> = { desktop: [1440, 1000], laptop:
 const SCENARIOS: Record<string, { fixtures: FixtureVariant; storage: Record<string, string> }> = {
   default: { fixtures: 'default', storage: {} },
   visible: { fixtures: 'default', storage: { 'gmf.hidden': '0' } },
-  light: { fixtures: 'default', storage: { 'gmf.hidden': '0', 'gmf-palette': 'claro' } },
+  light: { fixtures: 'default', storage: { 'gmf.hidden': '0', 'gmf.palette': 'claro' } },
   empty: { fixtures: 'empty', storage: { 'gmf.hidden': '0' } },
   dense: { fixtures: 'dense', storage: { 'gmf.hidden': '0' } },
 };

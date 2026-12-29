@@ -5,6 +5,7 @@ import { Select } from './Select.tsx';
 import { localDay, parseBrl } from './format.ts';
 import { accountName, productName } from './names.ts';
 import { useLoad } from './hooks.ts';
+import { DATA_START } from './month-range.ts';
 
 export interface ManualDraft {
   id?: string;
@@ -105,7 +106,7 @@ export function ManualForm({ initial, now, onSaved, onCancel }: { initial?: Manu
         </button>
       </div>
       <div class="recat">
-        <input type="date" aria-label="Data" value={day} max={today} min="2026-01-01" onInput={(e) => setDay((e.currentTarget as HTMLInputElement).value)} />
+        <input type="date" aria-label="Data" value={day} max={today} min={DATA_START} onInput={(e) => setDay((e.currentTarget as HTMLInputElement).value)} />
         <input inputMode="decimal" aria-label="Valor em reais" placeholder="Valor" value={amount} onInput={(e) => setAmount((e.currentTarget as HTMLInputElement).value)} />
       </div>
       <input class="search" aria-label="Descrição" placeholder="Descrição" maxLength={200} value={description} onInput={(e) => setDescription((e.currentTarget as HTMLInputElement).value)} />

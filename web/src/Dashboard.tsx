@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { DEFAULT_SIZES, defaultLayout, MIN_SIZES, MOBILE_BREAKPOINT, MOBILE_SIZES, PAGE_WIDGETS } from '../../src/api/layout.ts';
+import { DEFAULT_SIZES, defaultLayout, MIN_SIZES, MOBILE_SIZES, PAGE_WIDGETS } from '../../src/api/layout.ts';
 import type { Device, Page } from '../../src/api/layout.ts';
 import { api } from './api.ts';
+import { PHONE_QUERY } from './breakpoint.ts';
 import type { LayoutItem, WidgetId } from './api.ts';
 import { compact, fitToColumns, freeSlot, isTinyPx, packStack, place, reflow, shiftInStack, sizeClassPx, type Pixels } from './grid.ts';
 import { Grid, SIZES, sizeOptions } from './Grid.tsx';
@@ -13,14 +14,11 @@ import { Loading } from './ui.tsx';
 import { FixedHeight, WidgetSize, WidgetTiny } from './Widget.tsx';
 import { WIDGETS } from './widgets/index.ts';
 
-/** The phone layout is for viewports narrower than MOBILE_BREAKPOINT (700 px), the same limit the server-side defaults are built for. */
-const MOBILE_QUERY = `(max-width: ${MOBILE_BREAKPOINT - 0.02}px)`;
-
 /** The environment this window uses, which decides the layout that is shown and edited. */
 export function useDevice(): Device {
-  const [mobile, setMobile] = useState(() => matchMedia(MOBILE_QUERY).matches);
+  const [mobile, setMobile] = useState(() => matchMedia(PHONE_QUERY).matches);
   useEffect(() => {
-    const media = matchMedia(MOBILE_QUERY);
+    const media = matchMedia(PHONE_QUERY);
     const onChange = () => setMobile(media.matches);
     media.addEventListener('change', onChange);
     return () => media.removeEventListener('change', onChange);
@@ -45,7 +43,7 @@ export function Dashboard({ hidden, now, editing, page = 'dashboard' }: { hidden
   const saved = useLoad(async () => ({ device, layout: await api.layout(device, page) }), [device, page]);
   const [items, setItems] = useState<LayoutItem[] | null>(null);
   const [columns, setColumns] = useState(12);
-  const [wide, setWide] = useStoredFlag('gmf-wide', true);
+  const [wide, setWide] = useStoredFlag('gmf.wide', true);
   // The dashboard may use the whole width of the screen, not only the centered column the other pages use.
   useEffect(() => {
     document.body.classList.toggle('wide', wide);

@@ -16,7 +16,7 @@ export const NAV: Array<[string, string]> = [
   ['settings', 'Ajustes'],
 ];
 
-const KEY = 'gmf-nav-order';
+const KEY = 'gmf.nav-order';
 
 /** The saved order with unknown ids dropped and any new section placed at the end. */
 export function applyNavOrder(saved: string[], known: string[]): string[] {

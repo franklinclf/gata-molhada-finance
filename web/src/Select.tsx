@@ -27,6 +27,8 @@ interface Props {
   tip?: string;
   /** The value to mark with a check in the list when the button itself shows something else (a placeholder). */
   current?: string;
+  /** For a control on a bar that drags: stop the event here so the press opens the list instead of starting a drag. */
+  onPointerDown?: (event: PointerEvent) => void;
 }
 
 const PANEL_MAX = 340;
@@ -34,9 +36,10 @@ const PANEL_MAX = 340;
 /**
  * A dropdown that replaces the browser's own: the same list on every system, with headings for groups, a search box,
  * keyboard use (arrows, Enter, Esc, type to search) and, when asked, a way to create a new option. On a phone it opens
- * as a sheet from the bottom.
+ * as a sheet from the bottom. The compact look of a toolbar is `class="size-pick"`. Clicks in the list stay in the list, so
+ * a menu that closes on an outside click stays open.
  */
-export function Select({ value, onChange, options, placeholder = 'Escolher', ariaLabel, searchable, creatable = false, createNoun, emptyLabel, disabled = false, class: className, icon, tip, current: marked }: Props) {
+export function Select({ value, onChange, options, placeholder = 'Escolher', ariaLabel, searchable, creatable = false, createNoun, emptyLabel, disabled = false, class: className, icon, tip, current: marked, onPointerDown }: Props) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
   const [at, setAt] = useState(0);
@@ -146,6 +149,7 @@ export function Select({ value, onChange, options, placeholder = 'Escolher', ari
         aria-label={ariaLabel}
         disabled={disabled}
         data-tip={tip}
+        onPointerDown={onPointerDown}
         onClick={() => setOpen(!open)}
         onKeyDown={(e) => {
           if (!open && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
@@ -162,8 +166,8 @@ export function Select({ value, onChange, options, placeholder = 'Escolher', ari
       {open &&
         createPortal(
           <>
-            <div class="select-backdrop" onClick={() => close()} />
-            <div class="select-panel" style={{ top: place.top, bottom: place.bottom, left: place.left, width: place.width }} onKeyDown={onKeyDown}>
+            <div class="select-backdrop" data-float onClick={(e) => (e.stopPropagation(), close())} />
+            <div class="select-panel" data-float style={{ top: place.top, bottom: place.bottom, left: place.left, width: place.width }} onKeyDown={onKeyDown} onClick={(e) => e.stopPropagation()}>
               <div class="select-sheet-head">
                 <span class="clip">{ariaLabel ?? placeholder}</span>
                 <button type="button" class="icon-btn sm" aria-label="Fechar" onClick={() => close()}>

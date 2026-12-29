@@ -2,7 +2,7 @@ import type { ComponentChildren } from 'preact';
 import { useState } from 'preact/hooks';
 import { api } from './api.ts';
 import type { InvestmentsView, PositionRow } from './api.ts';
-import { brl, parseBrl, percent } from './format.ts';
+import { brl, parseBrl, percent, signedPercent } from './format.ts';
 import { invalidateData } from './invalidate.ts';
 import { useLoad } from './hooks.ts';
 
@@ -11,7 +11,7 @@ export const fullDay = (day: string): string => `${day.slice(8, 10)}/${day.slice
 export const signed = (cents: number, hidden: boolean): string => `${cents > 0 ? '+' : cents < 0 ? '−' : ''}${brl(Math.abs(cents), hidden)}`;
 export const tone = (cents: number): string => (cents > 0 ? 'good-text' : cents < 0 ? 'bad-text' : '');
 /** "+5,2%" from a result and its cost. */
-export const resultPercent = (result: number, cost: number): string => `${result >= 0 ? '+' : '−'}${Math.abs((result / cost) * 100).toFixed(1).replace('.', ',')}%`;
+export const resultPercent = (result: number, cost: number): string => signedPercent(result / cost);
 
 /** The investments, shared by every widget of the page (one request, reloaded together after a change). */
 export function useInvestments() {

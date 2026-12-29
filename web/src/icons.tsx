@@ -54,6 +54,12 @@ export function IconButton({ label, onClick, disabled, children }: { label: stri
     </button>
   );
 }
+export const CalendarIcon = () => (
+  <svg {...svg}>
+    <rect x="3" y="5" width="18" height="16" rx="2" />
+    <path d="M3 10h18M8 3v4M16 3v4" />
+  </svg>
+);
 export const XIcon = () => (
   <svg {...svg}>
     <path d="M6 6l12 12M18 6L6 18" />

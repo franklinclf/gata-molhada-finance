@@ -1,7 +1,8 @@
 import { useState } from 'preact/hooks';
+import { isPhone } from './breakpoint.ts';
 import { KEY_STEP, STORAGE_KEY, clampHeight, savedHeight, withHeight, type Device } from './chart-size.ts';
 
-const device = (): Device => (window.innerWidth < 700 ? 'phone' : 'desktop');
+const device = (): Device => (isPhone() ? 'phone' : 'desktop');
 
 const read = (): string | null => {
   try {

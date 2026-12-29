@@ -4,6 +4,7 @@ import { api } from './api.ts';
 import type { DetectedLoan, InstallmentStatus, LoanView } from './api.ts';
 import { brl, dayMonth, localDay, parseBrl, percent } from './format.ts';
 import { useLoad } from './hooks.ts';
+import { DATA_START } from './month-range.ts';
 import { invalidateData } from './invalidate.ts';
 import { accountLabel } from './names.ts';
 import { IconButton, ListIcon, TrashIcon } from './icons.tsx';
@@ -196,7 +197,7 @@ export function LoansPanel({ hidden, now }: { hidden: boolean; now: Date }) {
             </label>
             <label class="field">
               <span class="muted">Dia em que o dinheiro entrou</span>
-              <input type="date" aria-label="Dia em que o dinheiro entrou" value={form.takenOn} max={today} min="2026-01-01" onInput={(e) => set({ takenOn: input(e) })} />
+              <input type="date" aria-label="Dia em que o dinheiro entrou" value={form.takenOn} max={today} min={DATA_START} onInput={(e) => set({ takenOn: input(e) })} />
             </label>
           </div>
           {(total !== null && countOk) || (principal !== null && total !== null && total >= principal) ? (

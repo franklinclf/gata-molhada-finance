@@ -1,7 +1,9 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { api, setUnauthorizedHandler } from './api.ts';
 import { Dashboard } from './Dashboard.tsx';
+import { ConfirmHost, Dialog } from './Dialog.tsx';
 import { TransactionDrawer } from './Drawer.tsx';
+import { UndoHost } from './UndoNotice.tsx';
 import { useStoredFlag } from './hooks.ts';
 import { Login } from './Login.tsx';
 import { AccountsPage } from './pages/accounts.tsx';
@@ -176,18 +178,6 @@ export function App() {
     };
   }, [menu, tools]);
 
-  // The phone sheet closes on Escape too.
-  useEffect(() => {
-    if (!more) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape') return;
-      setMore(false);
-      setCustom(false);
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [more]);
-
   // Keeps the "há N min" labels current.
   useEffect(() => {
     const timer = setInterval(() => setNow(new Date()), 30_000);
@@ -340,34 +330,33 @@ export function App() {
         </button>
       </nav>
       {more && (
-        <div class="overlay sheet-overlay" onClick={() => { setMore(false); setCustom(false); }}>
-          <div class="drawer sheet" role="dialog" aria-label="Mais seções" onClick={(e) => e.stopPropagation()}>
-            <div class="sheet-handle" aria-hidden="true" />
-            {MORE.map(([id, label]) => (
-              <a key={id} class="sheet-item" href={hrefFor(id)} onClick={() => setMore(false)}>
-                {label} <span aria-hidden="true">›</span>
-              </a>
-            ))}
-            <button class="sheet-item" aria-expanded={custom} onClick={() => setCustom(!custom)}>
-              Personalizar painel <span aria-hidden="true">{custom ? '▾' : '›'}</span>
-            </button>
-            {custom && <LayoutPanel onDashboard={onDashboard} onClose={() => { setMore(false); setCustom(false); }} focus={false} />}
-            <button class="sheet-item" onClick={() => setHidden(!hidden)}>
-              {hidden ? 'Mostrar valores' : 'Ocultar valores'}
-            </button>
-            <button
-              class="sheet-item"
-              onClick={() => {
-                setMore(false);
-                void api.logout().finally(() => setPhase('out'));
-              }}
-            >
-              Sair
-            </button>
-          </div>
-        </div>
+        <Dialog kind="sheet" label="Mais seções" onClose={() => { setMore(false); setCustom(false); }}>
+          {MORE.map(([id, label]) => (
+            <a key={id} class="sheet-item" href={hrefFor(id)} onClick={() => setMore(false)}>
+              {label} <span aria-hidden="true">›</span>
+            </a>
+          ))}
+          <button class="sheet-item" aria-expanded={custom} onClick={() => setCustom(!custom)}>
+            Personalizar painel <span aria-hidden="true">{custom ? '▾' : '›'}</span>
+          </button>
+          {custom && <LayoutPanel onDashboard={onDashboard} onClose={() => { setMore(false); setCustom(false); }} focus={false} />}
+          <button class="sheet-item" onClick={() => setHidden(!hidden)}>
+            {hidden ? 'Mostrar valores' : 'Ocultar valores'}
+          </button>
+          <button
+            class="sheet-item"
+            onClick={() => {
+              setMore(false);
+              void api.logout().finally(() => setPhase('out'));
+            }}
+          >
+            Sair
+          </button>
+        </Dialog>
       )}
       {tx && <TransactionDrawer key={tx} id={tx} hidden={hidden} />}
+      <ConfirmHost />
+      <UndoHost />
     </>
   );
 }

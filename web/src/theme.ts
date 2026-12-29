@@ -43,11 +43,11 @@ export function chartVars(accent: string, scheme: 'dark' | 'light', warn: string
   return Object.fromEntries(colors.map((c, i) => [`--chart-${i + 1}`, c]));
 }
 
-/** Shadows and the dimmed backdrop are softer on light palettes, where heavy black looks dirty. */
+/** Shadows (popover and drawer, window, the edge of a pinned column) and the dimmed backdrop are softer on light palettes, where heavy black looks dirty. */
 const depthVars = (scheme: 'dark' | 'light'): Record<string, string> =>
   scheme === 'light'
-    ? { '--shadow-1': '0 12px 32px rgb(0 0 0 / 0.14)', '--shadow-2': '0 24px 70px rgb(0 0 0 / 0.25)', '--overlay': 'rgb(0 0 0 / 0.35)' }
-    : { '--shadow-1': '0 12px 32px rgb(0 0 0 / 0.5)', '--shadow-2': '0 24px 70px rgb(0 0 0 / 0.65)', '--overlay': 'rgb(0 0 0 / 0.55)' };
+    ? { '--shadow-1': '0 12px 32px rgb(0 0 0 / 0.14)', '--shadow-2': '0 24px 70px rgb(0 0 0 / 0.25)', '--shadow-edge': '8px 0 8px -8px rgb(0 0 0 / 0.25)', '--overlay': 'rgb(0 0 0 / 0.35)' }
+    : { '--shadow-1': '0 12px 32px rgb(0 0 0 / 0.5)', '--shadow-2': '0 24px 70px rgb(0 0 0 / 0.65)', '--shadow-edge': '8px 0 8px -8px rgb(0 0 0 / 0.5)', '--overlay': 'rgb(0 0 0 / 0.55)' };
 
 /** Adds the variables that depend on the palette's accent and scheme: chart colors, shadows, backdrop. */
 const withCharts = (p: Palette): Palette => ({ ...p, vars: { ...p.vars, ...depthVars(p.scheme), ...chartVars(p.vars['--accent']!, p.scheme, p.vars['--warn']!, p.vars['--bad']!, p.vars['--good']!) } });
@@ -108,7 +108,7 @@ export interface CustomPalette {
   colors: CustomColors;
 }
 
-const CUSTOM_KEY = 'gmf-custom-palettes';
+const CUSTOM_KEY = 'gmf.custom-palettes';
 
 const luminance = (hex: string) => {
   const [r, g, b] = rgb(hex).map((v) => {
@@ -169,8 +169,8 @@ export function allPalettes(): Palette[] {
   return [...PALETTES, ...customPalettes().map((c) => paletteFromColors(c.id, c.name, c.colors))];
 }
 
-const PALETTE_KEY = 'gmf-palette';
-const ACCENT_KEY = 'gmf-accent';
+const PALETTE_KEY = 'gmf.palette';
+const ACCENT_KEY = 'gmf.accent';
 const HEX = /^#[0-9a-fA-F]{6}$/;
 
 export function savedPalette(): string {

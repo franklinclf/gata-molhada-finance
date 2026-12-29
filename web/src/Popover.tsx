@@ -1,19 +1,19 @@
 import type { ComponentChildren } from 'preact';
+import { createPortal } from 'preact/compat';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
+import { PHONE_QUERY } from './breakpoint.ts';
 import { placePanel } from './placement.ts';
-
-/** Same breakpoint as the narrow-screen rules in styles.css. */
-const NARROW = '(max-width: 760px)';
 
 /**
  * A button that opens a floating panel. The panel is placed next to the button, kept inside the viewport and flipped above it
  * when there is no room below. On a narrow screen a dialog turns into a sheet from the bottom; a `menu` stays a small panel
  * anchored to its button at every size. It closes with Esc (focus goes back to the button) and a click outside. The panel is
- * mounted only while open, so what is inside starts fresh each time.
+ * mounted only while open, so what is inside starts fresh each time. `portal` puts the panel on the page body, for a trigger inside
+ * a `<label>` or a box that would cut it.
  */
-export function Popover({ trigger, label, class: triggerClass = 'chip', align = 'left', tip, menu = false, children }: { trigger: ComponentChildren; label?: string; class?: string; align?: 'left' | 'right'; tip?: string; /** A short list of choices: anchored at every size, with arrow keys. */ menu?: boolean; children: (close: () => void) => ComponentChildren }) {
+export function Popover({ trigger, label, panelLabel = label, class: triggerClass = 'chip', align = 'left', tip, menu = false, portal = false, disabled = false, children }: { trigger: ComponentChildren; label?: string; /** Name of the panel when it differs from the button's. */ panelLabel?: string; class?: string; align?: 'left' | 'right'; tip?: string; /** A short list of choices: anchored at every size, with arrow keys. */ menu?: boolean; portal?: boolean; disabled?: boolean; children: (close: () => void) => ComponentChildren }) {
   const [open, setOpen] = useState(false);
-  const [narrow, setNarrow] = useState(() => window.matchMedia(NARROW).matches);
+  const [narrow, setNarrow] = useState(() => window.matchMedia(PHONE_QUERY).matches);
   const [style, setStyle] = useState<{ left: number; top: number; maxHeight: number } | null>(null);
   const root = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
@@ -25,7 +25,7 @@ export function Popover({ trigger, label, class: triggerClass = 'chip', align = 
   };
 
   useEffect(() => {
-    const query = window.matchMedia(NARROW);
+    const query = window.matchMedia(PHONE_QUERY);
     const onChange = () => setNarrow(query.matches);
     query.addEventListener('change', onChange);
     return () => query.removeEventListener('change', onChange);
@@ -39,7 +39,11 @@ export function Popover({ trigger, label, class: triggerClass = 'chip', align = 
       close();
     };
     const onDown = (e: PointerEvent) => {
-      if (!root.current?.contains(e.target as Node)) close(false);
+      const target = e.target as Element;
+      // A label around the button is part of it: its click reaches the button, which closes the panel.
+      const home = root.current?.closest('label') ?? root.current;
+      // Lists and panels drawn on the page body (a Select inside this panel) are not "outside".
+      if (!home?.contains(target) && !panel.current?.contains(target) && !target.closest?.('[data-float]')) close(false);
     };
     document.addEventListener('keydown', onKey, true);
     document.addEventListener('pointerdown', onDown);
@@ -88,27 +92,32 @@ export function Popover({ trigger, label, class: triggerClass = 'chip', align = 
     items[(at + step + items.length) % items.length]?.focus();
   };
 
+  const floating = open && (
+    <>
+      {sheet && <div class="pop-backdrop" data-float onClick={() => close(false)} />}
+      <div
+        ref={panel}
+        class={`pop-panel ${sheet ? 'sheet' : 'anchored'}${menu ? ' pop-menu' : ''}`}
+        data-float
+        role={menu ? undefined : 'dialog'}
+        aria-label={menu ? undefined : panelLabel}
+        style={sheet ? undefined : style ? { left: `${style.left}px`, top: `${style.top}px`, maxHeight: `${style.maxHeight}px` } : { left: '0px', top: '0px', visibility: 'hidden' }}
+        onKeyDown={onMenuKey}
+        // What happens in the panel stays there: a row or a menu around the button does not take these clicks.
+        onClick={portal ? (e) => e.stopPropagation() : undefined}
+      >
+        {sheet && <div class="sheet-handle" aria-hidden="true" />}
+        {children(close)}
+      </div>
+    </>
+  );
+
   return (
     <div class="pop" ref={root}>
-      <button ref={button} type="button" class={triggerClass} aria-label={label} data-tip={tip} aria-haspopup={menu ? 'menu' : 'dialog'} aria-expanded={open} onClick={() => setOpen(!open)}>
+      <button ref={button} type="button" class={triggerClass} aria-label={label} data-tip={tip} aria-haspopup={menu ? 'menu' : 'dialog'} aria-expanded={open} disabled={disabled} onClick={() => setOpen(!open)}>
         {trigger}
       </button>
-      {open && (
-        <>
-          {sheet && <div class="pop-backdrop" onClick={() => close(false)} />}
-          <div
-            ref={panel}
-            class={`pop-panel ${sheet ? 'sheet' : 'anchored'}${menu ? ' pop-menu' : ''}`}
-            role={menu ? undefined : 'dialog'}
-            aria-label={menu ? undefined : label}
-            style={sheet ? undefined : style ? { left: `${style.left}px`, top: `${style.top}px`, maxHeight: `${style.maxHeight}px` } : { left: '0px', top: '0px', visibility: 'hidden' }}
-            onKeyDown={onMenuKey}
-          >
-            {sheet && <div class="sheet-handle" aria-hidden="true" />}
-            {children(close)}
-          </div>
-        </>
-      )}
+      {portal && floating ? createPortal(floating, document.body) : floating}
     </div>
   );
 }

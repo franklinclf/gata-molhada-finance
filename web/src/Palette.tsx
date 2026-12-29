@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
+import { Dialog } from './Dialog.tsx';
 import { api } from './api.ts';
 import type { ExplorerResult } from './api.ts';
 import { brl, dayMonth, localDay } from './format.ts';
@@ -41,7 +42,7 @@ export function Palette({ hidden }: { hidden: boolean }) {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault();
         setOpen((o) => !o);
-      } else if (e.key === 'Escape') setOpen(false);
+      }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
@@ -82,7 +83,7 @@ export function Palette({ hidden }: { hidden: boolean }) {
   const matches = q === '' ? actions.slice(0, 8) : actions.filter((a) => q.split(' ').every((w) => fold(`${a.label} ${a.words}`).includes(w))).slice(0, 8);
   const rows: Array<{ key: string; label: string; hint?: string; run: () => void }> = [
     ...matches.map((a) => ({ key: a.label, label: a.label, run: a.run })),
-    ...found.map((t) => ({ key: t.id, label: t.title ?? t.description, hint: `${dayMonth(localDay(t.occurredAt))} · ${hidden ? '••••' : brl(t.amount)}`, run: go(() => patchParams({ tx: t.id })) })),
+    ...found.map((t) => ({ key: t.id, label: t.title ?? t.description, hint: `${dayMonth(localDay(t.occurredAt))} · ${brl(t.amount, hidden)}`, run: go(() => patchParams({ tx: t.id })) })),
   ];
   const onKeyDown = (e: KeyboardEvent) => {
     if (e.key === 'ArrowDown') {
@@ -94,22 +95,20 @@ export function Palette({ hidden }: { hidden: boolean }) {
     } else if (e.key === 'Enter') rows[at]?.run();
   };
   return (
-    <div class="overlay center" onClick={() => setOpen(false)}>
-      <div class="palette" role="dialog" aria-label="Busca rápida" onClick={(e) => e.stopPropagation()}>
-        <input ref={input} class="search" aria-label="Buscar" placeholder="Ir para uma tela, ou buscar uma transação (3 letras ou mais)…" value={text} onInput={(e) => { setText((e.currentTarget as HTMLInputElement).value); setAt(0); }} onKeyDown={onKeyDown} />
-        <ul class="rows palette-list">
-          {rows.map((r, i) => (
-            <li key={r.key}>
-              <button class={i === at ? 'row-btn on' : 'row-btn'} onMouseEnter={() => setAt(i)} onClick={r.run}>
-                <span class="grow clip">{r.label}</span>
-                {r.hint && <span class="muted">{r.hint}</span>}
-              </button>
-            </li>
-          ))}
-          {rows.length === 0 && <li class="empty">Nada encontrado.</li>}
-        </ul>
-        <div class="note">Setas para escolher, Enter para abrir, Esc para fechar.</div>
-      </div>
-    </div>
+    <Dialog kind="bare" class="palette" label="Busca rápida" initialFocus={input} onClose={() => setOpen(false)}>
+      <input ref={input} class="search" aria-label="Buscar" placeholder="Ir para uma tela, ou buscar uma transação (3 letras ou mais)…" value={text} onInput={(e) => { setText((e.currentTarget as HTMLInputElement).value); setAt(0); }} onKeyDown={onKeyDown} />
+      <ul class="rows palette-list">
+        {rows.map((r, i) => (
+          <li key={r.key}>
+            <button class={i === at ? 'row-btn on' : 'row-btn'} onMouseEnter={() => setAt(i)} onClick={r.run}>
+              <span class="grow clip">{r.label}</span>
+              {r.hint && <span class="muted">{r.hint}</span>}
+            </button>
+          </li>
+        ))}
+        {rows.length === 0 && <li class="empty">Nada encontrado.</li>}
+      </ul>
+      <div class="note">Setas para escolher, Enter para abrir, Esc para fechar.</div>
+    </Dialog>
   );
 }

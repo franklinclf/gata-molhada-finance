@@ -38,8 +38,8 @@ export const GRID_COLUMNS = 13;
 export const MAX_GRID_COLUMNS = 36;
 /** The phone layout is a stack with two half-width columns: a widget takes one or both. */
 export const MOBILE_COLUMNS = 2;
-/** A viewport narrower than this (px) uses the mobile layout; wider ones use the desktop layout. The web app reads it for its media query. */
-export const MOBILE_BREAKPOINT = 700;
+/** A viewport up to this width (px) uses the mobile layout; wider ones use the desktop layout. The web app reads it for its media query, the same limit as the CSS. */
+export const MOBILE_BREAKPOINT = 760;
 const MAX_ITEMS = 40;
 const MAX_ROWS = 500;
 const MAX_HEIGHT = 40;
