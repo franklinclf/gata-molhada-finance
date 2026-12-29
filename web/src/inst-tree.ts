@@ -62,5 +62,5 @@ export function toggleAccount(node: TreeNode, id: string, institutions: string[]
 /** An account counts as ticked when it or its institution is chosen. */
 export const accountOn = (node: TreeNode, id: string, institutions: string[], accountIds: string[]): boolean => institutions.includes(node.institution) || accountIds.includes(id);
 
-/** Few accounts: open from the start. A node with something chosen inside is open too. */
-export const startsOpen = (node: TreeNode, state: CheckState): boolean => node.accounts.length <= 3 || state === 'some';
+/** Everything starts folded; a node with an account chosen inside opens, so what the filter applies is not hidden. */
+export const startsOpen = (_node: TreeNode, state: CheckState): boolean => state === 'some';

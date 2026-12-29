@@ -17,7 +17,7 @@ interface AccountFacet {
 export function InstitutionTree({ institutions, accounts, selectedInstitutions, selectedAccounts, onChange }: { institutions: Array<{ name: string; count: number }>; accounts: AccountFacet[]; selectedInstitutions: string[]; selectedAccounts: string[]; onChange: (next: { institution: string[]; accountId: string[] }) => void }) {
   const tree: TreeNode[] = buildTree(institutions, accounts);
   const byId = new Map(accounts.map((a) => [a.id, a]));
-  // Only what the person opened or closed is remembered; the rest follows the default (few accounts: open).
+  // Only what the person opened or closed is remembered; the rest follows the default (folded).
   const [folded, setFolded] = useState<Record<string, boolean>>({});
   if (tree.length === 0) return <div class="muted">Nada encontrado</div>;
   return (
@@ -38,7 +38,7 @@ export function InstitutionTree({ institutions, accounts, selectedInstitutions, 
               </label>
             </div>
             {open && (
-              <ul class="tree-children">
+              <ul class="tree-children inst-children">
                 {node.accounts.map((a) => {
                   const full = byId.get(a.id);
                   const label = full ? `${accountName(full.institution, full.name, full.kind)}${full.last4 ? ` •••• ${full.last4}` : ''}` : a.id;
