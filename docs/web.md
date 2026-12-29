@@ -27,6 +27,10 @@ O Open Finance não informa a taxa contratada de todos os títulos (o Tesouro IP
 
 Na tabela de posições, o botão de venda de cada posição lança a quantidade, o valor recebido e a data (`side: 'sell'` em `POST /api/investments/manual`). A venda desconta da posição na hora, com quantidade, saldo e custo na mesma proporção (`applySales` em `src/api/manual-investments.ts`), então alocação e rebalanceamento já contam sem o que saiu; o dinheiro recebido não entra na carteira. As vendas pendentes aparecem abaixo da tabela, onde podem ser excluídas ou marcadas como liquidadas. Saem sozinhas quando a fonte mostra a redução (ou a posição some) numa leitura a partir do dia da venda, e viram aviso depois de 10 dias.
 
+## Nomes das linhas de investimento
+
+A corretora escreve o que aconteceu e com qual papel ("VENDA - CDB ...", "EMISSAO - LCA ...", "IRRF - CDB ..."), e o Pluggy costuma rotular isso como transferência entre contas do mesmo dono. O texto decide: venda, resgate e vencimento viram "Resgate · papel", emissão e compra viram "Aplicação · papel", e o IR e o IOF viram "IR · papel" e "IOF · papel", na categoria Impostos e taxas (`assetTitle` em `src/core/title.ts`). "Aporte" e "Resgate" sozinhos ficam para o dinheiro que entra ou sai da conta de investimento. Taxas de bolsa (emolumentos, liquidação) não dizem o papel e não são ligadas a um ativo.
+
 ## Widgets
 
 O widget Parcelas mostra quando cada compra acaba (`PayoffChart` em `web/src/installments.tsx`): uma linha por compra, a que termina primeiro em cima, com um bloco em cada mês ainda a pagar, na cor da situação, o que falta sob o nome e o total de cada mês embaixo; o nome abre as parcelas. A página Cartões continua com as barras por mês.
