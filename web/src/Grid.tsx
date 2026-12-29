@@ -4,6 +4,7 @@ import type { LayoutItem } from './api.ts';
 import { MIN_SIZES } from '../../src/api/layout.ts';
 import { collapseEmpty, columnsFor, COLUMNS, fitToColumns, PARTIAL_COLUMNS, WIDE_SLOT, place, type Box } from './grid.ts';
 import { GripIcon, TopIcon, XIcon } from './icons.tsx';
+import { Select } from './Select.tsx';
 import { Collapse } from './Widget.tsx';
 
 export const ROW_HEIGHT = 72;
@@ -158,14 +159,7 @@ export function Grid({ items, editing, canDrag = true, wide = false, onColumns, 
                 <GripIcon />
               </span>
               <span class="grip-actions">
-                <select class="size-pick" aria-label={`Tamanho de ${titleOf(item)}`} data-tip="Tamanho" value={sizeValue(item)} onPointerDown={(e) => e.stopPropagation()} onChange={(e) => resize(item, e.currentTarget.value)}>
-                  {sizeValue(item) === '' && <option value="">{item.w} × {item.h}</option>}
-                  {sizeOptions(MIN_SIZES[item.widget], columns).map(([w, h, label]) => (
-                    <option key={`${w}x${h}`} value={`${w}x${h}`}>
-                      {label}
-                    </option>
-                  ))}
-                </select>
+                <Select class="size-pick" ariaLabel={`Tamanho de ${titleOf(item)}`} tip="Tamanho" value={sizeValue(item)} placeholder={`${item.w} × ${item.h}`} options={sizeOptions(MIN_SIZES[item.widget], columns).map(([w, h, label]) => ({ value: `${w}x${h}`, label }))} onPointerDown={(e) => e.stopPropagation()} onChange={(value) => resize(item, value)} />
                 <button class="edit-btn" disabled={item.y === 0} onPointerDown={(e) => e.stopPropagation()} onClick={() => onChange(place(fitted(items), item.id, { y: 0 }, columns, minOf(item)))} aria-label={`Enviar ${titleOf(item)} para o topo`} data-tip="Enviar para o topo">
                   <TopIcon />
                 </button>
@@ -175,10 +169,10 @@ export function Grid({ items, editing, canDrag = true, wide = false, onColumns, 
               </span>
             </div>
           )}
-          {!editing && canDrag && <div class="mini-grip" onPointerDown={(e) => start(e, item, 'move')} onPointerMove={move} onPointerUp={end} onPointerCancel={end} title="Arraste para mover" aria-label={`Mover ${titleOf(item)}`}>⠿</div>}
+          {!editing && canDrag && <div class="mini-grip" onPointerDown={(e) => start(e, item, 'move')} onPointerMove={move} onPointerUp={end} onPointerCancel={end} data-tip="Arraste para mover" aria-label={`Mover ${titleOf(item)}`}><GripIcon /></div>}
           <Collapse.Provider value={reporter(item.id)}>{renderItem(item, { width: item.w * cellWidth - GAP, height: item.h * (ROW_HEIGHT + GAP) - GAP - (editing ? GRIP_HEIGHT : 0) })}</Collapse.Provider>
-          {!editing && canDrag && <div class="resize quiet" onPointerDown={(e) => start(e, item, 'resize')} onPointerMove={move} onPointerUp={end} onPointerCancel={end} title="Arraste para redimensionar" />}
-          {editing && <div class="resize" onPointerDown={(e) => start(e, item, 'resize')} onPointerMove={move} onPointerUp={end} onPointerCancel={end} title="Arraste para redimensionar" />}
+          {!editing && canDrag && <div class="resize quiet" onPointerDown={(e) => start(e, item, 'resize')} onPointerMove={move} onPointerUp={end} onPointerCancel={end} data-tip="Arraste para redimensionar" />}
+          {editing && <div class="resize" onPointerDown={(e) => start(e, item, 'resize')} onPointerMove={move} onPointerUp={end} onPointerCancel={end} data-tip="Arraste para redimensionar" />}
         </div>
       ))}
     </div>

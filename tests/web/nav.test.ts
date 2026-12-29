@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { applyNavOrder, moveNavItem, shiftNavItem, topNavItem } from '../../web/src/nav.ts';
+import { applyNavOrder, moveNavItem, NAV, PHONE_TAB_IDS, phoneMoreItems, shiftNavItem, topNavItem } from '../../web/src/nav.ts';
 
 const known = ['a', 'b', 'c', 'd'];
 
@@ -28,4 +28,10 @@ test('sending a section to the top keeps the others in order and ignores unknown
   assert.deepEqual(topNavItem(known, 'd'), ['d', 'a', 'b', 'c']);
   assert.deepEqual(topNavItem(known, 'a'), known);
   assert.deepEqual(topNavItem(known, 'zz'), known);
+});
+
+test('"Mais" of a phone lists every section that is not on the bottom bar, in the given order', () => {
+  const more = phoneMoreItems(NAV).map(([id]) => id);
+  assert.deepEqual([...PHONE_TAB_IDS, ...more].sort(), NAV.map(([id]) => id).sort());
+  assert.deepEqual(phoneMoreItems([...NAV].reverse()).map(([id]) => id), [...more].reverse());
 });

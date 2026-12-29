@@ -1,10 +1,14 @@
 import { useEffect, useState } from 'preact/hooks';
 import type { AllocationView, PositionRow } from '../api.ts';
 import { api } from '../api.ts';
-import { brl, count, percent, plural } from '../format.ts';
+import { PHONE_QUERY } from '../breakpoint.ts';
+import { askConfirm } from '../confirm.ts';
+import { Badge, Button, Chip } from '../ds.tsx';
+import { brl, count, percent, plural, positionPercent, signedBrl } from '../format.ts';
+import { offerUndo } from '../undo.ts';
 import { useLoad } from '../hooks.ts';
-import { CostForm, EyeIcon, EyeOffIcon, fullDay, IconButton, PencilIcon, signed, tone, useInvestmentActions, useInvestments } from '../invest-parts.tsx';
-import { AlertIcon, ArrowDownIcon, ArrowUpIcon, BanIcon, CheckIcon, ChevronDownIcon, ChevronRightIcon, PauseIcon, PlusIcon, TrashIcon } from '../icons.tsx';
+import { CostForm, EyeIcon, EyeOffIcon, fullDay, IconButton, PencilIcon, tone, useInvestmentActions, useInvestments } from '../invest-parts.tsx';
+import { AlertIcon, ArrowDownIcon, ArrowUpIcon, BanIcon, CheckIcon, ChevronDownIcon, ChevronRightIcon, ColumnsIcon, PauseIcon, PlusIcon, TrashIcon } from '../icons.tsx';
 import { invalidateData } from '../invalidate.ts';
 import { ManualInvestmentForm } from './manual-investment.tsx';
 import { Mark } from '../marks.tsx';
@@ -24,12 +28,11 @@ const TIP: Partial<Record<ColumnKey, string>> = {
   inc: 'Dividendos, JCP e rendimentos que o papel pagou desde que o app tem registros.',
 };
 
-const NARROW = '(max-width: 680px)';
 /** True on a phone-sized screen, where the table shows fewer columns and the group headers only their key figures. */
 function useNarrow(): boolean {
-  const [narrow, setNarrow] = useState(() => window.matchMedia(NARROW).matches);
+  const [narrow, setNarrow] = useState(() => window.matchMedia(PHONE_QUERY).matches);
   useEffect(() => {
-    const query = window.matchMedia(NARROW);
+    const query = window.matchMedia(PHONE_QUERY);
     const onChange = () => setNarrow(query.matches);
     query.addEventListener('change', onChange);
     return () => query.removeEventListener('change', onChange);
@@ -37,23 +40,13 @@ function useNarrow(): boolean {
   return narrow;
 }
 
-const columnsIcon = { width: 16, height: 16, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-width': 2, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'aria-hidden': true } as const;
-const ColumnsIcon = () => (
-  <svg {...columnsIcon}>
-    <rect x="3" y="4" width="18" height="16" rx="2" />
-    <path d="M9 4v16M15 4v16" />
-  </svg>
-);
-
-const pctText = (fraction: number, digits = 2): string => `${fraction > 0 ? '+' : fraction < 0 ? '−' : ''}${Math.abs(fraction * 100).toFixed(digits).replace('.', ',')}%`;
-
 /** A signed percentage, in a green pill up and a red one down. */
 function Move({ value, tip }: { value: number | null; tip?: string }) {
   if (value === null) return <span class="muted">—</span>;
   const cls = value > 0.00005 ? 'good' : value < -0.00005 ? 'bad' : 'flat';
   return (
     <span class={`pmove ${cls}`} data-tip={tip}>
-      {pctText(value)}
+      {positionPercent(value)}
     </span>
   );
 }
@@ -81,7 +74,7 @@ function cell(key: ColumnKey, p: PositionRow, total: number, facts: PlanFacts | 
     }
     case 'mv': return <Move value={p.priceChange} tip={p.priceChangeSince ? `Desde ${fullDay(p.priceChangeSince)}` : undefined} />;
     case 'ret': return p.liquid ? dash : <Move value={returnOf(p)} />;
-    case 'res': return p.liquid || p.result === null ? dash : <span class={tone(p.result)}>{signed(p.result, hidden)}</span>;
+    case 'res': return p.liquid || p.result === null ? dash : <span class={tone(p.result)}>{signedBrl(p.result, hidden)}</span>;
     case 'cost': return p.liquid || p.cost === null ? dash : brl(p.cost, hidden);
     case 'val': return <strong>{brl(p.value, hidden)}</strong>;
     case 'inc': return p.income > 0 ? <span data-tip={p.income12m > 0 ? `${brl(p.income12m, hidden)} nos últimos 12 meses` : undefined}>{brl(p.income, hidden)}</span> : dash;
@@ -111,6 +104,16 @@ export function InvPositionsWidget({ now, hidden, config, setConfig }: WidgetPro
     } catch (e) {
       setManualError(e instanceof Error ? e.message : 'Não foi possível salvar.');
     }
+  };
+  const hide = async (p: PositionRow) => {
+    if (!(await actions.setHidden([p.id], true))) return;
+    offerUndo({
+      message: `“${p.name}” saiu da carteira.`,
+      undo: async () => {
+        await api.setInvestmentHidden(p.id, false);
+        invalidateData();
+      },
+    });
   };
   const narrow = useNarrow();
   const columns = columnsOf(config.cols, narrow);
@@ -166,9 +169,9 @@ export function InvPositionsWidget({ now, hidden, config, setConfig }: WidgetPro
           {picking && (
             <div class="chips pcols" role="group" aria-label="Colunas visíveis">
               {COLUMNS.map(([key, label]) => (
-                <button key={key} class={columns.includes(key) ? 'chip on' : 'chip'} aria-pressed={columns.includes(key)} onClick={() => toggleColumn(key)}>{label}</button>
+                <Chip key={key} on={columns.includes(key)} onClick={() => toggleColumn(key)}>{label}</Chip>
               ))}
-              {columns.join(',') !== DEFAULT_COLUMNS.join(',') && <button class="link" onClick={() => save({ cols: '' })}>Padrão</button>}
+              {columns.join(',') !== DEFAULT_COLUMNS.join(',') && <Button variant="link" onClick={() => save({ cols: '' })}>Padrão</Button>}
             </div>
           )}
           <ScrollX stickyFirst minWidth={narrow ? 0 : 560}>
@@ -207,17 +210,17 @@ export function InvPositionsWidget({ now, hidden, config, setConfig }: WidgetPro
                             <div class="pname-box">
                               <span class="pname-main clip" data-tip={p.name}>{p.code ?? p.name}</span>
                               <span class="muted fine clip">{p.code ? `${p.name} · ${p.institution}` : p.institution}</span>
-                              {p.manualSince !== null && <span class="badge info" data-tip={`Lançado à mão, de ${fullDay(p.manualSince)}. Sai sozinho quando a fonte mostrar a posição.`}>aguardando liquidação</span>}
-                              {p.stale && <span class="badge warn" data-tip={`Dados de ${fullDay(p.referenceDay!)}`}>desatualizada</span>}
-                              {p.costStale && <span class="badge warn" data-tip="A quantidade mudou depois do custo informado">custo antigo</span>}
+                              {p.manualSince !== null && <Badge tone="info" tip={`Lançado à mão, de ${fullDay(p.manualSince)}. Sai sozinho quando a fonte mostrar a posição.`}>aguardando liquidação</Badge>}
+                              {p.stale && <Badge tone="warn" tip={`Dados de ${fullDay(p.referenceDay!)}`}>desatualizada</Badge>}
+                              {p.costStale && <Badge tone="warn" tip="A quantidade mudou depois do custo informado">custo antigo</Badge>}
                             </div>
                           </td>
                           {columns.map((key) => <td key={key} class={key === 'idx' || key === 'buy' ? 'ptext' : 'num'}>{cell(key, p, total, f, hidden)}</td>)}
                           <td class="popts">
                             {p.manualSince !== null && (
                               <>
-                                <IconButton label="Já está na fonte: parar de contar este aporte" onClick={() => void manualAction(() => api.settleManualInvestment(p.id.slice('manual:'.length)))}><CheckIcon /></IconButton>
-                                <IconButton label="Apagar este aporte" onClick={() => window.confirm(`Apagar o aporte manual de ${p.name}?`) && void manualAction(() => api.removeManualInvestment(p.id.slice('manual:'.length)))}><TrashIcon /></IconButton>
+                                <IconButton label="Já está na fonte: parar de contar este aporte" onClick={() => void askConfirm({ message: `O aporte lançado de “${p.name}” deixa de contar na carteira, e não dá para desfazer.`, action: 'Remover', danger: true }).then((ok) => (ok ? manualAction(() => api.settleManualInvestment(p.id.slice('manual:'.length))) : undefined))}><CheckIcon /></IconButton>
+                                <IconButton label="Excluir este aporte" onClick={() => void askConfirm({ message: `Excluir o aporte lançado de “${p.name}”? Não dá para desfazer.`, action: 'Excluir', danger: true }).then((ok) => (ok ? manualAction(() => api.removeManualInvestment(p.id.slice('manual:'.length))) : undefined))}><TrashIcon /></IconButton>
                               </>
                             )}
                             {p.manualSince === null && !p.liquid && (p.costFrom !== 'source' ? (
@@ -228,7 +231,7 @@ export function InvPositionsWidget({ now, hidden, config, setConfig }: WidgetPro
                               <span class="popts-gap" aria-hidden="true" />
                             ))}
                             {p.manualSince === null && !p.liquid && (
-                              <IconButton label="Ocultar da carteira" disabled={actions.busy} onClick={() => void actions.setHidden([p.id], true)}>
+                              <IconButton label="Ocultar da carteira" disabled={actions.busy} onClick={() => void hide(p)}>
                                 <EyeOffIcon />
                               </IconButton>
                             )}
@@ -252,17 +255,17 @@ export function InvPositionsWidget({ now, hidden, config, setConfig }: WidgetPro
           {data.positions.length === 0 && <div class="muted">Nenhuma posição.</div>}
           {hiddenList.length > 0 && (
             <div class="pos-filters">
-              <button class="icon small" aria-pressed={showHidden} onClick={() => setShowHidden(!showHidden)}>
+              <Chip on={showHidden} onClick={() => setShowHidden(!showHidden)}>
                 {showHidden ? 'Esconder' : 'Mostrar'} posições ocultas ({hiddenList.length})
-              </button>
+              </Chip>
               {showHidden &&
                 hiddenList.map((p) => (
-                  <span key={p.id} class="badge muted">
+                  <Badge key={p.id}>
                     {p.name} {brl(p.value, hidden)}
                     <IconButton label="Voltar para a carteira" disabled={actions.busy} onClick={() => void actions.setHidden([p.id], false)}>
                       <EyeIcon />
                     </IconButton>
-                  </span>
+                  </Badge>
                 ))}
             </div>
           )}

@@ -8,7 +8,7 @@ import { TxRow } from '../ui.tsx';
 import { FitList, Widget } from '../Widget.tsx';
 import type { WidgetProps } from './index.ts';
 
-/** Rows asked for when the widget opens, and in each batch after the "+N transações" button is used (the API allows 500 at most). */
+/** Rows asked for when the widget opens, and in each batch as the end of the list comes into view (the API allows 500 at most). */
 const FIRST = 60;
 const BATCH = 200;
 

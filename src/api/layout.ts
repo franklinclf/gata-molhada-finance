@@ -229,12 +229,12 @@ const DESKTOP_DEFAULT: Array<[WidgetId, number, number, number, number]> = [
 const INVESTMENTS_DEFAULT: Array<[WidgetId, number, number, number, number]> = [
   ['inv-total', 0, 0, 8, 6],
   ['inv-months', 8, 0, 5, 6],
-  ['inv-costs', 0, 6, 13, 4],
-  ['inv-alloc', 0, 10, 8, 6],
-  ['inv-result', 8, 10, 5, 6],
-  ['inv-positions', 0, 16, 13, 10],
-  ['inv-ladder', 0, 26, 13, 6],
-  ['inv-proceeds', 0, 32, 13, 8],
+  ['inv-costs', 0, 6, 13, 2],
+  ['inv-alloc', 0, 8, 8, 4],
+  ['inv-result', 8, 8, 5, 4],
+  ['inv-positions', 0, 12, 13, 10],
+  ['inv-ladder', 0, 22, 13, 4],
+  ['inv-proceeds', 0, 26, 13, 8],
 ];
 
 export function defaultLayout(device: Device = 'desktop', page: Page = 'dashboard'): Layout {

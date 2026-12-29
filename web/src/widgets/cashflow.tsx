@@ -59,8 +59,8 @@ export function CashflowWidget({ now, hidden, size, pixels, config, setConfig }:
                   hidden={hidden}
                   height={height}
                   data={columns.flatMap((c) => [
-                    { key: `${c.key}-in`, group: c.key, label: c.label, value: c.inflow, color: 'var(--good)', tip: `${c.tip}\nEntrou ${hidden ? '••••' : brl(c.inflow)}\nSaiu ${hidden ? '••••' : brl(c.outflow)}` },
-                    { key: `${c.key}-out`, group: c.key, label: '', value: c.outflow, color: 'var(--bad)', tip: `${c.tip}\nEntrou ${hidden ? '••••' : brl(c.inflow)}\nSaiu ${hidden ? '••••' : brl(c.outflow)}` },
+                    { key: `${c.key}-in`, group: c.key, label: c.label, value: c.inflow, color: 'var(--good)', tip: `${c.tip}\nEntrou ${brl(c.inflow, hidden)}\nSaiu ${brl(c.outflow, hidden)}` },
+                    { key: `${c.key}-out`, group: c.key, label: '', value: c.outflow, color: 'var(--bad)', tip: `${c.tip}\nEntrou ${brl(c.inflow, hidden)}\nSaiu ${brl(c.outflow, hidden)}` },
                   ])}
                 />}
               </>

@@ -1,8 +1,9 @@
 import type { ComponentChildren } from 'preact';
 import { api, type OutlookView } from '../api.ts';
-import { brl, dayMonth } from '../format.ts';
+import { Badge } from '../ds.tsx';
+import { brl, dayMonth, percent } from '../format.ts';
+import { DetailIcon, EstimateIcon, HistoryIcon, NextMonthIcon } from '../icons.tsx';
 import { useLoad } from '../hooks.ts';
-import { hrefFor } from '../router.ts';
 import { Info } from '../Info.tsx';
 import { Go } from '../ui.tsx';
 import { Widget } from '../Widget.tsx';
@@ -107,13 +108,11 @@ export function OutlookTotals({ data, hidden }: { data: OutlookView; hidden: boo
   );
 }
 
-const flagIcon = { width: 14, height: 14, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-width': 2, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'aria-hidden': true } as const;
-
 /** A small icon that says something about a line on hover, where a chip would take the room of the name. */
 function Flag({ tip, children }: { tip: string; children: ComponentChildren }) {
   return (
     <span class="flag" role="img" aria-label={tip} data-tip={tip} tabIndex={0}>
-      <svg {...flagIcon}>{children}</svg>
+      {children}
     </span>
   );
 }
@@ -121,28 +120,28 @@ function Flag({ tip, children }: { tip: string; children: ComponentChildren }) {
 /** The sums behind the free amount, each one saying where it comes from. */
 export function OutlookFacts({ data, hidden }: { data: OutlookView; hidden: boolean }) {
   return (
-    <dl class="facts inline" title={data.free.explain}>
+    <dl class="facts inline" data-tip={data.free.explain}>
       <dt>Saldo nas contas hoje</dt>
       <dd>{brl(data.balance, hidden)}</dd>
       {data.heldFree > 0 && (
         <>
-          <dt title="Dinheiro que o banco guarda fora do saldo (cofrinho) e que você pode resgatar na hora. Dá para tirar do cálculo em Ajustes > Contas e cartões.">Cofrinhos de resgate imediato</dt>
+          <dt data-tip="Dinheiro que o banco guarda fora do saldo (cofrinho) e que você pode resgatar na hora. Dá para tirar do cálculo em Ajustes > Contas e cartões.">Cofrinhos de resgate imediato</dt>
           <dd>+ {brl(data.heldFree, hidden)}</dd>
         </>
       )}
-      <dt title={data.expectedIn.explain}>{data.expectedIn.source === 'none' ? 'Entradas esperadas (sem renda para estimar)' : 'Entradas que ainda chegam no mês'}</dt>
+      <dt data-tip={data.expectedIn.explain}>{data.expectedIn.source === 'none' ? 'Entradas esperadas (sem renda para estimar)' : 'Entradas que ainda chegam no mês'}</dt>
       <dd>{data.expectedIn.source === 'none' ? '—' : `+ ${brl(data.expectedIn.total, hidden)}`}</dd>
-      <dt title={data.dueOut.explain}>Faturas que vencem até o fim do mês</dt>
+      <dt data-tip={data.dueOut.explain}>Faturas que vencem até o fim do mês</dt>
       <dd>− {brl(data.dueOut.bills, hidden)}</dd>
       {data.dueOut.recurring > 0 && (
         <>
-          <dt title={data.dueOut.explain}>Contas fixas que faltam no mês</dt>
+          <dt data-tip={data.dueOut.explain}>Contas fixas que faltam no mês</dt>
           <dd>− {brl(data.dueOut.recurring, hidden)}</dd>
         </>
       )}
       {data.dueOut.commitments > 0 && (
         <>
-          <dt title="Pagamentos que você cadastrou em Calendário > Compromissos e que ainda não apareceram na conta.">Compromissos que faltam no mês</dt>
+          <dt data-tip="Pagamentos que você cadastrou em Calendário > Compromissos e que ainda não apareceram na conta.">Compromissos que faltam no mês</dt>
           <dd>− {brl(data.dueOut.commitments, hidden)}</dd>
         </>
       )}
@@ -152,7 +151,7 @@ export function OutlookFacts({ data, hidden }: { data: OutlookView; hidden: bool
       <dd>
         <strong class={data.free.value < 0 ? 'bad-text' : ''}>{brl(data.free.value, hidden)}</strong>
       </dd>
-      <dt title={data.free.safe.explain}>Saldo livre até {dayMonth(data.free.safe.until)}</dt>
+      <dt data-tip={data.free.safe.explain}>Saldo livre até {dayMonth(data.free.safe.until)}</dt>
       <dd class={data.free.safe.value < 0 ? 'bad-text' : ''}>{brl(data.free.safe.value, hidden)}</dd>
     </dl>
   );
@@ -174,7 +173,7 @@ function rowTip(e: OutlookView['timeline'][number]): string {
   ].filter(Boolean).join('\n');
 }
 
-export function OutlookTimeline({ data, hidden, limit, detail = false, linkMore = false }: { data: OutlookView; hidden: boolean; limit: number; detail?: boolean; linkMore?: boolean }) {
+export function OutlookTimeline({ data, hidden, limit = Infinity, detail = false }: { data: OutlookView; hidden: boolean; /** Lines listed; all of them when not given. */ limit?: number; detail?: boolean }) {
   const items = data.timeline.slice(0, limit);
   if (items.length === 0) return <div class="empty">Nenhum vencimento esperado nos próximos dias.</div>;
   // What is cut from the list still counts in the free amount when it is an outflow inside the month: say so, with the sum.
@@ -188,29 +187,29 @@ export function OutlookTimeline({ data, hidden, limit, detail = false, linkMore 
             <span class="muted outlook-day">{dayMonth(e.day)}</span>
             <span class="grow outlook-name">
               <span class="outlook-line">
-              <span class="outlook-text" title={[e.name, e.estimate && 'Valor estimado', e.afterMonth && 'Vence no mês seguinte', detail && e.origin ? e.origin.charAt(0).toUpperCase() + e.origin.slice(1) : '', e.note ? e.note.charAt(0).toUpperCase() + e.note.slice(1) : ''].filter(Boolean).join('\n')}>{e.name}</span>
+              <span class="outlook-text" data-tip={[e.name, e.estimate && 'Valor estimado', e.afterMonth && 'Vence no mês seguinte', detail && e.origin ? e.origin.charAt(0).toUpperCase() + e.origin.slice(1) : '', e.note ? e.note.charAt(0).toUpperCase() + e.note.slice(1) : ''].filter(Boolean).join('\n')}>{e.name}</span>
               <span class="outlook-icons">
-              {e.late && <span class="badge bad">{e.direction === 'out' ? 'vencida' : 'atrasada'}</span>}
-              {!e.covered && <span class="badge bad">não cobre</span>}
+              {e.late && <Badge tone="bad">{e.direction === 'out' ? 'vencida' : 'atrasada'}</Badge>}
+              {!e.covered && <Badge tone="bad">não cobre</Badge>}
               {!detail && e.estimate && (
                 <Flag tip="Valor estimado: a fatura ainda está aberta e compras novas somam, ou o valor da conta varia (usado o último)">
-                  <path d="M4 9c3-3 5 3 8 0s5 3 8 0M4 16c3-3 5 3 8 0s5 3 8 0" />
+                  <EstimateIcon />
                 </Flag>
               )}
               {!detail && e.afterMonth && (
                 <Flag tip="Vence no mês seguinte: não entra nos saldos até o fim do mês">
-                  <path d="M3 5h18v16H3zM3 10h18M8 3v4M16 3v4M10 15h4M12 13l2 2-2 2" />
+                  <NextMonthIcon />
                 </Flag>
               )}
               {/* Where the item comes from (registered, repeats, open bill...): one icon with the phrase in its tip, instead of a line on every row. */}
               {detail && (e.origin || e.estimate || e.afterMonth || e.note) && (
                 <Flag tip={rowTip(e)}>
-                  <path d="M12 16v-4M12 8h.01M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z" />
+                  <DetailIcon />
                 </Flag>
               )}
               {!detail && e.note && (
                 <Flag tip={e.note.charAt(0).toUpperCase() + e.note.slice(1)}>
-                  <path d="M12 7v5l3 2M21 12a9 9 0 1 1-3-6.7M21 4v5h-5" />
+                  <HistoryIcon />
                 </Flag>
               )}
               </span>
@@ -229,7 +228,7 @@ export function OutlookTimeline({ data, hidden, limit, detail = false, linkMore 
                 {e.direction === 'in' ? '+' : '−'}
                 {brl(e.amount, hidden)}
               </strong>
-              <small class={e.covered ? 'muted' : 'bad-text'} title={`Saldo projetado depois de ${rowLabel(e)}`}>
+              <small class={e.covered ? 'muted' : 'bad-text'} data-tip={`Saldo projetado depois de ${rowLabel(e)}`}>
                 {e.covered ? `saldo ${brl(e.balanceAfter, hidden)}` : `faltam ${brl(e.shortfall, hidden)}`}
               </small>
             </span>
@@ -238,8 +237,7 @@ export function OutlookTimeline({ data, hidden, limit, detail = false, linkMore 
       </ul>
       {cut.length > 0 && (
         <div class="muted outlook-more">
-          + {cut.length} {cut.length === 1 ? 'vencimento' : 'vencimentos'} ({brl(cutTotal, hidden)}){' · '}
-          {linkMore && <a href={hrefFor('accounts')}>Ver em Contas</a>}
+          + {cut.length} {cut.length === 1 ? 'vencimento' : 'vencimentos'} ({brl(cutTotal, hidden)})
         </div>
       )}
     </>
@@ -256,10 +254,10 @@ export function OutlookCommitted({ data, hidden }: { data: OutlookView; hidden: 
         <div class="muted" data-tip={c.income.explain}>Compromissos: {brl(c.total, hidden)} por mês</div>
       ) : (
         <div class="muted">
-          {Math.round(c.share * 100)}% de {brl(c.income.amount ?? 0, hidden)} {c.income.source === 'registered' ? '(renda cadastrada)' : '(estimada pelas suas entradas)'}
+          {percent(c.share)} de {brl(c.income.amount ?? 0, hidden)} {c.income.source === 'registered' ? '(renda cadastrada)' : '(estimada pelas suas entradas)'}
         </div>
       )}
-      <dl class="facts inline" title={c.explain}>
+      <dl class="facts inline" data-tip={c.explain}>
         <dt>Parcelas do mês ({c.installmentCount})</dt>
         <dd>{brl(c.installments, hidden)}</dd>
         <dt>Assinaturas ({c.subscriptionCount})</dt>
@@ -294,7 +292,7 @@ export function OutlookWidget({ now, hidden, size }: WidgetProps) {
         <>
           {size === 'lg' && <OutlookFacts data={data} hidden={hidden} />}
           <h3 class="outlook-sub">Próximos vencimentos e entradas</h3>
-          <OutlookTimeline data={{ ...data, timeline: data.timeline }} hidden={hidden} limit={40} detail={size === 'lg'} linkMore />
+          <OutlookTimeline data={data} hidden={hidden} detail={size === 'lg'} />
           {size === 'lg' && <OutlookCommitted data={data} hidden={hidden} />}
         </>
       )}

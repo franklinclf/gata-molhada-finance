@@ -7,6 +7,7 @@ import type { SizeClass } from './grid.ts';
 import { hrefFor, navigate } from './router.ts';
 import { Select } from './Select.tsx';
 import { CollapseIcon, ExpandIcon } from './icons.tsx';
+import { Loading } from './ui.tsx';
 
 /** False where a widget is as tall as its content (the phone stack): there a list shows every row. */
 export const FixedHeight = createContext(true);
@@ -92,7 +93,8 @@ export function Widget({ title, to, asOf, now, loading, error, actions, empty, h
     {expanded && <div class="widget-backdrop" onClick={() => setExpanded(false)} />}
     <section class={`${to ? 'widget linked' : 'widget'}${expanded ? ' expanded' : ''}${small && !expanded ? ' sm' : ''}${small && column && !expanded ? ' col' : ''}${tiny && !expanded ? ' tiny' : ''}${collapsed ? ' empty-state' : ''}`} onClick={open}>
       <header data-tip={age}>
-        <h2 title={title}>
+        {/* The tip carries the title, for one that is cut, and keeps the age of the data, which the title would otherwise cover. */}
+        <h2 data-tip={age ? `${title}\n${age}` : title}>
           {to ? (
             <a class="go title clip" href={hrefFor(to.page, to.params)}>
               <span class="title-text">{title}</span> <span aria-hidden="true">›</span>
@@ -112,10 +114,8 @@ export function Widget({ title, to, asOf, now, loading, error, actions, empty, h
         </div>
       </header>
       <div ref={body} class={fade ? 'widget-body fade' : 'widget-body'} onScroll={checkFade} hidden={collapsed}>
-        {collapsed ? null : error ? (
-          <div class="error">Não foi possível carregar: {error}</div>
-        ) : loading ? (
-          <div class="empty">Carregando…</div>
+        {collapsed ? null : error || loading ? (
+          <Loading error={error} />
         ) : (
           <>
             {head !== undefined && <div class="widget-head">{head}</div>}
@@ -161,7 +161,7 @@ export function FitList({ rows, class: cls = 'rows', unloaded = 0, loadMore, loa
       {rows}
       {unloaded > 0 && (
         <li ref={end} class="more-rows" aria-hidden="true">
-          {loadingMore ? 'Carregando…' : ''}
+          {loadingMore && <Loading />}
         </li>
       )}
     </ul>

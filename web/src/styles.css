@@ -699,6 +699,7 @@ img, svg { -webkit-user-drag: none; user-drag: none; }
 body.wide .main { max-width: none; }
 .mini-grip { position: absolute; top: 6px; left: 50%; transform: translateX(-50%); z-index: var(--z-float); padding: 0 10px; line-height: 14px; font-size: 14px; color: var(--muted); background: var(--card-2); border-radius: var(--radius-sm); cursor: grab; touch-action: none; user-select: none; opacity: 0; transition: opacity 0.15s; }
 .cell:hover .mini-grip, .cell.dragging .mini-grip { opacity: 1; }
+.mini-grip svg { display: block; width: 14px; height: 14px; }
 .resize.quiet { opacity: 0; transition: opacity 0.15s; }
 .cell:hover .resize.quiet, .cell.dragging .resize.quiet { opacity: 0.8; }
 @media (hover: none) { .mini-grip, .resize.quiet { display: none; } }
@@ -913,9 +914,7 @@ body.wide .main { max-width: none; }
 .layout-row.off { color: var(--muted); }
 .layout-show { display: flex; align-items: center; gap: 8px; flex: 1 1 0; min-width: 0; cursor: pointer; }
 .layout-show .clip { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.layout-show input { flex: none; width: 18px; height: 18px; accent-color: var(--accent); }
 .layout-row .size-pick { flex: none; width: 140px; max-width: 140px; text-overflow: ellipsis; }
-.layout-row .icon { padding: 2px 9px; min-height: 30px; }
 @media (max-width: 600px) { .layout-row .size-pick { width: 96px; max-width: 96px; } }
 .layout-actions { display: flex; flex-wrap: wrap; gap: 8px; padding-top: 4px; border-top: 1px solid var(--track); }
 .widget-body[hidden] { display: none; }
@@ -948,11 +947,11 @@ body.wide .main { max-width: none; }
 .edit-btn svg { width: 16px; height: 16px; }
 .grip-handle { display: inline-flex; align-items: center; flex: none; }
 @media (pointer: coarse) { .edit-btn { width: 32px; height: 32px; } }
-.dash-undo, .undo-notice { position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%); z-index: var(--z-toast); display: flex; align-items: center; gap: 12px; padding: 8px 8px 8px 16px; background: var(--card-2); border-radius: var(--radius-pill); box-shadow: var(--shadow-1); font-size: 14px; }
+.undo-notice { position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%); z-index: var(--z-toast); display: flex; align-items: center; gap: 12px; padding: 8px 8px 8px 16px; background: var(--card-2); border-radius: var(--radius-pill); box-shadow: var(--shadow-1); font-size: 14px; }
 .undo-notice { width: max-content; max-width: calc(100vw - 24px); }
 .undo-notice > :not(:first-child) { flex: none; }
 /* Above the bottom bar of a phone. */
-@media (max-width: 760px) { .dash-undo, .undo-notice { bottom: calc(var(--bar) + env(safe-area-inset-bottom) + 12px); } }
+@media (max-width: 760px) { .undo-notice { bottom: calc(var(--bar) + env(safe-area-inset-bottom) + 12px); } }
 /* Analyst: a long conversation title ends in an ellipsis inside its column instead of running under the chat. */
 .chat-list { min-width: 0; }
 .chat-list .rows li > button.link:first-child { flex: 1; min-width: 0; overflow: hidden; text-align: left; }
@@ -1397,9 +1396,10 @@ input[type='checkbox']:indeterminate::before { transform: scale(1); clip-path: p
 .stack-cell .widget h2 { white-space: normal; text-overflow: clip; }
 /* Half-width cells on the phone: the title stays on one line next to the expand button, with the chevron inside the clip. */
 .stack-cell.half .widget header { flex-wrap: nowrap; gap: 4px; align-items: center; }
-.stack-cell.half .widget h2 { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; -webkit-line-clamp: unset; }
-.stack-cell.half .widget h2 a.go.title { display: flex; gap: 0.3em; -webkit-line-clamp: unset; }
-.stack-cell.half .widget h2 .title-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* A title in half a phone width takes a second line before it is cut. */
+.stack-cell.half .widget h2 { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; overflow: hidden; }
+.stack-cell.half .widget h2 a.go.title { display: flex; align-items: flex-end; gap: 0.3em; -webkit-line-clamp: unset; }
+.stack-cell.half .widget h2 .title-text { min-width: 0; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
 .stack-cell.half .widget h2 .title-text + span { flex: none; }
 .stack-cell.half .widget .expand { width: 24px; height: 24px; }
 .budget-grid { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 10px; }
@@ -2025,7 +2025,6 @@ input[type='checkbox']:indeterminate::before { transform: scale(1); clip-path: p
   .icon-btn, .icon-btn.sm, .edit-btn, .stack-bar .edit-btn, .bulk-bar .icon-btn, .popts-gap { width: 40px; height: 40px; }
   .card-actions .icon-btn.sm { height: 40px; }
   .bulk-bar .chip, .bulk-bar .select-btn { width: 40px; min-height: 40px; }
-  .layout-row .icon { min-height: 40px; }
   /* A half-width widget being edited: the size on one line, the three buttons under it. */
   .stack-cell.half .stack-bar .size-pick { flex: 1 1 100%; }
   .stack-cell.half .stack-bar .edit-btn { width: 40px; height: 40px; }
@@ -2043,6 +2042,12 @@ input[type='checkbox']:indeterminate::before { transform: scale(1); clip-path: p
   .info-text::after { content: ''; position: absolute; left: 0; right: 0; top: 50%; height: 40px; transform: translateY(-50%); }
   .link::after, .copy::after, .expand::after, .close::after, .legend-btn::after, .psort::after, .pos-open::after, .cbx::after, .cpick-swatch::after, .widget-actions .icon-btn::after { content: ''; position: absolute; left: 50%; top: 50%; width: max(100%, 40px); height: max(100%, 40px); transform: translate(-50%, -50%); }
   .info-icon::after { inset: -12px; }
+  /* A day of the cash flow and a square of an installment keep their drawing and take a bigger press. */
+  .dots { gap: 0; }
+  .dots button.dot { width: 40px; height: 40px; border: 14px solid transparent; background-clip: padding-box; }
+  .slot { position: relative; }
+  .slot::after { content: ''; position: absolute; inset: -16px -1px; }
+  .purchase-head .icon-btn { z-index: var(--z-raised); }
   .chart-resize::before { content: ''; position: absolute; inset: -8px 0; }
   .range-bar, .range-bar input[type='range'] { height: 40px; }
   .range-bar::before, .range-bar > i { top: 15px; }
