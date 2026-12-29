@@ -119,11 +119,12 @@ const monthIndex = (month: string): number => {
  * What the assets still held are expected to pay in the next twelve months, from what each paid before. There is no payout calendar
  * in the data the app reads (Open Finance and AUVP report only what was paid), so this is an estimate and says so:
  * an asset needs at least two paying months in the last 24; the gap between them (the middle one) is its rhythm; the amount is the mean of its last
- * three payments; and one that missed more than two rhythms has stopped and is left out. Quantities are not tracked per payment,
+ * three payments; and one that missed more than two rhythms has stopped and is left out. A real estate fund is taken as monthly and repeats
+ * its last payout (or a newer one typed by the owner), so one is enough. Quantities are not tracked per payment,
  * so buying or selling units since then is not reflected. A payout the owner announced by hand wins over the estimate of the same asset in the
  * same month (one that is late counts in the current month).
  */
-export function forecastProceeds(proceeds: readonly Proceed[], held: ReadonlyMap<string, { name: string }>, today: string, manual: ReadonlyArray<Pick<ManualProceed, 'code' | 'day' | 'amount'>> = []): ProceedsForecast {
+export function forecastProceeds(proceeds: readonly Proceed[], held: ReadonlyMap<string, { name: string; /** A real estate fund: it pays every month. */ fund?: boolean }>, today: string, manual: ReadonlyArray<Pick<ManualProceed, 'code' | 'day' | 'amount'>> = []): ProceedsForecast {
   const currentMonth = today.slice(0, 7);
   const todayDay = Number(today.slice(8, 10));
   const since = addMonths(currentMonth, -(FORECAST_LOOKBACK_MONTHS - 1));
@@ -146,20 +147,40 @@ export function forecastProceeds(proceeds: readonly Proceed[], held: ReadonlyMap
     byCode.set(p.code, perMonth);
   }
 
+  // A real estate fund pays every month about the same, so one payout is enough to repeat it, and so is one the owner typed: the newer of
+  // the two is the base. It also covers a fund that has not paid into an account yet.
+  for (const e of manual) {
+    if (held.get(e.code)?.fund && !byCode.has(e.code)) byCode.set(e.code, new Map());
+  }
+
   const assets: ForecastAsset[] = [];
   for (const [code, perMonth] of byCode) {
+    const fund = held.get(code)?.fund === true;
     const paid = [...perMonth.keys()].sort();
-    if (paid.length < 2) continue;
-    const gaps = paid.slice(1).map((m, i) => monthIndex(m) - monthIndex(paid[i]!)).sort((a, b) => a - b);
-    const every = Math.min(12, Math.max(1, gaps[Math.floor((gaps.length - 1) / 2)]!));
-    const lastMonth = paid.at(-1)!;
-    if (monthIndex(currentMonth) - monthIndex(lastMonth) > every * 2) continue;
-    const recent = paid.slice(-3).map((m) => perMonth.get(m)!.amount);
-    const mean = recent.reduce((s, v) => s + v, 0) / recent.length;
-    const each = Math.round(mean);
-    if (each <= 0) continue;
-    const steady = recent.every((v) => Math.abs(v - mean) <= mean * STEADY_SPREAD);
-    const payDay = perMonth.get(lastMonth)!.day;
+    const typed = fund ? manual.filter((e) => e.code === code).sort((a, b) => a.day.localeCompare(b.day)).at(-1) : undefined;
+    let every = 1;
+    let lastMonth = paid.at(-1);
+    let each: number;
+    let steady = true;
+    let payDay: number;
+    if (typed && (lastMonth === undefined || typed.day.slice(0, 7) > lastMonth)) {
+      lastMonth = typed.day.slice(0, 7);
+      each = typed.amount;
+      payDay = Number(typed.day.slice(8, 10));
+    } else {
+      if (lastMonth === undefined || (!fund && paid.length < 2)) continue;
+      payDay = perMonth.get(lastMonth)!.day;
+      if (fund) each = perMonth.get(lastMonth)!.amount;
+      else {
+        const gaps = paid.slice(1).map((m, i) => monthIndex(m) - monthIndex(paid[i]!)).sort((a, b) => a - b);
+        every = Math.min(12, Math.max(1, gaps[Math.floor((gaps.length - 1) / 2)]!));
+        const recent = paid.slice(-3).map((m) => perMonth.get(m)!.amount);
+        const mean = recent.reduce((s, v) => s + v, 0) / recent.length;
+        each = Math.round(mean);
+        steady = recent.every((v) => Math.abs(v - mean) <= mean * STEADY_SPREAD);
+      }
+    }
+    if (monthIndex(currentMonth) - monthIndex(lastMonth) > every * 2 || each <= 0) continue;
 
     let month = addMonths(lastMonth, every);
     // Due before today and not seen: it is late, not still to come, so the next one is the estimate.
@@ -229,11 +250,11 @@ export function proceedsView(store: Store, now: Date, options: ViewOptions = {})
     if (months.has(key)) months.set(key, (months.get(key) ?? 0) + p.amount);
   }
 
-  const held = new Map<string, { name: string; value: number }>();
+  const held = new Map<string, { name: string; value: number; fund: boolean }>();
   for (const p of activeInvestments(store).visible) {
     const code = p.code?.trim().toUpperCase();
     if (!code) continue;
-    const row = held.get(code) ?? { name: p.name, value: 0 };
+    const row = held.get(code) ?? { name: p.name, value: 0, fund: p.subtype === 'REAL_ESTATE_FUND' };
     row.value += p.balance;
     held.set(code, row);
   }

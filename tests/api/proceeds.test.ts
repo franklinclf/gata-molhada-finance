@@ -130,3 +130,14 @@ test('the proventos view carries the forecast, empty when nothing was paid', () 
   assert.equal(view.forecast.months[0]!.month, '2026-12');
   assert.deepEqual([view.forecast.total, view.forecast.assets.length], [0, 0]);
 });
+
+test('a real estate fund repeats its last payout every month, or a newer one typed by the owner', () => {
+  const held = new Map([['XPTO11', { name: 'Fundo X', fund: true }], ['QRST11', { name: 'Fundo Q', fund: true }], ['ABCD3', { name: 'Acao A', fund: false }]]);
+  const one = [paid('XPTO11', '2026-11-15', 900), paid('ABCD3', '2026-11-10', 500)];
+  const f = forecastProceeds(one, held, '2026-12-07');
+  assert.deepEqual(f.assets.map((a) => [a.code, a.next, a.every, a.each]), [['XPTO11', '2026-12-15', 1, 900]], 'one payout is enough for a fund, not for a share');
+  assert.equal(f.total, 12 * 900);
+  const typed = forecastProceeds(one, held, '2026-12-07', [{ code: 'XPTO11', day: '2026-12-18', amount: 1200 }, { code: 'QRST11', day: '2026-12-20', amount: 300 }]);
+  assert.deepEqual(typed.assets.map((a) => [a.code, a.next, a.each]), [['XPTO11', '2027-01-18', 1200], ['QRST11', '2027-01-20', 300]]);
+  assert.equal(typed.total, 12 * 1200 + 12 * 300);
+});
