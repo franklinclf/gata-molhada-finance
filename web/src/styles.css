@@ -1592,6 +1592,7 @@ input[type='checkbox']:indeterminate::before { transform: scale(1); clip-path: p
 .tile .muted { font-size: 12px; white-space: normal; }
 .tile .muted.clip { white-space: nowrap; }
 .order-n { width: 18px; text-align: right; flex: none; }
+.outlook-scroll { max-height: 520px; overflow-y: auto; min-width: 0; }
 .outlook-split { display: grid; grid-template-columns: minmax(240px, 340px) 1fr; gap: 12px 24px; align-items: start; }
 .outlook-side { display: flex; flex-direction: column; gap: 14px; }
 .inst-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 380px), 1fr)); gap: 12px; align-items: start; }

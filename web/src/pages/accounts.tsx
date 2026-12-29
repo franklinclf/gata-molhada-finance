@@ -79,7 +79,7 @@ function Balances({ now, hidden, focusIncome, prefill }: { now: Date; hidden: bo
                   <OutlookFacts data={outlook.data} hidden={hidden} />
                   <OutlookCommitted data={outlook.data} hidden={hidden} />
                 </div>
-                <OutlookTimeline data={outlook.data} hidden={hidden} limit={12} detail />
+                <div class="outlook-scroll"><OutlookTimeline data={outlook.data} hidden={hidden} detail /></div>
               </div>
             </Panel>
           )}
