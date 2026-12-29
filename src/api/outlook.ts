@@ -155,9 +155,12 @@ export function outlook(store: Store, now: Date, opts: ViewOptions = {}): Outloo
     }
   }
 
+  // Up to the last card bill, and never less than a month ahead: a loan installment or a fixed bill due after that date still shows.
   const lastBill = raw.reduce((max, e) => (e.day > max ? e.day : max), monthEnd);
+  const soon = addDays(today, 30);
+  const reach = lastBill > soon ? lastBill : soon;
   const cap = addDays(today, MAX_AHEAD_DAYS);
-  const until = lastBill < cap ? lastBill : cap;
+  const until = reach < cap ? reach : cap;
   const billsInWindow = raw.filter((e) => e.day <= until);
 
   // Recurring payments from the bank. A card item is already inside its bill. One that is late is still owed today.

@@ -186,3 +186,11 @@ test('the routes list, create and delete', () => {
   assert.equal(call('DELETE', `/api/loans/${listed.items[0]!.id}`)?.status, 200);
   assert.equal(call('DELETE', '/api/loans/99')?.status, 404);
 });
+
+test('an installment due after the last card bill, within a month, is still among the commitments', () => {
+  const { store, accountId } = seeded();
+  // First installment 25 days ahead, after the card bill of the 10th and after the end of the month.
+  assert.ok(createLoan(store, { ...LOAN, accountId, firstDue: '2026-11-22', takenOn: '2026-10-27' }, NOW).ok);
+  const out = outlook(store, NOW);
+  assert.ok(out.timeline.some((e) => e.day === '2026-11-22' && e.name.includes('Reforma')), out.timeline.map((e) => `${e.day} ${e.name}`).join(', '));
+});
