@@ -5,7 +5,9 @@ RUN npm ci
 COPY tsconfig.json ./
 COPY src ./src
 COPY web ./web
-RUN npm run build:web
+# The page carries the commit it was built from, to tell when the server has a newer version.
+ARG GIT_SHA=dev
+RUN GIT_SHA=${GIT_SHA} npm run build:web
 
 FROM node:22-slim
 

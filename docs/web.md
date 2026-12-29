@@ -11,6 +11,10 @@ Aplicação Preact (Vite) em `web/`, servida pelo próprio backend a partir de `
 
 Para testar o build que vai para produção: `npm run build:web` e `npm start`, e abra `http://localhost:8080`.
 
+## Atualizar e versão
+
+O botão de recarregar no canto superior direito (`useRefresh` em `web/src/refresh.ts`, no computador e no celular) primeiro pergunta ao servidor a versão (`GET /api/version`) e compara com a da própria página. A página carrega o commit de que foi construída (`__APP_VERSION__`, definido em `web/vite.config.ts` a partir de `GIT_SHA`, que o `Dockerfile` passa ao build) e o servidor responde `APP_VERSION`, que vem do mesmo `GIT_SHA`. Se forem diferentes, a página recarrega; o `index.html` é servido com `no-cache`, então os arquivos novos vêm junto. Se forem iguais, pede a leitura de cada fonte que aparece em Atualização das fontes (`POST /api/sources/check`, no máximo uma vez a cada 30 segundos por fonte), pede ao servidor que procure versão nova (`POST /api/deploy/check`), espera a leitura terminar (até cerca de 20 segundos) e recarrega os dados da tela. O pedido de atualização dos bancos ao AUVP, que só vale uma vez por dia, não é feito por este botão. A versão também é conferida a cada 5 minutos e quando a aba volta a ficar visível: quando há uma nova, o botão ganha a cor de destaque e um ponto. Em desenvolvimento os dois lados são `dev` e a página nunca se recarrega sozinha por versão.
+
 ## Widgets
 
 Saldo em contas, cartões e limite, fluxo de caixa, gastos, parcelas, orçamento, patrimônio, metas, resumo do mês, próximos 14 dias, calendário, maiores altas, itens para revisar, transações recentes, atualização das fontes e divergências abertas. Quem já tem um painel salvo não ganha os novos sozinho: eles aparecem em "Personalizar painel > Adicionar widget". Cada widget mostra a idade do dado mais antigo que usa, e passa a avisar quando passa de 6 horas.
