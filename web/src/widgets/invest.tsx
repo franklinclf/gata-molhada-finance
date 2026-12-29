@@ -7,8 +7,11 @@ import { brl, brlCompact, count, monthName, percent, plural } from '../format.ts
 import { useLoad } from '../hooks.ts';
 import { chartHeight, CostForm, EyeIcon, EyeOffIcon, fullDay, Goal, IconButton, PencilIcon, resultPercent, signed, tone, useInvestmentActions, useInvestments } from '../invest-parts.tsx';
 import { Info } from '../Info.tsx';
+import { PlusIcon, TrashIcon } from '../icons.tsx';
+import { invalidateData } from '../invalidate.ts';
 import { Select } from '../Select.tsx';
 import { Widget } from '../Widget.tsx';
+import { ManualProceedForm } from './manual-proceed.tsx';
 import type { WidgetProps } from './index.ts';
 
 /** What every investment widget needs: the shared view and the frame props. */
@@ -531,20 +534,34 @@ const FORECAST_COLOR = 'color-mix(in srgb, var(--good) 45%, transparent)';
 export function InvProceedsWidget({ now, hidden, pixels, config, setConfig }: WidgetProps) {
   const { data, error, loading } = useLoad(() => api.proceeds(), []);
   const [picked, setPicked] = useState<string | null>(null);
+  const [adding, setAdding] = useState(false);
+  const [removeError, setRemoveError] = useState<string | null>(null);
   const mode = config.view === 'payments' ? 'payments' : 'assets';
   const when = config.when === 'future' ? 'future' : 'past';
   const any = (data?.entryCount ?? 0) > 0;
   const forecast = data?.forecast;
+  const today = new Date(now.getTime() - now.getTimezoneOffset() * 60_000).toISOString().slice(0, 10);
+  const remove = async (id: string) => {
+    setRemoveError(null);
+    try {
+      await api.removeManualProceed(id);
+      invalidateData();
+    } catch (e) {
+      setRemoveError(e instanceof Error ? e.message : 'Não foi possível apagar.');
+    }
+  };
+  const hasForecast = (forecast?.assets.length ?? 0) > 0 || (data?.manual.length ?? 0) > 0;
   return (
     <Widget
       title="Proventos"
       now={now}
       loading={loading && !data}
-      error={error}
+      error={error ?? removeError}
       actions={
         <span class="icon-row">
-          <Info tip={'Os proventos recebidos vêm dos créditos nas contas que o app lê (dividendos, JCP, rendimentos de fundos e cupons).\nOs previstos são uma estimativa com o histórico de cada ativo que você ainda tem: o ritmo entre os pagamentos e a média dos últimos três. O mês atual só conta o que ainda falta chegar. O Open Finance e o AUVP só informam o que já foi pago, não o calendário de proventos, então anúncios novos, mudança de valor e de quantidade não entram.'} />
-          <Seg value={when} onChange={(next) => { setPicked(null); setConfig({ ...config, when: next }); }} label="Período" options={[['past', 'Recebidos'], ['future', 'Previstos']]} />
+          {when === 'future' && <button class={adding ? 'chip with-icon on' : 'chip with-icon'} aria-pressed={adding} onClick={() => setAdding(!adding)} data-tip="Lançar um provento que você sabe que vem"><PlusIcon />Provento</button>}
+          <Info tip={'Os proventos recebidos vêm dos créditos nas contas que o app lê (dividendos, JCP, rendimentos de fundos e cupons).\nOs previstos juntam o que você lançou à mão com uma estimativa do histórico de cada ativo que você ainda tem: o ritmo entre os pagamentos e a média dos últimos três. Um provento lançado à mão vale no lugar da estimativa do mesmo ativo e mês, e sai sozinho quando o pagamento de verdade cai numa conta. O mês atual só conta o que ainda falta chegar. O Open Finance e o AUVP só informam o que já foi pago, não o calendário de proventos, então anúncios novos, mudança de valor e de quantidade só entram se você lançar.'} />
+          <Seg value={when} onChange={(next) => { setPicked(null); setAdding(false); setConfig({ ...config, when: next }); }} label="Período" options={[['past', 'Recebidos'], ['future', 'Previstos']]} />
         </span>
       }
       head={
@@ -556,8 +573,9 @@ export function InvProceedsWidget({ now, hidden, pixels, config, setConfig }: Wi
         )
       }
     >
-      {data && when === 'future' && forecast!.assets.length === 0 && <div class="muted">Sem histórico para estimar: é preciso ao menos dois meses com pagamento do mesmo ativo que você ainda tem.</div>}
-      {data && when === 'future' && forecast!.assets.length > 0 && (
+      {data && when === 'future' && adding && <ManualProceedForm held={data.held} today={today} onDone={() => setAdding(false)} />}
+      {data && when === 'future' && !hasForecast && !adding && <div class="muted">Sem histórico para estimar: é preciso ao menos dois meses com pagamento do mesmo ativo que você ainda tem. Você também pode lançar um provento à mão.</div>}
+      {data && when === 'future' && hasForecast && (
         <>
           <Bars
             hidden={hidden}
@@ -565,22 +583,53 @@ export function InvProceedsWidget({ now, hidden, pixels, config, setConfig }: Wi
             valueOnSelected
             selected={picked}
             onSelect={(key) => setPicked(picked === key ? null : key)}
-            data={forecast!.months.map((m) => ({ key: m.month, label: monthName(m.month).slice(0, 3), value: m.amount, color: FORECAST_COLOR, tip: `${monthName(m.month)}\n${hidden ? '••••' : brl(m.amount)} previstos` }))}
+            data={forecast!.months.map((m) => ({
+              key: m.month,
+              label: monthName(m.month).slice(0, 3),
+              value: m.amount,
+              // A month with something announced by hand is firmer than one that is only an estimate, so it is drawn solid.
+              color: m.manual > 0 ? 'var(--good)' : FORECAST_COLOR,
+              tip: `${monthName(m.month)}\n${hidden ? '••••' : brl(m.amount)} previstos${m.manual > 0 && m.manual < m.amount ? `\n${hidden ? '••••' : brl(m.manual)} lançados por você` : ''}`,
+            }))}
           />
-          <ul class="rows">
-            {forecast!.assets.map((a) => (
-              <li key={a.code}>
-                <span class="grow clip" data-tip={a.name ?? undefined}>
-                  <strong>{a.code}</strong>{a.name && <span class="muted"> {a.name}</span>}
-                </span>
-                <span class="badge muted">{everyLabel(a.every)}</span>
-                {!a.steady && <span class="badge warn" data-tip="Os últimos pagamentos foram bem diferentes entre si: o valor é só uma média">varia</span>}
-                <span class="muted" data-tip="Próximo pagamento esperado">{fullDay(a.next)}</span>
-                <span class="muted" data-tip="Valor de cada pagamento">{brl(a.each, hidden)}</span>
-                <strong data-tip="Previsto em 12 meses">{brl(a.total, hidden)}</strong>
-              </li>
-            ))}
-          </ul>
+          {data.manual.length > 0 && (
+            <>
+              <div class="muted fine proceeds-sub">Lançados por você</div>
+              <ul class="rows">
+                {data.manual.map((e) => (
+                  <li key={e.id}>
+                    <span class="grow">
+                      <strong>{e.code}</strong>
+                      <span class="muted fine proceeds-line" data-tip="Data estimada do pagamento">{fullDay(e.day)}</span>
+                    </span>
+                    {e.late && <span class="badge warn" data-tip="A data passou e o provento ainda não apareceu numa conta que o app lê">atrasado</span>}
+                    <span class="badge">{PROCEED_KIND[e.kind]}</span>
+                    <strong>{brl(e.amount, hidden)}</strong>
+                    <IconButton label="Apagar este provento" onClick={() => window.confirm(`Apagar o provento de ${e.code}?`) && void remove(e.id)}><TrashIcon /></IconButton>
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
+          {forecast!.assets.length > 0 && (
+            <>
+              {data.manual.length > 0 && <div class="muted fine proceeds-sub">Estimados pelo histórico</div>}
+              <ul class="rows">
+                {forecast!.assets.map((a) => (
+                  <li key={a.code}>
+                    <span class="grow">
+                      <strong>{a.code}</strong>
+                      <span class="muted fine proceeds-line" data-tip={a.name ?? undefined}>
+                        {everyLabel(a.every)} · próximo {fullDay(a.next)} · {brl(a.each, hidden)} cada
+                      </span>
+                    </span>
+                    {!a.steady && <span class="badge warn" data-tip="Os últimos pagamentos foram bem diferentes entre si: o valor é só uma média">varia</span>}
+                    <strong data-tip="Previsto em 12 meses">{brl(a.total, hidden)}</strong>
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
         </>
       )}
       {data && when === 'past' && !any && <div class="muted">Nenhum provento nos registros. Dividendos, JCP e rendimentos de fundos aparecem aqui quando entram numa conta que o app lê.</div>}

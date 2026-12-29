@@ -115,7 +115,7 @@ test('the forecast repeats each held asset at its own rhythm, with the mean of i
     ['IJKL3', '2027-03-05', 3, 2000, true],
   ]);
   assert.equal(f.months.length, 12);
-  assert.deepEqual([f.months[0], f.months.at(-1)], [{ month: '2026-12', amount: 10067 + 5000 }, { month: '2027-11', amount: 10067 }]);
+  assert.deepEqual([f.months[0], f.months.at(-1)], [{ month: '2026-12', amount: 10067 + 5000, manual: 0 }, { month: '2027-11', amount: 10067, manual: 0 }]);
   assert.equal(f.total, f.months.reduce((s, m) => s + m.amount, 0), 'the months add up to the total');
   assert.equal(f.assets.find((a) => a.code === 'XPTO11')!.total, 12 * 10067);
   assert.equal(f.assets.find((a) => a.code === 'ABCD3')!.total, 4 * 5000, 'December, March, June and September');

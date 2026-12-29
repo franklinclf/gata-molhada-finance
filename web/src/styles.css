@@ -561,6 +561,8 @@ img, svg { -webkit-user-drag: none; user-drag: none; }
 .trend-row .spark { flex: none; }
 .trend-row > span, .trend-row > strong { white-space: nowrap; }
 .manual-form { gap: 10px; }
+.proceeds-sub { margin: 8px 0 2px; }
+.proceeds-line, .rows li .proceeds-line { display: block; white-space: normal; flex: initial; }
 .manual-form .search, .manual-form .select { width: 100%; }
 .cal-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
 .cal-head { text-align: center; font-size: 11px; color: var(--muted); padding: 4px 0; text-transform: uppercase; }
