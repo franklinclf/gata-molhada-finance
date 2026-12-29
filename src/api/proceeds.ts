@@ -5,6 +5,7 @@ import type { CanonicalAccount } from '../core/canonical.ts';
 import type { Store } from '../store/store.ts';
 import { effectiveTransactions, visibleAccounts, type EffectiveTransaction, type ViewOptions } from './scope.ts';
 import { activeInvestments } from './investments.ts';
+import { matchSettled, readManualProceeds, type ManualProceed } from './manual-proceeds.ts';
 
 /** What an asset paid: a dividend, interest on equity (JCP), the income of a real estate fund, a bond coupon, or another payout. */
 export type ProceedKind = 'dividend' | 'jcp' | 'fund' | 'coupon' | 'other';
@@ -100,7 +101,8 @@ export interface ForecastAsset {
 
 export interface ProceedsForecast {
   /** The current month and the eleven after it. The current month counts only what is still to come. */
-  months: Array<{ month: string; amount: number }>;
+  months: Array<{ month: string; amount: number; /** The part of `amount` that the owner announced by hand. */ manual: number }>;
+  /** The estimates plus what was announced by hand, inside the twelve months. */
   total: number;
   assets: ForecastAsset[];
 }
@@ -118,15 +120,19 @@ const monthIndex = (month: string): number => {
  * in the data the app reads (Open Finance and AUVP report only what was paid), so this is an estimate and says so:
  * an asset needs at least two paying months in the last 24; the gap between them (the middle one) is its rhythm; the amount is the mean of its last
  * three payments; and one that missed more than two rhythms has stopped and is left out. Quantities are not tracked per payment,
- * so buying or selling units since then is not reflected.
+ * so buying or selling units since then is not reflected. A payout the owner announced by hand wins over the estimate of the same asset in the
+ * same month (one that is late counts in the current month).
  */
-export function forecastProceeds(proceeds: readonly Proceed[], held: ReadonlyMap<string, { name: string }>, today: string): ProceedsForecast {
+export function forecastProceeds(proceeds: readonly Proceed[], held: ReadonlyMap<string, { name: string }>, today: string, manual: ReadonlyArray<Pick<ManualProceed, 'code' | 'day' | 'amount'>> = []): ProceedsForecast {
   const currentMonth = today.slice(0, 7);
   const todayDay = Number(today.slice(8, 10));
   const since = addMonths(currentMonth, -(FORECAST_LOOKBACK_MONTHS - 1));
   const last = addMonths(currentMonth, 11);
   const months = new Map<string, number>();
+  const manualMonths = new Map<string, number>();
   for (let m = currentMonth; m <= last; m = addMonths(m, 1)) months.set(m, 0);
+  const monthOfManual = (day: string): string => (day.slice(0, 7) < currentMonth ? currentMonth : day.slice(0, 7));
+  const announced = new Set(manual.map((e) => `${e.code}|${monthOfManual(e.day)}`));
 
   const byCode = new Map<string, Map<string, { amount: number; day: number }>>();
   for (const p of proceeds) {
@@ -162,6 +168,7 @@ export function forecastProceeds(proceeds: readonly Proceed[], held: ReadonlyMap
     let total = 0;
     for (; month <= last; month = addMonths(month, every)) {
       const [y, m] = month.split('-').map(Number) as [number, number];
+      if (announced.has(`${code}|${month}`)) continue;
       const day = `${month}-${String(Math.min(payDay, new Date(Date.UTC(y, m, 0)).getUTCDate())).padStart(2, '0')}`;
       next ??= day;
       total += each;
@@ -169,8 +176,16 @@ export function forecastProceeds(proceeds: readonly Proceed[], held: ReadonlyMap
     }
     if (next !== null) assets.push({ code, name: held.get(code)?.name ?? null, next, every, each, total, steady });
   }
+  let announcedTotal = 0;
+  for (const e of manual) {
+    const month = monthOfManual(e.day);
+    if (!months.has(month)) continue;
+    months.set(month, (months.get(month) ?? 0) + e.amount);
+    manualMonths.set(month, (manualMonths.get(month) ?? 0) + e.amount);
+    announcedTotal += e.amount;
+  }
   assets.sort((a, b) => a.next.localeCompare(b.next) || b.total - a.total || a.code.localeCompare(b.code));
-  return { months: [...months].map(([month, amount]) => ({ month, amount })), total: assets.reduce((s, a) => s + a.total, 0), assets };
+  return { months: [...months].map(([month, amount]) => ({ month, amount, manual: manualMonths.get(month) ?? 0 })), total: assets.reduce((s, a) => s + a.total, 0) + announcedTotal, assets };
 }
 
 export interface ProceedsView {
@@ -184,16 +199,25 @@ export interface ProceedsView {
   entries: Proceed[];
   /** How many payouts there are in all (`entries` is cut). */
   entryCount: number;
-  /** An estimate of the next twelve months from each asset's own history; the app has no payout calendar. */
+  /** An estimate of the next twelve months from each asset's own history, with what the owner announced by hand; the app has no payout calendar. */
   forecast: ProceedsForecast;
+  /** What the owner announced by hand and no real payout has covered yet, by expected day. `late`: the day has passed. */
+  manual: Array<ManualProceed & { late: boolean }>;
+  /** The assets in the portfolio with a ticker, for typing the one a payout refers to. */
+  held: Array<{ code: string; name: string }>;
 }
 
 const ENTRIES_SHOWN = 100;
 
+/** The payouts that really came in, from the transactions of the accounts in view. */
+export function realProceeds(store: Store, options: ViewOptions = {}): Proceed[] {
+  const accounts = visibleAccounts(store, options);
+  return collectProceeds(effectiveTransactions(store, options, accounts), accounts);
+}
+
 export function proceedsView(store: Store, now: Date, options: ViewOptions = {}): ProceedsView {
   const today = localDay(now.toISOString());
-  const accounts = visibleAccounts(store, options);
-  const proceeds = collectProceeds(effectiveTransactions(store, options, accounts), accounts);
+  const proceeds = realProceeds(store, options);
   const { totals, byCode } = totalsOf(proceeds, today);
 
   const currentMonth = today.slice(0, 7);
@@ -218,5 +242,9 @@ export function proceedsView(store: Store, now: Date, options: ViewOptions = {})
     return { code, name: own?.name ?? null, total: row.total, last12: row.last12, count: row.count, lastDay: row.lastDay, kinds: [...row.kinds], held: own !== undefined, yieldPct: own && own.value > 0 ? (row.last12 / own.value) * 100 : null };
   }).sort((a, b) => b.last12 - a.last12 || b.total - a.total || (a.code ?? '').localeCompare(b.code ?? ''));
 
-  return { generatedAt: now.toISOString(), totals, months: [...months].map(([month, amount]) => ({ month, amount })), assets, entries: proceeds.slice(0, ENTRIES_SHOWN), entryCount: proceeds.length, forecast: forecastProceeds(proceeds, held, today) };
+  // What was announced and no real payout covers yet; a payout that arrived counts at once, even before the entry is cleaned up.
+  const announced = readManualProceeds(store);
+  const covered = matchSettled(announced, proceeds);
+  const pending = announced.filter((e) => !covered.has(e.id)).sort((a, b) => a.day.localeCompare(b.day) || a.createdAt.localeCompare(b.createdAt));
+  return { generatedAt: now.toISOString(), totals, months: [...months].map(([month, amount]) => ({ month, amount })), assets, entries: proceeds.slice(0, ENTRIES_SHOWN), entryCount: proceeds.length, forecast: forecastProceeds(proceeds, held, today, pending), manual: pending.map((e) => ({ ...e, late: e.day < today })), held: [...held].map(([code, row]) => ({ code, name: row.name })).sort((a, b) => a.code.localeCompare(b.code)) };
 }

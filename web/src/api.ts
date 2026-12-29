@@ -27,7 +27,8 @@ import type { CompareView } from '../../src/api/compare.ts';
 import type { TrendView } from '../../src/api/trends.ts';
 import type { NetWorthView } from '../../src/api/networth.ts';
 import type { InvestmentsView } from '../../src/api/investments.ts';
-import type { ProceedsView } from '../../src/api/proceeds.ts';
+import type { ProceedKind, ProceedsView } from '../../src/api/proceeds.ts';
+import type { ManualProceed } from '../../src/api/manual-proceeds.ts';
 import type { BudgetsView, BudgetLine, SuggestionLine } from '../../src/api/budgets.ts';
 import type { RuleSuggestion } from '../../src/api/rule-suggestions.ts';
 import type { RuleRow, RulePreview, ImportReport } from '../../src/api/rules.ts';
@@ -46,6 +47,7 @@ export type { AccountPreview, AccountPreviewLine, ApplyResult, BillImportView, B
 
 export type { InvestmentsView, PositionRow, InvestmentMonth } from '../../src/api/investments.ts';
 export type { ProceedsView, ProceedKind } from '../../src/api/proceeds.ts';
+export type { ManualProceed };
 export type { AiOutcome, ApplyOutcome, ReportComparison, TimelinePoint, ReportReview, ReportSummary, ReviewAsset, ReviewClass, ReviewValue } from '../../src/api/allocation-report.ts';
 export type { AllocationView, Plan, PlanClass, PlanDimension, PlanValue, ClassView, DimensionView, ValueView, PositionAssignment, ContributionPlan, ClassPlan, Orientation, PositionChoice, PlanAsset, AssetView, AttentionItem, AssetStatus } from '../../src/api/allocation.ts';
 export type { FillSuggestion };
@@ -269,6 +271,9 @@ export const api = {
   netWorth: () => request<NetWorthView>('/api/networth'),
   investments: () => request<InvestmentsView>('/api/investments'),
   proceeds: () => request<ProceedsView>('/api/proceeds'),
+  addManualProceed: (entry: { kind: ProceedKind; code: string; amount: number; day: string }) =>
+    request<ManualProceed>('/api/proceeds/manual', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(entry) }),
+  removeManualProceed: (id: string) => request<{ ok: true }>(`/api/proceeds/manual/${encodeURIComponent(id)}`, { method: 'DELETE' }),
   allocation: (amount?: number) => request<AllocationView & { config: Plan }>(`/api/allocation${amount ? `?amount=${amount}` : ''}`),
   saveAllocation: (plan: Plan) => request<{ plan: Plan }>('/api/allocation', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(plan) }),
   importAllocationAssets: (input: { classId: string; text: string; dimensionId?: string }) => request<{ plan: Plan; report: { added: number; updated: number; skipped: string[]; createdValues: string[] } }>('/api/allocation/import', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(input) }),

@@ -26,6 +26,7 @@ import { benchmarkView } from './benchmarks.ts';
 import { heldNotFree, setHeldFree } from './held.ts';
 import { investmentsView, setMonthlyGoal } from './investments.ts';
 import { proceedsView } from './proceeds.ts';
+import { addManualProceed, removeManualProceed, type ManualProceedResult } from './manual-proceeds.ts';
 import { addAsset, deleteAsset, netWorth, setAssetValue, updateAsset, type AssetResult } from './networth.ts';
 import { budgetsFor, copyBudgets, createBudgets, setBudget, suggestBudgets, type BudgetResult } from './budgets.ts';
 import { acceptRuleSuggestion, dismissRuleSuggestion, suggestRules } from './rule-suggestions.ts';
@@ -368,9 +369,18 @@ export function apiRoute(method: string, pathname: string, params: URLSearchPara
       }
       return null;
     }
-    case 'proceeds':
-      if (parts.length !== 2) return null;
-      return method === 'GET' ? { status: 200, body: proceedsView(store, now, opts) } : methodNotAllowed();
+    case 'proceeds': {
+      if (parts.length === 2) return method === 'GET' ? { status: 200, body: proceedsView(store, now, opts) } : methodNotAllowed();
+      if (id !== 'manual') return null;
+      const asResult = <T,>(r: ManualProceedResult<T>): ApiResult => (r.ok ? { status: 200, body: r.value ?? { ok: true } } : { status: r.status, body: { error: r.error } });
+      if (parts.length === 3) {
+        if (method !== 'POST') return methodNotAllowed();
+        const input = parseBody(body);
+        return input ? asResult(addManualProceed(store, input, now)) : badRequest('body must be { kind, code, amount, day }');
+      }
+      if (parts.length === 4) return method === 'DELETE' ? asResult(removeManualProceed(store, decodeURIComponent(sub ?? ''), now)) : methodNotAllowed();
+      return null;
+    }
     case 'investments': {
       if (parts.length === 2) return method === 'GET' ? { status: 200, body: investmentsView(store, now, opts) } : methodNotAllowed();
       if (parts.length === 3 && id === 'benchmarks') {
