@@ -1,3 +1,5 @@
+import { activeInvestments } from './investments.ts';
+import { readLots } from './lots.ts';
 import type { Store } from '../store/store.ts';
 import { adjustedTargets, allocationView, readPlan, type AllocationResult, type AllocationView, type AssetView, type ClassView, type PlanClass } from './allocation.ts';
 import { monthlyGoalOf } from './investments.ts';
@@ -103,6 +105,9 @@ export interface BalanceNode {
   frozen: 'avoid' | 'zero' | 'kept' | null;
   inactive?: boolean;
   capped?: boolean;
+  /** Price of one unit (typed, or from the position of a traded asset) and smallest first purchase, in cents. */
+  unit?: number;
+  min?: number;
   /** An asset on the list the owner does not hold yet. */
   isNew?: boolean;
   /** What this level is split by: the listed assets, or the name of a division. */
@@ -221,6 +226,23 @@ function leafNodes(leaves: Leaf[], net: number, parentValue: number, options: Le
   return { nodes: leaves.map((l) => node(l.item.id, l.name, l.kind, l.item, result.lines.get(l.item.id)!, parentValue, parentAfter, l.extra)), result };
 }
 
+const TRADED = new Set(['STOCK', 'REAL_ESTATE_FUND', 'BDR', 'ETF']);
+
+/** Puts on each line what is known of how it can be bought: what the owner typed wins over the price of a position of that ticker. */
+function withLots(store: Store, classes: BalanceNode[]): BalanceNode[] {
+  const price = new Map<string, number>();
+  for (const p of activeInvestments(store).visible) {
+    if (p.code && p.quantity && p.quantity > 0 && (TRADED.has(p.subtype ?? '') || p.type === 'ETF')) price.set(p.code.trim().toUpperCase(), Math.round(p.balance / p.quantity));
+  }
+  const typed = readLots(store);
+  const set = (n: BalanceNode): BalanceNode => {
+    const unit = typed[n.id]?.unit ?? (n.kind === 'asset' ? price.get(n.name.trim().toUpperCase()) : undefined);
+    const min = typed[n.id]?.min;
+    return { ...n, ...(unit ? { unit } : {}), ...(min ? { min } : {}), children: n.children.map(set) };
+  };
+  return classes.map(set);
+}
+
 export function balanceView(store: Store, now: Date, params: BalanceParams): BalanceView {
   const view: AllocationView = allocationView(store, now);
   const plan = readPlan(store);
@@ -291,7 +313,7 @@ export function balanceView(store: Store, now: Date, params: BalanceParams): Bal
     wealth: view.wealth,
     params: { ...params, monthly },
     afterWealth,
-    classes,
+    classes: withLots(store, classes),
     totals: {
       buy: sum((n) => n.buy), sell: sum((n) => n.sell), phase1: sum((n) => n.phase1), phase2: sum((n) => n.phase2),
       turnoverPct: pctOf(sum((n) => n.sell), view.wealth),

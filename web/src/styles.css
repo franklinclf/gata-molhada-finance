@@ -1810,6 +1810,9 @@ input[type='checkbox']:indeterminate::before { transform: scale(1); clip-path: p
 /* The lines of an open class use the columns of the class row (no side padding), and only the name is set in. */
 .bal-children { padding: 2px 0 8px; display: flex; flex-direction: column; gap: 2px; }
 .bal-children .bal-sub > .c-name { padding-left: 22px; }
+.bal-lot { padding: 0 6px 6px 22px; text-align: left; }
+.bal-lot > .link { color: var(--muted); text-decoration: underline; text-underline-offset: 3px; }
+.bal-lot-form { display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-end; margin-top: 4px; }
 .bal-split { margin: 4px 0 2px 22px; }
 .bal-split-tabs { margin: 4px 0 4px 22px; }
 .bal-split-tabs .chip { padding: 2px 10px; font-size: 12px; }

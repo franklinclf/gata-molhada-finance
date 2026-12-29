@@ -1,10 +1,12 @@
+import { inLots } from './balance-lots.ts';
+import { invalidateData } from '../invalidate.ts';
 import { useEffect, useState } from 'preact/hooks';
 import { api } from '../api.ts';
 import type { BalanceNode, BalanceView, BalanceWarning } from '../api.ts';
 import { Info } from '../Info.tsx';
 import { brl, parseBrl, percent, plural } from '../format.ts';
-import { Field, Panel, Tabs } from '../ds.tsx';
-import { useLoad } from '../hooks.ts';
+import { Button, Field, Panel, Tabs } from '../ds.tsx';
+import { useLoad, useStoredFlag } from '../hooks.ts';
 import { Select } from '../Select.tsx';
 import { Loading, RangeBar, ScrollX, Switch } from '../ui.tsx';
 import { AlertIcon, ChevronDownIcon, ChevronRightIcon, IconButton, UndoIcon } from '../icons.tsx';
@@ -69,9 +71,44 @@ function NameOf({ n, muted, pinned }: { n: BalanceNode; muted?: boolean; pinned?
   );
 }
 
-/** A line inside a class: what it gets follows the class. */
-function SubRow({ n, hidden }: { n: BalanceNode; hidden: boolean }) {
+/** How a line can be bought, with a form to correct it: the price of one unit and the smallest first purchase. */
+function LotLine({ n, hidden }: { n: BalanceNode; hidden: boolean }) {
+  const [editing, setEditing] = useState(false);
+  const show = (v: number | undefined) => (v ? (v / 100).toFixed(2).replace('.', ',') : '');
+  const [unit, setUnit] = useState(show(n.unit));
+  const [min, setMin] = useState(show(n.min));
+  const [error, setError] = useState<string | null>(null);
+  const units = n.unit ? Math.round(n.buy / n.unit) : 0;
+  const text = [n.unit ? `${units > 0 ? `${units} × ` : 'cota '}${brl(n.unit, hidden)}` : '', n.min ? `mínimo ${brl(n.min, hidden)}` : ''].filter(Boolean).join(' · ');
+  const save = async () => {
+    setError(null);
+    try {
+      await api.saveLot({ key: n.id, unit: cents(unit) || null, min: cents(min) || null });
+      invalidateData();
+      setEditing(false);
+    } catch {
+      setError('Não foi possível salvar.');
+    }
+  };
   return (
+    <div class="bal-lot">
+      <button type="button" class="link muted fine" aria-expanded={editing} onClick={() => { setUnit(show(n.unit)); setMin(show(n.min)); setEditing(!editing); }}>{text || 'Informar cota ou mínimo'}</button>
+      {editing && (
+        <div class="bal-lot-form">
+          <Field label="Preço da cota (R$)"><input aria-label={`Preço da cota de ${n.name}`} inputMode="decimal" value={unit} onInput={(e) => setUnit((e.currentTarget as HTMLInputElement).value)} /></Field>
+          <Field label="Aplicação mínima (R$)"><input aria-label={`Aplicação mínima de ${n.name}`} inputMode="decimal" value={min} onInput={(e) => setMin((e.currentTarget as HTMLInputElement).value)} /></Field>
+          <Button variant="primary" size="sm" onClick={() => void save()}>Salvar</Button>
+          {error && <span class="error">{error}</span>}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** A line inside a class: what it gets follows the class. */
+function SubRow({ n, hidden, exact }: { n: BalanceNode; hidden: boolean; exact: boolean }) {
+  return (
+    <>
     <div class="bal-cols bal-sub">
       <NameOf n={n} muted />
       <Shares n={n} />
@@ -83,6 +120,8 @@ function SubRow({ n, hidden }: { n: BalanceNode; hidden: boolean }) {
       <Money value={n.sell} hidden={hidden} tone="bad" label="Vender" />
       <span class="bal-pct bal-after" data-label="Depois">{percent(n.afterPct / 100)}</span>
     </div>
+    {exact && n.kind !== 'rest' && <LotLine n={n} hidden={hidden} />}
+    </>
   );
 }
 
@@ -140,6 +179,7 @@ export function BalancePanel({ hidden, now }: { hidden: boolean; now: Date }) {
   const [toleranceText, setToleranceText] = useState('2');
   const [wealthText, setWealthText] = useState('');
   const [sell, setSell] = useState(false);
+  const [exact, setExact] = useStoredFlag('gmf.balanceLots', false);
   const [sellTo, setSellTo] = useState<'edge' | 'target'>('edge');
   const [tab, setTab] = useState<Tab>('plan');
   const [open, setOpen] = useState<string | null>(null);
@@ -167,7 +207,9 @@ export function BalancePanel({ hidden, now }: { hidden: boolean; now: Date }) {
   useEffect(() => setLocks({}), [qs]);
   const v: BalanceView | null = loaded.data;
   if (!v) return <Panel><Loading error={loaded.error} /></Panel>;
-  const plan = editPlan(v, locks);
+  const edited = editPlan(v, locks);
+  const lots = exact ? inLots(edited, v.params.amount, v.afterWealth) : null;
+  const plan = lots ?? edited;
   const step = stepOf(plan.pool);
   const projection = v.projection;
   const shown = projection ? projection.points.filter((p) => p.month === 1 || p.month % (projection.points.length > 48 ? 12 : 6) === 0 || p.month === projection.reachedAt || p.month === projection.points.length) : [];
@@ -201,6 +243,9 @@ export function BalancePanel({ hidden, now }: { hidden: boolean; now: Date }) {
         {field('Aporte agora (R$)', amountText, setAmountText, 'R$ 0,00', 'Aporte agora')}
         {field('Aporte por mês (R$)', monthlyText, setMonthlyText, monthlyGoal ? brl(monthlyGoal, hidden) : 'R$ 0,00', 'Aporte por mês', monthlyGoal ? `Vazio usa a meta mensal dos investimentos, ${brl(monthlyGoal, hidden)}.` : 'Vazio, a projeção não tem aporte mensal.')}
         {field('Tolerância (p.p.)', toleranceText, setToleranceText, '2', 'Tolerância')}
+        <div class="field bal-sell">
+          <Switch label="Cotas inteiras" checked={exact} onChange={setExact} title="Sugere só o que dá para comprar: cotas inteiras pelo preço de cada ativo e aplicações mínimas" />
+        </div>
         <div class={`field bal-sell${sell ? ' wide' : ''}`}>
           <Switch label="Permitir vender" checked={sell} onChange={setSell} title="Vende o que passou da meta e o que não é recomendado, e usa o dinheiro nas compras" />
           {sell && (
@@ -218,7 +263,7 @@ export function BalancePanel({ hidden, now }: { hidden: boolean; now: Date }) {
         <div>
           <span class="muted">Comprar{v.totals.phase2 > 0 && !plan.edited && <Info label="Sobre o valor a comprar" tip={`${brl(v.totals.phase1, hidden)} equilibram as classes até a meta, e ${brl(v.totals.phase2, hidden)} de excedente são divididos pelas metas.`} />}</span>
           <strong class="good-text">{brl(plan.buy, hidden)}</strong>
-          <span class="muted fine">{plan.edited ? (plan.unplaced > 0 ? `${brl(plan.unplaced, hidden)} sem destino` : 'ajustado à mão') : basis}</span>
+          <span class="muted fine">{plan.edited ? (plan.unplaced > 0 ? `${brl(plan.unplaced, hidden)} sem destino` : 'ajustado à mão') : basis}{lots && lots.left > 0 ? ` · sobra ${brl(lots.left, hidden)}` : ''}</span>
         </div>
         <div>
           <span class="muted">Vender</span>
@@ -268,6 +313,7 @@ export function BalancePanel({ hidden, now }: { hidden: boolean; now: Date }) {
                     onMove={(cents) => setLocks({ ...locks, [c.id]: Math.min(cents, maxFor(v, locks, c.id)) })}
                     onFree={() => { const next = { ...locks }; delete next[c.id]; setLocks(next); }}
                   />
+                  {exact && c.children.length === 0 && (takesMoney(c) || c.sell > 0) && <LotLine n={c} hidden={hidden} />}
                   {open === c.id && (
                     <div class="bal-children">
                       {(() => {
@@ -281,7 +327,7 @@ export function BalancePanel({ hidden, now }: { hidden: boolean; now: Date }) {
                             {ways.length > 1 ? (
                               <Tabs kind="chips" class="bal-split-tabs" label={`Como dividir ${c.name}`} value={chosen[0]} onChange={setSplitBy} items={ways.map(([id, label]) => ({ id, label }))} />
                             ) : <div class="muted bal-split">{chosen[1]}</div>}
-                            {chosen[2].map((x) => <SubRow key={x.id} n={x} hidden={hidden} />)}
+                            {chosen[2].map((x) => <SubRow key={x.id} n={x} hidden={hidden} exact={exact} />)}
                           </>
                         );
                       })()}

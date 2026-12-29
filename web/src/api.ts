@@ -301,6 +301,8 @@ export const api = {
   investmentBenchmarks: (from: string) => request<{ fetchedAt: string | null; series: Array<{ key: string; label: string; points: Array<{ day: string; index: number }> }> }>(`/api/investments/benchmarks?from=${from}`),
   addManualInvestment: (entry: ManualInvestmentInput) =>
     request<ManualInvestment>('/api/investments/manual', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(entry) }),
+  saveLot: (lot: { key: string; unit: number | null; min: number | null }) =>
+    request<{ ok: true }>('/api/allocation/lots', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(lot) }),
   addManualSale: (sale: { positionId: string; quantity: number | null; amount: number; day: string }) =>
     request<ManualInvestment>('/api/investments/manual', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ side: 'sell', ...sale }) }),
   removeManualInvestment: (id: string) => request<{ ok: true }>(`/api/investments/manual/${encodeURIComponent(id)}`, { method: 'DELETE' }),
