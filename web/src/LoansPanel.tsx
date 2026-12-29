@@ -1,20 +1,23 @@
 import { Info } from './Info.tsx';
 import { useState } from 'preact/hooks';
+import { askConfirm } from './confirm.ts';
+import { DateField } from './DateField.tsx';
+import { Badge, Button, Chip, Field, Panel } from './ds.tsx';
+import { Loading } from './ui.tsx';
 import { api } from './api.ts';
 import type { DetectedLoan, InstallmentStatus, LoanView } from './api.ts';
 import { brl, dayMonth, localDay, parseBrl, percent } from './format.ts';
 import { useLoad } from './hooks.ts';
-import { DATA_START } from './month-range.ts';
 import { invalidateData } from './invalidate.ts';
 import { accountLabel } from './names.ts';
 import { IconButton, ListIcon, TrashIcon } from './icons.tsx';
 import { Select } from './Select.tsx';
 
-const STATUS: Record<InstallmentStatus, { label: string; badge: string }> = {
-  paid: { label: 'paga', badge: 'badge good' },
-  due: { label: 'vence', badge: 'badge warn' },
-  late: { label: 'atrasada', badge: 'badge bad' },
-  future: { label: 'a vencer', badge: 'badge muted' },
+const STATUS: Record<InstallmentStatus, { label: string; tone: 'good' | 'warn' | 'bad' | 'muted' }> = {
+  paid: { label: 'paga', tone: 'good' },
+  due: { label: 'vence', tone: 'warn' },
+  late: { label: 'atrasada', tone: 'bad' },
+  future: { label: 'a vencer', tone: 'muted' },
 };
 
 interface Draft {
@@ -95,22 +98,25 @@ export function LoansPanel({ hidden, now }: { hidden: boolean; now: Date }) {
   const input = (e: Event) => (e.currentTarget as HTMLInputElement).value;
 
   return (
-    <div class="panel">
-      <div class="panel-head">
-        <h3 class="card-title">Empréstimos</h3>
+    <Panel
+      level={3}
+      titleClass="card-title"
+      title="Empréstimos"
+      actions={
         <span class="icon-row">
           <Info label="Sobre os empréstimos" tip={'Cadastre um empréstimo pago em débitos mensais na conta.\nQuando o banco informa o contrato (pelo Pluggy), o saldo para quitar e as parcelas pagas vêm dele.\nO app reconhece o dinheiro que entrou e cada parcela debitada, e nenhum dos dois conta como receita ou gasto: o juros já está dentro das parcelas.\nAs parcelas que faltam aparecem no Mês em curso e no Calendário.'} />
-          <button class="chip" onClick={() => setForm(blank(today))}>+ Novo empréstimo</button>
+          <Chip onClick={() => setForm(blank(today))}>+ Novo empréstimo</Chip>
         </span>
-      </div>
-      {items.length === 0 && detected.length === 0 && !form && <div class="empty">Nenhum empréstimo cadastrado.</div>}
+      }
+    >
+      {!loans.data ? <Loading error={loans.error} /> : items.length === 0 && detected.length === 0 && !form && <div class="empty">Nenhum empréstimo cadastrado.</div>}
       {items.length > 0 && (
         <ul class="rows tall">
           {items.map((l) => (
             <li key={l.id} class="recurring-row">
               <div class="grow">
                 <div class="clip">
-                  {l.name} <span class="muted">{nameOf(l)}</span> {l.next?.late && <span class="badge bad">atrasado</span>}
+                  {l.name} <span class="muted">{nameOf(l)}</span> {l.next?.late && <Badge tone="bad">atrasado</Badge>}
                 </div>
                 <div class="muted">
                   {l.paidCount} de {l.installments} pagas · {l.next ? `próxima ${dayMonth(l.next.day)}, ${brl(l.next.amount, hidden)}` : 'quitado'} · {l.bank?.outstanding != null ? `para quitar ${brl(l.bank.outstanding, hidden)}` : `falta ${brl(l.remaining, hidden)}`} · juros {brl(l.interest, hidden)}
@@ -125,7 +131,7 @@ export function LoansPanel({ hidden, now }: { hidden: boolean; now: Date }) {
               <button type="button" class={openId === l.id ? 'icon-btn sm on' : 'icon-btn sm'} aria-label="Parcelas" data-tip="Parcelas" aria-expanded={openId === l.id} onClick={() => setOpenId(openId === l.id ? null : l.id)}>
                 <ListIcon />
               </button>
-              <IconButton label="Remover empréstimo" onClick={() => window.confirm(`Remover o empréstimo “${l.name}”? Os débitos e o dinheiro recebido voltam a contar como gasto e receita.`) && void run(() => api.deleteLoan(l.id))}>
+              <IconButton label="Excluir empréstimo" onClick={() => void askConfirm({ message: `Excluir o empréstimo “${l.name}” e voltar a contar os débitos e o dinheiro recebido como gasto e receita?`, action: 'Excluir', danger: true }).then((ok) => void (ok && run(() => api.deleteLoan(l.id))))}>
                 <TrashIcon />
               </IconButton>
               {openId === l.id && (
@@ -136,7 +142,7 @@ export function LoansPanel({ hidden, now }: { hidden: boolean; now: Date }) {
                         {s.number}/{l.installments} · {dayMonth(s.day)}
                       </span>
                       <span>{brl(s.amount, hidden)}</span>
-                      <span class={STATUS[s.status].badge}>{STATUS[s.status].label}</span>
+                      <Badge tone={STATUS[s.status].tone}>{STATUS[s.status].label}</Badge>
                     </li>
                   ))}
                 </ul>
@@ -151,13 +157,13 @@ export function LoansPanel({ hidden, now }: { hidden: boolean; now: Date }) {
             <li key={d.key} class="recurring-row">
               <div class="grow">
                 <div class="clip">
-                  {d.institution} <span class="muted">{d.productName}</span> <span class="badge muted">não cadastrado</span>
+                  {d.institution} <span class="muted">{d.productName}</span> <Badge>não cadastrado</Badge>
                 </div>
                 <div class="muted">
                   O banco informa {d.paid ?? 0} de {d.installments} parcelas pagas · para quitar {brl(d.outstanding, hidden)}{d.nextAmount !== null ? ` · parcela de ${brl(d.nextAmount, hidden)}` : ''}
                 </div>
               </div>
-              <button class="small" onClick={() => fill(d)}>Cadastrar</button>
+              <Button size="sm" onClick={() => fill(d)}>Cadastrar</Button>
             </li>
           ))}
         </ul>
@@ -171,34 +177,27 @@ export function LoansPanel({ hidden, now }: { hidden: boolean; now: Date }) {
           }}
         >
           <div class="loan-grid">
-            <label class="field wide">
-              <span class="muted">Nome</span>
+            <Field label="Nome" class="wide">
               <input aria-label="Nome do empréstimo" placeholder="Ex.: Reforma" value={form.name} maxLength={60} onInput={(e) => set({ name: input(e) })} />
-            </label>
-            <div class="field wide">
-              <span class="muted">Conta onde o dinheiro entrou e as parcelas saem</span>
+            </Field>
+            <Field label="Conta onde o dinheiro entrou e as parcelas saem" class="wide" group>
               <Select ariaLabel="Conta onde o dinheiro entrou e as parcelas saem" value={chosen} onChange={(accountId) => set({ accountId })} options={bank.map((a) => ({ value: a.id, label: accountLabel(a), group: a.institution }))} />
-            </div>
-            <label class="field">
-              <span class="muted">Valor recebido</span>
+            </Field>
+            <Field label="Valor recebido (R$)">
               <input aria-label="Valor recebido" inputMode="decimal" placeholder="3000,00" value={form.principal} onInput={(e) => set({ principal: input(e) })} />
-            </label>
-            <label class="field">
-              <span class="muted">Total a pagar</span>
+            </Field>
+            <Field label="Total a pagar (R$)">
               <input aria-label="Total a pagar" inputMode="decimal" placeholder="3250,00" value={form.total} onInput={(e) => set({ total: input(e) })} />
-            </label>
-            <label class="field">
-              <span class="muted">Parcelas</span>
+            </Field>
+            <Field label="Parcelas">
               <input aria-label="Número de parcelas" type="number" min="1" max="120" placeholder="6" value={form.installments} onInput={(e) => set({ installments: input(e) })} />
-            </label>
-            <label class="field">
-              <span class="muted">Primeiro vencimento</span>
-              <input type="date" aria-label="Primeiro vencimento" value={form.firstDue} onInput={(e) => set({ firstDue: input(e) })} />
-            </label>
-            <label class="field">
-              <span class="muted">Dia em que o dinheiro entrou</span>
-              <input type="date" aria-label="Dia em que o dinheiro entrou" value={form.takenOn} max={today} min={DATA_START} onInput={(e) => set({ takenOn: input(e) })} />
-            </label>
+            </Field>
+            <Field label="Primeiro vencimento">
+              <DateField label="Primeiro vencimento" value={form.firstDue} onChange={(firstDue) => set({ firstDue })} />
+            </Field>
+            <Field label="Dia em que o dinheiro entrou">
+              <DateField label="Dia em que o dinheiro entrou" value={form.takenOn} max={today} onChange={(takenOn) => set({ takenOn })} />
+            </Field>
           </div>
           {(total !== null && countOk) || (principal !== null && total !== null && total >= principal) ? (
             <div class="muted loan-hints">
@@ -209,12 +208,12 @@ export function LoansPanel({ hidden, now }: { hidden: boolean; now: Date }) {
           {principal !== null && total !== null && total < principal && <div class="error">O total a pagar não pode ser menor que o valor recebido.</div>}
           {message && <div class="error">{message}</div>}
           <div class="loan-actions">
-            <button type="button" class="link" onClick={() => setForm(null)}>Cancelar</button>
-            <button class="primary" disabled={busy || !ready}>Salvar</button>
+            <Button variant="link" onClick={() => setForm(null)}>Cancelar</Button>
+            <Button type="submit" variant="primary" disabled={busy || !ready}>Salvar</Button>
           </div>
         </form>
       )}
       {message && !form && <div class="error">{message}</div>}
-    </div>
+    </Panel>
   );
 }

@@ -1,3 +1,4 @@
+import { Panel, Tabs } from '../ds.tsx';
 import { Info } from '../Info.tsx';
 import { useEffect } from 'preact/hooks';
 import { api } from '../api.ts';
@@ -26,13 +27,7 @@ export function AccountsPage({ route, now, hidden, view }: { route: Route; now: 
   return (
     <div class="page-body">
       <h1 class="page-title">Contas</h1>
-      <div class="tabs">
-        {VIEWS.map(([id, label]) => (
-          <button key={id} class={chosen === id ? 'tab on' : 'tab'} onClick={() => navigate('accounts', id === 'balances' ? {} : { view: id })}>
-            {label}
-          </button>
-        ))}
-      </div>
+      <Tabs label="Visão de contas" value={chosen} onChange={(id) => navigate('accounts', id === 'balances' ? {} : { view: id })} items={VIEWS.map(([id, label]) => ({ id: id as string, label }))} />
       {chosen === 'cashflow' ? <CashflowPage route={route} now={now} hidden={hidden} embedded /> : chosen === 'networth' ? <NetWorthPage now={now} hidden={hidden} embedded /> : <Balances now={now} hidden={hidden} focusIncome={route.params.get('renda') === '1'} prefill={incomePrefill(route.params)} />}
     </div>
   );
@@ -57,7 +52,7 @@ function Balances({ now, hidden, focusIncome, prefill }: { now: Date; hidden: bo
         <Loading error={error} />
       ) : data ? (
         <>
-          <div class="panel">
+          <Panel>
             <span class="muted tile-label">
               Saldo nas contas
               {negative.length > 0 && <Info label="Sobre o saldo negativo" tip={`Saldo negativo fica fora da barra, mas entra no total: ${negative.map((i) => i.institution).join(', ')}.`} />}
@@ -71,16 +66,13 @@ function Balances({ now, hidden, focusIncome, prefill }: { now: Date; hidden: bo
             )}
             {/* A bar with one color says nothing: it shows only when at least two banks hold money. */}
             {holders.length > 1 && <StackBar parts={data.institutions.map((i, n) => ({ value: Math.max(i.balance, 0), color: PALETTE[n % PALETTE.length]!, label: i.institution }))} />}
-          </div>
+          </Panel>
           {outlook.data && (
-            <section class="panel">
-              <div class="panel-head">
-                <h2 class="card-title">Próximos compromissos</h2>
-                <Info
-                  label="Sobre a previsão"
-                  tip={`Entradas e contas fixas vêm do que se repete todo mês nas suas contas.${outlook.data.expectedIn.source !== 'registered' ? '\nCadastre sua renda logo abaixo para a previsão contar com os dias certos.' : ''}`}
-                />
-              </div>
+            <Panel
+              title="Próximos compromissos"
+              titleClass="card-title"
+              actions={<Info label="Sobre a previsão" tip={`Entradas e contas fixas vêm do que se repete todo mês nas suas contas.${outlook.data.expectedIn.source !== 'registered' ? '\nCadastre sua renda logo abaixo para a previsão contar com os dias certos.' : ''}`} />}
+            >
               {outlook.data.firstUncovered && <div class="error">O saldo não cobre {outlook.data.firstUncovered.name} em {dayMonth(outlook.data.firstUncovered.day)}: faltam {brl(outlook.data.firstUncovered.shortfall, hidden)}.</div>}
               <div class="outlook-split">
                 <div class="outlook-side">
@@ -89,7 +81,7 @@ function Balances({ now, hidden, focusIncome, prefill }: { now: Date; hidden: bo
                 </div>
                 <OutlookTimeline data={outlook.data} hidden={hidden} limit={12} detail />
               </div>
-            </section>
+            </Panel>
           )}
           <div class="settings-pair even">
             <IncomePanel hidden={hidden} focus={focusIncome} prefill={prefill} />
@@ -97,15 +89,20 @@ function Balances({ now, hidden, focusIncome, prefill }: { now: Date; hidden: bo
           </div>
           <div class="inst-grid stretch">
           {data.institutions.map((inst, n) => (
-            <section class="panel" key={inst.institution}>
-              <div class="row-head">
-                <h2 class="card-title">
+            <Panel
+              key={inst.institution}
+              titleClass="card-title"
+              title={
+                <>
                   <span class="swatch" style={{ background: PALETTE[n % PALETTE.length] }} /> {inst.institution}
-                </h2>
+                </>
+              }
+              actions={
                 <div>
-                  <strong class={inst.balance < 0 ? 'bad-text' : undefined}>{brl(inst.balance, hidden)}</strong> {inst.balance > 0 && inst.share > 0 && <span class="muted">{percent(inst.share)}</span>}
+                  <strong class={inst.balance < 0 ? 'money bad-text' : 'money'}>{brl(inst.balance, hidden)}</strong> {inst.balance > 0 && inst.share > 0 && <span class="muted">{percent(inst.share)}</span>}
                 </div>
-              </div>
+              }
+            >
               {/* The age is news only when the data is old. */}
               {isStale(inst.asOf, now) && <div class="asof stale">Atualizado {ago(inst.asOf, now)}</div>}
               <ul class="rows">
@@ -117,37 +114,39 @@ function Balances({ now, hidden, focusIncome, prefill }: { now: Date; hidden: bo
                         {accountName(a.institution, a.name, a.kind)}
                         {a.last4 ? ` •••• ${a.last4}` : ''}
                       </Go>
-                      <strong>{brl(a.balance, hidden)}</strong>
+                      <strong class="money">{brl(a.balance, hidden)}</strong>
                     </li>
                   ))}
                 {data.accounts.filter((a) => a.institution === inst.institution && a.held > 0).map((a) => (
                   <li key={`held-${a.id}`}>
                     <span class="grow muted">Cofrinho</span>
-                    <span class="muted">{brl(a.held, hidden)}</span>
+                    <span class="money muted">{brl(a.held, hidden)}</span>
                   </li>
                 ))}
               </ul>
-            </section>
+            </Panel>
           ))}
           {data.accounts.some((a) => a.investment) && (
-            <section class="panel">
-              <div class="row-head">
-                <h2 class="card-title">
+            <Panel
+              titleClass="card-title"
+              title={
+                <>
                   Em corretora <Info label="Sobre o dinheiro em corretora" tip="Dinheiro esperando aplicação. Fica fora do saldo e da projeção do mês." />
-                </h2>
-                <strong>{brl(data.investmentCash, hidden)}</strong>
-              </div>
+                </>
+              }
+              actions={<strong class="money">{brl(data.investmentCash, hidden)}</strong>}
+            >
               <ul class="rows">
                 {data.accounts.filter((a) => a.investment).map((a) => (
                   <li key={a.id}>
                     <Go class="grow" page="transactions" params={{ accountId: a.id }}>
                       {accountName(a.institution, a.name, a.kind)}
                     </Go>
-                    <strong>{brl(a.balance, hidden)}</strong>
+                    <strong class="money">{brl(a.balance, hidden)}</strong>
                   </li>
                 ))}
               </ul>
-            </section>
+            </Panel>
           )}
           </div>
           <div class="note">

@@ -1,7 +1,8 @@
 import { useState } from 'preact/hooks';
 import { api } from '../api.ts';
 import type { CalendarDay } from '../api.ts';
-import { brl, brlShort, dayMonth, localDay, monthName } from '../format.ts';
+import { brl, brlShort, CHART_MASK, count, dayMonth, localDay, monthName, plural, signedBrl } from '../format.ts';
+import { Badge, Button, Panel } from '../ds.tsx';
 import { Info } from '../Info.tsx';
 import { TxRow } from '../ui.tsx';
 import { useLoad } from '../hooks.ts';
@@ -35,7 +36,7 @@ function Amount({ sign, cents, hidden, class: className }: { sign: string; cents
 /** One signed net for a phone cell: whole reais from 100 up ("−531", "+5,2 mil"), cents below that. */
 function netText(cents: number, hidden: boolean): string {
   const sign = cents < 0 ? '−' : '+';
-  if (hidden) return `${sign}••`;
+  if (hidden) return `${sign}${CHART_MASK}`;
   const abs = Math.abs(cents);
   return `${sign}${abs >= 10_000 ? brlShort(abs) : cellMoney(abs, false).full}`;
 }
@@ -93,21 +94,21 @@ export function CalendarPage({ route, now, hidden }: { route: Route; now: Date; 
     <div class="page-body">
       <h1 class="page-title">Calendário</h1>
       <div class="period">
-        <button class="icon small" onClick={() => go(addMonths(month, -1))} aria-label="Mês anterior">
+        <button class="icon small" onClick={() => go(addMonths(month, -1))} aria-label="Mês anterior" data-tip="Mês anterior">
           ‹
         </button>
         <strong>{monthName(month)}</strong>
-        <button class="icon small" onClick={() => go(addMonths(month, 1))} aria-label="Próximo mês">
+        <button class="icon small" onClick={() => go(addMonths(month, 1))} aria-label="Próximo mês" data-tip="Próximo mês">
           ›
         </button>
         <Info label="Como ler o calendário" tip={LEGEND} />
         {month !== current && (
-          <button class="link" onClick={() => go(current)}>
+          <Button variant="link" onClick={() => go(current)}>
             Mês atual
-          </button>
+          </Button>
         )}
       </div>
-      <div class="panel">
+      <Panel>
         <div class="cal-grid" role="grid">
           {WEEKDAYS.map((w) => (
             <div class="cal-head" key={w}>
@@ -126,16 +127,12 @@ export function CalendarPage({ route, now, hidden }: { route: Route; now: Date; 
             Previsto de hoje até o fim do mês: saem {brl(ahead.out, hidden)} e entram {brl(ahead.in, hidden)}.
           </div>
         )}
-      </div>
+      </Panel>
       {picked && <Selection from={picked.from} to={picked.to} days={data.days} hidden={hidden} onClear={() => setPicked(null)} />}
       <Commitments hidden={hidden} onChanged={reload} />
-      <section class="panel">
-        <div class="panel-head">
-          <h2>Contas e entradas que se repetem</h2>
-          <Info label="Sobre as contas que se repetem" tip={RECURRING_INFO} />
-        </div>
+      <Panel title="Contas e entradas que se repetem" actions={<Info label="Sobre as contas que se repetem" tip={RECURRING_INFO} />}>
         <RecurringList items={data.recurring} today={data.today} hidden={hidden} onChanged={reload} />
-      </section>
+      </Panel>
     </div>
   );
 }
@@ -150,20 +147,21 @@ function Selection({ from, to, days, hidden, onClear }: { from: string; to: stri
   const last = inside.at(-1);
   const title = from === to ? `${dayMonth(from)}/${from.slice(0, 4)}` : `${dayMonth(from)} a ${dayMonth(to)}/${to.slice(0, 4)}`;
   return (
-    <section class="panel">
-      <div class="panel-head">
-        <h2>{title}</h2>
-        <button class="link" onClick={onClear}>
+    <Panel
+      title={title}
+      actions={
+        <Button variant="link" onClick={onClear}>
           Limpar seleção
-        </button>
-      </div>
+        </Button>
+      }
+    >
       {list.data && (
         <div class="muted">
-          {list.data.total} {list.data.total === 1 ? 'transação' : 'transações'} · entrou {brl(list.data.sums.income, hidden)} · saiu {brl(list.data.sums.expense, hidden)}
+          {count(list.data.total)} {plural(list.data.total, 'transação', 'transações')} · entrou {brl(list.data.sums.income, hidden)} · saiu {brl(list.data.sums.expense, hidden)}
           {' · '}
-          <button class="link" onClick={() => navigate('transactions', { from, to })}>
+          <Button variant="link" onClick={() => navigate('transactions', { from, to })}>
             Abrir em Transações
-          </button>
+          </Button>
         </div>
       )}
       {!list.data ? (
@@ -186,14 +184,11 @@ function Selection({ from, to, days, hidden, onClear }: { from: string; to: stri
               <li key={i}>
                 <span class="muted">{dayMonth(p.day)}</span>
                 <span class="grow clip">
-                  {p.name} {p.late && <span class="badge bad">atrasado</span>}
+                  {p.name} {p.late && <Badge tone="bad">atrasado</Badge>}
                   {p.note && <small class="muted"> · {p.note}</small>}
                 </span>
                 <span class="muted">{p.kind === 'bill' ? 'fatura' : p.kind === 'commitment' ? 'compromisso' : 'esperado'}</span>
-                <strong class={p.direction === 'in' ? 'good-text' : ''}>
-                  {p.direction === 'in' ? '+' : '−'}
-                  {brl(p.amount, hidden)}
-                </strong>
+                <strong class={p.direction === 'in' ? 'money good-text' : 'money'}>{signedBrl(p.direction === 'in' ? p.amount : -p.amount, hidden)}</strong>
               </li>
             ))}
           </ul>
@@ -208,7 +203,7 @@ function Selection({ from, to, days, hidden, onClear }: { from: string; to: stri
                 <span class="muted">{dayMonth(c.day)}</span>
                 <span class="grow clip">{c.name}</span>
                 <span class="muted">já na fatura</span>
-                <strong>−{brl(c.amount, hidden)}</strong>
+                <strong class="money">{signedBrl(-c.amount, hidden)}</strong>
               </li>
             ))}
           </ul>
@@ -216,21 +211,22 @@ function Selection({ from, to, days, hidden, onClear }: { from: string; to: stri
       )}
       {maturing.length > 0 && (
         <>
-          <h3>Vencimentos de investimentos</h3>
+          <h3>
+            Vencimentos de investimentos <Info label="Sobre os vencimentos" tip="O valor é o da posição hoje. O dinheiro volta para a conta de onde saiu e não entra na projeção de saldo." />
+          </h3>
           <ul class="rows">
             {maturing.map((m, i) => (
               <li key={i}>
                 <span class="muted">{dayMonth(m.day)}</span>
                 <span class="grow clip">{m.name} <small class="muted">· {m.institution}</small></span>
                 <span class="muted">vence</span>
-                <strong>{brl(m.amount, hidden)}</strong>
+                <strong class="money">{brl(m.amount, hidden)}</strong>
               </li>
             ))}
           </ul>
-          <div class="note">O valor é o da posição hoje. O dinheiro volta para a conta de onde saiu e não entra na projeção de saldo.</div>
         </>
       )}
       {last?.balance != null && <div class="muted">Saldo projetado nas contas ao fim de {dayMonth(last.day)}: {brl(last.balance, hidden)}</div>}
-    </section>
+    </Panel>
   );
 }
