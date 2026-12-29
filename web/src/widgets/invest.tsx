@@ -1,7 +1,7 @@
 import { isPhone } from '../breakpoint.ts';
 import { useState } from 'preact/hooks';
 import type { InvestmentsView, PositionRow, ProceedKind } from '../api.ts';
-import { Bars, CompareChart, DivergingBars, HBars, LineChart, PALETTE, Ring, StackedBars } from '../charts.tsx';
+import { Bars, CompareChart, DivergingBars, HBars, LineChart, PALETTE, Ring, StackedBars, MaturityLine } from '../charts.tsx';
 import type { CompareSeries, RankRow } from '../charts.tsx';
 import { api } from '../api.ts';
 import { askConfirm } from '../confirm.ts';
@@ -453,7 +453,7 @@ function timeLeft(days: number): string {
 }
 
 /** What falls due: the amount by year (pick a year for its positions) and the next positions to fall due, with the days left. */
-export function InvLadderWidget({ now, hidden, pixels }: WidgetProps) {
+export function InvLadderWidget({ now, hidden }: WidgetProps) {
   const { data, error, loading } = useView();
   const [picked, setPicked] = useState<string | null>(null);
   const today = Date.parse(`${now.toISOString().slice(0, 10)}T00:00:00Z`);
@@ -467,21 +467,20 @@ export function InvLadderWidget({ now, hidden, pixels }: WidgetProps) {
       loading={loading && !data}
       error={error}
       empty={data && due.length === 0 ? 'Nenhuma posição com vencimento' : undefined}
-      actions={<Info tip="O valor que vence em cada ano. Toque numa barra para ver só as posições daquele ano, e de novo para ver todas." />}
+      actions={<Info tip="Cada marca é um título, na data em que vence; quanto maior, mais dinheiro. Em cima, o total de cada ano. Toque numa marca para ver só aquele ano, e de novo para ver todos." />}
     >
       {data && due.length > 0 && (
-        <div class="split-pane">
-          <div class="pane-chart">
-            <Bars sizeKey="inv-ladder"
-              hidden={hidden}
-              height={chartHeight(pixels, 330, 70, 110, 80)}
-              selected={picked}
-              onSelect={(key) => setPicked(picked === key ? null : key)}
-              data={data.ladder.map((l) => ({ key: l.year, label: l.year, value: l.value, color: 'var(--chart-2)', tip: `${l.year}\n${brl(l.value, hidden)} em ${count(l.count)} ${plural(l.count, 'posição', 'posições')}` }))}
-            />
-            {picked && <div class="muted">Vencem em {picked}: {count(list.length)} {plural(list.length, 'posição', 'posições')}</div>}
-          </div>
-          <ul class="rows pane-list">
+        <div>
+          <MaturityLine
+            hidden={hidden}
+            from={now.toISOString().slice(0, 10)}
+            years={data.ladder}
+            selected={picked}
+            onSelect={(year) => setPicked(picked === year ? null : year)}
+            items={due.map((p) => ({ id: p.id, day: p.dueDay!, value: p.value, tip: `${p.name}\n${fullDay(p.dueDay!)} · ${brl(p.value, hidden)}` }))}
+          />
+          {picked && <div class="muted">Vencem em {picked}: {count(list.length)} {plural(list.length, 'posição', 'posições')}</div>}
+          <ul class="rows">
             {list.map((p) => {
               const days = daysLeft(p.dueDay!);
               return (

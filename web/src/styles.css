@@ -541,6 +541,15 @@ span.clip, a.clip, div.clip { min-width: 0; }
 .right { display: flex; flex-direction: column; align-items: flex-end; flex: none; }
 .dot-status { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 4px; }
 .purchases { gap: 2px; }
+.widget.sm .not-sm { display: none; }
+/* Payoff chart: a row per purchase, a block in each month still to pay. */
+.payoff th, .payoff td { padding: 4px 3px; text-align: center; }
+.payoff th:first-child, .payoff td:first-child { text-align: left; }
+.payoff-name { display: flex; flex-direction: column; max-width: 160px; background: none; border: 0; padding: 0; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.payoff-name .clip { max-width: 100%; }
+.payoff-block { display: block; min-width: 28px; height: 14px; border-radius: var(--radius-sm); }
+.payoff-block.inferred { opacity: 0.6; }
+.payoff tfoot th, .payoff tfoot td { border-bottom: 0; }
 .purchase-grid { grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); }
 .mini-grid > li.purchase-card { display: flex; flex-direction: column; align-items: stretch; gap: 4px; padding: 10px 12px; }
 .purchase-head { display: flex; align-items: center; gap: 8px; min-width: 0; }
@@ -1443,6 +1452,16 @@ input[type='checkbox']:indeterminate::before { transform: scale(1); clip-path: p
 .compare-tip { position: absolute; top: 4px; z-index: var(--z-float); background: var(--card-2); border: 1px solid var(--track); border-radius: var(--radius-sm); padding: 6px 9px; font-size: 12px; display: flex; flex-direction: column; gap: 2px; pointer-events: none; white-space: nowrap; box-shadow: var(--shadow-1); }
 .compare-tip i { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 4px; }
 .stat-grid .wide-2 { grid-column: 1 / -1; }
+/* Maturities on a time axis: year totals on top, the marks on the line, the years under it. */
+.maturity { position: relative; height: 72px; margin: 4px 0; }
+.maturity-total { position: absolute; top: 0; transform: translateX(-50%); font-size: 12px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.maturity-axis { position: absolute; left: 0; right: 0; top: 36px; height: 2px; background: var(--track); }
+.maturity-today, .maturity-tick { position: absolute; top: 52px; font-size: 11px; }
+.maturity-today { left: 0; }
+.maturity-tick { transform: translateX(-50%); }
+.maturity-mark { position: absolute; top: 25px; width: 24px; height: 24px; margin-left: -12px; display: flex; align-items: center; justify-content: center; background: none; border: 0; padding: 0; cursor: pointer; }
+.maturity-mark i { display: block; border-radius: 50%; background: var(--chart-2); border: 2px solid var(--card); }
+.maturity-mark:hover i { background: var(--accent); }
 .split-pane { display: flex; gap: 18px; align-items: flex-start; flex-wrap: wrap; }
 .split-pane .pane-chart { flex: 1 1 280px; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
 .split-pane .pane-list { flex: 1 1 280px; min-width: 0; }

@@ -1,16 +1,15 @@
 import { api } from '../api.ts';
 import { brl } from '../format.ts';
-import { chartHeight } from '../grid.ts';
 import { useLoad } from '../hooks.ts';
-import { MonthBars, PurchaseRow } from '../installments.tsx';
-import { FitList, Widget } from '../Widget.tsx';
+import { PayoffChart } from '../installments.tsx';
+import { Widget } from '../Widget.tsx';
 import type { WidgetProps } from './index.ts';
 
-export function InstallmentsWidget({ now, hidden, size, pixels }: WidgetProps) {
+export function InstallmentsWidget({ now, hidden }: WidgetProps) {
   const { data, error, loading } = useLoad(() => api.installments(), [], 300_000);
   const active = data?.purchases.filter((p) => !p.finished) ?? [];
-  // A wider widget shows more months; a taller one lets the chart grow while the list keeps most of the room.
-  const months = Math.max(4, Math.min(12, Math.floor((pixels?.width ?? 380) / 56)));
+  // Every month that still has something to pay; a narrow widget scrolls sideways to the later ones.
+  const months = data?.months.filter((m) => m.future + m.open + m.billed > 0) ?? [];
   return (
     <Widget
       title="Parcelas"
@@ -37,17 +36,20 @@ export function InstallmentsWidget({ now, hidden, size, pixels }: WidgetProps) {
                 <strong>{brl(data.remainingTotal, hidden)}</strong>
               </div>
             </div>
-            {size !== 'sm' && (pixels === undefined || pixels.height >= 400) && <MonthBars months={data.months.filter((m) => m.future + m.open + m.billed > 0).slice(0, months)} hidden={hidden} height={chartHeight(pixels, 430, 76, 140)} />}
           </>
         )
       }
     >
-      {data && size !== 'sm' &&
-        (active.length === 0 ? (
+      {/* Hidden on a small tile by CSS, not by `size`, so the expanded view of a small tile shows it too. */}
+      {data && (
+        <div class="not-sm">
+        {active.length === 0 ? (
           <div class="empty">Nenhuma compra parcelada em andamento</div>
         ) : (
-          <FitList class="rows tall purchases" rows={active.map((p) => <PurchaseRow key={p.id} p={p} hidden={hidden} />)} />
-        ))}
+          <PayoffChart purchases={active} months={months} hidden={hidden} />
+        )}
+        </div>
+      )}
     </Widget>
   );
 }

@@ -47,6 +47,7 @@ const ROUTES: Array<[string, string, number]> = [
   ['painel-personalizar-mais', `?__click=${encodeURIComponent('.tab-item[aria-expanded]')}&__clickText=${encodeURIComponent('Personalizar painel')}`, 1500],
   ['outra-pagina-personalizar', `transactions?__click=${encodeURIComponent('button[aria-label="Personalizar e mais"]')}`, 1300],
   ['painel-calendario-dia', `?__click=${encodeURIComponent('.mini-day[aria-label^="15/"]')}`, 3200],
+  ['painel-parcelas', `?__click=${encodeURIComponent('.widget:has(a[href*="installments"]) .expand')}`, 1100],
   ['transacoes', 'transactions', 1300],
   ['gastos', 'spending', 1500],
   ['gastos-tendencia', 'spending?by=trend', 1300],
