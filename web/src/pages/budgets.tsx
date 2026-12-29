@@ -29,13 +29,15 @@ function Line({ line, month, hidden, onChanged, onError }: { line: BudgetLine; m
   const [editing, setEditing] = useState(false);
   const [text, setText] = useState(line.budget !== null ? reais(line.budget) : '');
   const [recurring, setRecurring] = useState(line.budget === null ? true : line.recurring);
-  const save = async (amount: number | null) => {
+  const save = async (amount: number | null): Promise<boolean> => {
     try {
       await api.setBudget(line.scope, line.name, month, amount, recurring);
       setEditing(false);
       onChanged();
+      return true;
     } catch (e) {
       onError(e instanceof Error ? e.message : 'Não foi possível salvar.');
+      return false;
     }
   };
   const stop = async () => {
@@ -51,7 +53,7 @@ function Line({ line, month, hidden, onChanged, onError }: { line: BudgetLine; m
   const removeMonth = async () => {
     const before = line.budget;
     const repeats = line.recurring;
-    await save(null);
+    if (!(await save(null))) return;
     offerUndo({ message: `Limite de “${line.name}” removido neste mês.`, undo: () => api.setBudget(line.scope, line.name, month, before, repeats) });
   };
   // Ending a repetition drops the limit of the following months too, which saving again does not bring back as it was.
