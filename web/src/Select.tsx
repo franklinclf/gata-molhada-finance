@@ -1,7 +1,7 @@
 import type { ComponentChildren } from 'preact';
 import { createPortal } from 'preact/compat';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
-import { SparkIcon, XIcon } from './icons.tsx';
+import { CheckIcon, ChevronDownIcon, SparkIcon, XIcon } from './icons.tsx';
 import { canCreate, enterChoice, filterOptions, step, toRows, type Option } from './select-model.ts';
 
 export type { Option } from './select-model.ts';
@@ -161,7 +161,7 @@ export function Select({ value, onChange, options, placeholder = 'Escolher', ari
         {icon && <span class="select-icon" aria-hidden="true">{icon}</span>}
         {current?.auto && <span class="select-auto" role="img" aria-label="Escolhido pelo app" data-tip="Escolhido pelo app"><SparkIcon /></span>}
         <span class={current ? 'select-value clip' : 'select-value clip muted'}>{current ? (current.short ?? current.label) : value !== '' ? value : placeholder}</span>
-        <span aria-hidden="true" class="select-chevron">▾</span>
+        <span aria-hidden="true" class="select-chevron"><ChevronDownIcon /></span>
       </button>
       {open &&
         createPortal(
@@ -191,7 +191,7 @@ export function Select({ value, onChange, options, placeholder = 'Escolher', ari
                   const selected = hasMark && row.option.value === mark;
                   return (
                     <li key={`o${row.option.group ?? ''}|${row.option.value}`} role="option" aria-selected={selected} data-active={index === at} class={`select-option${index === at && (moved || hasMark || query !== '') ? ' active' : ''}${row.option.group ? ' nested' : ''}`} onMouseEnter={() => (setMoved(true), setAt(index))} onClick={() => choose(row.option.value)}>
-                      {hasMark && <span class="select-check" aria-hidden="true">{selected ? '✓' : ''}</span>}
+                      {hasMark && <span class="select-check" aria-hidden="true">{selected && <CheckIcon />}</span>}
                       <span class="grow clip">{row.option.label}</span>
                       {row.option.hint && <span class="muted">{row.option.hint}</span>}
                     </li>

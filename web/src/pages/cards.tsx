@@ -8,12 +8,13 @@ import { brl, count, dayMonth, localDay, monthLong, monthName, percent, plural }
 import { cardName } from '../names.ts';
 import { useLoad, useStoredFlag } from '../hooks.ts';
 import { navigate, patchParams, type Route } from '../router.ts';
-import { Button, Chip } from '../ds.tsx';
+import { Badge, Button, Chip, Panel, Tabs } from '../ds.tsx';
+import { offerUndo } from '../undo.ts';
 import { Info } from '../Info.tsx';
 import { paidNotes, SETTLE_LABEL, SETTLE_VALUE, statusCell, totalCell, type CellNote } from '../bill-history.ts';
 import { ManualForm } from '../ManualForm.tsx';
 import { MonthBars, PurchaseCard } from '../installments.tsx';
-import { Go, Loading, ScrollX, StatusBadge } from '../ui.tsx';
+import { Go, Loading, ScrollX, StatusBadge, Switch } from '../ui.tsx';
 import { Select } from '../Select.tsx';
 import { BillEditor } from '../BillEditor.tsx';
 import { BillImportPanel } from '../BillImport.tsx';
@@ -21,7 +22,6 @@ import { IncomePanel } from '../IncomePanel.tsx';
 import { choiceOf, CURRENT_CYCLE, CURRENT_TIP, currentLabel, cycleCaption, cycleOption, OPEN_TIP, otherCycles, resolveCycle } from './page-logic.ts';
 import { patchParams as openParams } from '../router.ts';
 
-const brlText = (cents: number) => `R$ ${(cents / 100).toFixed(2).replace('.', ',')}`;
 const fullDay = (day: string) => `${dayMonth(day)}/${day.slice(0, 4)}`;
 
 /** Ignores or restores several records, one call each. */
@@ -69,9 +69,9 @@ const ClockIcon = () => (
 /** A short flag on a card with the long explanation in its "i". */
 function Flag({ tone, text, tip }: { tone: 'warn' | 'bad' | 'info'; text: string; tip: string }) {
   return (
-    <div class={`badge ${tone} flag`}>
+    <Badge tone={tone} class="flag">
       {text} <Info tip={tip} label="Sobre este aviso" />
-    </div>
+    </Badge>
   );
 }
 
@@ -89,13 +89,9 @@ function CheckSection({ title, total, none, info, children }: { title: string; t
     );
   }
   return (
-    <section class="panel">
-      <div class="panel-head">
-        <h2 class="card-title">{title} ({count(total)})</h2>
-        <Info tip={info} label={`Sobre: ${title}`} />
-      </div>
+    <Panel title={`${title} (${count(total)})`} titleClass="card-title" actions={<Info tip={info} label={`Sobre: ${title}`} />}>
       {children}
-    </section>
+    </Panel>
   );
 }
 
@@ -107,15 +103,25 @@ function CheckTab({ hidden, now }: { hidden: boolean; now: Date }) {
   const check = useLoad(() => api.billCheck(), []);
   const [busy, setBusy] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
-  // What the owner just did, with a way back: the row leaves the list, so without this nothing says it worked.
-  const [notice, setNotice] = useState<{ text: string; undo: () => Promise<unknown>; open?: string } | null>(null);
+  // The adjustment just recorded, so it can be opened from here; "Desfazer" is in the shared notice.
+  const [recorded, setRecorded] = useState<string | null>(null);
+  const offerBack = (message: string, undo: () => Promise<unknown>) =>
+    offerUndo({
+      message,
+      undo: async () => {
+        await undo();
+        setRecorded(null);
+        check.reload();
+      },
+    });
   const apply = async (key: string, work: () => Promise<unknown>, done?: { text: string; undo: () => Promise<unknown> }) => {
     setBusy(key);
     setMessage(null);
-    setNotice(null);
+    setRecorded(null);
     try {
       await work();
-      if (done) setNotice(done);
+      // What the owner just did, with a way back: the row leaves the list, so without this nothing says it worked.
+      if (done) offerBack(done.text, done.undo);
       check.reload();
     } catch (e) {
       setMessage(e instanceof Error ? e.message : 'Não foi possível aplicar.');
@@ -155,7 +161,7 @@ function CheckTab({ hidden, now }: { hidden: boolean; now: Date }) {
           )}
           {s.kind === 'ignored' && (
             <>
-              <div class="muted">O banco conta {s.records.length === 1 ? 'um lançamento' : `${s.records.length} lançamentos`} que você ignorou, e a soma ({brl(s.amount, hidden)}) é a diferença desta fatura. Restaure para ela fechar:</div>
+              <div class="muted">A diferença é {s.records.length === 1 ? 'um lançamento ignorado' : `a soma de ${s.records.length} lançamentos ignorados`} ({brl(s.amount, hidden)}).</div>
               <ul class="rows">
                 {s.records.map((r) => (
                   <li key={r.transactionId}>
@@ -170,26 +176,26 @@ function CheckTab({ hidden, now }: { hidden: boolean; now: Date }) {
           )}
           {s.kind === 'missing' && s.unlisted && (
             <div class="muted">
-              O banco cobra {brl(s.amount, hidden)} a mais, e o valor bate com {s.unlisted.length === 1 ? 'uma parcela que o banco não listou' : 'duas parcelas que o banco não listou'}:{' '}
-              {s.unlisted.map((u) => `${u.number}/${u.total} de ${u.name ?? u.description}, que o app contou na fatura de ${monthName(u.cycleKey)}`).join(' e ')}. Confira se {s.unlisted.length === 1 ? 'ela foi cobrada' : 'elas foram cobradas'} nesta fatura antes de lançar a diferença.
+              O banco cobra {brl(s.amount, hidden)} a mais, o valor de {s.unlisted.length === 1 ? 'uma parcela não listada' : 'duas parcelas não listadas'}.{' '}
+              <Info label="Quais parcelas" tip={`${s.unlisted.map((u) => `${u.number}/${u.total} de ${u.name ?? u.description}, que o app contou na fatura de ${monthName(u.cycleKey)}`).join('\n')}\nConfira se ${s.unlisted.length === 1 ? 'ela foi cobrada' : 'elas foram cobradas'} nesta fatura antes de lançar a diferença.`} />
             </div>
           )}
-          {s.kind === 'missing' && !s.unlisted && <div class="muted">O banco cobra {brl(s.amount, hidden)} que nenhuma compra perto do fechamento explica. Provavelmente uma compra, juros ou IOF que não chegaram: use “Lançar a diferença”.</div>}
-          {s.kind === 'extra' && <div class="muted">O app soma {brl(s.amount, hidden)} a mais do que o banco cobrou e nenhuma compra perto do fechamento explica. Pode ser uma pendente que o banco nunca lançou: abra a compra suspeita e ignore ou mude o status. Se não achar, use “Lançar a diferença” para registrar um crédito de ajuste.</div>}
+          {s.kind === 'missing' && !s.unlisted && <div class="muted">O banco cobra {brl(s.amount, hidden)} sem compra que explique. <Info label="O que pode ser" tip="Nenhuma compra perto do fechamento explica a diferença. Provavelmente uma compra, juros ou IOF que não chegaram: use “Lançar a diferença”." /></div>}
+          {s.kind === 'extra' && <div class="muted">O app soma {brl(s.amount, hidden)} a mais que o banco. <Info label="O que pode ser" tip="Nenhuma compra perto do fechamento explica a diferença. Pode ser uma pendente que o banco nunca lançou: abra a compra suspeita e ignore ou mude o status. Se não achar, use “Lançar a diferença” para registrar um crédito de ajuste." /></div>}
         </div>
         <div class="actions">
-          <IconButton label="Perguntar à IA" onClick={() => navigate('chat', { q: `A fatura do ${item.institution}${item.last4 ? ` final ${item.last4}` : ''} com vencimento em ${item.dueDate} veio ${brlText(item.billTotal)} no banco e o app soma ${brlText(item.ours)} (período ${item.from} a ${item.to}). O que pode explicar a diferença de ${brlText(item.gap)}? Consulte as transações do período e as parcelas.` })}>
+          <IconButton label="Perguntar à IA" onClick={() => navigate('chat', { q: `A fatura do ${item.institution}${item.last4 ? ` final ${item.last4}` : ''} com vencimento em ${item.dueDate} veio ${brl(item.billTotal)} no banco e o app soma ${brl(item.ours)} (período ${item.from} a ${item.to}). O que pode explicar a diferença de ${brl(item.gap)}? Consulte as transações do período e as parcelas.` })}>
             <SparkIcon />
           </IconButton>
           {/* A bill larger than the app's sum is fixed by an adjustment charge, a smaller one by an adjustment credit. */}
           {(s.kind === 'missing' || s.kind === 'extra') && (
-            <IconButton label="Lançar a diferença" onClick={() => (item.old && !window.confirm('Esta fatura é antiga e já foi paga. Lançar a diferença cria um lançamento de ajuste nela. Continuar?') ? undefined : setManual(manual === key ? null : key))}>
+            <IconButton label="Lançar a diferença" onClick={() => setManual(manual === key ? null : key)}>
               <PlusIcon />
             </IconButton>
           )}
           {s.kind === 'ignored' && (
             <Button size="sm" variant="primary" disabled={busy === key} onClick={() => void apply(key, () => setIgnoredAll(s.records, false), { text: 'Lançamentos restaurados. A fatura volta a ser conferida.', undo: () => setIgnoredAll(s.records, true) })}>
-              {busy === key ? 'Restaurando...' : s.records.length === 1 ? 'Restaurar o lançamento' : `Restaurar os ${s.records.length} lançamentos`}
+              {busy === key ? 'Restaurando…' : s.records.length === 1 ? 'Restaurar o lançamento' : `Restaurar os ${s.records.length} lançamentos`}
             </Button>
           )}
           <IconButton label="Ver compras" onClick={() => navigate('transactions', { accountId: item.accountId, cycle: item.cycleKey })}>
@@ -208,16 +214,17 @@ function CheckTab({ hidden, now }: { hidden: boolean; now: Date }) {
               onSaved={(id) => {
                 setManual(null);
                 setMessage(null);
-                setNotice({ text: `Ajuste de ${brl(Math.abs(item.gap), hidden)} lançado na fatura de ${monthName(item.cycleKey)}.`, open: id, undo: () => api.deleteManual(id) });
+                setRecorded(id);
+                offerBack(`Ajuste de ${brl(Math.abs(item.gap), hidden)} lançado na fatura de ${monthName(item.cycleKey)}.`, () => api.deleteManual(id));
                 check.reload();
               }}
             />
           </div>
         )}
         {s.kind === 'move' && (
-          <button class="primary small" disabled={busy === key} onClick={() => void apply(key, () => moveAll(s.moves))}>
-            {busy === key ? 'Movendo...' : s.moves.length === 1 ? 'Mover a compra' : `Mover ${s.moves.length} compras`}
-          </button>
+          <Button variant="primary" size="sm" disabled={busy === key} onClick={() => void apply(key, () => moveAll(s.moves))}>
+            {busy === key ? 'Movendo…' : s.moves.length === 1 ? 'Mover a compra' : `Mover ${s.moves.length} compras`}
+          </Button>
         )}
       </li>
     );
@@ -233,17 +240,12 @@ function CheckTab({ hidden, now }: { hidden: boolean; now: Date }) {
         />
       </div>
       {message && <div class="error">{message}</div>}
-      {notice && (
+      {recorded && (
         <div class="note">
-          {notice.text}{' '}
-          {notice.open && (
-            <button class="link" onClick={() => patchParams({ tx: notice.open })}>
-              Ver lançamento
-            </button>
-          )}{' '}
-          <button class="link" onClick={() => { const undo = notice.undo; setNotice(null); void apply('undo', undo); }}>
-            Desfazer
-          </button>
+          Ajuste lançado.{' '}
+          <Button variant="link" onClick={() => patchParams({ tx: recorded })}>
+            Ver lançamento
+          </Button>
         </div>
       )}
       <CheckSection
@@ -264,7 +266,8 @@ function CheckTab({ hidden, now }: { hidden: boolean; now: Date }) {
                     {cardLabel(run)} · {count(run.bills.length)} faturas, {span}
                   </div>
                   <div class="muted">
-                    O banco não enviou as compras de {span}: publicou o total de cada fatura ({brl(run.billTotal, hidden)}), mas o app só soma {brl(run.ours, hidden)} nelas, {gapText(run.gap, hidden)}. Lançar a diferença mês a mês não resolve. Se esse histórico não importa, dispense; as faturas novas continuam sendo conferidas.
+                    O banco não enviou as compras de {span}, {gapText(run.gap, hidden)}.{' '}
+                    <Info label="O que fazer" tip={`O banco publicou o total de cada fatura (${brl(run.billTotal, hidden)}), mas o app só soma ${brl(run.ours, hidden)} nelas. Lançar a diferença mês a mês não resolve. Se esse histórico não importa, dispense; as faturas novas continuam sendo conferidas.`} />
                   </div>
                   <details>
                     <summary class="muted">Ver as {run.bills.length} faturas</summary>
@@ -313,7 +316,7 @@ function CheckTab({ hidden, now }: { hidden: boolean; now: Date }) {
                       <button class="legend-btn grow clip" data-tip={m.name ? `${m.name}\nBanco: ${m.description}` : undefined} onClick={() => patchParams({ tx: m.id })}>
                         {fullDay(m.day)} · {m.name ?? m.description} <span class="muted">({m.status === 'pending' ? 'pendente' : 'lançada'})</span>
                       </button>
-                      <IconButton label="Ignorar esta cópia" disabled={busy === m.id} onClick={() => void apply(m.id, () => api.setIgnored(m.id, true))}>
+                      <IconButton label="Ignorar esta cópia" disabled={busy === m.id} onClick={() => void apply(m.id, () => api.setIgnored(m.id, true), { text: 'Cópia ignorada.', undo: () => api.setIgnored(m.id, false) })}>
                         <EyeOffIcon />
                       </IconButton>
                     </li>
@@ -337,7 +340,7 @@ function CheckTab({ hidden, now }: { hidden: boolean; now: Date }) {
                 {fullDay(t.day)} · {t.name ?? t.description} <span class="muted">({t.institution}{t.last4 ? ` ${t.last4}` : ''})</span>
               </button>
               <span>{brl(t.amount, hidden)}</span>
-              <IconButton label="Marcar como lançada: volta para os totais" disabled={busy === t.id} onClick={() => void apply(t.id, () => api.setStatus(t.id, 'posted'))}>
+              <IconButton label="Marcar como lançada: volta para os totais" disabled={busy === t.id} onClick={() => void apply(t.id, () => api.setStatus(t.id, 'posted'), { text: 'Marcada como lançada.', undo: () => api.setStatus(t.id, null) })}>
                 <CheckIcon />
               </IconButton>
             </li>
@@ -345,10 +348,10 @@ function CheckTab({ hidden, now }: { hidden: boolean; now: Date }) {
         </ul>
       </CheckSection>
       {(old.length > 0 || dismissed.length > 0) && (
-        <section class="panel check-extras">
+        <Panel class="check-extras">
           {old.length > 0 && (
             <details>
-              <summary>Faturas antigas já pagas <span class="badge muted">{count(old.length)}</span></summary>
+              <summary>Faturas antigas já pagas <Badge>{count(old.length)}</Badge></summary>
               <div class="actions">
                 <Button size="sm" disabled={busy === 'old'} onClick={() => dismiss('old', old, `${old.length} faturas antigas dispensadas.`)}>
                   Dispensar as antigas
@@ -359,7 +362,7 @@ function CheckTab({ hidden, now }: { hidden: boolean; now: Date }) {
           )}
           {dismissed.length > 0 && (
             <details>
-              <summary>Dispensadas <span class="badge muted">{count(dismissed.length)}</span></summary>
+              <summary>Dispensadas <Badge>{count(dismissed.length)}</Badge></summary>
               <ul class="mini-grid wide">
                 {dismissed.map((item) => {
                   const key = `${item.accountId}|${item.cycleKey}`;
@@ -380,7 +383,7 @@ function CheckTab({ hidden, now }: { hidden: boolean; now: Date }) {
               </ul>
             </details>
           )}
-        </section>
+        </Panel>
       )}
     </>
   );
@@ -538,7 +541,7 @@ function CardBlock({ card, cycle, hidden, today }: { card: CardsView['cards'][nu
   const nothingListed = c !== null && c.charges === 0 && c.credits === 0;
   // With the history or the editor open the card takes the whole row: the table gets room, and the closed cards keep their buttons level.
   return (
-    <section class={history || editing ? 'panel card-block expanded' : 'panel card-block'}>
+    <Panel class={history || editing ? 'card-block expanded' : 'card-block'}>
       <div class="card-main">
       <div class="row-head">
         <h2 class="card-title">
@@ -630,10 +633,10 @@ function CardBlock({ card, cycle, hidden, today }: { card: CardsView['cards'][nu
       {/* Due date at the foot, then the buttons: icons with a tip, so every card has the same row. */}
       <div class="card-foot">
         {card.outstanding > 0 && (
-          <div class={late ? 'badge bad' : 'badge warn'} data-tip={isOpen ? `Fatura fechada, a pagar: ${brl(card.outstanding, hidden)}` : undefined}>
+          <Badge tone={late ? 'bad' : 'warn'} tip={isOpen ? `Fatura fechada, a pagar: ${brl(card.outstanding, hidden)}` : undefined}>
             {isOpen ? `Fechada, a pagar ${brl(card.outstanding, hidden)} · ` : ''}
             {late ? 'venceu em' : 'vence'} {card.nextDueDate ? fullDay(card.nextDueDate) : ''}
-          </div>
+          </Badge>
         )}
         <div class="card-actions">
           <button
@@ -666,7 +669,7 @@ function CardBlock({ card, cycle, hidden, today }: { card: CardsView['cards'][nu
           {history && <History accountId={card.id} hidden={hidden} />}
         </div>
       )}
-    </section>
+    </Panel>
   );
 }
 
@@ -682,18 +685,11 @@ function ForecastTab({ hidden, installments, route }: { hidden: boolean; install
   return (
     <>
       <div class="check-row">
-        <label class="check">
-          <input type="checkbox" checked={guess} onChange={(e) => setGuess((e.currentTarget as HTMLInputElement).checked)} />
-          Incluir o gasto de costume
-        </label>
+        <Switch label="Incluir o gasto de costume" checked={guess} onChange={setGuess} />
         <Info label="Sobre o gasto de costume" tip="Soma a média do gasto de costume, fora do que já é certo ou se repete. É um chute: cai ou sobe conforme o seu mês." />
       </div>
       <div class="chart-row">
-      <div class="panel chart-fit" style={{ '--cols': data.months.length }}>
-        <div class="panel-head">
-          <h3 class="card-title">Faturas estimadas por mês</h3>
-          <Info label="Sobre o gráfico" tip={'Cada barra é o mês de vencimento. Clique em um mês para ver por cartão.\nO ponto (•) marca o mês em que algum cartão ainda não fechou.'} />
-        </div>
+      <Panel class="chart-fit" style={{ '--cols': data.months.length }} level={3} title="Faturas estimadas por mês" titleClass="card-title" actions={<Info label="Sobre o gráfico" tip={'Cada barra é o mês de vencimento. Clique em um mês para ver por cartão.\nO ponto (•) marca o mês em que algum cartão ainda não fechou.'} />}>
         <StackedBars sizeKey="cards-forecast"
           compact
           hidden={hidden}
@@ -720,8 +716,8 @@ function ForecastTab({ hidden, installments, route }: { hidden: boolean; install
           {guess && <span data-tip="Chute pela média das últimas faturas."><i style={{ background: 'var(--track)' }} /> de costume</span>}
           {data.months.some((m) => m.open) && <span data-tip="O mês em que algum cartão ainda não fechou a fatura."><b>•</b> cartão sem fechar</span>}
         </div>
-      </div>
-      <div class="panel">
+      </Panel>
+      <Panel>
         <ScrollX stickyFirst minWidth={340}>
         <table class="table forecast">
           <thead>
@@ -773,19 +769,22 @@ function ForecastTab({ hidden, installments, route }: { hidden: boolean; install
             ))}
           </ul>
         )}
-      </div>
+      </Panel>
       </div>
       <IncomePanel months={data.months.map((m) => ({ key: m.key, income: m.income, bills: totalOf(m) }))} hidden={hidden} />
       <h2 class="section-title">Parcelas em andamento</h2>
       <InstallmentsTab installments={installments} hidden={hidden} route={route} />
-      <div class="panel">
-        <div class="panel-head">
-          <h3 class="card-title">Como foi calculado</h3>
+      <Panel
+        level={3}
+        title="Como foi calculado"
+        titleClass="card-title"
+        actions={
           <Info
             label="Como a previsão é calculada"
             tip={'Parcelas já compradas vêm do plano de parcelas e são certas.\nAs cobranças que se repetem são as que apareceram em pelo menos 3 meses, com valor estável (até 10% de variação), e entram todo mês pelo último valor.\nO gasto de costume é uma média das últimas faturas fechadas depois de tirar parcelas e repetidas: é um chute e cai ou sobe conforme o seu mês.\nA fatura em aberto nunca é estimada abaixo do que já tem. Quando o banco já publicou a fatura de um cartão naquele mês, vale o valor publicado.\n"Previsto" é o que é certo; "Estimado" soma a média do gasto de costume.'}
           />
-        </div>
+        }
+      >
         <ul class="mini-grid">
           {data.basis.map((b) => (
             <li key={b.card}>
@@ -810,7 +809,7 @@ function ForecastTab({ hidden, installments, route }: { hidden: boolean; install
             </ul>
           </>
         )}
-      </div>
+      </Panel>
     </>
   );
 }
@@ -845,11 +844,7 @@ function InstallmentsTab({ installments, hidden, route }: { installments: Return
           <strong>{v.purchases.filter((p) => !p.finished).length}</strong>
         </div>
       </div>
-      <div class="panel chart-fit" style={{ '--cols': months.length }}>
-        <div class="panel-head">
-          <h3 class="card-title">Parcelas por fatura</h3>
-          <Info label="Sobre o gráfico" tip="Clique em um mês para ver só as compras dele." />
-        </div>
+      <Panel class="chart-fit" style={{ '--cols': months.length }} level={3} title="Parcelas por fatura" titleClass="card-title" actions={<Info label="Sobre o gráfico" tip="Clique em um mês para ver só as compras dele." />}>
         <MonthBars compact months={months} hidden={hidden} height={150} valueOnSelected selected={month} onSelect={(m) => patchParams({ month: month === m ? null : m })} />
         <div class="legend">
           <span><i style={{ background: 'var(--good)' }} /> paga</span>
@@ -857,21 +852,19 @@ function InstallmentsTab({ installments, hidden, route }: { installments: Return
           <span><i style={{ background: 'var(--accent)' }} /> fatura em aberto</span>
           <span><i style={{ background: 'var(--muted)' }} /> ainda não cobrada</span>
         </div>
-      </div>
+      </Panel>
       </div>
       <div class="filters">
         <Select ariaLabel="Cartão" value={card} onChange={(value) => patchParams({ card: value || null })} options={[{ value: '', label: 'Todos os cartões' }, ...cards.map(([id, label]) => ({ value: id, label }))]} />
-        <label class="check">
-          <input type="checkbox" checked={finished} onChange={(e) => patchParams({ finished: (e.currentTarget as HTMLInputElement).checked ? 'true' : null })} />
-          Mostrar compras já quitadas
-        </label>
+        <Switch label="Mostrar compras já quitadas" checked={finished} onChange={(on) => patchParams({ finished: on ? 'true' : null })} />
         {month && (
-          <button class="chip on" onClick={() => patchParams({ month: null })}>
-            Fatura {monthName(month)} ×
-          </button>
+          <Chip class="on with-icon" onClick={() => patchParams({ month: null })}>
+            Fatura {monthName(month)}
+            <XIcon />
+          </Chip>
         )}
       </div>
-      <div class="panel">
+      <Panel>
         {shown.length === 0 ? (
           <div class="empty">Nenhuma compra parcelada com esses filtros.</div>
         ) : (
@@ -881,14 +874,14 @@ function InstallmentsTab({ installments, hidden, route }: { installments: Return
             ))}
           </ul>
         )}
-      </div>
+      </Panel>
     </>
   );
 }
 
 function LimitsPanel({ data, hidden }: { data: CardsView; hidden: boolean }) {
   return (
-    <div class="panel">
+    <Panel>
       <div class="summary">
         <div>
           <span class="muted">Limite total</span>
@@ -910,10 +903,10 @@ function LimitsPanel({ data, hidden }: { data: CardsView; hidden: boolean }) {
             <li key={r.key} class="limit-line">
               <div class="limit-name">
                 {r.name}
-                {r.shared && <span class="badge muted">limite compartilhado</span>}
+                {r.shared && <Badge>limite compartilhado</Badge>}
               </div>
               <div class="limit-bar">
-                <Meter fraction={fraction} color={usageColor(fraction)} tip={`Usado ${hidden ? '••••' : brl(r.used)} de ${hidden ? '••••' : brl(r.limit)}`} />
+                <Meter fraction={fraction} color={usageColor(fraction)} tip={`Usado ${brl(r.used, hidden)} de ${brl(r.limit, hidden)}`} />
                 <span class="muted limit-pct">{percent(fraction)}</span>
               </div>
               <div class="limit-use">
@@ -924,7 +917,7 @@ function LimitsPanel({ data, hidden }: { data: CardsView; hidden: boolean }) {
           );
         })}
       </ul>
-    </div>
+    </Panel>
   );
 }
 
@@ -968,19 +961,9 @@ export function CardsPage({ route, hidden, now }: { route: Route; now: Date; hid
   return (
     <div class="page-body">
       <h1 class="page-title">Cartões</h1>
-      <div class="tabs">
-        {[['cards', 'Faturas'], ['check', 'Conferir'], ['forecast', 'Futuras e parcelas']].map(([id, label]) => (
-          <button key={id} class={tab === id ? 'tab on' : 'tab'} onClick={() => patchParams({ tab: id === 'cards' ? null : id })}>
-            {label}
-          </button>
-        ))}
-      </div>
+      <Tabs value={tab} onChange={(id) => patchParams({ tab: id === 'cards' ? null : id })} items={[{ id: 'cards', label: 'Faturas' }, { id: 'check', label: 'Conferir' }, { id: 'forecast', label: 'Futuras e parcelas' }]} />
       {tab === 'cards' && bills.data && (
-        <div class="panel">
-          <div class="panel-head">
-            <h3 class="card-title">Faturas por mês de vencimento</h3>
-            <Info label="Sobre o gráfico" tip="Clique em uma barra para ver a fatura daquele mês." />
-          </div>
+        <Panel level={3} title="Faturas por mês de vencimento" titleClass="card-title" actions={<Info label="Sobre o gráfico" tip="Clique em uma barra para ver a fatura daquele mês." />}>
           <Bars sizeKey="cards-history"
             hidden={hidden}
             height={150}
@@ -992,7 +975,7 @@ export function CardsPage({ route, hidden, now }: { route: Route; now: Date; hid
               label: monthName(b.key).slice(0, 3),
               value: b.total,
               color: b.status === 'open' ? 'var(--accent)' : b.status === 'paid' ? 'var(--good)' : b.status === 'overdue' ? 'var(--bad)' : b.status === 'unknown' ? 'var(--muted)' : 'var(--warn)',
-              tip: `Venc. ${monthName(b.key)}${b.current ? ' · ciclo atual' : ''}\n${hidden ? '••••' : brl(b.total)}${b.open ? ` · ${b.openCards} em aberto${b.closedCards > 0 ? `, ${b.closedCards} já fechada${b.closedCards === 1 ? '' : 's'}` : ''}` : b.outstanding > 0 ? ` · falta ${hidden ? '••••' : brl(b.outstanding)}` : ' · paga'}`,
+              tip: `Venc. ${monthName(b.key)}${b.current ? ' · ciclo atual' : ''}\n${brl(b.total, hidden)}${b.open ? ` · ${b.openCards} em aberto${b.closedCards > 0 ? `, ${b.closedCards} já fechada${b.closedCards === 1 ? '' : 's'}` : ''}` : b.outstanding > 0 ? ` · falta ${brl(b.outstanding, hidden)}` : ' · paga'}`,
             }))}
           />
           <div class="legend">
@@ -1002,18 +985,17 @@ export function CardsPage({ route, hidden, now }: { route: Route; now: Date; hid
             <span><i style={{ background: 'var(--muted)' }} /> pagamento não conferido</span>
             <span><i style={{ background: 'var(--bad)' }} /> vencida</span>
           </div>
-        </div>
+        </Panel>
       )}
       {tab === 'cards' && (
         <div class="filters">
-          <div class="seg" role="group" aria-label="Faturas em exibição">
-            <button class={choice === CURRENT_CYCLE ? 'tab on' : 'tab'} aria-pressed={choice === CURRENT_CYCLE} onClick={() => patchParams({ cycle: null })} data-tip={CURRENT_TIP}>
-              {currentLabel(currentBill, today)}
-            </button>
-            <button class={choice === 'open' ? 'tab on' : 'tab'} aria-pressed={choice === 'open'} onClick={() => patchParams({ cycle: 'open' })} data-tip={OPEN_TIP}>
-              Em aberto
-            </button>
-          </div>
+          <Tabs
+            kind="seg"
+            label="Faturas em exibição"
+            value={choice}
+            onChange={(id) => patchParams({ cycle: id === CURRENT_CYCLE ? null : id })}
+            items={[{ id: CURRENT_CYCLE, label: currentLabel(currentBill, today), tip: CURRENT_TIP }, { id: 'open', label: 'Em aberto', tip: OPEN_TIP }]}
+          />
           <Select
             ariaLabel="Outros ciclos"
             value={/^\d{4}-\d{2}$/.test(choice) ? choice : ''}
@@ -1051,9 +1033,9 @@ export function CardsPage({ route, hidden, now }: { route: Route; now: Date; hid
                   </span>
                   <strong>{brl(data.totals.toPay, hidden)}</strong>
                   {data.totals.unexplained > 0 && (
-                    <span class="badge warn" data-tip={unexplainedTip}>
+                    <Badge tone="warn" tip={unexplainedTip}>
                       {brl(data.totals.unexplained, hidden)} sem compra listada
-                    </span>
+                    </Badge>
                   )}
                 </div>
                 {cycle === 'open' && (

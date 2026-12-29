@@ -7,6 +7,7 @@ import { DateRangePicker } from '../DateRangePicker.tsx';
 import { monthRange } from '../month-range.ts';
 import { patchParams, type Route } from '../router.ts';
 import { Go, Loading, TxRow } from '../ui.tsx';
+import { Panel, Tabs } from '../ds.tsx';
 
 export function CashflowPage({ route, now, hidden, embedded = false }: { route: Route; now: Date; hidden: boolean; embedded?: boolean }) {
   const today = localDay(now.toISOString());
@@ -65,22 +66,14 @@ export function CashflowPage({ route, now, hidden, embedded = false }: { route: 
             )}
           </div>
           <div class="cash-charts">
-          <div class="panel">
-            <div class="panel-head">
-              <h3>Dias do período</h3>
-              <Info label="Como ler os pontos" tip={'Um ponto por dia do período: verde quando entrou mais do que saiu, vermelho quando saiu mais, cinza quando nada se moveu.\nPasse o mouse ou toque para ver os valores.'} />
-            </div>
+          <Panel level={3} title="Dias do período" actions={<Info label="Como ler os pontos" tip={'Um ponto por dia do período: verde quando entrou mais do que saiu, vermelho quando saiu mais, cinza quando nada se moveu.\nPasse o mouse ou toque para ver os valores.'} />}>
             <DayDots days={flow.data.days} from={flow.data.from} to={flow.data.to} hidden={hidden} onSelect={(day) => patchParams({ from: day, to: day })} />
             <div class="muted chart-range">
               <span>{dayMonth(flow.data.from)}</span>
               <span>{dayMonth(flow.data.to)}</span>
             </div>
-          </div>
-          <div class="panel">
-            <div class="panel-head">
-              <h3>Últimos 12 meses</h3>
-              <Info label="Como ler as barras" tip={'Barras verdes são o que entrou no mês e vermelhas o que saiu. Clique em um mês para ver só ele; os valores aparecem ao passar o mouse ou tocar.\nConsidera só o dinheiro que entra e sai das contas. Compras no cartão entram quando a fatura é paga. Transferências entre suas contas e aplicações ou resgates de investimento ficam de fora; o líquido investido aparece à parte.'} />
-            </div>
+          </Panel>
+          <Panel level={3} title="Últimos 12 meses" actions={<Info label="Como ler as barras" tip={'Barras verdes são o que entrou no mês e vermelhas o que saiu. Clique em um mês para ver só ele; os valores aparecem ao passar o mouse ou tocar.\nConsidera só o dinheiro que entra e sai das contas. Compras no cartão entram quando a fatura é paga. Transferências entre suas contas e aplicações ou resgates de investimento ficam de fora; o líquido investido aparece à parte.'} />}>
             {perMonth.size > 0 && [...perMonth.values()].every((r) => r.inflow === 0 && r.outflow === 0) && !yearAgo.loading && <div class="muted chart-legend">Nenhuma entrada ou saída nas contas nestes 12 meses.</div>}
             {/* Until the year is back, bars would draw zero months as if they were facts. */}
             {yearAgo.data ? (
@@ -90,25 +83,19 @@ export function CashflowPage({ route, now, hidden, embedded = false }: { route: 
                 selected={selectedMonth}
                 onSelect={(month) => patchParams({ ...Object.fromEntries(Object.entries(monthBounds(month, today))) })}
                 data={months.flatMap((m) => [
-                  { key: `${m}:in`, group: m, label: monthName(m).slice(0, 3), value: perMonth.get(m)!.inflow, color: 'var(--good)', tip: `${monthName(m)}\nEntrou ${hidden ? '••••' : brl(perMonth.get(m)!.inflow)}` },
-                  { key: `${m}:out`, group: m, label: '', value: perMonth.get(m)!.outflow, color: 'var(--bad)', tip: `${monthName(m)}\nSaiu ${hidden ? '••••' : brl(perMonth.get(m)!.outflow)}` },
+                  { key: `${m}:in`, group: m, label: monthName(m).slice(0, 3), value: perMonth.get(m)!.inflow, color: 'var(--good)', tip: `${monthName(m)}\nEntrou ${brl(perMonth.get(m)!.inflow, hidden)}` },
+                  { key: `${m}:out`, group: m, label: '', value: perMonth.get(m)!.outflow, color: 'var(--bad)', tip: `${monthName(m)}\nSaiu ${brl(perMonth.get(m)!.outflow, hidden)}` },
                 ])}
               />
             ) : (
               <Loading error={yearAgo.error} />
             )}
-          </div>
+          </Panel>
           </div>
           </div>
           <div class="cash-main">
-          <div class="tabs">
-            {[['all', 'Tudo'], ['in', 'Entradas'], ['out', 'Saídas']].map(([id, label]) => (
-              <button key={id} class={tab === id ? 'tab on' : 'tab'} onClick={() => patchParams({ tab: id === 'all' ? null : id })}>
-                {label}
-              </button>
-            ))}
-          </div>
-          <div class="panel">
+          <Tabs value={tab} onChange={(id) => patchParams({ tab: id === 'all' ? null : id })} items={[{ id: 'all', label: 'Tudo' }, { id: 'in', label: 'Entradas' }, { id: 'out', label: 'Saídas' }]} />
+          <Panel>
             {!list.data ? (
               ids.length === 0 && banks.data ? <div class="empty">Nenhuma conta bancária visível.</div> : <Loading error={list.error} />
             ) : (
@@ -123,7 +110,7 @@ export function CashflowPage({ route, now, hidden, embedded = false }: { route: 
                 </Go>
               </>
             )}
-          </div>
+          </Panel>
           </div>
         </div>
       ) : null}
