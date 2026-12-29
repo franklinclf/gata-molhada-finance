@@ -18,6 +18,8 @@ import { NAV, useNavOrder } from './nav.ts';
 import { TransactionsPage } from './pages/transactions.tsx';
 import { LayoutPanel } from './LayoutPanel.tsx';
 import { hrefFor, useRoute } from './router.ts';
+import { useRefresh } from './refresh.ts';
+import { RefreshIcon } from './icons.tsx';
 
 const svg = { width: 18, height: 18, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-width': 2, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'aria-hidden': true } as const;
 const Eye = () => (
@@ -112,6 +114,7 @@ export function App() {
   const [phase, setPhase] = useState<Phase>('checking');
   // Values start hidden on a device that never chose, so opening the app in public shows nothing by accident.
   const [hidden, setHidden] = useStoredFlag('gmf.hidden', true);
+  const refresh = useRefresh();
   const [now, setNow] = useState(() => new Date());
   const [more, setMore] = useState(false);
   const [menu, setMenu] = useState(false);
@@ -298,6 +301,15 @@ export function App() {
               </div>
             )}
           </div>
+          <button
+            class={`icon icon-btn refresh-btn${refresh.busy ? ' spinning' : ''}${refresh.stale ? ' stale' : ''}`}
+            aria-label={refresh.stale ? 'Há uma versão nova: recarregar' : 'Atualizar os dados e as fontes'}
+            title={refresh.stale ? 'Há uma versão nova: clique para recarregar a página' : 'Atualizar os dados e as fontes'}
+            disabled={refresh.busy}
+            onClick={refresh.run}
+          >
+            <RefreshIcon />
+          </button>
           <button class="icon icon-btn" onClick={() => setHidden(!hidden)} aria-pressed={hidden} aria-label={hidden ? 'Mostrar valores' : 'Ocultar valores'} title={hidden ? 'Mostrar valores' : 'Ocultar valores'}>
             {hidden ? <EyeOff /> : <Eye />}
           </button>

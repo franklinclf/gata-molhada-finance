@@ -387,7 +387,7 @@ export const api = {
   /** Asks the sources that take a refresh through their API (AUVP) to read their banks now. 202 when one accepted, 200 when every one is blocked by its quota. */
   setConnectionProducts: (sourceId: 'pluggy' | 'auvp', itemId: string, use: string[]) =>
     request<{ ok: true }>('/api/connections/products', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sourceId, itemId, use }) }),
-  checkSource: (sourceId: 'auvp') => request<{ asked: true }>('/api/sources/check', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sourceId }) }),
+  checkSource: (sourceId: string) => request<{ asked: true }>('/api/sources/check', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sourceId }) }),
   refreshSources: () => request<RefreshReply>('/api/sources/refresh', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' }),
   refreshQuota: () => request<{ sources: QuotaState[] }>('/api/sources/refresh'),
   resetState: () => request<{ available: boolean; running?: boolean; mode?: 'soft' | 'hard' | null; step?: string | null; startedAt?: string | null; finishedAt?: string | null; result?: 'completed' | 'failed' | null; summary?: string | null; error?: string | null }>('/api/reset'),

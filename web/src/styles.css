@@ -250,7 +250,7 @@ button, .chip, .tab, .navlink, .tab-item, .sheet-item, .grip { user-select: none
   .topbar { padding: 8px 14px; flex-wrap: nowrap; gap: 8px; }
   .topbar h1 { font-size: 17px; flex: 1; }
   .topbar nav { display: none; }
-  .topbar-actions .icon:not(:first-child), .tools-menu { display: none; }
+  .topbar-actions .icon:not(:first-child):not(.refresh-btn), .tools-menu { display: none; }
   .topbar-actions .icon { padding: 8px 12px; min-height: 40px; }
   .main { padding: 0 12px calc(var(--bar) + env(safe-area-inset-bottom) + 20px); }
 
@@ -721,6 +721,14 @@ body.wide .main { max-width: none; }
 .grid12 { grid-template-columns: repeat(var(--cols, 12), minmax(0, 1fr)); }
 
 .topbar-actions { align-items: center; margin-left: auto; }
+.refresh-btn { position: relative; }
+.refresh-btn svg { width: 18px; height: 18px; }
+.refresh-btn.stale { color: var(--accent); }
+.refresh-btn.stale::after { content: ''; position: absolute; top: 6px; right: 6px; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); border: 2px solid var(--card-2); box-sizing: content-box; }
+.refresh-btn.spinning svg { animation: spin 0.9s linear infinite; }
+.refresh-btn:disabled { opacity: 1; cursor: progress; }
+@keyframes spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .refresh-btn.spinning svg { animation-duration: 2.4s; } }
 .icon-btn { display: inline-flex; align-items: center; justify-content: center; padding: 7px 9px; }
 
 /* ---------- análises e consolidação ---------- */
