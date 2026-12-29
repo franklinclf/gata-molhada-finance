@@ -1,3 +1,4 @@
+import { along, spaced, yearTicks } from './timeline.ts';
 import { ResizeHandle, useChartHeight } from './ResizeHandle.tsx';
 import { CHART_SLOTS, chartColor } from './theme.ts';
 import { useEffect, useRef, useState } from 'preact/hooks';
@@ -511,6 +512,50 @@ export function CompareChart({ series, format, height: base = 150, showRange = f
           })}
         </div>
       )}
+    </div>
+  );
+}
+
+export interface Maturity {
+  id: string;
+  day: string;
+  value: number;
+  tip: string;
+}
+
+/** Maturities on a time axis to scale: a mark for each, bigger for more money, and the total of each year above its marks. */
+export function MaturityLine({ items, years, from, hidden, selected, onSelect }: { items: Maturity[]; years: Array<{ year: string; value: number }>; from: string; hidden: boolean; selected: string | null; onSelect: (year: string) => void }) {
+  const [box, width] = useWidth();
+  if (items.length === 0) return null;
+  const to = items.reduce((last, i) => (i.day > last ? i.day : last), from);
+  const max = Math.max(1, ...items.map((i) => i.value));
+  const w = width || 600;
+  // Margins keep the first and the last mark, and their labels, inside the box.
+  const x = (at: number) => 32 + at * (w - 64);
+  const ticks = yearTicks(from, to);
+  const shownTicks = spaced(ticks.map((t) => x(t.at)), 40);
+  const totals = years.map((y) => {
+    const own = items.filter((i) => i.day.startsWith(y.year));
+    return { ...y, x: own.length ? x(own.reduce((s, i) => s + along(i.day, from, to), 0) / own.length) : -100 };
+  }).filter((y) => y.x >= 0);
+  const shownTotals = spaced(totals.map((t) => t.x), 62);
+  return (
+    <div ref={box} class="maturity" role="group" aria-label="Vencimentos no tempo">
+      {totals.map((t, i) => shownTotals.has(i) && <span key={t.year} class="maturity-total" style={{ left: `${t.x}px` }}>{brlCompact(t.value, hidden)}</span>)}
+      <span class="maturity-axis" />
+      <span class="maturity-today muted">hoje</span>
+      {ticks.map((t, i) => (
+        <span key={t.year} class="maturity-tick muted" style={{ left: `${x(t.at)}px` }}>{shownTicks.has(i) && x(t.at) > 58 ? t.year : ''}</span>
+      ))}
+      {items.map((item) => {
+        const year = item.day.slice(0, 4);
+        const size = 8 + 12 * Math.sqrt(item.value / max);
+        return (
+          <button key={item.id} type="button" class="maturity-mark" style={{ left: `${x(along(item.day, from, to))}px`, opacity: selected === null || selected === year ? 1 : 0.35 }} data-tip={item.tip} aria-label={item.tip} aria-pressed={selected === year} onClick={() => onSelect(year)}>
+            <i style={{ width: `${size}px`, height: `${size}px` }} />
+          </button>
+        );
+      })}
     </div>
   );
 }

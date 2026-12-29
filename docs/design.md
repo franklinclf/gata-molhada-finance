@@ -58,10 +58,10 @@ Regras de UI e UX do app. Elas vêm dos pedidos do dono e do que o código já f
 ## Gráficos
 
 - Interativos: passar o mouse ou tocar mostra o valor exato; clicar abre o recorte; valores ocultos também no gráfico. Sem biblioteca de gráficos.
-- `Ring` para partes de um todo, `Meter` ou `StackBar` para uma linha, `Bars` e `StackedBars` por mês, `LineChart` para acumulado, `CompareChart` para várias séries no tempo (com `area` quando as séries se sobrepõem), `HBars` para ranking.
+- `Ring` para partes de um todo, `Meter` ou `StackBar` para uma linha, `Bars` e `StackedBars` para comparar muitos meses, `MaturityLine` (linha do tempo em escala) para datas futuras espaçadas, `PayoffChart` (uma linha por item) quando o que importa é quanto cada um dura, `LineChart` para acumulado, `CompareChart` para várias séries no tempo (com `area` quando as séries se sobrepõem), `HBars` para ranking.
 - Todo gráfico grande é redimensionável por arraste (`sizeKey`). Só o gráfico muda; o widget fica como está. A altura fica no navegador, separada para computador e celular.
 - A escala de tempo segue o intervalo dos dados. Com menos de dois pontos, "Sem dados no período".
-- Barras finas, rótulos que não se sobrepõem, em formato compacto.
+- Barras finas, rótulos que não se sobrepõem, em formato compacto. Com poucas colunas, ou quando o que importa é a duração, use linha do tempo em vez de barras largas.
 - O período atual em destaque; o passado, apagado. Valor estimado é mais claro, marcado, e não entra no realizado.
 
 ## Listas e tabelas
@@ -132,3 +132,4 @@ Regras de UI e UX do app. Elas vêm dos pedidos do dono e do que o código já f
 | 2026-12-29 | Todas as seções do filtro começam recolhidas | Escolha do dono |
 | 2026-12-29 | Regra contrariada: avisar, perguntar e registrar | Evitar retrabalho |
 | 2026-12-29 | Gráficos redimensionáveis sem mudar o widget | Escolha do dono |
+| 2026-12-29 | Vencimentos em linha do tempo e Parcelas com uma linha por compra | Barras largas, com três colunas, não comunicavam nada |

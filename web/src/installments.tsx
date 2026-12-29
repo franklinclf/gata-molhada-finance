@@ -1,7 +1,9 @@
+import { Fragment } from 'preact';
 import { useState } from 'preact/hooks';
 import type { InstallmentPurchase, InstallmentSlot } from './api.ts';
 import { Bars } from './charts.tsx';
-import { brl, monthName } from './format.ts';
+import { brl, brlCompact, monthName } from './format.ts';
+import { payoffRows } from './timeline.ts';
 import { Info } from './Info.tsx';
 import { IconButton, ListIcon } from './icons.tsx';
 import { Go, ScrollX } from './ui.tsx';
@@ -111,28 +113,54 @@ export function PurchaseCard({ p, hidden }: { p: InstallmentPurchase; hidden: bo
   );
 }
 
-export function PurchaseRow({ p, hidden, detailed = false }: { p: InstallmentPurchase; hidden: boolean; detailed?: boolean }) {
-  const [open, setOpen] = useState(false);
-  const next = p.slots.find((s) => s.status !== 'paid');
+/**
+ * When each purchase ends: a row per purchase with a block in every month it still pays, the one that ends first on top, and what each
+ * month adds up to. A name opens the installments of that purchase.
+ */
+export function PayoffChart({ purchases, months, hidden }: { purchases: InstallmentPurchase[]; months: Array<{ cycle: string; billed: number; open: number; future: number }>; hidden: boolean }) {
+  const [open, setOpen] = useState<string | null>(null);
+  const rows = payoffRows(purchases, months.map((m) => m.cycle));
   return (
-    <li class="purchase">
-      <button class="row-btn" onClick={() => setOpen(!open)} aria-expanded={open}>
-        <div class="grow">
-          <div class="clip" data-tip={p.customName !== null ? `${p.customName}\nBanco: ${p.description}` : undefined}>
-            {p.customName ?? p.description}
-          </div>
-          <SlotStrip p={p} hidden={hidden} />
-          <div class="muted clip" data-tip={next && !p.finished ? `Próxima na fatura de ${monthName(next.cycle)}` : undefined}>
-            {p.finished ? `quitada (${p.total}x)` : `${p.paid} de ${p.total} pagas`} · {p.card}
-          </div>
-        </div>
-        <div class="right">
-          <strong>{brl(p.amount, hidden)}</strong>
-          <span class="muted">{p.finished ? '' : p.remaining === p.amount ? '' : `restam ${brl(p.remaining, hidden)}`}</span>
-        </div>
-      </button>
-      {(open || detailed) && <SlotTable p={p} />}
-    </li>
+    <ScrollX stickyFirst>
+      <table class="table payoff">
+        <thead>
+          <tr>
+            <th>Compra</th>
+            {months.map((m) => <th key={m.cycle} data-tip={`Fatura com venc. ${monthName(m.cycle)}`}>{monthName(m.cycle).slice(0, 3)}</th>)}
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map(({ purchase: p, cells }) => (
+            <Fragment key={p.id}>
+              <tr>
+                <td>
+                  <button type="button" class="payoff-name" onClick={() => setOpen(open === p.id ? null : p.id)} aria-expanded={open === p.id} data-tip={`${p.customName ?? p.description}\n${p.card}\n${p.paid} de ${p.total} pagas`}>
+                    <span class="clip">{p.customName ?? p.description}</span>
+                    <span class="muted fine">falta {brl(p.remaining, hidden)}</span>
+                  </button>
+                </td>
+                {cells.map((cell, i) => (
+                  <td key={months[i]!.cycle}>
+                    {cell && <span class={cell.inferred ? 'payoff-block inferred' : 'payoff-block'} style={{ background: cell.status === 'future' ? 'var(--muted)' : SLOT_COLOR[cell.status] }} data-tip={`Parcela ${cell.number} de ${p.total} · ${brl(p.amount, hidden)}\n${SLOT_LABEL[cell.status]}${cell.inferred ? ' (mês estimado)' : ''}`} />}
+                  </td>
+                ))}
+              </tr>
+              {open === p.id && (
+                <tr>
+                  <td colSpan={months.length + 1}><SlotTable p={p} /></td>
+                </tr>
+              )}
+            </Fragment>
+          ))}
+        </tbody>
+        <tfoot>
+          <tr>
+            <th>Por mês</th>
+            {months.map((m) => <td key={m.cycle} class="money">{brlCompact(m.billed + m.open + m.future, hidden)}</td>)}
+          </tr>
+        </tfoot>
+      </table>
+    </ScrollX>
   );
 }
 
