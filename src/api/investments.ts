@@ -5,6 +5,8 @@ import { MANUAL_SOURCE, pendingPositions } from './manual-investments.ts';
 import type { Store, StoredSourceInvestment } from '../store/store.ts';
 import { heldOf } from './held.ts';
 import { collectProceeds, totalsOf, type ProceedsTotals } from './proceeds.ts';
+import { estimateMaturity, readTerms, sourceTerms, type Estimate, type FixedTerms } from './fixed-income.ts';
+import { yearlyIndexes } from './benchmarks.ts';
 import { estimateCosts, type CostEstimate } from './position-cost.ts';
 import { isApplication, isSweep, isYield } from './roles.ts';
 import { effectiveTransactions, visibleAccounts, type ViewOptions } from './scope.ts';
@@ -44,6 +46,9 @@ export interface PositionRow {
   priceChangeSince: string | null;
   purchaseDay: string | null;
   dueDay: string | null;
+  /** What the owner typed about a fixed-income title, and what it is expected to pay at maturity. */
+  terms?: FixedTerms | null;
+  estimate?: Estimate | null;
   /** The day the source's figures are from. */
   referenceDay: string | null;
   /** The figures are older than STALE_POSITION_DAYS, so they may no longer be true. */
@@ -342,6 +347,14 @@ export function investmentsView(store: Store, now: Date, options: ViewOptions = 
   const moves = priceChanges(snapshots, [...active.visible, ...active.hidden], today);
   const positions = [...active.visible.map((p) => toRow(p, today, costs, estimates, proceeds.byCode, moves)), ...held].sort(byValue);
   const hiddenPositions = active.hidden.map((p) => toRow(p, today, costs, estimates, proceeds.byCode, moves)).sort(byValue);
+  const typed = readTerms(store);
+  const indexes = yearlyIndexes(store);
+  const stored = new Map(active.visible.map((p) => [`${p.sourceId}:${p.externalId}`, p]));
+  for (const row of positions) {
+    if (row.dueDay === null) continue;
+    row.terms = typed[row.id] ?? null;
+    row.estimate = estimateMaturity({ ...row, subtype: stored.get(row.id)?.subtype ?? null }, row.terms, sourceTerms(stored.get(row.id)?.rateType ?? null, stored.get(row.id)?.rate ?? null), indexes, today);
+  }
 
   const sumBy = <K extends string>(key: (p: PositionRow) => string, label: K): Array<Record<K, string> & { value: number }> => {
     const totals = new Map<string, number>();

@@ -1452,6 +1452,8 @@ input[type='checkbox']:indeterminate::before { transform: scale(1); clip-path: p
 .compare-tip { position: absolute; top: 4px; z-index: var(--z-float); background: var(--card-2); border: 1px solid var(--track); border-radius: var(--radius-sm); padding: 6px 9px; font-size: 12px; display: flex; flex-direction: column; gap: 2px; pointer-events: none; white-space: nowrap; box-shadow: var(--shadow-1); }
 .compare-tip i { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 4px; }
 .stat-grid .wide-2 { grid-column: 1 / -1; }
+.due-pay { display: flex; flex-direction: column; align-items: flex-end; font-variant-numeric: tabular-nums; }
+.terms-form { width: 100%; }
 /* Maturities on a time axis: year totals on top, the marks on the line, the years under it. */
 .maturity { position: relative; height: 72px; margin: 4px 0; }
 .maturity-total { position: absolute; top: 0; transform: translateX(-50%); font-size: 12px; white-space: nowrap; font-variant-numeric: tabular-nums; }

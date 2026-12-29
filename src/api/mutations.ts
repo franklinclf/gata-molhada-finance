@@ -1,3 +1,4 @@
+import { parseTerms, saveTerms } from './fixed-income.ts';
 import { CATEGORY_NAMES } from '../ai/taxonomy.ts';
 import { runReconciliation } from '../reconcile/run.ts';
 import type { Store } from '../store/store.ts';
@@ -260,6 +261,14 @@ export function setAccountHidden(store: Store, accountId: string, hidden: unknow
 const MAX_COST = 100_000_000_000;
 
 /** The owner's own figure for what a position cost, in cents. Null takes it away and goes back to what the source says. */
+export function setInvestmentTerms(store: Store, id: string, input: unknown, now: Date): MutationResult {
+  const terms = input === null ? null : parseTerms(input);
+  if (input !== null && terms === null) return { ok: false, status: 400, error: 'terms must be { kind: pre|ipca|cdi|selic, rate } or { finalValue } in cents, or null' };
+  if (!store.listSourceInvestments().some((p) => `${p.sourceId}:${p.externalId}` === id)) return { ok: false, status: 404, error: 'not_found' };
+  saveTerms(store, id, terms, now);
+  return { ok: true };
+}
+
 export function setInvestmentCost(store: Store, id: string, cost: unknown, now: Date): MutationResult {
   if (cost !== null && (typeof cost !== 'number' || !Number.isInteger(cost) || cost <= 0 || cost > MAX_COST)) return { ok: false, status: 400, error: 'cost must be a whole number of cents above zero, or null' };
   const sep = id.indexOf(':');

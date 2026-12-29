@@ -1,3 +1,4 @@
+import { setInvestmentTerms } from '../../src/api/mutations.ts';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -199,6 +200,11 @@ export function buildFixtures(now = new Date(), variant: FixtureVariant = 'defau
     position('p5', 'Ação Exemplo ABCD3', 'EQUITY', 'STOCK', 214000, null, { code: 'ABCD3', quantity: 100 }),
     position('p6', 'Tesouro Prefixado 2027', 'FIXED_INCOME', 'TREASURY', 130000, 125000, { institution: 'Banco Exemplo', referenceDate: addDays(today, -90), dueDate: addDays(today, 250) }),
   ], at);
+  // One title with a known final value and one with its rate, so Vencimentos shows both kinds of estimate.
+  // A year of a steady CDI, which the estimates of indexed titles repeat.
+  store.setSetting('benchmarks_cache', JSON.stringify({ fetchedAt: at, cdi: Array.from({ length: 260 }, (_, i) => [addDays(today, i - 260), 0.04]), ibov: [], sp500: [] }), at);
+  setInvestmentTerms(store, 'pluggy:p3', { finalValue: 561000 }, now);
+  setInvestmentTerms(store, 'pluggy:p1', { kind: 'selic', rate: 0.1 }, now);
   // An invented division of the portfolio: classes with targets, and sectors and indexers inside them.
   savePlan(store, {
     classes: [

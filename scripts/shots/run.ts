@@ -58,6 +58,7 @@ const ROUTES: Array<[string, string, number]> = [
   ['patrimonio', 'accounts?view=networth', 1200],
   ['investimentos', 'investments', 3600],
   ['investimentos-aporte', `investments?__click=${encodeURIComponent('button[aria-label="Lançar aporte"]')}`, 2600],
+  ['investimentos-taxa', 'investments?__clickText=Informar%20taxa', 3600],
   ['investimentos-rentabilidade', `investments?__clickText=${encodeURIComponent('Rentabilidade')}`, 2600],
   ['alocacao', 'allocation', 1800],
   ['alocacao-aberta', `allocation?__click=${encodeURIComponent('.alloc-head')}`, 2000],
