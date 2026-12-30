@@ -126,7 +126,7 @@ function wanted(t: { excluded: boolean; role: Role | null; category: string | nu
   if (t.excluded) return { skip: 'excluded' };
   // A card payment, a move between own accounts, an investment or a loan payment is not spending, but it is still a record the owner
   // looks at in AUVP: it gets the name of its role, so no record is left without a tag.
-  if (t.role !== null) return { name: ROLE_CATEGORY[t.role] };
+  if (t.role !== null) return { name: t.category ?? ROLE_CATEGORY[t.role] };
   const name = t.category?.trim() ?? '';
   return name === '' ? { skip: 'no_category' } : { name };
 }

@@ -1497,6 +1497,9 @@ input[type='checkbox']:indeterminate::before { transform: scale(1); clip-path: p
 .mini-grid.wide { grid-template-columns: repeat(auto-fill, minmax(min(100%, 420px), 1fr)); }
 .mini-grid > li { background: var(--card-2); border-radius: var(--radius-md); padding: 8px 12px; display: flex; align-items: center; gap: 8px; min-width: 0; }
 .mini-grid > li > .grow { min-width: 0; }
+/* A source name with no equivalent keeps a readable width; its actions wrap below it on a narrow screen. */
+.cat-orphans > li { flex-wrap: wrap; justify-content: flex-end; }
+.cat-orphans > li > .grow { flex-basis: 120px; }
 .recurring-grid > li { flex-direction: column; align-items: stretch; gap: 4px; }
 .rc-head { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .rc-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

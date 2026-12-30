@@ -59,16 +59,15 @@ test('a rule on text does not turn a card payment into spending', () => {
   assert.equal(byId(store).get('m1')?.category, 'Outros gastos');
 });
 
-test('inactive rules do nothing, and a rule that points to a deleted category is switched off', () => {
+test('inactive rules do nothing, and a rule that points to a deleted category leaves the transactions uncategorized', () => {
   const store = seeded();
   const made = createRule(store, body('Mercado', 'mercado', 'Compras da casa', { active: false }), NOW);
   assert.ok(made.ok);
   assert.equal(byId(store).get('m1')?.category, 'Services');
   updateRule(store, made.ok ? made.value.id : 0, { active: true }, NOW);
   assert.equal(byId(store).get('m1')?.category, 'Compras da casa');
-  assert.deepEqual(removeCategory(store, 'Compras da casa'), { ok: true });
-  assert.equal(store.listRules()[0]?.active, false);
-  assert.equal(byId(store).get('m1')?.category, 'Services');
+  assert.deepEqual(removeCategory(store, 'Compras da casa', '', NOW), { ok: true });
+  assert.equal(byId(store).get('m1')?.category, null);
 });
 
 test('saving checks the rule: blank value, bad regex, duplicate name, missing category', () => {

@@ -90,6 +90,7 @@ Regras de UI e UX do app. Elas vêm dos pedidos do dono e do que o código já f
 
 - O que dá para reverter (ocultar, tirar widget, ignorar, "Não é recorrente") é feito na hora e mostra um aviso com "Desfazer", sem confirmação.
 - O irreversível pede confirmação numa janela do app, em uma frase que nomeia o item e a consequência. Nunca `window.confirm`.
+- Exceção: excluir uma categoria abre a janela mesmo tendo "Desfazer", porque é preciso escolher para onde vão as transações. A escolha fica dentro da janela (`choice` do `askConfirm`).
 - "Excluir" para registro criado pelo dono, "Remover" para tirar de uma lista, "Desfazer" para reverter.
 - Mudança em massa ou pela IA acima de 20 itens espera confirmação.
 - Carregando é `<Loading>`; erro de leitura diz o motivo; falha ao salvar nunca é silenciosa. Avisos podem ser dispensados e não há aviso para o que não é problema.
@@ -137,3 +138,4 @@ Regras de UI e UX do app. Elas vêm dos pedidos do dono e do que o código já f
 | 2026-12-30 | Valor completo sobre as colunas em todos os gráficos de barras | O formato compacto cortava o valor |
 | 2026-12-30 | Gráficos de barras folheiam em vez de rolar para o lado, e o valor sobre a coluna vai sem “R$” | Pedido do dono: nada de rolagem lateral, colunas estreitas com o valor inteiro |
 | 2026-12-30 | Linhas do mesmo movimento juntas em Transações, com agrupamento por categoria e ocultar taxas opcionais | Pedido do dono: a lista repetia o mesmo movimento |
+| 2026-12-30 | Excluir categoria confirma e pergunta o destino das transações | Pedido do dono |

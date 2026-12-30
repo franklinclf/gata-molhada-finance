@@ -2,6 +2,7 @@ import { addMonths, lastDayOf } from '../core/dates.ts';
 import { DATA_START_MONTH, localDay } from '../core/time.ts';
 import type { BudgetRow, BudgetScope, Store } from '../store/store.ts';
 import { categoryParents } from './category-groups.ts';
+import { categoryMeanings, meaningOf } from './category-meaning.ts';
 import { stateOf } from './commitments.ts';
 import { cleanCategoryName } from './mutations.ts';
 import { detectRecurring, isExpected } from './recurring.ts';
@@ -135,9 +136,10 @@ export function budgetsFor(store: Store, month: string, now: Date): BudgetsView 
   const parents = categoryParents(store);
   const budgetedGroups = new Set([...targets.values()].filter((t) => t.scope === 'group').map((t) => t.name));
   // Spending in a category that has no budget of its own and is not inside a budgeted group shows up as an unbudgeted line.
+  const meanings = categoryMeanings(store);
   for (const [name, amount] of current.byCategory) {
     const parent = parents.get(name);
-    if (amount > 0 && !NOT_SPENDING_CATEGORIES.has(name) && !targets.has(`category|${name}`) && !(parent && budgetedGroups.has(parent))) targets.set(`category|${name}`, { scope: 'category', name });
+    if (amount > 0 && !NOT_SPENDING_CATEGORIES.has(meaningOf(meanings, name)) && !targets.has(`category|${name}`) && !(parent && budgetedGroups.has(parent))) targets.set(`category|${name}`, { scope: 'category', name });
   }
 
   const lines: BudgetLine[] = [...targets.values()].map((t) => {
@@ -258,8 +260,9 @@ export function suggestBudgets(store: Store, month: string, months: number, now:
   for (const m of window) for (const [name, amount] of monthActuals(store, m, now).byCategory) sums.set(name, (sums.get(name) ?? 0) + amount);
   const parents = categoryParents(store);
   const budgetedGroups = new Set(rows.filter((r) => r.scope === 'group').map((r) => r.name));
+  const meanings = categoryMeanings(store);
   return [...sums]
-    .filter(([name, sum]) => sum > 0 && !NOT_SPENDING_CATEGORIES.has(name))
+    .filter(([name, sum]) => sum > 0 && !NOT_SPENDING_CATEGORIES.has(meaningOf(meanings, name)))
     .map(([name, sum]) => ({
       name,
       amount: Math.max(1000, Math.round(sum / window.length / 1000) * 1000),

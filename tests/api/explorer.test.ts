@@ -144,17 +144,23 @@ test('a rule recategorizes every transaction with the same description, and one-
   assert.deepEqual(ids(explore(store, { ...base, categories: ['Supermercado'] }, NOW)), ['market1']);
 });
 
-test('category changes are validated and only categories the user created can be deleted', () => {
+test('category changes are validated and every category can be deleted', () => {
   const store = seeded();
   assert.equal((setTransactionCategory(store, 'nope', 'X', false, NOW) as { status: number }).status, 404);
   assert.equal((setTransactionCategory(store, 'rent', '   ', false, NOW) as { status: number }).status, 400);
   assert.equal((setTransactionCategory(store, 'rent', 'x'.repeat(61), false, NOW) as { status: number }).status, 400);
   assert.deepEqual(addCategory(store, '  Viagem   2026 ', NOW), { ok: true });
   assert.ok(listCategories(store).some((c) => c.name === 'Viagem 2026' && c.count === 0));
-  assert.equal(removeCategory(store, 'Compras').ok, false);
+  assert.equal(removeCategory(store, 'Nada disso', '', NOW).ok, false);
   setTransactionCategory(store, 'rent', 'Viagem 2026', true, NOW);
-  assert.deepEqual(removeCategory(store, 'Viagem 2026'), { ok: true });
-  assert.equal(explore(store, { ...base, categories: ['Aluguel do mês'] }, NOW).total, 1);
+  assert.equal(removeCategory(store, 'Viagem 2026', 'Nada disso', NOW).ok, false);
+  assert.deepEqual(removeCategory(store, 'Viagem 2026', '', NOW), { ok: true });
+  assert.equal(explore(store, { ...base, categories: ['Viagem 2026'] }, NOW).total, 0);
+  assert.ok(!listCategories(store).some((c) => c.name === 'Viagem 2026'));
+  assert.deepEqual(removeCategory(store, 'Supermercado', 'Compras', NOW), { ok: true }, 'a system category, moving its transactions');
+  assert.equal(explore(store, { ...base, categories: ['Compras'] }, NOW).total, 4);
+  assert.deepEqual(undoRename(store, 'Supermercado'), { ok: true });
+  assert.equal(explore(store, { ...base, categories: ['Supermercado'] }, NOW).total, 2);
   assert.equal(setAccountHidden(store, 'ghost', true, NOW).ok, false);
   assert.equal(setAccountHidden(store, 'chk', 'yes', NOW).ok, false);
 });
@@ -193,7 +199,7 @@ test('routes: explorer filters, detail, writes and validation', () => {
   assert.equal((call('GET', '/api/accounts')?.body as { items: Array<{ hidden: boolean }> }).items.filter((a) => a.hidden).length, 1);
   assert.equal(call('POST', '/api/categories', '', '{"name":"Viagem"}')?.status, 200);
   assert.equal(call('DELETE', `/api/categories/${encodeURIComponent('Viagem')}`)?.status, 200);
-  assert.equal(call('DELETE', '/api/categories/Compras')?.status, 404);
+  assert.equal(call('DELETE', '/api/categories/Inexistente')?.status, 404);
   assert.equal(call('GET', '/api/cards', 'cycle=bad')?.status, 400);
   assert.equal(call('GET', '/api/cycles', 'accountId=chk')?.status, 404);
   setTransactionCategory(store, 'market1', 'Mercado', true, NOW);
@@ -274,14 +280,12 @@ test('renaming a category, built-in or not, shows the new name everywhere, keeps
   assert.ok(listCategories(store).some((c) => c.name === 'Supermercado' && c.count === 2));
 });
 
-test('renaming to a name that already exists merges the two, and names that mean a role or loop back are refused', () => {
+test('renaming to a name that already exists merges the two, and loops and group names are refused', () => {
   const store = seeded();
   assert.deepEqual(renameCategory(store, 'Aluguel do mês', 'Supermercado', NOW), { ok: true });
   assert.equal(listCategories(store).find((c) => c.name === 'Supermercado')?.count, 3, 'the 2 market charges and the rent one');
   assert.equal((renameCategory(store, 'Supermercado', 'Aluguel do mês', NOW) as { status: number }).status, 400, 'merging back into its own source would loop');
   assert.equal((renameCategory(store, 'Compras', 'Supermercado', NOW) as { status: number }).status, 400, 'Compras is the name of a group');
-  assert.equal((renameCategory(store, 'Supermercado', 'Pagamento de fatura', NOW) as { status: number }).status, 400);
-  assert.equal((renameCategory(store, 'Pagamento de fatura', 'Faturas', NOW) as { status: number }).status, 400);
   assert.equal((renameCategory(store, 'Supermercado', 'Alimentação', NOW) as { status: number }).status, 400, 'a group name cannot be a category');
   assert.equal((renameCategory(store, 'Nada disso', 'Outra', NOW) as { status: number }).status, 404);
   assert.equal((renameCategory(store, 'Supermercado', 'Supermercado', NOW) as { status: number }).status, 400);
