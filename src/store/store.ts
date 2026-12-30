@@ -558,7 +558,7 @@ export interface Store {
   reorderRules(ids: number[], now: string): void;
   listCustomCategories(): string[];
   addCustomCategory(name: string, now: string): void;
-  /** Removes a custom category and every override and rule that points to it. */
+  /** Removes a name from the owner's list, with its group. Choices and rules keep the name: what it became is an alias. */
   deleteCustomCategory(name: string): void;
   listManualMapping(): ManualMapping;
   /** Joins two canonical transactions of different sources: every record of one is tied to every record of the other. */

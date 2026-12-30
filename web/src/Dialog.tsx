@@ -3,6 +3,7 @@ import { createPortal } from 'preact/compat';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { answerConfirm, cancelConfirms, onConfirmChange, pendingConfirm, type PendingConfirm } from './confirm.ts';
 import { Button } from './ds.tsx';
+import { Select } from './Select.tsx';
 
 /**
  * `drawer`: side panel on a computer, sheet from the bottom on a phone. `sheet`: a menu from the bottom (phone). `window`: a small box
@@ -85,9 +86,12 @@ export function Dialog({ onClose, label, kind = 'window', class: cls, closeButto
 function ConfirmWindow({ request }: { request: PendingConfirm }) {
   const first = useRef<HTMLButtonElement>(null);
   const answer = (ok: boolean) => answerConfirm(request.id, ok);
+  const [picked, setPicked] = useState('');
+  const { choice } = request;
   return (
     <Dialog label={request.action} initialFocus={first} class="confirm" onClose={() => answer(false)}>
       <p class="dialog-message">{request.message}</p>
+      {choice && <Select ariaLabel={choice.label} value={picked} emptyLabel={choice.emptyLabel} placeholder={choice.emptyLabel} options={choice.options} onChange={(value) => { setPicked(value); choice.onChange(value); }} />}
       <div class="dialog-foot">
         {/* A delete starts on Cancelar, so Enter alone does not delete. */}
         <Button variant="link" ref={request.danger ? first : undefined} onClick={() => answer(false)}>

@@ -12,6 +12,7 @@ import { namesWithSeries } from './series.ts';
 import { merchantOf } from '../core/merchant.ts';
 import { investmentMoves } from './investment-accounts.ts';
 import { counterpartyOf, evidenceRole, isInvestmentCost, isPiggybank, isYield, ownerNames, roleOf, slipBillPayments, type Role } from './roles.ts';
+import { categoryMeanings, ROLE_CATEGORY, roleOfCategory } from './category-meaning.ts';
 import { publishedSourceBills } from './cycles.ts';
 import { matchAllLoans, matchProceeds } from './loans.ts';
 import type { Store, StoredSourceBill } from '../store/store.ts';
@@ -68,7 +69,7 @@ export interface Counterparty {
   isOwner: boolean;
 }
 
-/** The name a category goes by now: follows renames and merges, with a bound so a loop cannot hang a screen. */
+/** The name a category goes by now: follows renames and merges, with a bound so a loop cannot hang a screen. Empty for a deleted category left without a destination. */
 export function resolveAlias(aliases: Map<string, string>, name: string): string {
   let current = name;
   for (let i = 0; i < 6; i++) {
@@ -79,8 +80,9 @@ export function resolveAlias(aliases: Map<string, string>, name: string): string
   return current;
 }
 
+export { ROLE_CATEGORY };
+
 /** Key that a category rule matches on. */
-export const ROLE_CATEGORY: Record<Role, string> = { card_payment: 'Pagamento de fatura', own_transfer: 'Transferência entre minhas contas', investment: 'Investimentos', loan_payment: 'Pagamento de empréstimo' };
 
 const ROLE_CATEGORY_NAMES = new Set(Object.values(ROLE_CATEGORY));
 
@@ -162,6 +164,8 @@ export function effectiveTransactions(
   const installmentOverrides = store.listInstallmentOverrides();
   const txOverrides = store.listTransactionOverrides();
   const aliases = store.listCategoryAliases();
+  const meanings = categoryMeanings(store);
+  const shownName = (role: Role) => resolveAlias(aliases, ROLE_CATEGORY[role]) || null;
   const billMonth = new Map<string, string>();
   for (const sourceId of store.listSourceIds()) for (const b of store.listSourceBills(sourceId)) billMonth.set(b.externalId, b.dueDate.slice(0, 7));
   const institutionOf = new Map(store.listCanonicalAccounts().map((a) => [a.id, a.institution]));
@@ -205,6 +209,8 @@ export function effectiveTransactions(
       else if (engineRules.length > 0 && (engineHit = categoryFromRules(ruleSubjectOf({ ...t, counterparty, sourceLabels: labels, operation: operationNamed, mcc: parties?.mcc ?? null, role: evidenceRole(labels, t.description, operationNamed) }, institutionOf.get(t.accountId) ?? ''), engineRules, regexes))) [category, origin] = [engineHit.category, 'rule'];
       // A tax slip is a tax whatever the source called it (one source labels federal tax slips as fixed income).
       else if (TAX_SLIP.test(normalizeName(t.description))) category = 'Impostos e taxas';
+      // The bank says it is payroll, whatever the employer's line of business made the source call it.
+      else if (t.amount > 0 && parties?.operation === 'FOLHA_PAGAMENTO') category = 'Salário';
       else if (labels.some((l) => mapSourceCategory(l) !== null)) category = labels.map((l) => mapSourceCategory(l)).find((c) => c !== null) ?? category;
       // Money sent by Pix or TED to a person (a CPF) is a transfer, whatever the text says. A company could be a shop, so that is left to the label, the merchant code and the AI.
       else if (/^(pix|ted)$/i.test(parties?.operation ?? '') && counterparty?.kind === 'person' && !counterparty.isOwner) category = 'Transferências';
@@ -213,19 +219,22 @@ export function effectiveTransactions(
       else if (suggested?.status === 'applied' && !ROLE_CATEGORY_NAMES.has(suggested.category)) [category, origin] = [suggested.category, 'ai'];
       const installment = installmentOverrides.get(t.id) ?? t.installment;
       // A condition rule matches on text and amounts, so on its own it must not turn a card payment into spending. Only a rule that names a role category sets the role.
-      const roleOrigin: CategoryOrigin = engineHit && !ROLE_CATEGORY_NAMES.has(category ?? '') ? 'ai' : origin;
+      const chosenRole = category === null ? null : roleOfCategory(aliases, meanings, category);
+      const roleOrigin: CategoryOrigin = engineHit && !chosenRole ? 'ai' : origin;
       // The other side's document is the owner's on a Pix, a TED or anything the source calls a transfer (some come as "OUTROS"). A yield is income even when the source names the owner as payer.
       const operation = operationNamed ?? '';
       const ownerDocument = counterparty?.isOwner === true && (/^(pix|ted|transferencia)/i.test(operation) || (!/^rendimento/i.test(operation) && /transfer/i.test(`${labels.join(' ')} ${t.description}`)));
-      const role = roleOf({ sourceCategory: t.category, labels, description: t.description, operation: operationNamed, category, categoryOrigin: roleOrigin, owners, ownerDocument, card: cardIds.has(t.accountId) }) ?? (slipPayments.has(t.id) && (origin === 'source' || origin === 'ai') ? 'card_payment' : null);
+      const found = roleOf({ sourceCategory: t.category, labels, description: t.description, operation: operationNamed, category: chosenRole ? ROLE_CATEGORY[chosenRole] : category, categoryOrigin: roleOrigin, owners, ownerDocument, card: cardIds.has(t.accountId) }) ?? (slipPayments.has(t.id) && (origin === 'source' || origin === 'ai') ? 'card_payment' : null);
+      // A category the source or a rule names, renamed or merged into one that means a role, takes that role.
+      const role = found ?? (origin !== 'override' && category !== null && aliases.has(category) ? roleOfCategory(aliases, meanings, category) : null);
       // What the source or the AI called it must agree with what it is for the arithmetic.
       if (role && (origin === 'source' || origin === 'ai' || engineHit)) category = ROLE_CATEGORY[role];
       // A source label that names a role ("Fixed income" on a tax slip, "Investments" on a card purchase) without being one says nothing true: the owner picks.
       else if (!role && origin === 'source' && category !== null && ROLE_CATEGORY_NAMES.has(category)) category = isYield(t.description, operationNamed) ? 'Renda' : isInvestmentCost(t.description) ? 'Impostos e taxas' : null;
       // A yield the app recognized by its size (no source named the operation) is income, whatever generic label the source gave it.
       if (!role && origin === 'source' && operationNamed !== null && operationNamed !== (parties?.operation ?? null)) category = 'Renda';
-      // The owner renamed or merged this category: the new name shows everywhere. A card payment, a move between your accounts and an investment keep their fixed names.
-      if (category !== null && !ROLE_CATEGORY_NAMES.has(category)) category = resolveAlias(aliases, category);
+      // The owner renamed, merged or deleted this category: what it became shows everywhere. The role does not change with the name.
+      if (category !== null) category = resolveAlias(aliases, category) || null;
       // The owner's word about the status wins over the source's. Calling a set-aside pending entry posted brings it back into the totals.
       const word = txOverrides.get(t.id);
       // A payment of the bill carries the id of the bill it pays; it stays with its date.
@@ -261,9 +270,9 @@ export function effectiveTransactions(
   const nameOf = names.size === 0 ? null : namesWithSeries(built, names);
   const rows = built
     .filter((t) => ids.has(t.accountId) && (options.accountId === undefined || t.accountId === options.accountId))
-    .map((t) => (mirrored.has(t.id) ? { ...t, role: 'own_transfer' as const, category: ROLE_CATEGORY.own_transfer, title: titleOf({ description: t.description, amount: t.amount, role: 'own_transfer', operation: t.operation, counterparty: t.counterparty }) } : t))
-    .map((t) => (invested.has(t.id) && !loanPaid.has(t.id) ? { ...t, role: 'investment' as const, category: ROLE_CATEGORY.investment, title: titleOf({ description: t.description, amount: t.amount, role: 'investment', operation: t.operation, counterparty: t.counterparty, investmentMove: investmentIds.has(t.accountId) ? (t.amount > 0 ? 'in' : 'out') : undefined }) } : t))
-    .map((t) => (loanPaid.has(t.id) ? { ...t, role: 'loan_payment' as const, category: ROLE_CATEGORY.loan_payment, title: titleOf({ description: t.description, amount: t.amount, role: 'loan_payment', operation: t.operation, counterparty: t.counterparty }) } : t))
+    .map((t) => (mirrored.has(t.id) ? { ...t, role: 'own_transfer' as const, category: shownName('own_transfer'), title: titleOf({ description: t.description, amount: t.amount, role: 'own_transfer', operation: t.operation, counterparty: t.counterparty }) } : t))
+    .map((t) => (invested.has(t.id) && !loanPaid.has(t.id) ? { ...t, role: 'investment' as const, category: shownName('investment'), title: titleOf({ description: t.description, amount: t.amount, role: 'investment', operation: t.operation, counterparty: t.counterparty, investmentMove: investmentIds.has(t.accountId) ? (t.amount > 0 ? 'in' : 'out') : undefined }) } : t))
+    .map((t) => (loanPaid.has(t.id) ? { ...t, role: 'loan_payment' as const, category: shownName('loan_payment'), title: titleOf({ description: t.description, amount: t.amount, role: 'loan_payment', operation: t.operation, counterparty: t.counterparty }) } : t))
     .map((t) => {
       const name = nameOf?.get(t.id);
       return name === undefined ? t : { ...t, customName: name, title: namedTitle(name, t.installment) };

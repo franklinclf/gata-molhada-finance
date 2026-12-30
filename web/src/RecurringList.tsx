@@ -89,6 +89,13 @@ export function RecurringList({ items, today, hidden, onChanged }: { items: Recu
   const confirm = (r: RecurringItem) => run(() => api.markRecurring(r.key, 'recurring'));
   const split = (key: string) => run(() => api.mergeRecurring(key, null));
   const join = (from: RecurringItem, into: string, intoName: string) => reversible(() => api.mergeRecurring(from.key, into), `“${from.name}” agora conta como “${intoName}”.`, () => api.mergeRecurring(from.key, null));
+  const link = (r: RecurringItem, transactionId: string) =>
+    reversible(
+      () => api.linkRecurring({ key: r.key, dayOfMonth: r.dayOfMonth, transactionId }),
+      `“${r.name}” conta como ${r.direction === 'in' ? 'recebida' : 'paga'}.`,
+      () => api.linkRecurring({ key: r.key, dayOfMonth: r.dayOfMonth, transactionId, linked: false }),
+    );
+  const unlink = (r: RecurringItem) => run(() => api.linkRecurring({ key: r.key, dayOfMonth: r.dayOfMonth, transactionId: r.linked!.transactionId, linked: false }));
   const restore = (key: string) => run(() => api.ignoreRecurring(key, false));
 
   return (
@@ -132,6 +139,12 @@ export function RecurringList({ items, today, hidden, onChanged }: { items: Recu
                     ))}
                   </div>
                 )}
+                {r.late && !loan && <PaymentPicker item={r} hidden={hidden} onPick={(transactionId) => void link(r, transactionId)} />}
+                {r.linked && (
+                  <div class="muted small">
+                    {r.direction === 'in' ? 'Recebida' : 'Paga'} em {dayMonth(r.linked.day)}: {r.linked.name}, {brl(r.linked.amount, hidden)} <Button variant="link" data-tip="Desfaz a ligação com esta transação" onClick={() => void unlink(r)}>Desfazer</Button>
+                  </div>
+                )}
                 {open === id && !loan && (
                   <div class="recurring-edit">
                     {r.direction === 'out' ? (
@@ -151,6 +164,25 @@ export function RecurringList({ items, today, hidden, onChanged }: { items: Recu
       </Button>
       {showOut && <IgnoredList hidden={hidden} onRestore={restore} />}
     </>
+  );
+}
+
+/** For a late item: the owner points at the transaction that paid it. The transactions are read only when asked for. */
+function PaymentPicker({ item, hidden, onPick }: { item: RecurringItem; hidden: boolean; onPick: (transactionId: string) => void }) {
+  const [asked, setAsked] = useState(false);
+  const label = item.direction === 'in' ? 'Já recebi' : 'Já paguei';
+  if (!asked) return <div><Button size="sm" data-tip="Escolher a transação que pagou este mês" onClick={() => setAsked(true)}>{label}</Button></div>;
+  return <PaymentChoices item={item} hidden={hidden} onPick={onPick} />;
+}
+
+function PaymentChoices({ item, hidden, onPick }: { item: RecurringItem; hidden: boolean; onPick: (transactionId: string) => void }) {
+  const list = useLoad(() => api.paymentCandidates(item.key), [item.key]);
+  if (!list.data) return <Loading error={list.error} />;
+  if (list.data.items.length === 0) return <div class="muted small">Nenhuma transação recente para ligar.</div>;
+  return (
+    <div>
+      <Select ariaLabel={`Transação que pagou ${item.name}`} value="" placeholder="Escolher a transação…" searchable options={list.data.items.map((c) => ({ value: c.id, label: `${dayMonth(c.day)} · ${c.name} · ${brl(c.amount, hidden)}` }))} onChange={(id) => id !== '' && onPick(id)} />
+    </div>
   );
 }
 

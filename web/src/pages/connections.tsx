@@ -1,5 +1,5 @@
 import type { ComponentChildren } from 'preact';
-import { useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import { Badge, Button, Panel } from '../ds.tsx';
 import { Select } from '../Select.tsx';
 import { askConfirm } from '../confirm.ts';
@@ -11,7 +11,8 @@ import { invalidateData } from '../invalidate.ts';
 import { ago } from '../format.ts';
 import { useLoad } from '../hooks.ts';
 import { Loading } from '../ui.tsx';
-import type { ConnectionsView, FreshnessView } from '../api.ts';
+import type { ConnectionsView, FreshnessView, SourceState } from '../api.ts';
+import { busy, connectionState } from '../source-status.ts';
 
 type Source = 'pluggy' | 'auvp';
 const SOURCE_NAME: Record<Source, string> = { pluggy: 'Pluggy', auvp: 'AUVP' };
@@ -115,6 +116,21 @@ export function AddItem({ source, itemId, suggestion = '', onDone }: { source: S
   );
 }
 
+/** How each source is doing, asked often while one is being read. `onSettled` runs when a read or a refresh that was followed ends. */
+export function useSourceStatus(onSettled: () => void): { states: SourceState[]; reload: () => void } {
+  const [fast, setFast] = useState(false);
+  const status = useLoad(() => api.sourceStatus(), [], fast ? 3_000 : 30_000);
+  const states = status.data?.sources ?? [];
+  const working = busy(states);
+  const was = useRef(false);
+  useEffect(() => {
+    setFast(working);
+    if (was.current && !working) onSettled();
+    was.current = working;
+  }, [working]);
+  return { states, reload: status.reload };
+}
+
 /** What the tile shows about the last read of its bank, drawn by the page that follows the refreshes. */
 export interface ReadParts {
   /** State and times, for the line under the name. */
@@ -129,13 +145,16 @@ export interface ReadParts {
  * `reads` are the last-read rows of the sources; each connection shows the one with its source and name, and `readParts` draws it.
  * `actions` and `footer` sit in the head and at the end of the card.
  */
-export function ConnectionsCard({ reads = [], readParts, info, actions, footer }: { reads?: Read[]; readParts?: (read: Read) => ReadParts; info?: string; actions?: ComponentChildren; footer?: ComponentChildren }) {
+export function ConnectionsCard({ reads = [], states, onAsked, readParts, info, actions, footer }: { states: SourceState[]; /** A read was asked, so the states changed. */ onAsked: () => void; reads?: Read[]; readParts?: (read: Read) => ReadParts; info?: string; actions?: ComponentChildren; footer?: ComponentChildren }) {
   const list = useLoad(() => api.connections(), []);
   const [editingGroup, setEditingGroup] = useState<{ key: string; text: string } | null>(null);
   const [adding, setAdding] = useState<{ source: Source; itemId: string } | null>(null);
   const [draft, setDraft] = useState<{ source: Source; itemId: string }>({ source: 'pluggy', itemId: '' });
   const [message, setMessage] = useState<string | null>(null);
-  const [checking, setChecking] = useState(false);
+  // Only while the request itself is on its way: what follows is the state the server reports.
+  const [asking, setAsking] = useState(false);
+  const auvp = states.find((x) => x.source === 'auvp');
+  const checking = asking || auvp?.running === true;
   const run = async (work: () => Promise<unknown>) => {
     setMessage(null);
     try {
@@ -146,21 +165,17 @@ export function ConnectionsCard({ reads = [], readParts, info, actions, footer }
       setMessage(explain(e));
     }
   };
-  /** Asks the app to list the AUVP connections again and read them; the list is reloaded while the read runs. */
+  /** Asks the app to list the AUVP connections again and read them. Each connection then shows how it went. */
   const checkAuvp = async () => {
-    setChecking(true);
+    setAsking(true);
     setMessage(null);
     try {
       await api.checkSource('auvp');
-      for (const wait of [8_000, 25_000, 60_000]) {
-        await new Promise((resolve) => setTimeout(resolve, wait));
-        invalidateData();
-        list.reload();
-      }
+      onAsked();
     } catch (e) {
-      setMessage(e instanceof ApiError && e.status === 429 ? 'O pedido anterior foi há pouco. Espere meio minuto.' : explain(e));
+      setMessage(e instanceof ApiError && e.status === 429 ? 'O pedido anterior foi há pouco. Espere meio minuto.' : `Não foi possível pedir a leitura: ${explain(e)}`);
     } finally {
-      setChecking(false);
+      setAsking(false);
     }
   };
   /** Turns one product of a connection on or off. Turning off removes what the app saved of it, so it asks first. */
@@ -240,6 +255,7 @@ export function ConnectionsCard({ reads = [], readParts, info, actions, footer }
                     const parts = read && readParts ? readParts(read) : null;
                     const n = counts(c);
                     const total = c.products.accounts.length + c.products.positions.length + c.products.loans.length;
+                    const state = c.enabled ? connectionState(states.find((x) => x.source === c.sourceId), c.itemId, c.label, new Date()) : null;
                     return (
                       <article key={keyOf(c)} class={c.saved ? 'conn-tile' : 'conn-tile unsaved'}>
                         <header class="conn-tile-head">
@@ -266,6 +282,12 @@ export function ConnectionsCard({ reads = [], readParts, info, actions, footer }
                             {c.saved && <IconButton label="Remover a conexão" onClick={() => void remove(c, g.name)}><TrashIcon /></IconButton>}
                           </div>
                         </header>
+                        {state && (
+                          <div class="conn-state" role="status">
+                            <Badge tone={state.tone}>{state.label}</Badge>
+                            {state.message && <span class={state.tone === 'bad' ? 'small bad-text' : 'small muted'}>{state.message}</span>}
+                          </div>
+                        )}
                         {!c.saved && <AddItem source={c.sourceId} itemId={c.itemId} suggestion={c.label} onDone={list.reload} />}
                         {parts?.extra}
                         <div class="conn-use" role="group" aria-label="O que usar desta conexão">

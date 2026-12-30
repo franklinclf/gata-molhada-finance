@@ -215,7 +215,36 @@ export interface RowPick {
   hold: () => void;
 }
 
-export function TxRow({ t, hidden, onOpen, pick: wanted }: { t: { id: string; estimated?: true; sourceIds?: string[]; title?: string; customName?: string | null; description: string; amount: number; occurredAt: string; status: string; state: string; category: string | null; foreign?: { currency: string; amount: number; converted: boolean } | null; reversal?: { side: 'charge' | 'refund'; otherDay: string; amount: number; partial: boolean } | null; account: { institution: string; last4: string | null } }; hidden: boolean; onOpen: (id: string) => void; pick?: RowPick }) {
+/** A row that stands for several transactions (a sale and its taxes, the two sides of a move, a category of one day); a click shows them. */
+export function TxGroupRow({ title, meta, amount, tone, day, count: size, open, sub, onToggle }: { title: string; meta: Array<string | null>; amount: string; tone: 'good' | 'muted' | 'plain'; day: string | null; count?: number; open: boolean; sub?: boolean; onToggle: () => void }) {
+  const parts = [day, ...meta].filter((part): part is string => part !== null);
+  return (
+    <li
+      class={`tx tx-fold${sub ? ' tx-sub' : ''}${size !== undefined ? ' compact' : ''}`}
+      data-no-nav
+      tabIndex={0}
+      aria-expanded={open}
+      onClick={onToggle}
+      onKeyDown={(e) => {
+        if (e.key !== 'Enter' && e.key !== ' ') return;
+        e.preventDefault();
+        onToggle();
+      }}
+    >
+      <span class={open ? 'tx-caret open' : 'tx-caret'} aria-hidden="true">›</span>
+      <div class="grow">
+        <div class="clip" data-tip={title}>
+          {title}
+          {size !== undefined && <Badge>{count(size)}</Badge>}
+        </div>
+        {parts.length > 0 && <div class="muted clip tx-fold-meta">{parts.join(' · ')}</div>}
+      </div>
+      <strong class={tone === 'good' ? 'good-text' : tone === 'muted' ? 'muted' : ''}>{amount}</strong>
+    </li>
+  );
+}
+
+export function TxRow({ t, hidden, onOpen, pick: wanted, sub, compact }: { t: { id: string; estimated?: true; sourceIds?: string[]; title?: string; customName?: string | null; description: string; amount: number; occurredAt: string; status: string; state: string; category: string | null; role?: string | null; foreign?: { currency: string; amount: number; converted: boolean } | null; reversal?: { side: 'charge' | 'refund'; otherDay: string; amount: number; partial: boolean } | null; account: { institution: string; last4: string | null } }; hidden: boolean; onOpen: (id: string) => void; pick?: RowPick; /** Shown under an open group. */ sub?: boolean; /** A fee or a tax: a shorter row. */ compact?: boolean }) {
   // An estimated installment is read-only (no category, status or bill to change), so it is never picked: a click opens its explanation.
   const pick = t.estimated ? undefined : wanted;
   const hold = useRef<{ timer: ReturnType<typeof setTimeout>; x: number; y: number } | null>(null);
@@ -246,7 +275,7 @@ export function TxRow({ t, hidden, onOpen, pick: wanted }: { t: { id: string; es
   const act = (shift: boolean) => (pick?.active ? pick.toggle(shift) : onOpen(t.id));
   return (
     <li
-      class={`tx${pick?.on ? ' picked' : ''}${pressing ? ' pressing' : ''}${pick ? ' holdable' : ''}${t.category && NOT_SPENDING.has(t.category) ? ' quiet' : ''}`}
+      class={`tx${pick?.on ? ' picked' : ''}${pressing ? ' pressing' : ''}${pick ? ' holdable' : ''}${t.role || (t.category && NOT_SPENDING.has(t.category)) ? ' quiet' : ''}${sub ? ' tx-sub' : ''}${compact ? ' compact' : ''}`}
       data-no-nav
       data-id={t.id}
       onPointerDown={press}

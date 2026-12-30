@@ -135,6 +135,15 @@ export function buildFixtures(now = new Date(), variant: FixtureVariant = 'defau
   add('chk1', addDays(today, -2), -9000, 'PIX ENVIADO', 'Transfers', { sourceIds: ['pluggy'], state: 'single_source' });
   add('chk1', addDays(today, -1), -9000, 'Transferência enviada pelo Pix', 'Transfers', { sourceIds: ['pluggy'], state: 'single_source' });
   add('cardB', addDays(today, -14), -7200, 'LOJA SEM ROTULO', null, { status: 'pending', sourceIds: ['pluggy'], state: 'stale_pending', excluded: true });
+  // A sale with its taxes and the net parked by the bank, the two sides of a transfer, and an exchange fee: the list folds them.
+  const paper = 'CDB BANCO EXEMPLO S.A. - Venc: 2028-01-01 EXEMPLO01';
+  add('chk2', addDays(today, -1), 50200, `VENDA - ${paper}`, 'Same person transfer');
+  add('chk2', addDays(today, -1), -80, `IOF - ${paper}`, 'Same person transfer');
+  add('chk2', addDays(today, -1), -20, `IRRF - ${paper}`, 'Same person transfer');
+  add('chk2', addDays(today, -1), -50100, 'CONTA REMUNERADA - APLICAÇÃO AUTOMÁTICA', 'Investments');
+  add('chk2', addDays(today, -1), -3, 'LIQ BOLSA - VISTA TX EMOL B3', 'Services');
+  add('chk1', addDays(today, -1), -120000, 'Transferência mesma titularidade', 'Same person transfer');
+  add('chk2', addDays(today, -1), 120000, 'Transferência mesma titularidade', 'Same person transfer');
   // Bills: six per card, closing on the 8th and due on the 15th. Each bill already due was paid in full on the due day,
   // as a credit on the card and a debit on the checking account, the way Meu Pluggy reports both legs.
   const bills: Array<{ externalId: string; accountExternalId: string; dueDate: string; closingDate: string; total: number; minimumPayment: null }> = [];

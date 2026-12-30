@@ -3,7 +3,9 @@ import { ResizeHandle, useChartHeight } from './ResizeHandle.tsx';
 import { CHART_SLOTS, chartColor } from './theme.ts';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { isPhone } from './breakpoint.ts';
+import { barFigure, columnsThatFit, pageWindow } from './bar-pages.ts';
 import { labelPlan, lineExtent } from './chart-scale.ts';
+import { ChevronLeftIcon, ChevronRightIcon, IconButton } from './icons.tsx';
 import { brl, brlCompact, dayMonth, numCompact } from './format.ts';
 
 /** Chart colors come from the palette (--chart-1 is the accent), so slices stay visible on light and dark cards. */
@@ -115,28 +117,48 @@ function useWidth() {
   return [box, width] as const;
 }
 
-/** Writes a bar value with the currency when the column is wide enough for it, and without it ("3,7 mil") when it is not. */
-/** The narrowest a column can be so that its full figure fits above it. */
-const columnWidth = (values: number[], hidden: boolean): number => Math.ceil(Math.max(0, ...values.map((v) => (v > 0 ? brl(v, hidden).length : 0))) * 6.3) + 6;
+/** The narrowest a column can be so that the figure above it and the name under it are written whole. */
+function columnWidth(values: number[], labels: string[], hidden: boolean): number {
+  const figure = Math.max(0, ...values.map((v) => barFigure(v, hidden).length)) * 6.4;
+  const label = Math.max(0, ...labels.map((l) => l.length)) * 6.4;
+  return Math.ceil(Math.max(28, figure, label)) + 4;
+}
 
-/** Opens a chart that scrolls sideways at its latest column, for a history read from the end. */
-function useFromEnd(box: { current: HTMLElement | null }, fromEnd: boolean, columns: number, width: number): void {
-  useEffect(() => {
-    if (fromEnd && box.current) box.current.scrollLeft = box.current.scrollWidth;
-  }, [fromEnd, columns, width]);
+/**
+ * Columns never scroll sideways: only as many as fit are drawn, with buttons to page back and forward. `focus` is the column that has to
+ * be in view while the owner has not paged.
+ */
+export function usePages(count: number, column: number, gap: number, fromEnd: boolean, focus = -1, /** Width taken beside the columns. */ reserved = 0) {
+  // The width is measured, so the number of columns follows the widget when it is resized.
+  const [box, width] = useWidth();
+  const [picked, setPicked] = useState<number | null>(null);
+  const size = columnsThatFit(width > 0 ? Math.max(1, width - reserved) : 0, column, gap, count);
+  const [from, to] = pageWindow(count, size, picked, fromEnd, focus);
+  const pager = count > size && (
+    <div class="bar-pager">
+      <IconButton label="Colunas anteriores" disabled={from === 0} onClick={() => setPicked(Math.max(0, from - size))}>
+        <ChevronLeftIcon />
+      </IconButton>
+      <IconButton label="Próximas colunas" disabled={to === count} onClick={() => setPicked(Math.min(count - size, from + size))}>
+        <ChevronRightIcon />
+      </IconButton>
+    </div>
+  );
+  return { box, size, from, to, pager, width };
 }
 
 /**
  * Vertical bars. Hover shows the exact figure; when onSelect is given a bar can be clicked to choose that period,
  * and the selected bar stays highlighted while the others dim.
  */
-export function Bars({ data, hidden, selected, onSelect, height: base = 130, compact = false, fromEnd = false, sizeKey }: { /** Name under which the dragged height is kept; without it the chart is not resizable. */ sizeKey?: string; data: BarDatum[]; hidden: boolean; selected?: string | null; onSelect?: (key: string) => void; height?: number; /** Opens scrolled to the last column. */ fromEnd?: boolean; /** Bars stay slim and sit at the left instead of spreading over the whole width, so the chart can share a row with other panels. */ compact?: boolean }) {
+/** Above this many grouped columns a chart drops the figures and shows them all. */
+const DENSE_COLUMNS = 12;
+
+export function Bars({ data, hidden, selected, onSelect, height: base = 130, compact = false, fromEnd = true, startAt, sizeKey }: { /** Name under which the dragged height is kept; without it the chart is not resizable. */ sizeKey?: string; data: BarDatum[]; hidden: boolean; selected?: string | null; onSelect?: (key: string) => void; height?: number; /** Opens on the last page (a history, the default) or on the first one. */ fromEnd?: boolean; /** Group or key of a column that has to be in view when the chart opens. */ startAt?: string | undefined; /** Bars stay slim and sit at the left instead of spreading over the whole width, so the chart can share a row with other panels. */ compact?: boolean }) {
   const max = Math.max(1, ...data.map((d) => d.value));
   const Tag = onSelect ? 'button' : 'div';
   const size = useChartHeight(sizeKey);
   const height = size.height ?? base;
-  // The labels that fit depend on the width the chart really has, so it is measured and follows the widget when it is resized.
-  const [box, width] = useWidth();
   // Bars that share a group (the in and out bars of a month) sit side by side under one label, so the label stays centered under the pair.
   const columns: BarDatum[][] = [];
   for (const d of data) {
@@ -144,16 +166,17 @@ export function Bars({ data, hidden, selected, onSelect, height: base = 130, com
     if (d.group !== undefined && last && last[0]!.group === d.group) last.push(d);
     else columns.push([d]);
   }
-  const longest = Math.max(1, ...columns.map((c) => (c.map((d) => d.label).find((l) => l !== '') ?? '').length));
   const gap = isPhone() ? 4 : 6;
-  // A column with one figure is kept wide enough to write it in full, and the chart scrolls sideways when they do not all fit.
-  const paired = columns.some((c) => c.length > 1);
-  const barMin = paired ? 0 : columnWidth(data.map((d) => d.value), hidden);
-  useFromEnd(box, fromEnd, columns.length, width);
-  const shownLabel = paired && width > 0 ? labelPlan(columns.length, width, longest * 6.5 + 6, gap) : columns.map(() => true);
+  // Many grouped columns (the days of a month) are read as a shape: all of them show, thin and without figures, so nothing is paged.
+  const dense = columns.length > DENSE_COLUMNS && columns.some((c) => c.length > 1);
+  const barMin = dense ? 0 : columnWidth(data.map((d) => d.value), data.map((d) => d.label), hidden);
+  const idOf = (c: BarDatum[]) => c[0]!.group ?? c[0]!.key;
+  const wanted = startAt ?? selected ?? undefined;
+  const pages = usePages(columns.length, barMin, gap, fromEnd, columns.findIndex((c) => idOf(c) === wanted));
+  const shownLabel = dense && pages.width > 0 ? labelPlan(columns.length, pages.width, 18, 2) : [];
   const chart = (
-    <div ref={box} class={`bars${compact ? ' compact' : ''}`} style={{ height: `${height}px`, '--bar-min': `${barMin}px` }} role="group">
-      {columns.map((column, index) => {
+    <div ref={pages.box} class={`bars${compact ? ' compact' : ''}${dense ? ' dense' : ''}`} style={{ height: `${height}px`, '--bar-min': `${barMin}px` }} role="group">
+      {columns.slice(pages.from, pages.to).map((column, index) => {
         const first = column[0]!;
         const id = first.group ?? first.key;
         const on = selected === undefined || selected === null || selected === id;
@@ -170,20 +193,22 @@ export function Bars({ data, hidden, selected, onSelect, height: base = 130, com
             onClick={() => onSelect?.(id)}
             aria-pressed={onSelect ? selected === id : undefined}
           >
-            {/* A month with nothing keeps the row, so the bars line up, but shows no "0". */}
-            {!paired && <span class="bar-value">{first.value > 0 ? brl(first.value, hidden) : '\u00a0'}</span>}
+            {/* One line for each bar of the column, in its color; a month with nothing keeps the line, so the bars stay level. */}
+            {!dense && column.map((d) => (
+              <span key={d.key} class="bar-value" style={paired ? { color: d.color ?? 'var(--accent)' } : undefined}>{d.value > 0 ? barFigure(d.value, hidden) : '\u00a0'}</span>
+            ))}
             <span class="bar-track">
               {column.map((d) => (
                 <span key={d.key} class="bar-fill" style={{ height: `${(d.value / max) * 100}%`, background: d.color ?? 'var(--accent)', opacity: on ? 1 : 0.35 }} />
               ))}
             </span>
-            <span class="bar-label">{shownLabel[index] ? label : '\u00a0'}</span>
+            <span class="bar-label">{dense && shownLabel[index] === false ? '\u00a0' : label}</span>
           </Tag>
         );
       })}
     </div>
   );
-  return sizeKey ? <div class="sizable">{chart}<ResizeHandle size={size} /></div> : chart;
+  return <div class="sizable">{chart}{pages.pager}{sizeKey && <ResizeHandle size={size} />}</div>;
 }
 
 /**
@@ -268,18 +293,22 @@ export interface StackDatum {
 }
 
 /** Bars made of stacked parts, for a total whose makeup matters (installments, repeating charges, the usual spending). */
-export function StackedBars({ data, hidden, height: base = 150, selected, onSelect, compact = false, fromEnd = false, sizeKey }: { sizeKey?: string; data: StackDatum[]; hidden: boolean; height?: number; selected?: string | null; onSelect?: (key: string) => void; /** See `Bars`. */ fromEnd?: boolean; /** Slim bars at the left (see `Bars`). */ compact?: boolean }) {
-  const max = Math.max(1, ...data.map((d) => d.parts.reduce((s, p) => s + p.value, 0)));
+export function StackedBars({ data, hidden, height: base = 150, selected, onSelect, compact = false, fromEnd = false, zeros = false, pad, sizeKey }: { sizeKey?: string; data: StackDatum[]; hidden: boolean; height?: number; selected?: string | null; onSelect?: (key: string) => void; /** See `Bars`; the first page by default. */ fromEnd?: boolean; /** Writes "0" above a column with nothing. */ zeros?: boolean; /** The column after the last one, to fill a chart with fewer columns than fit. */ pad?: (last: StackDatum) => StackDatum; /** Slim bars at the left (see `Bars`). */ compact?: boolean }) {
   const Tag = onSelect ? 'button' : 'div';
-  const [box, width] = useWidth();
-  const barMin = columnWidth(data.map((d) => d.parts.reduce((s, p) => s + p.value, 0)), hidden);
-  useFromEnd(box, fromEnd, data.length, width);
+  const totalOf = (d: StackDatum) => d.parts.reduce((s, p) => s + p.value, 0);
+  const gap = isPhone() ? 4 : 6;
+  const barMin = columnWidth(data.map(totalOf), data.map((d) => d.label), hidden);
+  const pages = usePages(data.length, barMin, gap, fromEnd, data.findIndex((d) => d.key === selected));
+  const columns = data.slice(pages.from, pages.to);
+  // Before the width is measured `size` is the number of columns, so nothing is added.
+  while (pad && columns.length > 0 && columns.length < pages.size) columns.push(pad(columns[columns.length - 1]!));
+  const max = Math.max(1, ...data.map(totalOf));
   const size = useChartHeight(sizeKey);
   const height = size.height ?? base;
   const chart = (
-    <div ref={box} class={`bars${compact ? ' compact' : ''}`} style={{ height: `${height}px`, '--bar-min': `${barMin}px` }} role="group">
-      {data.map((d) => {
-        const total = d.parts.reduce((s, p) => s + p.value, 0);
+    <div ref={pages.box} class={`bars${compact ? ' compact' : ''}`} style={{ height: `${height}px`, '--bar-min': `${barMin}px` }} role="group">
+      {columns.map((d) => {
+        const total = totalOf(d);
         const on = selected === undefined || selected === null || selected === d.key;
         return (
           <Tag
@@ -289,7 +318,7 @@ export function StackedBars({ data, hidden, height: base = 150, selected, onSele
             onClick={() => onSelect?.(d.key)}
             aria-pressed={onSelect ? selected === d.key : undefined}
           >
-            <span class="bar-value">{total > 0 ? brl(total, hidden) : '\u00a0'}</span>
+            <span class="bar-value">{total > 0 ? barFigure(total, hidden) : zeros ? '0' : '\u00a0'}</span>
             <span class="bar-track">
               <span class="stacked" style={{ height: `${(total / max) * 100}%`, opacity: on ? 1 : 0.35 }}>
                 {d.parts.map((p, i) => (
@@ -303,7 +332,7 @@ export function StackedBars({ data, hidden, height: base = 150, selected, onSele
       })}
     </div>
   );
-  return sizeKey ? <div class="sizable">{chart}<ResizeHandle size={size} /></div> : chart;
+  return <div class="sizable">{chart}{pages.pager}{sizeKey && <ResizeHandle size={size} />}</div>;
 }
 
 /** A small line for one series, with the last point marked. Needs no axes: it is for comparing shapes. */

@@ -2,6 +2,7 @@ import { DATA_START_MONTH, localDay } from '../core/time.ts';
 import type { Store } from '../store/store.ts';
 import { addMonths, monthActuals, NOT_SPENDING_CATEGORIES } from './budgets.ts';
 import { categoryParents } from './category-groups.ts';
+import { categoryMeanings, meaningOf } from './category-meaning.ts';
 
 export interface TrendRow {
   name: string;
@@ -29,9 +30,10 @@ export function categoryTrend(store: Store, now: Date, months: number): TrendVie
   const perMonth = list.map((m) => monthActuals(store, m, now).byCategory);
   const parents = categoryParents(store);
   const names = new Set(perMonth.flatMap((m) => [...m.keys()]));
+  const meanings = categoryMeanings(store);
   const rows: TrendRow[] = [...names]
     // Uncategorized spending stays out of the sort and closes the list, so the rows still add up to Gastos.
-    .filter((name) => name === UNCATEGORIZED || !NOT_SPENDING_CATEGORIES.has(name))
+    .filter((name) => name === UNCATEGORIZED || !NOT_SPENDING_CATEGORIES.has(meaningOf(meanings, name)))
     .map((name) => {
       const points = perMonth.map((m) => Math.max(0, m.get(name) ?? 0));
       const complete = points.slice(0, -1);

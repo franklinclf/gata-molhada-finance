@@ -61,7 +61,7 @@ Regras de UI e UX do app. Elas vêm dos pedidos do dono e do que o código já f
 - `Ring` para partes de um todo, `Meter` ou `StackBar` para uma linha, `Bars` e `StackedBars` para comparar muitos meses, `MaturityLine` (linha do tempo em escala) para datas futuras espaçadas, `PayoffChart` (uma linha por item) quando o que importa é quanto cada um dura, `LineChart` para acumulado, `CompareChart` para várias séries no tempo (com `area` quando as séries se sobrepõem), `HBars` para ranking.
 - Todo gráfico grande é redimensionável por arraste (`sizeKey`). Só o gráfico muda; o widget fica como está. A altura fica no navegador, separada para computador e celular.
 - A escala de tempo segue o intervalo dos dados. Com menos de dois pontos, "Sem dados no período".
-- Barras com o valor completo (`R$ 1.234,56`) em cima e o nome de todas as colunas; a coluna alarga para o valor caber e o gráfico rola para o lado quando não cabem todas. O gráfico começa onde há dado. Formato compacto só nos eixos dos gráficos de linha. Com poucas colunas, ou quando o que importa é a duração, use linha do tempo em vez de barras largas.
+- Gráfico de barras nunca rola para o lado: as colunas ficam estreitas, aparecem só as que cabem, e dois botões (anteriores e próximas) folheiam. Histórico abre na última página; o que vem pela frente, na primeira. Toda coluna à vista tem o nome e, em cima, o valor completo com centavos e sem “R$” (`1.534,20`), sem corte nem abreviação. Colunas agrupadas mostram um valor por barra, empilhados na cor da série. O gráfico começa onde há dado. Formato compacto só nos eixos dos gráficos de linha. Com poucas colunas, ou quando o que importa é a duração, use linha do tempo em vez de barras largas.
 - O período atual em destaque; o passado, apagado. Valor estimado é mais claro, marcado, e não entra no realizado.
 
 ## Listas e tabelas
@@ -70,7 +70,8 @@ Regras de UI e UX do app. Elas vêm dos pedidos do dono e do que o código já f
 - No filtro lateral, todas as seções começam recolhidas. Cada seção mostra a contagem quando ativa e "Limpar" só quando tem filtro.
 - Transação é sempre `TxRow`: nome, linha com data, categoria e conta, valor à direita. Movimento que não é gasto fica apagado; parcela estimada é marcada e não selecionável.
 - Carregamento por rolagem, sem botão "carregar mais". A seleção começa por toque longo, atalho ou "Selecionar", e a barra de ações não empurra o conteúdo.
-- Agrupar por dia é uma opção, desligada por padrão.
+- Agrupar por dia e por categoria são opções, desligadas por padrão.
+- Linhas que são o mesmo movimento (venda e seus impostos, os dois lados de uma transferência no mesmo dia) viram uma linha só (`TxGroupRow`), que abre nas originais. Juntar não muda nenhum total.
 - Tabela: `table.table` dentro de `ScrollX` com a primeira coluna fixa; o cabeçalho se repete em cada grupo; no celular só as colunas essenciais.
 
 ## Controles e formulários
@@ -89,6 +90,7 @@ Regras de UI e UX do app. Elas vêm dos pedidos do dono e do que o código já f
 
 - O que dá para reverter (ocultar, tirar widget, ignorar, "Não é recorrente") é feito na hora e mostra um aviso com "Desfazer", sem confirmação.
 - O irreversível pede confirmação numa janela do app, em uma frase que nomeia o item e a consequência. Nunca `window.confirm`.
+- Exceção: excluir uma categoria abre a janela mesmo tendo "Desfazer", porque é preciso escolher para onde vão as transações. A escolha fica dentro da janela (`choice` do `askConfirm`).
 - "Excluir" para registro criado pelo dono, "Remover" para tirar de uma lista, "Desfazer" para reverter.
 - Mudança em massa ou pela IA acima de 20 itens espera confirmação.
 - Carregando é `<Loading>`; erro de leitura diz o motivo; falha ao salvar nunca é silenciosa. Avisos podem ser dispensados e não há aviso para o que não é problema.
@@ -134,3 +136,6 @@ Regras de UI e UX do app. Elas vêm dos pedidos do dono e do que o código já f
 | 2026-12-29 | Gráficos redimensionáveis sem mudar o widget | Escolha do dono |
 | 2026-12-29 | Vencimentos em linha do tempo e Parcelas com uma linha por compra | Barras largas, com três colunas, não comunicavam nada |
 | 2026-12-30 | Valor completo sobre as colunas em todos os gráficos de barras | O formato compacto cortava o valor |
+| 2026-12-30 | Gráficos de barras folheiam em vez de rolar para o lado, e o valor sobre a coluna vai sem “R$” | Pedido do dono: nada de rolagem lateral, colunas estreitas com o valor inteiro |
+| 2026-12-30 | Linhas do mesmo movimento juntas em Transações, com agrupamento por categoria e ocultar taxas opcionais | Pedido do dono: a lista repetia o mesmo movimento |
+| 2026-12-30 | Excluir categoria confirma e pergunta o destino das transações | Pedido do dono |

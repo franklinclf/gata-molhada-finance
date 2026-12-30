@@ -10,6 +10,8 @@ export interface ConfirmRequest {
   action: string;
   /** The action deletes or discards: red button, and the focus starts on Cancelar. */
   danger?: boolean;
+  /** One thing to pick along with the answer (where the transactions go). The caller keeps the value given to `onChange`. */
+  choice?: { label: string; emptyLabel: string; options: Array<{ value: string; label: string; group?: string }>; onChange: (value: string) => void };
 }
 
 export interface PendingConfirm extends ConfirmRequest {

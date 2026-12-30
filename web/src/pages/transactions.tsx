@@ -22,13 +22,17 @@ import { Button, Chip, Tabs } from '../ds.tsx';
 import { Dialog } from '../Dialog.tsx';
 import { askConfirm } from '../confirm.ts';
 import { offerUndo } from '../undo.ts';
-import { CheckList, Go, Loading, Section, STATE_LABEL, Switch, TxRow } from '../ui.tsx';
+import { CheckList, Go, Loading, Section, STATE_LABEL, Switch, TxGroupRow, TxRow } from '../ui.tsx';
 import { groupByDay } from './tx-days.ts';
+import { foldRows, isFeeRow, type Entry } from './tx-groups.ts';
+import { dayMonth } from '../format.ts';
 import { BILL_TIP, billPaymentNote, countNote, ESTIMATED_TIP, estimatedNote, INTERNAL_TIP, internalNote, tileSums } from './page-logic.ts';
 
 type Row = ExplorerResult['items'][number];
 
 const DAY_KEY = 'gmf.txByDay';
+const CATEGORY_KEY = 'gmf.txByCategory';
+const FEES_KEY = 'gmf.txHideFees';
 const SORTS = [
   { value: 'date_desc', label: 'Mais recentes' },
   { value: 'date_asc', label: 'Mais antigas' },
@@ -85,6 +89,9 @@ export function TransactionsPage({ route, now, hidden }: { route: Route; now: Da
   const [sheet, setSheet] = useState(false);
   // The timeline view (a dot per day, a line through its rows) is the owner's choice and stays between visits.
   const [byDay, setByDay] = useState(() => localStorage.getItem(DAY_KEY) === '1');
+  const [byCategory, setByCategory] = useState(() => localStorage.getItem(CATEGORY_KEY) === '1');
+  const [hideFees, setHideFees] = useState(() => localStorage.getItem(FEES_KEY) === '1');
+  const [opened, setOpened] = useState<string[]>([]);
   const [adding, setAdding] = useState(p.get('new') === '1');
   const [version, setVersion] = useState(0);
   const [picking, setPicking] = useState(false);
@@ -182,7 +189,7 @@ export function TransactionsPage({ route, now, hidden }: { route: Route; now: Da
 
   // ---------- selection ----------
   // Estimated installments are not real records: they have no category, status or bill of their own to change.
-  const pickable = rows.filter((t) => !t.estimated);
+  const pickable = rows.filter((t) => !t.estimated && !(hideFees && isFeeRow(t)));
   const order = pickable.map((t) => t.id);
   const anchor = useRef<{ id: string; base: string[] } | null>(null);
   const hovered = useRef<string | null>(null);
@@ -210,9 +217,10 @@ export function TransactionsPage({ route, now, hidden }: { route: Route; now: Da
 
   const onListKey = (e: KeyboardEvent) => {
     const li = e.target instanceof HTMLElement && e.target.matches('li.tx') ? e.target : null;
-    if (!li?.dataset.id) return;
+    if (!li) return;
     const id = li.dataset.id;
     if (e.key === 'x' || e.key === ' ') {
+      if (!id) return;
       e.preventDefault();
       if (!picking) setPicking(true);
       if (order.includes(id)) toggleRow(id, e.shiftKey);
@@ -224,7 +232,7 @@ export function TransactionsPage({ route, now, hidden }: { route: Route; now: Da
       if (!next) return;
       e.preventDefault();
       next.focus();
-      if (e.shiftKey && next.dataset.id && order.includes(next.dataset.id)) {
+      if (e.shiftKey && id && next.dataset.id && order.includes(next.dataset.id)) {
         if (!picking) setPicking(true);
         if (!anchor.current) anchor.current = { id, base: picked };
         setPicked(withRange(anchor.current.base, order, anchor.current.id, next.dataset.id));
@@ -418,10 +426,47 @@ export function TransactionsPage({ route, now, hidden }: { route: Route; now: Da
   const sortValue = p.get('sort') ?? 'date_desc';
   const byDate = sortValue.startsWith('date');
   const grouped = byDay && byDate;
-  const days = grouped ? groupByDay(rows, localDay(new Date().toISOString())) : [];
-  const renderRow = (t: (typeof rows)[number]) => (
-    <TxRow key={t.id} t={t} hidden={hidden} onOpen={(id) => patchParams({ tx: id })} pick={{ on: picked.includes(t.id), active: picking, toggle: (shift) => toggleRow(t.id, shift), hold: () => enter(t.id) }} />
+  const renderRow = (t: Row, sub = false) => (
+    <TxRow key={t.id} t={t} sub={sub} compact={isFeeRow(t)} hidden={hidden} onOpen={(id) => patchParams({ tx: id })} pick={{ on: picked.includes(t.id), active: picking, toggle: (shift) => toggleRow(t.id, shift), hold: () => enter(t.id) }} />
   );
+  // Selecting works on the transactions themselves, so nothing is folded while it is on.
+  const entries: Array<Entry<Row>> = picking
+    ? rows.filter((t) => !(hideFees && isFeeRow(t))).map((row) => ({ kind: 'row', id: row.id, lead: row, rows: [row], row }))
+    : foldRows(rows, { hideFees, byCategory: byCategory && byDate });
+  const days = grouped
+    ? groupByDay(entries.map((entry) => ({ occurredAt: entry.lead.occurredAt, state: 'confirmed', amount: entry.rows.reduce((sum, t) => (t.state === 'ignored' || t.state === 'stale_pending' || t.estimated ? sum : sum + t.amount), 0), entry })), localDay(new Date().toISOString()))
+    : [];
+  const flip = (id: string) => setOpened((all) => (all.includes(id) ? all.filter((x) => x !== id) : [...all, id]));
+  const accountName = (t: Row) => accountLabel(t.account);
+  const renderEntry = (entry: Entry<Row>, sub = false): preact.ComponentChildren => {
+    if (entry.kind === 'row') return entry.hidden ? null : renderRow(entry.row, sub);
+    const open = opened.includes(entry.id);
+    const day = grouped ? null : dayMonth(localDay(entry.lead.occurredAt));
+    const head = (props: Omit<Parameters<typeof TxGroupRow>[0], 'open' | 'onToggle' | 'sub' | 'day'>) => <TxGroupRow {...props} day={day} sub={sub} open={open} onToggle={() => flip(entry.id)} />;
+    if (entry.kind === 'asset') {
+      return (
+        <Fragment key={entry.id}>
+          {head({ title: entry.main.title ?? entry.main.description, meta: [entry.taxes !== 0 ? `impostos ${brl(Math.abs(entry.taxes), hidden)}` : null, `líquido ${brl(Math.abs(entry.net), hidden)}`], amount: signedBrl(entry.main.amount, hidden), tone: entry.main.amount > 0 ? 'good' : 'plain' })}
+          {open && entry.rows.map((t) => renderRow(t, true))}
+        </Fragment>
+      );
+    }
+    if (entry.kind === 'pair') {
+      return (
+        <Fragment key={entry.id}>
+          {head({ title: `${accountName(entry.out)} → ${accountName(entry.in)}`, meta: [entry.lead.category ?? 'Sem categoria'], amount: brl(entry.in.amount, hidden), tone: 'muted' })}
+          {open && entry.rows.map((t) => renderRow(t, true))}
+        </Fragment>
+      );
+    }
+    const net = entry.rows.reduce((sum, t) => sum + t.amount, 0);
+    return (
+      <Fragment key={entry.id}>
+        {head({ title: entry.category ?? 'Sem categoria', count: entry.items.length, meta: [], amount: signedBrl(net, hidden), tone: net > 0 ? 'good' : 'plain' })}
+        {open && entry.items.map((item) => renderEntry(item, true))}
+      </Fragment>
+    );
+  };
   const some = picked.length > 0;
   const bulkBar = (
     <div class="bulk-bar" role="toolbar" aria-label="Ações nas selecionadas">
@@ -648,6 +693,34 @@ export function TransactionsPage({ route, now, hidden }: { route: Route; now: Da
                     <path d="M6 8v8M11 6h9M11 18h9" />
                   </Icon>
                 </button>
+                <button
+                  type="button"
+                  class={byCategory && byDate ? 'icon-btn on' : 'icon-btn'}
+                  aria-label="Agrupar por categoria"
+                  aria-pressed={byCategory && byDate}
+                  disabled={!byDate}
+                  data-tip={byDate ? 'Juntar as da mesma categoria no mesmo dia' : 'Disponível na ordem por data'}
+                  onClick={() => { const next = !byCategory; setByCategory(next); localStorage.setItem(CATEGORY_KEY, next ? '1' : '0'); }}
+                >
+                  <Icon>
+                    <rect x="4" y="4" width="16" height="6" rx="3" />
+                    <rect x="4" y="14" width="16" height="6" rx="3" />
+                  </Icon>
+                </button>
+                <button
+                  type="button"
+                  class={hideFees ? 'icon-btn on' : 'icon-btn'}
+                  aria-label="Ocultar impostos e taxas"
+                  aria-pressed={hideFees}
+                  data-tip="Ocultar impostos e taxas da lista (os totais continuam contando)"
+                  onClick={() => { const next = !hideFees; setHideFees(next); localStorage.setItem(FEES_KEY, next ? '1' : '0'); setPicked([]); }}
+                >
+                  <Icon>
+                    <path d="M19 5L5 19" />
+                    <circle cx="7" cy="7" r="2.5" />
+                    <circle cx="17" cy="17" r="2.5" />
+                  </Icon>
+                </button>
                 <button type="button" class={picking ? 'icon-btn on' : 'icon-btn'} aria-label="Selecionar" aria-pressed={picking} data-tip={SHORTCUTS} onClick={() => (picking ? leave() : setPicking(true))}>
                   <Icon>
                     <rect x="4" y="4" width="16" height="16" rx="3" />
@@ -688,10 +761,10 @@ export function TransactionsPage({ route, now, hidden }: { route: Route; now: Da
                             {/* The last day can be cut by the page of rows loaded so far, so its total waits for the rest. */}
                             {(i < days.length - 1 || rows.length >= data.total || done) && <span class={g.net > 0 ? 'tx-day-net good-text' : 'tx-day-net muted'} data-tip="O que o dia somou, sem as ignoradas e as estimadas">{signedBrl(g.net, hidden)}</span>}
                           </li>
-                          {g.items.map(renderRow)}
+                          {g.items.map((item) => renderEntry(item.entry))}
                         </Fragment>
                       ))
-                    : rows.map(renderRow)}
+                    : entries.map((entry) => renderEntry(entry))}
                 </ul>
               )}
               {rows.length < data.total && !done && (

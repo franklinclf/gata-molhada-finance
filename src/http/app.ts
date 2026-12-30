@@ -14,6 +14,7 @@ import { decide, validSignature, type DeployHook } from './deploy-hook.ts';
 import { parsePluggyEvent, tokenMatches, type PluggyHook } from './pluggy-hook.ts';
 import type { AuvpTagging } from '../adapters/auvp/adapter.ts';
 import { auvpTagsState, runAuvpTags, setAuvpTagsAuto, planAuvpTags, summaryOf } from '../api/auvp-tags.ts';
+import type { SourceState } from '../scheduler/source-status.ts';
 import type { SourceRefresher } from '../scheduler/refresh-sources.ts';
 import type { Resetter } from '../sync/reset.ts';
 import { route, type RouteResult, type RouterDeps } from './router.ts';
@@ -47,6 +48,8 @@ export interface AppDeps extends RouterDeps {
   checkSource?: (sourceId: string) => boolean;
   /** Asks the sources that take a refresh through their API (AUVP) to read their banks now. Absent when no source does. */
   refreshSources?: SourceRefresher;
+  /** What each source is doing and how its last read went. Absent when nothing watches the sources. */
+  sourceStatus?: () => SourceState[];
   /** Writes the app's categories to AUVP as tags. Absent (and the routes answer 404) when AUVP is not configured. */
   auvpTags?: AuvpTagging;
   /** Answers a question to the analyst. Absent when the AI is off. */
@@ -294,6 +297,10 @@ export function handle(request: AppRequest, deps: AppDeps): RouteResult {
       if (!deps.checkSource) return done(json(503, { error: 'unavailable' }));
       return done(deps.checkSource(sourceId) ? json(202, { asked: true }) : json(429, { error: 'too_soon' }));
     }
+    if (pathname === '/api/sources/status') {
+      if (method !== 'GET') return done(notAllowed('GET'));
+      return done(json(200, { sources: deps.sourceStatus?.() ?? [] }));
+    }
     if (pathname === '/api/sources/refresh') {
       if (method !== 'GET' && method !== 'POST') return done(notAllowed('GET, POST'));
       const refresher = deps.refreshSources;
@@ -354,7 +361,7 @@ export function handle(request: AppRequest, deps: AppDeps): RouteResult {
       const input = parseJson(request);
       const kind = input?.scope;
       const id = typeof input?.transactionId === 'string' ? input.transactionId : '';
-      if (kind !== 'pending' && kind !== 'all' && !(kind === 'transaction' && id !== '')) return done(json(400, { error: 'bad_request', message: 'scope must be pending, all or transaction (with transactionId)' }));
+      if (kind !== 'pending' && kind !== 'all' && kind !== 'categories' && !(kind === 'transaction' && id !== '')) return done(json(400, { error: 'bad_request', message: 'scope must be pending, all, categories or transaction (with transactionId)' }));
       if (categorizeBusy) return done(json(429, { error: 'busy', message: 'a IA já está trabalhando' }));
       const categorize = deps.categorize;
       const scope: AiRunScope = kind === 'transaction' ? { kind, id } : { kind };

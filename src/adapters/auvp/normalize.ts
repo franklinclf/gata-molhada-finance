@@ -74,6 +74,8 @@ interface Parsed {
   category: string | null;
   /** Ids of the tags on the transaction in AUVP. */
   tagIds: number[];
+  /** AUVP marks the record as a move between the owner's own accounts. */
+  internal: boolean;
   /** The operation (PIX, TED, BOLETO, RESGATE_APLIC_FINANCEIRA ...) and who paid and received, when AUVP says. */
   parties?: Parties;
 }
@@ -135,6 +137,7 @@ function parse(raw: unknown, categories: ReadonlyMap<string, string>): Parsed {
     installment: installmentOf(r.transaction_credit_data),
     category: categoryId === null || categoryId === undefined ? null : (categories.get(String(categoryId)) ?? null),
     tagIds: tagIdsOf(r),
+    internal: r.is_internal_transfer === true,
     ...(partiesOf(r) ? { parties: partiesOf(r) } : {}),
   };
 }
@@ -204,13 +207,15 @@ export interface TaggableRecord {
   auvpId: number;
   externalId: string;
   tagIds: number[];
+  /** Present when AUVP marks the record as a move between the owner's own accounts. */
+  internal?: true;
 }
 
 /** Same ids as `normalizeTransactions`, from the same code, so a record can be found again in a fresh list. A record without a numeric AUVP id cannot be tagged and is left out. */
 export function taggableRecords(raws: unknown[], accountExternalId: string): TaggableRecord[] {
   return fingerprinted(raws, accountExternalId, new Map()).flatMap((p) => {
     const auvpId = /^\d+$/.test(p.auvpId) ? Number(p.auvpId) : null;
-    return auvpId === null ? [] : [{ auvpId, externalId: p.externalId, tagIds: p.tagIds }];
+    return auvpId === null ? [] : [{ auvpId, externalId: p.externalId, tagIds: p.tagIds, ...(p.internal ? { internal: true as const } : {}) }];
   });
 }
 

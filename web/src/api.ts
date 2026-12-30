@@ -23,7 +23,7 @@ import type { ChangeView, ChatMessageView } from '../../src/ai/analyst-actions.t
 import type { GoalView } from '../../src/api/goals.ts';
 import type { CalendarView, CalendarDay } from '../../src/api/calendar.ts';
 import type { OutlookView } from '../../src/api/outlook.ts';
-import type { RecurringItem } from '../../src/api/recurring.ts';
+import type { PaymentCandidate, RecurringItem } from '../../src/api/recurring.ts';
 import type { CompareView } from '../../src/api/compare.ts';
 import type { TrendView } from '../../src/api/trends.ts';
 import type { NetWorthView } from '../../src/api/networth.ts';
@@ -39,6 +39,8 @@ import type { ConnectionsView } from '../../src/api/connections.ts';
 import type { AiOptionsView } from '../../src/ai/settings.ts';
 import type { BalancesView, BillsView, CardsView, CashFlowView, FreshnessView, SpendingView } from '../../src/api/views.ts';
 import type { QuotaState, RefreshReply } from '../../src/scheduler/refresh-sources.ts';
+import type { SourceState } from '../../src/scheduler/source-status.ts';
+export type { SourceState };
 import type { AccountPreview, AccountPreviewLine } from '../../src/api/account-import.ts';
 import type { AuvpTagsState, ApplyResult as AuvpApplyResult, TagPlanSummary } from '../../src/api/auvp-tags.ts';
 import type { ApplyResult, BillImportView, BillPreview, ImageOnly, PreviewLine } from '../../src/api/bill-import.ts';
@@ -89,6 +91,8 @@ export interface CategoriesResponse {
   rules: Array<{ match: string; category: string }>;
   /** Categories renamed or merged by the owner: old name to new name. */
   aliases: Array<{ from: string; to: string }>;
+  /** New categories the AI proposes, waiting for the owner. */
+  proposals: Array<{ name: string; count: number; examples: Array<{ id: string; description: string; amount: number; occurredAt: string }> }>;
 }
 
 export interface FindingItem {
@@ -215,7 +219,7 @@ export const api = {
   decisions: (status?: string, q?: string) => request<{ items: Decision[]; counts: Record<DecisionStatus, number> }>(`/api/ai/decisions${query({ status, q })}`),
   decide: (key: string, action: 'accept' | 'reject' | 'reset', category?: string) =>
     request<{ ok: true }>('/api/ai/decide', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ key, action, category }) }),
-  runAi: (scope: { scope: 'pending' | 'all' } | { scope: 'transaction'; transactionId: string }) => request<AiRunReply>('/api/ai/run', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(scope) }),
+  runAi: (scope: { scope: 'pending' | 'all' | 'categories' } | { scope: 'transaction'; transactionId: string }) => request<AiRunReply>('/api/ai/run', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(scope) }),
   resetDecisions: (statuses: string[] | 'all') => request<{ reset: number }>('/api/ai/reset', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ statuses }) }),
   forecast: () => request<ForecastView>('/api/cards/forecast'),
   accounts: () => request<{ items: AccountItem[] }>('/api/accounts'),
@@ -265,6 +269,11 @@ export const api = {
   /** Says one merchant name is the same item as another; `into` null separates them again. */
   mergeRecurring: (from: string, into: string | null) =>
     request<{ ok: true }>('/api/recurring/merge', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ from, into }) }),
+  /** Recent transactions that could have paid a late recurring item. */
+  paymentCandidates: (key: string) => request<{ items: PaymentCandidate[] }>(`/api/recurring/candidates${query({ key })}`),
+  /** Says which transaction paid a late item; `linked` false takes it back. */
+  linkRecurring: (input: { key: string; dayOfMonth: number; transactionId: string; linked?: boolean }) =>
+    request<{ ok: true }>('/api/recurring/link', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(input) }),
   ignoreRecurring: (key: string, ignored: boolean) =>
     request<{ ok: true }>('/api/recurring/ignore', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ key, ignored }) }),
   spendingCompare: (month?: string) => request<CompareView>(`/api/spending/compare${query({ month })}`),
@@ -364,7 +373,8 @@ export const api = {
   renameCategory: (name: string, to: string) =>
     request<{ ok: true }>(`/api/categories/${encodeURIComponent(name)}/rename`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ to }) }),
   undoRenameCategory: (name: string) => request<{ ok: true }>(`/api/categories/${encodeURIComponent(name)}/rename`, { method: 'DELETE' }),
-  deleteCategory: (name: string) => request<{ ok: true }>(`/api/categories/${encodeURIComponent(name)}`, { method: 'DELETE' }),
+  deleteCategory: (name: string, to: string) => request<{ ok: true }>(`/api/categories/${encodeURIComponent(name)}?to=${encodeURIComponent(to)}`, { method: 'DELETE' }),
+  decideProposal: (name: string, accept: boolean) => request<{ ok: true }>('/api/ai/category-proposal', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name, accept }) }),
   deleteRule: (match: string) => request<{ ok: true }>(`/api/category-rules/${encodeURIComponent(match)}`, { method: 'DELETE' }),
   setCycleSettled: (accountId: string, cycleKey: string, settled: boolean | null) =>
     request<{ ok: true }>('/api/cycles', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ accountId, cycleKey, settled }) }),
@@ -394,8 +404,9 @@ export const api = {
   /** Asks the sources that take a refresh through their API (AUVP) to read their banks now. 202 when one accepted, 200 when every one is blocked by its quota. */
   setConnectionProducts: (sourceId: 'pluggy' | 'auvp', itemId: string, use: string[]) =>
     request<{ ok: true }>('/api/connections/products', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sourceId, itemId, use }) }),
-  checkSource: (sourceId: string) => request<{ asked: true }>('/api/sources/check', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sourceId }) }),
-  refreshSources: () => request<RefreshReply>('/api/sources/refresh', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' }),
+  checkSource: (sourceId: string) => request<{ asked: true }>('/api/sources/check', { method: 'POST', signal: AbortSignal.timeout(30_000), headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sourceId }) }),
+  refreshSources: () => request<RefreshReply>('/api/sources/refresh', { method: 'POST', signal: AbortSignal.timeout(90_000), headers: { 'Content-Type': 'application/json' }, body: '{}' }),
+  sourceStatus: () => request<{ sources: SourceState[] }>('/api/sources/status', { signal: AbortSignal.timeout(15_000) }),
   refreshQuota: () => request<{ sources: QuotaState[] }>('/api/sources/refresh'),
   resetState: () => request<{ available: boolean; running?: boolean; mode?: 'soft' | 'hard' | null; step?: string | null; startedAt?: string | null; finishedAt?: string | null; result?: 'completed' | 'failed' | null; summary?: string | null; error?: string | null }>('/api/reset'),
   startReset: (mode: 'soft' | 'hard') => request<{ started: true }>('/api/reset', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ mode }) }),

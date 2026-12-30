@@ -10,7 +10,7 @@ import { collectProceeds, totalsOf, type ProceedsTotals } from './proceeds.ts';
 import { estimateMaturity, readTerms, sourceTerms, type Estimate, type FixedTerms } from './fixed-income.ts';
 import { yearlyIndexes } from './benchmarks.ts';
 import { estimateCosts, type CostEstimate } from './position-cost.ts';
-import { isApplication, isSweep, isYield } from './roles.ts';
+import { monthlyFlows, type InvestmentMonth } from './investment-flows.ts';
 import { effectiveTransactions, visibleAccounts, type ViewOptions } from './scope.ts';
 
 /** A position's figures older than this are shown with their date: Meu Pluggy can lag by months, and the number may no longer be true. */
@@ -67,15 +67,7 @@ export interface PositionRow {
   manualSince: string | null;
 }
 
-export interface InvestmentMonth {
-  month: string;
-  /** Money put into investments, in cents (positive). */
-  applied: number;
-  /** Money taken out of investments (positive). */
-  redeemed: number;
-  /** Dividends, interest and other yield received. */
-  yield: number;
-}
+export type { InvestmentMonth };
 
 export interface InvestmentsView {
   generatedAt: string;
@@ -406,24 +398,8 @@ export function investmentsView(store: Store, now: Date, options: ViewOptions = 
   const known = positions.filter((p) => p.cost !== null && !p.liquid);
   const limit = dayNumber(today) + MATURITY_YEARS * 366;
 
-  // Money that moved: only on accounts that are not investment accounts. A move to an investment account shows up as the application
-  // on the other account, so the purchases made inside it (a bond bought with the cash waiting there) are not counted a second time.
   const currentMonth = today.slice(0, 7);
-  const first = addMonths(currentMonth, -(MONTHS_SHOWN - 1));
-  const months = new Map<string, InvestmentMonth>();
-  for (let m = first; m <= currentMonth; m = addMonths(m, 1)) months.set(m, { month: m, applied: 0, redeemed: 0, yield: 0 });
-  for (const t of transactions) {
-    if (t.excluded || t.status !== 'posted') continue;
-    const row = months.get(localDay(t.occurredAt).slice(0, 7));
-    if (!row) continue;
-    if (isYield(t.description, t.operation)) {
-      if (t.amount > 0) row.yield += t.amount;
-    } else if (t.role === 'investment' && !investmentIds.has(t.accountId) && !isSweep(t.description)) {
-      if (isApplication(t)) row.applied += Math.abs(t.amount);
-      else row.redeemed += Math.abs(t.amount);
-    }
-  }
-
+  const months = monthlyFlows(transactions, investmentIds, readManual(store), addMonths(currentMonth, -(MONTHS_SHOWN - 1)), currentMonth);
   return {
     generatedAt: now.toISOString(),
     total: positions.reduce((s, p) => s + p.value, 0),
@@ -451,7 +427,7 @@ export function investmentsView(store: Store, now: Date, options: ViewOptions = 
       row.count += 1;
       return m.set(year, row);
     }, new Map<string, { year: string; value: number; count: number }>()).values()].sort((a, b) => a.year.localeCompare(b.year)),
-    months: [...months.values()],
+    months,
     monthlyGoal: monthlyGoalOf(store),
     history: store.positionHistory().map((h) => ({ day: h.day, total: h.total + (shift.get(h.day) ?? 0) })),
     quotaReturn: quotaReturn(repriced),

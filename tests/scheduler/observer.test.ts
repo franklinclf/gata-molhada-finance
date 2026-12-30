@@ -264,3 +264,16 @@ test('afterSync runs once after the rebuild with the sync result, and a hook tha
     assert.deepEqual(events.map((e) => e.type), ['changed', 'synced'], failure);
   }
 });
+
+test('a new import at the source is read even when the bank read time did not move', async () => {
+  const adapter = new ScriptedAdapter('auvp', { reads: [[at('auvp', 30)]] });
+  let stamp = 'item@2026-10-26T10:00:00Z';
+  Object.assign(adapter, { importStamp: () => stamp });
+  const { observer, sources } = setup([adapter]);
+  await observer.tick(sources[0]!);
+  await observer.tick(sources[0]!);
+  assert.equal(adapter.transactionCalls.length, 1);
+  stamp = 'item@2026-10-26T15:59:00Z';
+  await observer.tick(sources[0]!);
+  assert.equal(adapter.transactionCalls.length, 2);
+});
