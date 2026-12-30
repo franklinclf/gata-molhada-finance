@@ -128,6 +128,8 @@ export function incomeEvents(store: Store, recurring: RecurringItem[], today: st
         if ((item.fromMonth !== null && item.fromMonth > m) || (item.untilMonth !== null && item.untilMonth < m)) continue;
         const natural = dayInMonth(m, item.dayOfMonth);
         const day = moveToBusinessDay(natural, item.nonBusinessRule);
+        // Received under another name or amount: the owner linked the credit to the item that stands for this income.
+        if (recurring.some((r) => r.linked?.due.slice(0, 7) === m && r.registered?.amount === item.amount && r.registered.dayOfMonth === item.dayOfMonth)) continue;
         if (day < first || day > until || takeArrival(arrived, taken, day, item.amount, ARRIVAL_TOLERANCE)) continue;
         events.push({ day, name: item.name, amount: item.amount, origin: 'renda cadastrada', estimate: false, late: day < today, note: movedNote(natural, day) });
       }

@@ -54,8 +54,21 @@ export interface RecurringItem {
   merged: string[];
   /** The last expected day, for an item that ends (the last installment of a registered loan). Nothing is projected after it. */
   endsOn?: string;
+  /** The payment the owner pointed at by hand for the last expected day (it came under another name or amount). Null when none. */
+  linked: LinkedPayment | null;
   /** A loan's installments still to come, each with its own amount (the last one can differ by a cent). Projections use these instead of `amount` repeated. */
   remaining?: Array<{ day: string; amount: number }>;
+}
+
+export interface LinkedPayment {
+  transactionId: string;
+  /** The day of the transaction. */
+  day: string;
+  name: string;
+  /** Positive amount in cents. */
+  amount: number;
+  /** The expected day this transaction paid. */
+  due: string;
 }
 
 /** An item the projections can count on: one that comes about every month and has not stopped. */
@@ -107,6 +120,81 @@ const SPLIT_BELOW_DAYS = 20;
 const RENT_CATEGORIES = new Set(['Aluguel']);
 /** Categories that are a subscription without the owner saying so. */
 const SUBSCRIPTION_CATEGORIES = new Set(['Assinaturas e streaming', 'Academia']);
+
+/** An expected day this close after a day paid by hand is the same payment. */
+const SETTLED_WITHIN_DAYS = 15;
+/** How far two days of the month are, going around the turn of the month. */
+const monthDayGap = (a: number, b: number): number => Math.min(Math.abs(a - b), 31 - Math.abs(a - b));
+/** Transactions older than this are not offered as the payment of a late item. */
+const CANDIDATE_DAYS = 45;
+const MAX_CANDIDATES = 100;
+/** Setting that holds the payments the owner linked by hand (JSON list of `RecurringLink`). */
+export const RECURRING_LINKS_KEY = 'recurring_links';
+
+interface RecurringLink {
+  key: string;
+  dayOfMonth: number;
+  due: string;
+  transactionId: string;
+}
+
+export function recurringLinks(store: Store): RecurringLink[] {
+  try {
+    const parsed: unknown = JSON.parse(store.getSetting(RECURRING_LINKS_KEY) ?? '[]');
+    if (!Array.isArray(parsed)) return [];
+    return (parsed as Array<Partial<RecurringLink> | null>).filter((l): l is RecurringLink => typeof l?.key === 'string' && typeof l.dayOfMonth === 'number' && typeof l.due === 'string' && typeof l.transactionId === 'string');
+  } catch {
+    return [];
+  }
+}
+
+export interface PaymentCandidate {
+  id: string;
+  day: string;
+  name: string;
+  /** Positive amount in cents. */
+  amount: number;
+}
+
+/** The recent transactions that could have paid an item: same direction, not a move between own accounts, not linked yet. Newest first. */
+export function paymentCandidates(store: Store, key: string, now: Date, opts: ViewOptions = {}): PaymentCandidate[] {
+  const today = localDay(now.toISOString());
+  const from = dayString(dayNumber(today) - CANDIDATE_DAYS);
+  const used = new Set(recurringLinks(store).map((l) => l.transactionId));
+  const incoming = key.startsWith('in|');
+  return effectiveTransactions(store, opts)
+    .filter((t) => !t.excluded && t.role === null && !t.installment && t.status !== 'pending' && t.amount !== 0 && t.amount > 0 === incoming && !used.has(t.id))
+    .map((t) => ({ id: t.id, day: localDay(t.occurredAt), name: merchantOf(t), amount: Math.abs(t.amount) }))
+    .filter((c) => c.day >= from && c.day <= today)
+    .sort((a, b) => b.day.localeCompare(a.day) || b.amount - a.amount)
+    .slice(0, MAX_CANDIDATES);
+}
+
+/**
+ * The owner says which transaction paid a late item, or takes that back (`linked` false). The item then counts as paid (or
+ * received) for the latest expected day that has passed, and the next one is expected a period later.
+ */
+export function linkRecurring(store: Store, input: Record<string, unknown>, now: Date, opts: ViewOptions = {}): RecurringResult {
+  const { key, dayOfMonth, transactionId, linked = true } = input;
+  if (typeof key !== 'string' || !/^(in|out)\|.{1,120}$/.test(key)) return { ok: false, status: 400, error: 'key is not a recurring item key' };
+  if (typeof transactionId !== 'string' || transactionId === '') return { ok: false, status: 400, error: 'transactionId is required' };
+  if (typeof linked !== 'boolean') return { ok: false, status: 400, error: 'linked must be true or false' };
+  const links = recurringLinks(store);
+  const save = (next: RecurringLink[]): RecurringResult => {
+    store.setSetting(RECURRING_LINKS_KEY, JSON.stringify(next), now.toISOString());
+    return { ok: true };
+  };
+  if (!linked) return save(links.filter((l) => !(l.key === key && l.transactionId === transactionId)));
+  const item = detectRecurring(store, now, opts)
+    .filter((r) => r.key === key && r.late && !r.remaining)
+    .sort((a, b) => monthDayGap(a.dayOfMonth, Number(dayOfMonth)) - monthDayGap(b.dayOfMonth, Number(dayOfMonth)))[0];
+  if (!item) return { ok: false, status: 409, error: 'this item is not late' };
+  if (!paymentCandidates(store, key, now, opts).some((c) => c.id === transactionId)) return { ok: false, status: 400, error: 'this transaction cannot pay this item' };
+  const today = localDay(now.toISOString());
+  let due = item.nextDay;
+  for (let month = addMonths(due.slice(0, 7), item.periodMonths); dayInMonth(month, item.dayOfMonth) <= today; month = addMonths(month, item.periodMonths)) due = dayInMonth(month, item.dayOfMonth);
+  return save([...links, { key, dayOfMonth: item.dayOfMonth, due, transactionId }]);
+}
 
 /** The same day of the month in a month, clamped to the month length. */
 export function dayInMonth(month: string, day: number): string {
@@ -230,6 +318,9 @@ function detect(store: Store, now: Date, opts: ViewOptions, onlyIgnored: boolean
     groups.set(base, rest);
   }
   const marks = store.listRecurringMarks();
+  const links = recurringLinks(store);
+  const linkedIds = new Set(links.map((l) => l.transactionId));
+  const linkedTx = new Map(effectiveTransactions(store, opts).filter((t) => linkedIds.has(t.id) && !t.excluded).map((t) => [t.id, t]));
   const items: RecurringItem[] = [];
   const gapsOf = (sorted: Occurrence[]) => sorted.slice(1).map((o, i) => o.day - sorted[i]!.day);
   for (const [key, list] of groups) {
@@ -242,8 +333,17 @@ function detect(store: Store, now: Date, opts: ViewOptions, onlyIgnored: boolean
     // A marked payer is split too, or marking it would turn two monthly credits into one with gaps of two weeks. Only when the split
     // finds two rhythms with more than one credit each, so scattered days are not turned into several items.
     const parts = mark === null || split.filter((c) => c.length >= 2).length >= 2 ? split : [merged];
+    // A payment linked by hand belongs to one item: of a payer's two, the one whose day is nearest.
+    const paid = new Map<Occurrence[], LinkedPayment>();
+    for (const link of links.filter((l) => l.key === key).sort((a, b) => a.due.localeCompare(b.due))) {
+      const t = linkedTx.get(link.transactionId);
+      if (!t) continue;
+      const far = (part: Occurrence[]) => monthDayGap(dayOfMonthOf(part.at(-1)!), link.dayOfMonth);
+      const part = [...parts].sort((a, b) => far(a) - far(b))[0]!;
+      paid.set(part, { transactionId: t.id, day: localDay(t.occurredAt), name: merchantOf(t), amount: Math.abs(t.amount), due: link.due });
+    }
     for (const sorted of parts) {
-      const item = itemOf(key, sorted, gapsOf(sorted), mark, today, overrides.get(key) ?? null);
+      const item = itemOf(key, sorted, gapsOf(sorted), mark, today, overrides.get(key) ?? null, paid.get(sorted) ?? null);
       if (item) {
         const base = key.split('#')[0]!;
         const name = item.edited || !mergedNames.has(base) ? item.name : (ownNames.get(base) ?? item.name);
@@ -255,7 +355,7 @@ function detect(store: Store, now: Date, opts: ViewOptions, onlyIgnored: boolean
   return items.sort((a, b) => a.nextDay.localeCompare(b.nextDay) || a.name.localeCompare(b.name));
 }
 
-function itemOf(key: string, sorted: Occurrence[], gaps: number[], mark: 'subscription' | 'recurring' | null, today: string, override: RecurringOverride | null): RecurringItem | null {
+function itemOf(key: string, sorted: Occurrence[], gaps: number[], mark: 'subscription' | 'recurring' | null, today: string, override: RecurringOverride | null, paid: LinkedPayment | null): RecurringItem | null {
   const amounts = sorted.map((o) => o.amount);
   const cadence = cadenceOf(gaps);
   // A price that changed and stayed: the last two charges agree with each other and differ from the ones before. The new price is the one to expect.
@@ -300,7 +400,8 @@ function itemOf(key: string, sorted: Occurrence[], gaps: number[], mark: 'subscr
   }
   const periodMonths = (possible ? 1 : (cadence?.months ?? 1)) as RecurringItem['periodMonths'];
   const last = sorted.at(-1)!;
-  const stale = dayNumber(today) - last.day > interval * 2.2;
+  const lastDay = paid && paid.day > dayString(last.day) ? paid.day : dayString(last.day);
+  const stale = dayNumber(today) - dayNumber(lastDay) > interval * 2.2;
   if (stale && mark === null) return null;
   // The typical day comes from the last three; when they are far apart (or across the turn of a month) the last one is the best guess.
   const basis = rest === null ? sorted : sorted.filter((o) => o.month < today.slice(0, 7));
@@ -321,6 +422,14 @@ function itemOf(key: string, sorted: Occurrence[], gaps: number[], mark: 'subscr
     month = addMonths(month, periodMonths);
     next = dayOf(month);
   }
+  // The expected day the owner says was paid is settled: the next one is a period later.
+  if (paid) {
+    while (dayNumber(next) - dayNumber(paid.due) < SETTLED_WITHIN_DAYS) {
+      month = addMonths(month, periodMonths);
+      next = dayOf(month);
+      rest = null;
+    }
+  }
   const category = [...sorted].reverse().find((o) => o.category !== null)?.category ?? null;
   const label = mark ?? (category !== null && SUBSCRIPTION_CATEGORIES.has(category) ? 'subscription' : null);
   return {
@@ -331,7 +440,7 @@ function itemOf(key: string, sorted: Occurrence[], gaps: number[], mark: 'subscr
     kind,
     dayOfMonth,
     occurrences: sorted.length,
-    lastDay: dayString(last.day),
+    lastDay,
     nextDay: next,
     late: regular && !stale && sorted.length >= 2 && dayNumber(today) - dayNumber(next) > LATE_AFTER_DAYS,
     category,
@@ -348,6 +457,8 @@ function itemOf(key: string, sorted: Occurrence[], gaps: number[], mark: 'subscr
     businessDaysOnly: key.startsWith('out|') && sorted.length >= 3 && sorted.slice(-6).every((o) => isBusinessDay(dayString(o.day))),
     registered: null,
     merged: [],
+    // Shown while it is the latest settled day, so it can be undone.
+    linked: paid && dayNumber(today) - dayNumber(paid.due) <= periodMonths * 40 ? paid : null,
   };
 }
 

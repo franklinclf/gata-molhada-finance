@@ -83,3 +83,6 @@ export function dimensionNames(view: AllocationView): string[] {
   for (const c of view.classes) for (const d of c.dimensions) if (!names.includes(d.name)) names.push(d.name);
   return names;
 }
+
+/** What a tile of the map is called: the ticker when the code is one, else the name the table shows (a fixed income code is a long number or an ISIN). */
+export const tileName = (a: { code?: string | null | undefined; name: string }): string => (a.code && /^(?=.*[A-Z])[A-Z0-9.]{2,7}$/.test(a.code) ? a.code : a.name);

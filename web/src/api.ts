@@ -23,7 +23,7 @@ import type { ChangeView, ChatMessageView } from '../../src/ai/analyst-actions.t
 import type { GoalView } from '../../src/api/goals.ts';
 import type { CalendarView, CalendarDay } from '../../src/api/calendar.ts';
 import type { OutlookView } from '../../src/api/outlook.ts';
-import type { RecurringItem } from '../../src/api/recurring.ts';
+import type { PaymentCandidate, RecurringItem } from '../../src/api/recurring.ts';
 import type { CompareView } from '../../src/api/compare.ts';
 import type { TrendView } from '../../src/api/trends.ts';
 import type { NetWorthView } from '../../src/api/networth.ts';
@@ -265,6 +265,11 @@ export const api = {
   /** Says one merchant name is the same item as another; `into` null separates them again. */
   mergeRecurring: (from: string, into: string | null) =>
     request<{ ok: true }>('/api/recurring/merge', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ from, into }) }),
+  /** Recent transactions that could have paid a late recurring item. */
+  paymentCandidates: (key: string) => request<{ items: PaymentCandidate[] }>(`/api/recurring/candidates${query({ key })}`),
+  /** Says which transaction paid a late item; `linked` false takes it back. */
+  linkRecurring: (input: { key: string; dayOfMonth: number; transactionId: string; linked?: boolean }) =>
+    request<{ ok: true }>('/api/recurring/link', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(input) }),
   ignoreRecurring: (key: string, ignored: boolean) =>
     request<{ ok: true }>('/api/recurring/ignore', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ key, ignored }) }),
   spendingCompare: (month?: string) => request<CompareView>(`/api/spending/compare${query({ month })}`),
