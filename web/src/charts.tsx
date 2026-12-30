@@ -246,7 +246,8 @@ export function LineChart({ points, hidden, days, label: title = 'Gastos acumula
         <path d={`${path} L${width} ${height} L0 ${height} Z`} fill="var(--accent)" opacity="0.12" />
         <path d={path} fill="none" stroke="var(--accent)" stroke-width="2" vector-effect="non-scaling-stroke" />
         {at !== null && <line x1={x(at)} x2={x(at)} y1="0" y2={height} stroke="var(--muted)" stroke-width="1" vector-effect="non-scaling-stroke" stroke-dasharray="3 3" />}
-        {at !== null && <circle cx={x(at)} cy={y(points[at] ?? 0)} r="3.5" fill="var(--accent)" vector-effect="non-scaling-stroke" />}
+        {/* A dot drawn as a round line cap: a <circle> would be stretched into an ellipse by preserveAspectRatio="none". */}
+        {at !== null && <path d={`M${x(at)} ${y(points[at] ?? 0)}h0`} stroke="var(--accent)" stroke-width="7" stroke-linecap="round" vector-effect="non-scaling-stroke" />}
       </svg>
     </div>
   );

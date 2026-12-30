@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'preact/hooks';
 
-/** Every section of the top bar of a wide screen, in the default order. */
+/** Every section of the side menu of a wide screen, in the default order. */
 export const NAV: Array<[string, string]> = [
   ['', 'Dashboard'],
   ['transactions', 'Transações'],
@@ -46,11 +46,11 @@ export function topNavItem(ids: string[], id: string): string[] {
   return [id, ...ids.filter((x) => x !== id)];
 }
 
-/** Puts `id` right before `before`, for the drag on a wide screen. */
-export function moveNavItem(ids: string[], id: string, before: string): string[] {
-  if (id === before || !ids.includes(id) || !ids.includes(before)) return ids;
+/** Drops `id` on `target`: it takes that place, so it lands after the target when dragged down and before it when dragged up. */
+export function moveNavItem(ids: string[], id: string, target: string): string[] {
+  if (id === target || !ids.includes(id) || !ids.includes(target)) return ids;
   const next = ids.filter((x) => x !== id);
-  next.splice(next.indexOf(before), 0, id);
+  next.splice(ids.indexOf(target), 0, id);
   return next;
 }
 
@@ -73,7 +73,7 @@ function write(next: string[]): void {
   listeners.forEach((l) => l());
 }
 
-/** The top bar order, shared by the bar (drag) and Settings, Appearance (buttons), so both stay in step. */
+/** The menu order, shared by the side menu (drag) and Settings, Appearance (buttons), so both stay in step. */
 export function useNavOrder() {
   const [, bump] = useState(0);
   useEffect(() => {
@@ -88,7 +88,7 @@ export function useNavOrder() {
     ids,
     items: ids.map((id) => NAV.find(([x]) => x === id)!),
     custom: saved.length > 0,
-    move: (id: string, before: string) => write(moveNavItem(ids, id, before)),
+    move: (id: string, target: string) => write(moveNavItem(ids, id, target)),
     shift: (id: string, delta: -1 | 1) => write(shiftNavItem(ids, id, delta)),
     top: (id: string) => write(topNavItem(ids, id)),
     set: (next: string[]) => write(next),

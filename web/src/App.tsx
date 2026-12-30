@@ -1,10 +1,10 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import { api, setUnauthorizedHandler } from './api.ts';
 import { Dashboard } from './Dashboard.tsx';
 import { ConfirmHost, Dialog } from './Dialog.tsx';
 import { TransactionDrawer } from './Drawer.tsx';
 import { UndoHost } from './UndoNotice.tsx';
-import { useStoredFlag } from './hooks.ts';
+import { useStoredFlag, useMedia } from './hooks.ts';
 import { Login } from './Login.tsx';
 import { AccountsPage } from './pages/accounts.tsx';
 import { CardsPage } from './pages/cards.tsx';
@@ -21,56 +21,14 @@ import { TransactionsPage } from './pages/transactions.tsx';
 import { LayoutPanel } from './LayoutPanel.tsx';
 import { hrefFor, useRoute } from './router.ts';
 import { useRefresh } from './refresh.ts';
-import { DotsIcon, EyeIcon, EyeOffIcon, LogOutIcon, RefreshIcon } from './icons.tsx';
-import { offerUndo } from './undo.ts';
+import { SideNav } from './SideNav.tsx';
+import { DotsIcon, EyeIcon, EyeOffIcon, LogOutIcon, RefreshIcon, SideBarIcon } from './icons.tsx';
 import { Loading } from './ui.tsx';
 
 type Phase = 'checking' | 'out' | 'in';
 
 /** The glyph of each section of the bottom bar of a phone. */
 const TAB_GLYPH: Record<string, string> = { '': '▦', transactions: '☰', spending: '◔', cards: '▭' };
-
-const NAV_GAP = 4;
-
-/** How many of the top bar links fit in the bar's width. When all fit, no "Mais" button is needed. */
-function useFittingCount(total: number, order: string, shown: boolean) {
-  const bar = useRef<HTMLElement>(null);
-  const probe = useRef<HTMLDivElement>(null);
-  const [fit, setFit] = useState(total);
-  useLayoutEffect(() => {
-    const header = bar.current?.parentElement;
-    if (!header) return;
-    const measure = () => {
-      if (!bar.current || !probe.current) return;
-      // The room is what the bar has left once the brand and the page actions take theirs.
-      const style = getComputedStyle(header);
-      const gap = parseFloat(style.columnGap) || 0;
-      const others = ([...header.children] as HTMLElement[]).filter((child) => child !== bar.current);
-      const available = header.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight) - others.reduce((sum, child) => sum + child.offsetWidth + gap, 0);
-      const kids = [...probe.current.children] as HTMLElement[];
-      const more = kids.pop()?.offsetWidth ?? 0;
-      const widths = kids.map((k) => k.offsetWidth);
-      const all = widths.reduce((s, w) => s + w + NAV_GAP, 0) - NAV_GAP;
-      if (all <= available) return setFit(total);
-      let used = more;
-      let count = 0;
-      for (const w of widths) {
-        if (used + NAV_GAP + w > available) break;
-        used += NAV_GAP + w;
-        count++;
-      }
-      setFit(count);
-    };
-    measure();
-    // Every child of the bar is watched, so a change in the page actions measures again.
-    const observer = new ResizeObserver(measure);
-    observer.observe(header);
-    for (const child of header.children) observer.observe(child);
-    return () => observer.disconnect();
-    // `shown`: the bar does not exist while the login is checked, so it is measured again once it appears.
-  }, [total, order, shown]);
-  return { bar, probe, fit };
-}
 
 export function App() {
   const [phase, setPhase] = useState<Phase>('checking');
@@ -79,7 +37,6 @@ export function App() {
   const refresh = useRefresh();
   const [now, setNow] = useState(() => new Date());
   const [more, setMore] = useState(false);
-  const [menu, setMenu] = useState(false);
   const [tools, setTools] = useState(false);
   // On the phone the sheet opens the customize panel on request, so "Mais" alone does not put the dashboard in edit mode.
   const [custom, setCustom] = useState(false);
@@ -87,42 +44,32 @@ export function App() {
   const route = useRoute();
   const nav = useNavOrder();
   const section = route.page === 'cashflow' || route.page === 'networth' ? 'accounts' : route.page === 'status' ? 'settings' : route.page;
-  // "Mais" names the page open behind it, so it is clear where you are; the probe measures it with the longest name.
-  const hiddenNow = (fit: number) => nav.items.slice(fit).find(([id]) => id === section);
-  const longest = nav.items.reduce((a, [, label]) => (label.length > a.length ? label : a), '');
-  const { bar, probe, fit } = useFittingCount(NAV.length, `${nav.ids.join()}|${longest}`, phase === 'in');
-  const [dragging, setDragging] = useState<string | null>(null);
-  // Cash flow and net worth are views of the accounts page.
-  const link = (id: string, label: string, onClick?: () => void) => (
-    <a
-      key={id}
-      class={`${section === id ? 'navlink on' : 'navlink'}${dragging === id ? ' dragging' : ''}`}
-      href={hrefFor(id)}
-      draggable
-      onDragStart={() => setDragging(id)}
-      onDragEnd={() => setDragging(null)}
-      onDragOver={(e) => e.preventDefault()}
-      onDrop={(e) => {
-        e.preventDefault();
-        if (dragging) nav.move(dragging, id);
-        setDragging(null);
-      }}
-      onClick={onClick}
-    >
-      {label}
-    </a>
-  );
-
+  // The grids of widgets want the whole width, and a narrow window has no room for a column: there the side menu starts closed and
+  // opens over the page until another page is chosen. Elsewhere it stays as the owner left it.
+  const narrow = useMedia('(max-width: 1023px)');
+  const wide = section === '' || section === 'dashboard' || section === 'investments';
+  const [pinned, setPinned] = useStoredFlag('gmf.side-open', true);
+  const [peek, setPeek] = useState(false);
+  useEffect(() => setPeek(false), [route.page]);
+  // The pointer at the left edge of the window shows the folded menu until it leaves it.
+  const [hover, setHover] = useState(false);
+  const floating = wide || narrow;
+  const docked = !floating && pinned;
+  const sideOpen = docked || (floating && peek) || hover;
+  const toggleSide = () => {
+    setHover(false);
+    if (floating) setPeek(!sideOpen);
+    else setPinned(!docked);
+  };
   useEffect(() => {
     setUnauthorizedHandler(() => setPhase('out'));
     api.session().then(() => setPhase('in')).catch(() => setPhase('out'));
   }, []);
 
-  // The top bar menu closes on a click anywhere else or on Escape.
+  // The tools panel closes on a click anywhere else or on Escape.
   useEffect(() => {
-    if (!menu && !tools) return;
+    if (!tools) return;
     const close = () => {
-      setMenu(false);
       setTools(false);
     };
     const onKey = (e: KeyboardEvent) => {
@@ -136,7 +83,7 @@ export function App() {
       document.removeEventListener('click', close);
       window.removeEventListener('keydown', onKey);
     };
-  }, [menu, tools]);
+  }, [tools]);
 
   // Keeps the "há N min" labels current.
   useEffect(() => {
@@ -211,46 +158,18 @@ export function App() {
 
   return (
     <>
-      <header class="topbar">
+      {!sideOpen && <div class="side-edge" aria-hidden="true" onMouseEnter={() => setHover(true)} />}
+      <header class={`topbar${sideOpen ? '' : ' closed'}${docked ? '' : ' over'}`} onMouseLeave={() => setHover(false)}>
         <h1>
           <a class="brand" href={hrefFor('')}>Gata Molhada</a>
         </h1>
-        <nav aria-label="Seções" ref={bar}>
-          {nav.items.slice(0, fit).map(([id, label]) => link(id, label))}
-          {fit < NAV.length && (
-            <div class="nav-more">
-              <button class={nav.items.slice(fit).some(([id]) => id === section) ? 'navlink on' : 'navlink'} aria-expanded={menu} onClick={(e) => { e.stopPropagation(); setMenu(!menu); }}>
-                Mais{hiddenNow(fit) ? ` · ${hiddenNow(fit)![1]}` : ''} ▾
-              </button>
-              {menu && (
-                <div class="nav-menu">
-                  {nav.items.slice(fit).map(([id, label]) => link(id, label, () => setMenu(false)))}
-                  {nav.custom && (
-                    <button
-                      class="navlink"
-                      onClick={() => {
-                        const before = nav.ids;
-                        nav.reset();
-                        offerUndo({ message: 'O menu voltou à ordem original.', undo: () => nav.set(before) });
-                      }}
-                    >
-                      Ordem original
-                    </button>
-                  )}
-                </div>
-              )}
-            </div>
-          )}
-          <div class="nav-probe" ref={probe} aria-hidden="true">
-            {nav.items.map(([id, label]) => (
-              <span key={id} class="navlink">{label}</span>
-            ))}
-            <span class="navlink">Mais · {longest} ▾</span>
-          </div>
-        </nav>
+        <SideNav nav={nav} section={section} route={route} />
         <div class="topbar-actions">
+          <button class="icon icon-btn side-toggle" aria-label={sideOpen ? 'Recolher o menu' : 'Abrir o menu'} data-tip={sideOpen ? 'Recolher o menu' : 'Abrir o menu'} aria-expanded={sideOpen} onClick={toggleSide}>
+            <SideBarIcon />
+          </button>
           <div class="nav-more tools-menu">
-            <button ref={toolsButton} class="icon icon-btn" aria-label="Personalizar e mais" data-tip="Personalizar e mais" aria-haspopup="dialog" aria-expanded={tools} onClick={(e) => { e.stopPropagation(); setTools(!tools); setMenu(false); }}>
+            <button ref={toolsButton} class="icon icon-btn" aria-label="Personalizar e mais" data-tip="Personalizar e mais" aria-haspopup="dialog" aria-expanded={tools} onClick={(e) => { e.stopPropagation(); setTools(!tools); }}>
               <DotsIcon />
             </button>
             {tools && (
@@ -283,7 +202,7 @@ export function App() {
           </button>
         </div>
       </header>
-      <main class="main">{page}</main>
+      <main class={wide ? 'main wide' : 'main'}>{page}</main>
       <Palette hidden={hidden} />
       <nav class="tabbar" aria-label="Seções">
         {NAV.filter(([id]) => PHONE_TAB_IDS.includes(id)).map(([id, label]) => (

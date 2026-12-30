@@ -23,6 +23,17 @@ export const SellIcon = () => (
     <path d="M8 12h8" />
   </svg>
 );
+export const SideBarIcon = () => (
+  <svg {...svg}>
+    <rect x="3" y="4" width="18" height="16" rx="3" />
+    <path d="M9 4v16" />
+  </svg>
+);
+export const ResetIcon = () => (
+  <svg {...svg} width={14} height={14}>
+    <path d="M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5" />
+  </svg>
+);
 export const PlusIcon = () => (
   <svg {...svg}>
     <path d="M12 5v14M5 12h14" />
