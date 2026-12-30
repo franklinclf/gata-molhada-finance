@@ -1,5 +1,5 @@
 import { refreshBenchmarks } from './api/benchmarks.ts';
-import { refreshQuotes } from './api/quotes.ts';
+import { refreshHistory, refreshQuotes } from './api/quotes.ts';
 import { randomBytes } from 'node:crypto';
 import { chmodSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
@@ -134,7 +134,7 @@ const readBenchmarks = () => void refreshBenchmarks(store, new Date(), readPubli
 readBenchmarks();
 setInterval(readBenchmarks, 12 * 3_600_000).unref();
 // Each ticker is asked at most once an hour; the shorter timer picks up one that was just added.
-const readPrices = () => void refreshQuotes(store, new Date(), readPublic).catch(() => 0);
+const readPrices = () => void refreshQuotes(store, new Date(), readPublic).then(() => refreshHistory(store, new Date(), readPublic)).catch(() => 0);
 readPrices();
 setInterval(readPrices, 10 * 60_000).unref();
 let observer: Observer | undefined;

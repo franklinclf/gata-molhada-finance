@@ -37,6 +37,10 @@ A previsão de Contas e de Mês em curso vai até o vencimento da última fatura
 
 Ações, FIIs, BDRs e ETFs com quantidade valem a quantidade vezes a última cotação do Yahoo Finance (`applyQuotes` em `src/api/quote-cache.ts`), em todas as telas que partem das posições: carteira, posições, alocação, rebalanceamento e patrimônio, incluindo os aportes lançados à mão. Vale o valor da fonte quando não há cotação, quando a leitura da fonte é de um dia posterior ao da cotação (as cotações pararam de chegar) ou quando não há quantidade. O histórico gravado continua com os valores das fontes, e a liquidação dos lançamentos também se baseia neles. A dica do preço atual na tabela de posições diz quando o valor vem da cotação.
 
+## Proventos pelo mercado
+
+Para os ativos da B3 que o dono tem, os proventos previstos usam o que o Yahoo Finance informa que cada cota pagou (`marketUpcoming` em `src/api/proceeds.ts`, lido duas vezes por dia em `market_history`). O que já passou da data-com e ainda não caiu numa conta aparece como confirmado, com as cotas que havia naquela data; o dia do pagamento é estimado pelo intervalo visto nos recebimentos do ativo (sem eles, 8 dias para fundos e 30 para os demais). Depois disso, um fundo repete o último valor todo mês e os demais repetem um ano depois os pagamentos dos últimos 12 meses, sempre com as cotas de hoje. Um lançamento à mão vale no lugar no mesmo mês. Sem dados de mercado, ou com dados de mais de 10 dias, vale a estimativa pelo histórico das contas. O valor de JCP informado é o bruto, sem o IR.
+
 ## Widgets
 
 O widget Parcelas mostra quando cada compra acaba (`PayoffChart` em `web/src/installments.tsx`): uma linha por compra, a que termina primeiro em cima, com um bloco em cada mês ainda a pagar, na cor da situação, o que falta sob o nome e o total de cada mês embaixo; o nome abre as parcelas. A página Cartões continua com as barras por mês.

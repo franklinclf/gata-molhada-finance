@@ -2,6 +2,7 @@ import type { Store } from '../store/store.ts';
 import { readPlan } from './allocation.ts';
 import { readManual } from './manual-investments.ts';
 import { QUOTES_KEY, readQuotes, type Quote } from './quote-cache.ts';
+import { HISTORY_KEY, readHistory, type TickerHistory } from './market-cache.ts';
 
 export { QUOTES_KEY, readQuotes, type Quote };
 
@@ -14,11 +15,48 @@ const MAX_TICKERS = 80;
 /** A B3 ticker: four letters or digits starting with a letter, then the class number (PETR4, XPTO11, B3SA3). */
 const B3_TICKER = /^[A-Z][A-Z0-9]{3}\d{1,2}$/;
 
-/** The price in a chart answer, in cents; null when there is none or it is not in reais. */
-export function parseQuote(text: string): number | null {
-  const meta = (JSON.parse(text) as { chart?: { result?: Array<{ meta?: { regularMarketPrice?: unknown; currency?: unknown } }> } }).chart?.result?.[0]?.meta;
-  const price = meta?.regularMarketPrice;
-  return meta?.currency === 'BRL' && typeof price === 'number' && Number.isFinite(price) && price > 0 ? Math.round(price * 100) : null;
+interface Chart {
+  chart?: {
+    result?: Array<{
+      meta?: { regularMarketPrice?: unknown; currency?: unknown; regularMarketChangePercent?: unknown; fiftyTwoWeekHigh?: unknown; fiftyTwoWeekLow?: unknown; longName?: unknown; gmtoffset?: unknown };
+      timestamp?: number[];
+      indicators?: { quote?: Array<{ close?: Array<number | null> }> };
+      events?: { dividends?: Record<string, { date?: unknown; amount?: unknown }>; splits?: Record<string, { date?: unknown; numerator?: unknown; denominator?: unknown }> };
+    }>;
+  };
+}
+const positive = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v) && v > 0;
+
+/** The price in a chart answer, in cents, with what comes beside it; null when there is none or it is not in reais. */
+export function parseQuote(text: string): Omit<Quote, 'at'> | null {
+  const meta = (JSON.parse(text) as Chart).chart?.result?.[0]?.meta;
+  if (meta?.currency !== 'BRL' || !positive(meta.regularMarketPrice)) return null;
+  const change = meta.regularMarketChangePercent;
+  return {
+    price: Math.round(meta.regularMarketPrice * 100),
+    ...(typeof change === 'number' && Number.isFinite(change) ? { change: change / 100 } : {}),
+    ...(positive(meta.fiftyTwoWeekHigh) ? { high52: Math.round(meta.fiftyTwoWeekHigh * 100) } : {}),
+    ...(positive(meta.fiftyTwoWeekLow) ? { low52: Math.round(meta.fiftyTwoWeekLow * 100) } : {}),
+    ...(typeof meta.longName === 'string' && meta.longName.trim() !== '' ? { name: meta.longName.trim().slice(0, 120) } : {}),
+  };
+}
+
+/** Closes, payouts and splits of a chart answer; null when it has no closes in reais. */
+export function parseHistory(text: string): Omit<TickerHistory, 'at'> | null {
+  const result = (JSON.parse(text) as Chart).chart?.result?.[0];
+  if (result?.meta?.currency !== 'BRL') return null;
+  const offset = typeof result.meta.gmtoffset === 'number' ? result.meta.gmtoffset : -10_800;
+  const day = (seconds: number): string => new Date((seconds + offset) * 1000).toISOString().slice(0, 10);
+  const close = result.indicators?.quote?.[0]?.close ?? [];
+  const closes = (result.timestamp ?? []).flatMap((t, i): Array<[string, number]> => (positive(close[i]) ? [[day(t), Math.round(close[i]! * 100)]] : []));
+  if (closes.length === 0) return null;
+  const events = <T,>(map: Record<string, T> | undefined, read: (e: T) => [string, number] | null): Array<[string, number]> =>
+    Object.values(map ?? {}).map(read).filter((x): x is [string, number] => x !== null).sort((a, b) => a[0].localeCompare(b[0]));
+  return {
+    closes,
+    divs: events(result.events?.dividends, (e) => (positive(e.date) && positive(e.amount) ? [day(e.date), e.amount] : null)),
+    splits: events(result.events?.splits, (e) => (positive(e.date) && positive(e.numerator) && positive(e.denominator) ? [day(e.date), e.numerator / e.denominator] : null)),
+  };
 }
 
 /** The tickers to price: those of the positions, of the entries typed by hand and of the lists of the plan. */
@@ -27,6 +65,8 @@ export function tickersOf(store: Store): string[] {
   return [...new Set(codes.map((c) => (c ?? '').trim().toUpperCase()).filter((c) => B3_TICKER.test(c)))].sort().slice(0, MAX_TICKERS);
 }
 
+const chartUrl = (ticker: string, query: string): string => `https://query1.finance.yahoo.com/v8/finance/chart/${ticker}.SA?${query}`;
+
 /** Reads the tickers whose price is missing or older than an hour, one after the other, and returns how many it got. */
 export async function refreshQuotes(store: Store, now: Date, get: (url: string) => Promise<string>): Promise<number> {
   const old = readQuotes(store);
@@ -34,13 +74,34 @@ export async function refreshQuotes(store: Store, now: Date, get: (url: string) 
   const read: Record<string, Quote> = {};
   for (const ticker of due) {
     try {
-      const price = parseQuote(await get(`https://query1.finance.yahoo.com/v8/finance/chart/${ticker}.SA?range=1d&interval=1d`));
-      if (price !== null) read[ticker] = { price, at: now.toISOString() };
+      const quote = parseQuote(await get(chartUrl(ticker, 'range=1d&interval=1d')));
+      if (quote !== null) read[ticker] = { ...quote, at: now.toISOString() };
     } catch {
       // This one keeps what it had.
     }
   }
   const got = Object.keys(read).length;
   if (got > 0) store.setSetting(QUOTES_KEY, JSON.stringify({ ...old, ...read }), now.toISOString());
+  return got;
+}
+
+const HISTORY_AFTER_MS = 12 * 3_600_000;
+
+/** Two years of closes, payouts and splits of each ticker, twice a day. One that cannot be read keeps what it had. */
+export async function refreshHistory(store: Store, now: Date, get: (url: string) => Promise<string>): Promise<number> {
+  const old = readHistory(store);
+  const tickers = tickersOf(store);
+  const read: Record<string, TickerHistory> = {};
+  for (const ticker of tickers.filter((t) => !old[t] || now.getTime() - Date.parse(old[t].at) >= HISTORY_AFTER_MS)) {
+    try {
+      const history = parseHistory(await get(chartUrl(ticker, 'range=2y&interval=1d&events=div%2Csplit')));
+      if (history !== null) read[ticker] = { ...history, at: now.toISOString() };
+    } catch {
+      // This one keeps what it had.
+    }
+  }
+  const got = Object.keys(read).length;
+  // Tickers that are no longer of interest are dropped.
+  if (got > 0) store.setSetting(HISTORY_KEY, JSON.stringify(Object.fromEntries(tickers.flatMap((t) => (read[t] ?? old[t] ? [[t, read[t] ?? old[t]]] : [])))), now.toISOString());
   return got;
 }

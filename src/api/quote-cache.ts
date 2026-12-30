@@ -8,6 +8,13 @@ export interface Quote {
   /** Price of one unit in cents. */
   price: number;
   at: string;
+  /** Change since the previous close, as a fraction. */
+  change?: number;
+  /** Highest and lowest price of the last 52 weeks, in cents. */
+  high52?: number;
+  low52?: number;
+  /** The long name of the asset. */
+  name?: string;
 }
 
 /** What is traded on the exchange by the unit. */
