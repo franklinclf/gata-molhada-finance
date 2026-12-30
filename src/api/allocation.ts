@@ -1,3 +1,4 @@
+import { readQuotes } from './quote-cache.ts';
 import { randomUUID } from 'node:crypto';
 import { normalizeName } from '../core/names.ts';
 import type { Store, StoredSourceInvestment } from '../store/store.ts';
@@ -759,6 +760,7 @@ export function allocationView(store: Store, now: Date, amount: number | null = 
       return { id: d.id, name: d.name, auto: d.auto, values: rows };
     });
     const listed = (plan.assets ?? []).filter((a) => a.classId === c.id);
+    const quotes = readQuotes(store);
     const assets: AssetView[] = listed.map((a) => {
       const mine = own.filter((x) => x.asset?.id === a.id);
       const held = mine.reduce((t, x) => t + x.value, 0);
@@ -769,7 +771,7 @@ export function allocationView(store: Store, now: Date, amount: number | null = 
         const v = d.values.find((x) => x.id === a.values[d.id]);
         return v ? [{ dimension: d.name, value: v.name }] : [];
       });
-      return { id: a.id, code: a.code, name: a.name, status: a.status, weightPct: a.weightPct, value: held, held: mine.length > 0, pct: value > 0 ? (held / value) * 100 : 0, targetValue, gap: lack, orientation: lack === null ? null : lack > 0 ? ('continue' as const) : ('stop' as const), values: names };
+      return { id: a.id, code: a.code, name: a.name ?? quotes[a.code.trim().toUpperCase()]?.name ?? null, status: a.status, weightPct: a.weightPct, value: held, held: mine.length > 0, pct: value > 0 ? (held / value) * 100 : 0, targetValue, gap: lack, orientation: lack === null ? null : lack > 0 ? ('continue' as const) : ('stop' as const), values: names };
     }).sort((x, y) => (y.weightPct ?? -1) - (x.weightPct ?? -1) || y.value - x.value);
     const unlisted: UnlistedPosition[] = listed.length === 0 ? [] : own.filter((x) => x.asset === null).map((x) => ({ key: x.key, name: x.name, value: x.value, pct: value > 0 ? (x.value / value) * 100 : 0 }));
     return {

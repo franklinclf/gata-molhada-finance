@@ -24,3 +24,33 @@ export function readHistory(store: Store): Record<string, TickerHistory> {
 
 /** Units held before a split, counted in today's units: the product of the ratios of the splits after `day`. */
 export const splitFactor = (history: TickerHistory | undefined, day: string): number => (history?.splits ?? []).reduce((f, [d, ratio]) => (d > day ? f * ratio : f), 1);
+
+interface Reading {
+  day: string;
+  code: string | null;
+  balance: number;
+  quantity: number | null;
+}
+
+/** How old a close may be to still value a day (weekends and holidays). */
+const CLOSE_REACH_DAYS = 7;
+
+/**
+ * The saved daily readings valued at the market close of each day, so the past lines up with the values shown now and a stale reading does
+ * not flatten them. Quantities from before a split are counted in today's units, to match the adjusted closes. A day with no close near it
+ * (or a position with no quantity) keeps what the source said.
+ */
+export function repriceReadings<T extends Reading>(rows: readonly T[], histories: Record<string, TickerHistory>): T[] {
+  return rows.map((r) => {
+    const history = histories[(r.code ?? '').trim().toUpperCase()];
+    if (!history || r.quantity === null || r.quantity <= 0) return r;
+    let close: [string, number] | undefined;
+    for (const c of history.closes) {
+      if (c[0] > r.day) break;
+      close = c;
+    }
+    if (!close || Date.parse(r.day) - Date.parse(close[0]) > CLOSE_REACH_DAYS * 86_400_000) return r;
+    const quantity = r.quantity * splitFactor(history, r.day);
+    return { ...r, quantity, balance: Math.round(close[1] * quantity) };
+  });
+}

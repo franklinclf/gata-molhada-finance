@@ -71,9 +71,10 @@ function cell(key: ColumnKey, p: PositionRow, total: number, facts: PlanFacts | 
     }
     case 'px': {
       const v = unitPrice(p);
-      return v === null ? dash : p.quotedAt ? <span data-tip={`Cotação do Yahoo Finance, lida em ${fullDay(p.quotedAt.slice(0, 10))}`}>{brl(v, hidden)}</span> : brl(v, hidden);
+      const tip = [p.quotedAt ? `Cotação do Yahoo Finance, lida em ${fullDay(p.quotedAt.slice(0, 10))}` : '', p.range52 ? `52 semanas: de ${brl(p.range52.low, hidden)} a ${brl(p.range52.high, hidden)}` : ''].filter(Boolean).join('\n');
+      return v === null ? dash : tip ? <span data-tip={tip}>{brl(v, hidden)}</span> : brl(v, hidden);
     }
-    case 'mv': return <Move value={p.priceChange} tip={p.priceChangeSince ? `Desde ${fullDay(p.priceChangeSince)}` : undefined} />;
+    case 'mv': return <Move value={p.priceChange} tip={p.dayChange ? 'Desde o fechamento anterior' : p.priceChangeSince ? `Desde ${fullDay(p.priceChangeSince)}` : undefined} />;
     case 'ret': return p.liquid ? dash : <Move value={returnOf(p)} />;
     case 'res': return p.liquid || p.result === null ? dash : <span class={tone(p.result)}>{signedBrl(p.result, hidden)}</span>;
     case 'cost': return p.liquid || p.cost === null ? dash : brl(p.cost, hidden);
