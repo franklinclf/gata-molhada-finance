@@ -80,6 +80,9 @@ h1, h2, h3 { margin: 0; }
 
 
 .tabs { display: flex; gap: 6px; }
+.tab-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+/* The tabs join the row itself, so what follows them wraps with the last one. */
+.tab-row .tabs { display: contents; }
 .tab { background: var(--card-2); border: 0; border-radius: var(--radius-pill); padding: 4px 12px; cursor: pointer; color: var(--muted); }
 .select { background: var(--card-2); border: 1px solid var(--track); border-radius: var(--radius-pill); padding: 4px 10px; }
 .link { background: none; border: 0; color: var(--accent); cursor: pointer; padding: 0; text-align: left; }
@@ -1942,9 +1945,10 @@ input[type='checkbox']:indeterminate::before { transform: scale(1); clip-path: p
 
 .quota-line { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; margin-bottom: 4px; }
 .quota-line .clip { min-width: 0; }
-.hidden-health { display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
+.hidden-health { display: flex; flex-direction: column; gap: 8px; align-items: flex-start; max-width: 420px; }
 .hidden-health .rows { align-self: stretch; }
 .conn-read { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; }
+.conn-state { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
 
 /* Positions: dense table and map of areas. */
 .pos-sep { width: 1px; height: 18px; background: var(--track); }

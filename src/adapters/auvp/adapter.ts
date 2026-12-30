@@ -11,6 +11,8 @@ import { institutionKey } from '../../core/names.ts';
 import { AUVP_SOURCE } from '../../core/sources.ts';
 import type { AccountKind, Freshness, SourceAccount, SourceBill, SourceInvestment, SourceLoan, SourceTransaction } from '../../core/types.ts';
 import { asArray, asRecord, optString, UnsupportedAccountError } from '../shape.ts';
+import type { ItemSync } from '../../core/item-sync.ts';
+import { itemSyncOf } from './item-sync.ts';
 import { labelFor, siblingLabel, type ItemHint, type LabelOrigin } from './labels.ts';
 import { isReadable, normalizeAccount, normalizeBill, normalizeInvestment, normalizeLoan, normalizeTransactions, taggableRecords, type TaggableRecord } from './normalize.ts';
 
@@ -147,6 +149,7 @@ export class AuvpAdapter implements SourceAdapter, AuvpTagging {
   private readonly itemsSeen = new Set<string>();
   private categories: ReadonlyMap<string, string> = new Map();
   private warnings: string[] = [];
+  private syncs: ItemSync[] = [];
 
   constructor(config: AuvpConfig, deps: AuvpDeps) {
     this.config = config;
@@ -156,6 +159,16 @@ export class AuvpAdapter implements SourceAdapter, AuvpTagging {
     this.report = deps.report ?? (() => {});
     this.reportItems = deps.reportItems ?? (() => {});
     this.baseUrl = config.baseUrl.replace(/\/+$/, '');
+  }
+
+  itemSyncs(): ItemSync[] {
+    return this.syncs;
+  }
+
+  /** A re-import (`POST /items/resync`) brings records back without moving `last_updated_at`, so the end of each import is what says to read again. */
+  importStamp(): string | null {
+    const finished = this.syncs.flatMap((s) => (s.finishedAt === null ? [] : [`${s.itemId}@${s.finishedAt}`])).sort();
+    return finished.length > 0 ? finished.join(',') : null;
   }
 
   drainWarnings(): string[] {
@@ -269,7 +282,9 @@ export class AuvpAdapter implements SourceAdapter, AuvpTagging {
 
   private async readItems(record: boolean): Promise<Item[]> {
     const body = await this.get('/items', record);
-    return listOf(body, ['items'], 'auvp.items').map((raw) => {
+    const list = listOf(body, ['items'], 'auvp.items');
+    this.syncs = list.flatMap((raw) => itemSyncOf(asRecord(raw, 'auvp.item'), this.now()) ?? []);
+    return list.map((raw) => {
       const r = asRecord(raw, 'auvp.item');
       return {
         itemId: optString(r, 'item_id'),

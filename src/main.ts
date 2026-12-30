@@ -29,6 +29,7 @@ import { observedSources } from './scheduler/defaults.ts';
 import { formatObserverEvent } from './scheduler/events.ts';
 import { Observer } from './scheduler/observer.ts';
 import { createSourceRefresher } from './scheduler/refresh-sources.ts';
+import { SourceStatus } from './scheduler/source-status.ts';
 import { createResetter } from './sync/reset.ts';
 import { reconcileAfterSync } from './scheduler/reconcile-after-sync.ts';
 import { openSqliteStore } from './store/sqlite-store.ts';
@@ -194,6 +195,7 @@ const watchSources = (): { until: string } | null => {
   observer.boost('pluggy', until);
   return { until: new Date(until).toISOString() };
 };
+const sourceStatus = new SourceStatus(adapters.map((a) => a.id), (id) => adapters.find((a) => a.id === id)?.itemSyncs?.() ?? []);
 /** The owner asked a source to list its connections again and read them: one forced check, at most one every 30 seconds per source. */
 const lastChecks = new Map<string, number>();
 const checkSource = (sourceId: string): boolean => {
@@ -201,16 +203,20 @@ const checkSource = (sourceId: string): boolean => {
   const last = lastChecks.get(sourceId) ?? 0;
   if (Date.now() - last < 30_000) return false;
   lastChecks.set(sourceId, Date.now());
+  sourceStatus.asked(sourceId);
   observer.wake(sourceId, true);
   return true;
 };
 // Sources that take a refresh through their API (AUVP): once one accepts, it is checked every 15 seconds until the new data shows.
 const refreshSources = createSourceRefresher(adapters, (ids) => {
   const until = Date.now() + WATCH_MS;
-  for (const id of ids) observer?.boost(id, until);
+  for (const id of ids) {
+    sourceStatus.refreshAsked(id);
+    observer?.boost(id, until);
+  }
 });
 const auvpTags = auvpAdapterOf(adapters);
-const server = createHttpServer({ store, version: config.version, auth, secureCookies: config.secureCookies, resetter, backup, deployHook, pluggyHook, watchSources, checkSource, refreshSources, auvpTags, analyst, categorize, classifyPositions, reportAi, aiEnabled: aiOn, aiOptions: { view: () => aiOptionsView(store, process.env), save: (input) => saveAiOptions(store, input, new Date()) }, deployNow: config.version === 'dev' ? undefined : deployNow, startedAt: new Date().toISOString() }, config.webDir);
+const server = createHttpServer({ store, version: config.version, auth, secureCookies: config.secureCookies, resetter, backup, deployHook, pluggyHook, watchSources, checkSource, refreshSources, sourceStatus: () => (observer ? sourceStatus.view() : []), auvpTags, analyst, categorize, classifyPositions, reportAi, aiEnabled: aiOn, aiOptions: { view: () => aiOptionsView(store, process.env), save: (input) => saveAiOptions(store, input, new Date()) }, deployNow: config.version === 'dev' ? undefined : deployNow, startedAt: new Date().toISOString() }, config.webDir);
 
 const observerStop = new AbortController();
 if (config.observer) {
@@ -224,7 +230,9 @@ if (config.observer) {
       reconcile: () => reconcileAfterSync(store),
       // Writes the categories to AUVP as tags when the owner turned that on. It runs on its own and never fails the sync.
       afterSync: auvpTags ? (sourceId, result) => autoApplyAfterSync(store, auvpTags, sourceId, result, new Date()) : undefined,
+      onCheckStart: (sourceId) => sourceStatus.started(sourceId),
       onEvent: (event) => {
+        sourceStatus.record(event);
         const line = formatObserverEvent(event);
         if (line) console.log(line);
       },

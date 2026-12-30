@@ -63,7 +63,7 @@ export function isApplication(t: { description: string; amount: number; operatio
 /** What an investment pays out: a dividend, a share of profit, interest. It is income, unlike moving money in or out of the investment. */
 const YIELD_TEXT = /^(rendimentos?|lucro)\b|\bcor (rendimento|dividendos?|jscp|jcp|btc)\b|\b(dividendos?|proventos?|jscp|jcp|juros sobre capital)\b|\bpagamento de cupom\b|\bcupom (de )?juros\b/;
 /** What it costs to invest: exchange fees, income tax withheld, IOF, custody. Spending on investing, not a move of principal. */
-const COST_TEXT = /\btx (emol|tta|ccp|liq|reg)\b|\birrf\b|\biof\b|come ?cotas|\bcustodia\b/;
+const COST_TEXT = /\btx (emol|tta|ccp|liq|reg)\b|\bir (etf|renda fixa|fidc)\b|\birrf\b|\biof\b|come ?cotas|\bcustodia\b/;
 /** Money that a bank moves by itself between the balance and an investment (Itaú APLIC AUT MAIS, a remunerated account). Not a decision of the owner. */
 const SWEEP_TEXT = /\baplic aut\b|aplicacao automatica|resgate automatico|conta remunerada/;
 /** Open Finance names the kind of operation. An application or a redemption is a move of principal. */

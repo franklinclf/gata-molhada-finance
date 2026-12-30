@@ -1,4 +1,5 @@
 import { Info } from '../Info.tsx';
+import { Popover } from '../Popover.tsx';
 import { CheckIcon, EyeIcon, EyeOffIcon, IconButton, IconLink, LinkIcon, RefreshIcon, XIcon } from '../icons.tsx';
 import { useEffect, useState } from 'preact/hooks';
 import { Button, ButtonLink } from '../ds.tsx';
@@ -10,7 +11,8 @@ import { invalidateData } from '../invalidate.ts';
 import { patchParams } from '../router.ts';
 import { Loading } from '../ui.tsx';
 import { availableAgain, whenAhead } from './page-logic.ts';
-import { AddItem, ConnectionsCard, type ReadParts } from './connections.tsx';
+import { refreshLine } from '../source-status.ts';
+import { AddItem, ConnectionsCard, useSourceStatus, type ReadParts } from './connections.tsx';
 
 type Source = FreshnessView['sources'][number];
 
@@ -19,11 +21,6 @@ const WATCH_MS = 10 * 60_000;
 
 /** A refresh the owner started at Meu Pluggy: which banks, and when each was last read before it. */
 type Watch = { institutions: string[]; before: Record<string, string>; until: number; popups: Array<{ institutions: string[]; window: Window }>; /** Windows the browser would not open together with the first one: each needs a click of its own. */ queue: Target[] };
-
-/** A refresh asked through a source's API (AUVP): which rows to follow, and when each was last read before it. */
-type ApiWatch = { sources: string[]; before: Record<string, string>; until: number };
-
-const rowKey = (src: Source): string => `${src.sourceId}|${src.institution}`;
 
 /**
  * The rows the Meu Pluggy flow follows. When Pluggy itself is read, its rows (an AUVP row of the same bank would otherwise
@@ -70,17 +67,46 @@ function alertText(event: string, code: string | null, message: string | null): 
 
 const INFO_READ = 'As horas são de quando o Meu Pluggy leu cada banco, o que ele faz sozinho uma vez por dia.\nO Pluggy não deixa outro app pedir essa leitura, só o próprio Meu Pluggy. Por isso Atualizar abre a conexão no Meu Pluggy numa janela pequena: toque em Atualizar lá, e o app acompanha, lê os dados assim que o banco responder e fecha a janela. Fora disso, o aviso do Meu Pluggy (webhook) traz os dados novos em segundos, e o app confere por garantia a cada 30 minutos.';
 
+/** The notices the owner put away: a chip on the tab row that opens the list, each with a way back. Nothing when there are none. */
+export function HiddenNotices() {
+  const fresh = useLoad(() => api.freshness(), [], 60_000);
+  const [error, setError] = useState<string | null>(null);
+  const notices = fresh.data?.healthHidden ?? [];
+  if (notices.length === 0) return null;
+  const show = (id: string) => {
+    setError(null);
+    api.hideHealth(id, false).then(() => invalidateData()).catch((e) => setError(e instanceof Error ? e.message : 'Não foi possível mudar o aviso.'));
+  };
+  const label = `${notices.length} ${notices.length === 1 ? 'aviso oculto' : 'avisos ocultos'}`;
+  return (
+    <Popover class="chip with-icon" align="right" panelLabel="Avisos ocultos" trigger={<><EyeOffIcon />{label}</>}>
+      {() => (
+        <div class="hidden-health">
+          <ul class="rows">
+            {notices.map((h) => (
+              <li key={h.id} class="muted">
+                <span class="grow">{h.message}</span>
+                <IconButton label="Mostrar este aviso de novo" onClick={() => show(h.id)}><EyeIcon /></IconButton>
+              </li>
+            ))}
+          </ul>
+          {error && <div class="note bad-text" role="alert">{error}</div>}
+        </div>
+      )}
+    </Popover>
+  );
+}
+
 export function StatusPage({ now, hidden, embedded = false }: { now: Date; hidden: boolean; embedded?: boolean }) {
   const [watch, setWatch] = useState<Watch | null>(null);
   const [refreshNote, setRefreshNote] = useState<string | null>(null);
-  const [apiWatch, setApiWatch] = useState<ApiWatch | null>(null);
   const [apiBusy, setApiBusy] = useState(false);
   // When the owner can ask again, from the last answer or the quota read at load.
   const [blockedUntil, setBlockedUntil] = useState<string | null>(null);
   // Which bank's link is being typed, and the text.
   const [linking, setLinking] = useState<{ institution: string; text: string } | null>(null);
   // While a refresh is followed, the read is checked every few seconds instead of every minute.
-  const fresh = useLoad(() => api.freshness(), [], watch || apiWatch ? 4_000 : 60_000);
+  const fresh = useLoad(() => api.freshness(), [], watch ? 4_000 : 60_000);
   const onDemand = fresh.data?.refreshOnDemand ?? [];
   const mpRows = meuPluggyRows(fresh.data?.sources ?? []);
   // A limit that already renewed no longer blocks the button.
@@ -109,8 +135,13 @@ export function StatusPage({ now, hidden, embedded = false }: { now: Date; hidde
     }
   };
   const refreshed = (src: Source): boolean => watch !== null && Date.parse(src.lastUpdatedAt) > Date.parse(watch.before[src.institution] ?? '') && !src.syncing;
-  const apiRefreshed = (src: Source): boolean => apiWatch !== null && Date.parse(src.lastUpdatedAt) > Date.parse(apiWatch.before[rowKey(src)] ?? '') && !src.syncing;
-  /** Asks the source to read its banks now, then follows the rows with the same polling the Meu Pluggy flow uses. */
+  const sync = useSourceStatus(() => {
+    invalidateData();
+    fresh.reload();
+  });
+  const auvpState = sync.states.find((x) => x.source === 'auvp');
+  const importing = auvpState?.refresh?.phase === 'importing' || auvpState?.refresh?.phase === 'reading';
+  /** Asks AUVP to import the banks again. The app follows it and shows where it is. */
   const refreshNow = async () => {
     setApiBusy(true);
     setRefreshNote(null);
@@ -118,33 +149,14 @@ export function StatusPage({ now, hidden, embedded = false }: { now: Date; hidde
       const reply = await api.refreshSources();
       const blocked = reply.blocked.find((b) => b.nextAvailableAt)?.nextAvailableAt ?? null;
       setBlockedUntil(blocked);
-      if (reply.requested.length > 0) {
-        const rows = (fresh.data?.sources ?? []).filter((src) => reply.requested.includes(src.sourceId));
-        setApiWatch({ sources: reply.requested, before: Object.fromEntries(rows.map((src) => [rowKey(src), src.lastUpdatedAt])), until: Date.now() + WATCH_MS });
-        setRefreshNote('Pedido enviado. O app confere os bancos a cada poucos segundos e atualiza os números quando o AUVP terminar.');
-      } else if (blocked) {
-        setRefreshNote('O AUVP já atendeu o limite de uma atualização por dia.');
-      }
+      if (reply.requested.length === 0 && blocked) setRefreshNote('O AUVP já atendeu o limite de uma atualização por dia.');
+      sync.reload();
     } catch (e) {
-      setRefreshNote(e instanceof Error ? e.message : 'Não foi possível pedir a atualização.');
+      setRefreshNote(`Não foi possível pedir a atualização: ${e instanceof Error ? e.message : 'erro'}`);
     } finally {
       setApiBusy(false);
     }
   };
-  useEffect(() => {
-    if (!apiWatch || !fresh.data) return;
-    const watched = fresh.data.sources.filter((src) => apiWatch.sources.includes(src.sourceId));
-    const done = watched.filter(apiRefreshed);
-    const finished = watched.length > 0 && done.length === watched.length;
-    if (!finished && Date.now() < apiWatch.until) return;
-    setApiWatch(null);
-    if (done.length > 0) invalidateData();
-    setRefreshNote(
-      finished
-        ? `Pronto: ${done.map((src) => src.institution).join(', ')} ${done.length === 1 ? 'foi lido' : 'foram lidos'} agora, e os números já estão atualizados.`
-        : `${done.length > 0 ? `Lido agora: ${done.map((src) => src.institution).join(', ')}. ` : ''}O AUVP não terminou ${done.length > 0 ? 'os outros ' : ''}em 10 minutos. O app continua conferindo a cada 5 minutos e traz os dados quando chegarem.`,
-    );
-  }, [fresh.data, apiWatch]);
   /** Opens the connections at Meu Pluggy, where the owner taps Atualizar, and follows them until the new data is in. */
   const startRefresh = (event: MouseEvent, targets: Target[]) => {
     if (targets.length === 0) {
@@ -198,7 +210,6 @@ export function StatusPage({ now, hidden, embedded = false }: { now: Date; hidde
       fresh.reload();
     }).catch((err) => setRefreshNote(err instanceof Error ? err.message : 'Não foi possível salvar o link.'));
   };
-  const [showHidden, setShowHidden] = useState(false);
   const toggleHealth = async (id: string, hide: boolean) => {
     try {
       await api.hideHealth(id, hide);
@@ -209,7 +220,6 @@ export function StatusPage({ now, hidden, embedded = false }: { now: Date; hidde
     }
   };
   const rowState = (src: Source): string | null => {
-    if (apiWatch?.sources.includes(src.sourceId)) return src.syncing ? 'lendo os dados' : apiRefreshed(src) ? 'lido agora' : 'esperando o AUVP';
     if (!mpRows.includes(src) || !watch?.institutions.includes(src.institution)) return null;
     return src.syncing ? 'lendo os dados' : refreshed(src) ? 'lido agora' : 'esperando o Meu Pluggy';
   };
@@ -275,23 +285,6 @@ export function StatusPage({ now, hidden, embedded = false }: { now: Date; hidde
           </ul>
         </section>
       )}
-      {fresh.data && fresh.data.healthHidden.length > 0 && (
-        <div class="hidden-health">
-          <button class="chip" aria-pressed={showHidden} onClick={() => setShowHidden(!showHidden)}>
-            <EyeOffIcon />{fresh.data.healthHidden.length} {fresh.data.healthHidden.length === 1 ? 'aviso oculto' : 'avisos ocultos'}
-          </button>
-          {showHidden && (
-            <ul class="rows">
-              {fresh.data.healthHidden.map((h) => (
-                <li key={h.id} class="muted">
-                  <span class="grow">{h.message}</span>
-                  <IconButton label="Mostrar este aviso de novo" onClick={() => void toggleHealth(h.id, false)}><EyeIcon /></IconButton>
-                </li>
-              ))}
-            </ul>
-          )}
-        </div>
-      )}
       {fresh.data && fresh.data.connectionAlerts.length > 0 && (
         <section class="panel health" role="alert">
           <h2>Uma conexão precisa de você</h2>
@@ -316,12 +309,14 @@ export function StatusPage({ now, hidden, embedded = false }: { now: Date; hidde
       <div class="contents">
       <ConnectionsCard
         reads={fresh.data?.sources ?? []}
+        states={sync.states}
+        onAsked={sync.reload}
         readParts={readParts}
         info={INFO_READ}
         actions={
           <>
             {onDemand.length > 0 && (
-              <Button size="sm" disabled={apiBusy || apiWatch !== null || blocked !== null} title="Pede ao AUVP que leia todos os bancos agora. O AUVP aceita um pedido por dia." onClick={() => void refreshNow()}>
+              <Button size="sm" disabled={apiBusy || importing || blocked !== null} title="Pede ao AUVP que importe de novo os últimos 90 dias e, quando o banco deixa, busque dados novos. O AUVP aceita um pedido por dia." onClick={() => void refreshNow()}>
                 <RefreshIcon />Atualizar bancos (AUVP)
               </Button>
             )}
@@ -333,6 +328,7 @@ export function StatusPage({ now, hidden, embedded = false }: { now: Date; hidde
         footer={
           <>
         {blocked && <div class="note" role="status">{availableAgain(blocked, now)}</div>}
+        {refreshLine(auvpState, now) && <div class="note" role="status">{refreshLine(auvpState, now)}</div>}
         {refreshNote && <div class="note" role="status">{refreshNote}</div>}
         {watch && watch.queue.length > 0 && (
           <div class="actions">

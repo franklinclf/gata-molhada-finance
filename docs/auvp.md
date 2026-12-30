@@ -29,12 +29,15 @@ Item sem nome nas conexões não é um erro. O app tenta um palpite, nesta ordem
 
 ## Atualizar agora e a cota
 
-`POST /items/resync` pede ao AUVP que leia todos os bancos. O AUVP aceita um pedido por 24 horas: o aceite é 202, e o uso da cota é 429 com `nextAvailableAt`. `GET /items/resync` diz se há cota (`available`, `lastRequestedAt`, `nextAvailableAt`).
+`POST /items/resync` pede ao AUVP que importe de novo os últimos 90 dias de todas as conexões e, quando a conexão permite, busque dados novos no banco. O AUVP aceita um pedido por 24 horas: o aceite é 202, e o uso da cota é 429 com `nextAvailableAt`. `GET /items/resync` diz se há cota (`available`, `lastRequestedAt`, `nextAvailableAt`).
+
+A reimportação não muda o `last_updated_at` de um item quando o banco não tem nada novo, então ele não serve para saber que o AUVP terminou. O app olha os campos `sync_stage`, `sync_started_at` e `sync_finished_at` de `GET /items`: quando o fim de alguma importação muda, o observador lê tudo de novo, mesmo que o pedido tenha sido feito no site do AUVP.
 
 - `POST /api/sources/refresh` pede a atualização a toda fonte que aceita pedido por API (hoje só o AUVP; o Meu Pluggy não, porque só o app dele atualiza os itens compartilhados). Responde `{ requested, blocked, failed }`: 202 quando alguma fonte aceitou, 200 quando todas estão sem cota (`blocked` traz `nextAvailableAt`), 502 quando nenhuma aceitou nem bloqueou, 503 quando nenhuma fonte aceita pedido. Depois do aceite, o observador confere a fonte a cada 15 segundos por 10 minutos (`Observer.boost`). Dois cliques ao mesmo tempo mandam um pedido só.
 - `GET /api/sources/refresh` devolve `{ sources: [{ source, available, lastRequestedAt, nextAvailableAt }] }`. Se a leitura da cota falha, a fonte aparece como disponível, e o pedido em si responde a cota real.
 - `GET /api/freshness` ganhou o campo `refreshOnDemand` (ids das fontes que aceitam pedido). Os outros campos não mudaram.
-- Em Ajustes > Dados > Fontes e conferência, o botão "Atualizar agora" (primário) aparece quando `refreshOnDemand` não está vazio. Ele pede a atualização, a página consulta `/api/freshness` a cada 4 segundos e cada linha mostra "esperando o AUVP", "lendo os dados" e "lido agora". Com a cota gasta, o botão fica desligado e a página diz "Disponível de novo em <hora>". Os botões do Meu Pluggy continuam, para bancos que o AUVP não cobre.
+- Em Ajustes > Dados > Fontes e conferência, o botão "Atualizar bancos (AUVP)" aparece quando `refreshOnDemand` não está vazio. Depois do aceite, a página diz quantas conexões o AUVP já importou, depois que o app está lendo e, no fim, que terminou. Passados 10 minutos sem isso, diz que falhou e quantas ficaram prontas. Com a cota gasta, o botão fica desligado e a página diz "Disponível de novo em <hora>". Os botões do Meu Pluggy continuam, para bancos que o AUVP não cobre.
+- `GET /api/sources/status` devolve, por fonte, `{ source, running, finishedAt, error, failedAccounts, refresh, items }`. É o estado em memória (some num reinício) e não fala com o AUVP. `items` traz, por conexão, `loading`, `ok`, `partial` (o limite mensal do Open Finance acabou para algum produto) ou `failed`, com o motivo. Uma importação parada há mais de 15 minutos e uma leitura do app que passa de 5 minutos viram falha.
 
 ## O que o adaptador lê
 
@@ -74,10 +77,12 @@ No AUVP o dono categoriza cada transação à mão, com tags. O app já categori
 
 - O nome da tag é a categoria que o app mostra, sem espaços nas pontas. A tag que falta no AUVP é criada antes, com uma cor de uma paleta fixa escolhida pelo nome (a mesma cor sempre). Uma tag que já existe com o mesmo nome (sem diferença de maiúsculas e acentos) é reaproveitada.
 - Ficam de fora: transação ignorada no app e transação sem categoria. Uma transação com papel (pagamento de fatura, transferência entre contas, investimento, pagamento de empréstimo, que não são gasto) recebe a tag com o nome do papel, para nenhum registro ficar sem tag.
+- Exceção ao nome do papel: dinheiro mandado para uma conta de investimento aparece no app como "Investimentos", mas, quando o AUVP marca o registro como transferência interna e a fonte diz que é entre contas do dono, a tag é "Transferência entre minhas contas". A compra feita na outra conta tem a própria tag de investimento.
 - A janela vai de 90 dias atrás até 400 dias à frente (parcelas futuras) e nunca começa antes de `DATA_START`.
 
 ### Regras de segurança
 
+- Tag que o app pôs e o dono tirou não é colocada de novo.
 - Transação que já tem qualquer tag no AUVP que o app não pôs nunca é alterada. Tag que o app não consegue ler como número de tag também conta como do dono.
 - O app guarda o que escreveu em `settings` (`auvp_tags:applied`: impressão digital da transação para o nome da tag, no máximo 5000 entradas, as mais antigas saem primeiro). Se as únicas tags da transação são as que o app pôs (mesmo nome) e a categoria mudou, o app tira a tag antiga e põe a nova. A antiga sai primeiro: se a nova falhar, a transação fica sem tag e a próxima rodada marca de novo.
 - O id numérico do AUVP muda quando ele reimporta, então nunca é guardado. Em cada rodada o app lista as transações, calcula a mesma impressão digital que usa na leitura (conta, dia, centavos, texto normalizado e contador) e liga o id de agora ao registro do app, e daí à transação canônica.
