@@ -4,7 +4,7 @@ import { CHART_SLOTS, chartColor } from './theme.ts';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { isPhone } from './breakpoint.ts';
 import { barFigure, columnsThatFit, pageWindow } from './bar-pages.ts';
-import { lineExtent } from './chart-scale.ts';
+import { labelPlan, lineExtent } from './chart-scale.ts';
 import { ChevronLeftIcon, ChevronRightIcon, IconButton } from './icons.tsx';
 import { brl, brlCompact, dayMonth, numCompact } from './format.ts';
 
@@ -144,13 +144,16 @@ export function usePages(count: number, column: number, gap: number, fromEnd: bo
       </IconButton>
     </div>
   );
-  return { box, size, from, to, pager };
+  return { box, size, from, to, pager, width };
 }
 
 /**
  * Vertical bars. Hover shows the exact figure; when onSelect is given a bar can be clicked to choose that period,
  * and the selected bar stays highlighted while the others dim.
  */
+/** Above this many grouped columns a chart drops the figures and shows them all. */
+const DENSE_COLUMNS = 12;
+
 export function Bars({ data, hidden, selected, onSelect, height: base = 130, compact = false, fromEnd = true, startAt, sizeKey }: { /** Name under which the dragged height is kept; without it the chart is not resizable. */ sizeKey?: string; data: BarDatum[]; hidden: boolean; selected?: string | null; onSelect?: (key: string) => void; height?: number; /** Opens on the last page (a history, the default) or on the first one. */ fromEnd?: boolean; /** Group or key of a column that has to be in view when the chart opens. */ startAt?: string | undefined; /** Bars stay slim and sit at the left instead of spreading over the whole width, so the chart can share a row with other panels. */ compact?: boolean }) {
   const max = Math.max(1, ...data.map((d) => d.value));
   const Tag = onSelect ? 'button' : 'div';
@@ -164,13 +167,16 @@ export function Bars({ data, hidden, selected, onSelect, height: base = 130, com
     else columns.push([d]);
   }
   const gap = isPhone() ? 4 : 6;
-  const barMin = columnWidth(data.map((d) => d.value), data.map((d) => d.label), hidden);
+  // Many grouped columns (the days of a month) are read as a shape: all of them show, thin and without figures, so nothing is paged.
+  const dense = columns.length > DENSE_COLUMNS && columns.some((c) => c.length > 1);
+  const barMin = dense ? 0 : columnWidth(data.map((d) => d.value), data.map((d) => d.label), hidden);
   const idOf = (c: BarDatum[]) => c[0]!.group ?? c[0]!.key;
   const wanted = startAt ?? selected ?? undefined;
   const pages = usePages(columns.length, barMin, gap, fromEnd, columns.findIndex((c) => idOf(c) === wanted));
+  const shownLabel = dense && pages.width > 0 ? labelPlan(columns.length, pages.width, 18, 2) : [];
   const chart = (
-    <div ref={pages.box} class={`bars${compact ? ' compact' : ''}`} style={{ height: `${height}px`, '--bar-min': `${barMin}px` }} role="group">
-      {columns.slice(pages.from, pages.to).map((column) => {
+    <div ref={pages.box} class={`bars${compact ? ' compact' : ''}${dense ? ' dense' : ''}`} style={{ height: `${height}px`, '--bar-min': `${barMin}px` }} role="group">
+      {columns.slice(pages.from, pages.to).map((column, index) => {
         const first = column[0]!;
         const id = first.group ?? first.key;
         const on = selected === undefined || selected === null || selected === id;
@@ -188,7 +194,7 @@ export function Bars({ data, hidden, selected, onSelect, height: base = 130, com
             aria-pressed={onSelect ? selected === id : undefined}
           >
             {/* One line for each bar of the column, in its color; a month with nothing keeps the line, so the bars stay level. */}
-            {column.map((d) => (
+            {!dense && column.map((d) => (
               <span key={d.key} class="bar-value" style={paired ? { color: d.color ?? 'var(--accent)' } : undefined}>{d.value > 0 ? barFigure(d.value, hidden) : '\u00a0'}</span>
             ))}
             <span class="bar-track">
@@ -196,7 +202,7 @@ export function Bars({ data, hidden, selected, onSelect, height: base = 130, com
                 <span key={d.key} class="bar-fill" style={{ height: `${(d.value / max) * 100}%`, background: d.color ?? 'var(--accent)', opacity: on ? 1 : 0.35 }} />
               ))}
             </span>
-            <span class="bar-label">{label}</span>
+            <span class="bar-label">{dense && shownLabel[index] === false ? '\u00a0' : label}</span>
           </Tag>
         );
       })}

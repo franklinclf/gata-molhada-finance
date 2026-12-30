@@ -1734,6 +1734,8 @@ input[type='checkbox']:indeterminate::before { transform: scale(1); clip-path: p
 
 /* Slim bars: a chart of a handful of columns keeps a column about 44 px wide, at the left, so it can share a row with another panel. */
 .bars.compact { justify-content: flex-start; }
+.bars.dense { gap: 2px; }
+.bars.dense .bar-track { gap: 1px; }
 .bars.compact .bar { flex: 0 1 max(64px, var(--bar-min, 0px)); }
 .chart-row { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-start; }
 .chart-row > .panel, .chart-row > .summary { flex: 1 1 340px; min-width: 0; }
