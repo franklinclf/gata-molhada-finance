@@ -6,6 +6,7 @@ import type { Store } from '../store/store.ts';
 import { effectiveTransactions, visibleAccounts, type EffectiveTransaction, type ViewOptions } from './scope.ts';
 import { activeInvestments } from './investments.ts';
 import { readHistory } from './market-cache.ts';
+import { MANUAL_SOURCE, readManual } from './manual-investments.ts';
 import { matchSettled, readManualProceeds, type ManualProceed } from './manual-proceeds.ts';
 
 /** What an asset paid: a dividend, interest on equity (JCP), the income of a real estate fund, a bond coupon, or another payout. */
@@ -127,7 +128,8 @@ const monthIndex = (month: string): number => {
 export interface MarketPayer {
   divs: ReadonlyArray<[string, number]>;
   units: number;
-  unitsOn?: ((day: string) => number | null) | undefined;
+  /** Units proven to be held before this ex day: the right to a payout is only confirmed with them. Zero when there is no proof. */
+  heldBefore: (ex: string) => number;
   fund: boolean;
 }
 
@@ -143,6 +145,7 @@ interface Upcoming {
   day: string;
   amount: number;
   perUnit: number;
+  units: number;
   confirmed: boolean;
 }
 
@@ -168,13 +171,14 @@ export function marketUpcoming(payer: MarketPayer, received: readonly Proceed[],
   const end = `${addMonths(today.slice(0, 7), 11)}-31`;
   const add = (ex: string, perUnit: number, units: number, confirmed: boolean, expected: string): void => {
     const amount = Math.round(perUnit * units * 100);
-    if (amount > 0 && expected <= end) out.push({ day: expected < today ? today : expected, amount, perUnit: perUnit * 100, confirmed });
+    if (amount > 0 && expected <= end) out.push({ day: expected < today ? today : expected, amount, perUnit: perUnit * 100, units, confirmed });
   };
   for (const [ex, perUnit] of divs) {
     // A payout long overdue, or from before the app saw this asset, is not waited for.
     const late = daysFrom(ex, today);
     if (paidEx.has(ex) || late > (payer.fund ? lag + 20 : PAY_WINDOW_DAYS)) continue;
-    add(ex, perUnit, payer.unitsOn?.(ex) ?? payer.units, true, plusDays(ex, lag));
+    // Bought after the ex day, or no proof of holding before it: nothing is promised.
+    add(ex, perUnit, payer.heldBefore(ex), true, plusDays(ex, lag));
   }
   if (payer.fund) {
     const [lastEx, perUnit] = divs.at(-1)!;
@@ -244,7 +248,7 @@ export function forecastProceeds(proceeds: readonly Proceed[], held: ReadonlyMap
     const mean = recent.reduce((s, v) => s + v, 0) / recent.length;
     const perYear = payer.divs.filter(([day]) => daysFrom(day, today) <= 365).length;
     const every = payer.fund ? 1 : Math.min(12, Math.max(1, Math.round(12 / Math.max(1, perYear))));
-    assets.push({ code, name: held.get(code)?.name ?? null, next: first.day, every, each: first.amount, total: upcoming.reduce((s, u) => s + u.amount, 0), steady: recent.every((v) => Math.abs(v - mean) <= mean * STEADY_SPREAD), units: payer.units, perUnit: first.perUnit, from: 'market', ...(first.confirmed ? { confirmed: true } : {}) });
+    assets.push({ code, name: held.get(code)?.name ?? null, next: first.day, every, each: first.amount, total: upcoming.reduce((s, u) => s + u.amount, 0), steady: recent.every((v) => Math.abs(v - mean) <= mean * STEADY_SPREAD), units: first.units, perUnit: first.perUnit, from: 'market', ...(first.confirmed ? { confirmed: true } : {}) });
   }
   for (const [code, perMonth] of byCode) {
     if (fromMarket.has(code)) continue;
@@ -387,9 +391,23 @@ export function proceedsView(store: Store, now: Date, options: ViewOptions = {})
   // Payouts per unit the market reports, when read in the last ten days; an older reading falls back to the history.
   const histories = readHistory(store);
   const market = new Map<string, MarketPayer>();
+  // Proof of holding before an ex day: the last reading of the portfolio dated before it, plus purchases typed by hand before it.
+  // Without any reading that old, only a position the source says was bought before counts.
+  const readDay = (s: { day: string; referenceDate: string | null }): string => (s.referenceDate !== null && s.referenceDate < s.day ? s.referenceDate : s.day);
+  const typed = readManual(store).filter((e) => e.settledAt === null && e.side !== 'sell');
+  const positions = activeInvestments(store).visible.filter((p) => p.sourceId !== MANUAL_SOURCE);
+  const heldBefore = (code: string) => (ex: string): number => {
+    const bought = typed.filter((e) => e.code === code && e.day < ex).reduce((s, e) => s + (e.quantity ?? 0), 0);
+    const earlier = snapshots.filter((s) => readDay(s) < ex);
+    const last = earlier.map(readDay).sort().at(-1);
+    const read = last === undefined
+      ? positions.filter((p) => p.code?.trim().toUpperCase() === code && p.purchaseDate !== null && p.purchaseDate < ex).reduce((s, p) => s + (p.quantity ?? 0), 0)
+      : earlier.filter((s) => readDay(s) === last && s.code?.trim().toUpperCase() === code).reduce((s, x) => s + (x.quantity ?? 0), 0);
+    return read + bought;
+  };
   for (const [code, row] of held) {
     const history = histories[code];
-    if (history && history.divs.length > 0 && now.getTime() - Date.parse(history.at) < 10 * 86_400_000) market.set(code, { divs: history.divs, units: row.units, unitsOn: row.unitsOn, fund: row.fund });
+    if (history && history.divs.length > 0 && now.getTime() - Date.parse(history.at) < 10 * 86_400_000) market.set(code, { divs: history.divs, units: row.units, heldBefore: heldBefore(code), fund: row.fund });
   }
   return { generatedAt: now.toISOString(), totals, months: [...months].map(([month, amount]) => ({ month, amount })), assets, entries: proceeds.slice(0, ENTRIES_SHOWN), entryCount: proceeds.length, forecast: forecastProceeds(proceeds, held, today, pending, market), manual: pending.map((e) => ({ ...e, late: e.day < today })), held: [...held].map(([code, row]) => ({ code, name: row.name })).sort((a, b) => a.code.localeCompare(b.code)) };
 }

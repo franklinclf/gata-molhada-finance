@@ -153,7 +153,7 @@ test('a fund payout is for the quotas held when it came in, and the forecast fol
 
 test('with the payouts per unit of the market: what passed its ex day is confirmed, and the rest repeats', () => {
   const divs: Array<[string, number]> = [['2026-10-16', 0.8], ['2026-11-16', 0.8], ['2026-12-16', 0.81]];
-  const payer = { divs, units: 4, fund: true, unitsOn: () => 4 };
+  const payer = { divs, units: 4, fund: true, heldBefore: () => 4 };
   // November landed 7 days after its ex day; December's right is fixed and the money is due on the 23rd.
   const waiting = forecastProceeds([paid('XPTO11', '2026-11-23', 320)], new Map([['XPTO11', { name: 'Fundo', fund: true }]]), '2026-12-20', [], new Map([['XPTO11', payer]]));
   const a = waiting.assets[0]!;
@@ -163,8 +163,15 @@ test('with the payouts per unit of the market: what passed its ex day is confirm
   const landed = forecastProceeds([paid('XPTO11', '2026-11-23', 320), paid('XPTO11', '2026-12-23', 324)], new Map([['XPTO11', { name: 'Fundo', fund: true }]]), '2026-12-28', [], new Map([['XPTO11', payer]]));
   assert.deepEqual([landed.assets[0]!.next, landed.assets[0]!.confirmed], ['2027-01-23', undefined]);
   // A share repeats last year's payments a year on; a sold one projects nothing.
-  const share = { divs: [['2026-03-10', 1], ['2026-09-10', 0.5]] as Array<[string, number]>, units: 10, fund: false };
+  const share = { divs: [['2026-03-10', 1], ['2026-09-10', 0.5]] as Array<[string, number]>, units: 10, fund: false, heldBefore: () => 0 };
   const s = forecastProceeds([], new Map([['ABCD3', { name: 'Acao' }]]), '2026-12-20', [], new Map([['ABCD3', share]]));
   assert.deepEqual([s.assets[0]!.next, s.assets[0]!.each, s.total], ['2027-04-09', 1000, 1500]);
   assert.deepEqual(forecastProceeds([], new Map(), '2026-12-20', [], new Map([['ABCD3', { ...share, units: 0 }]])).assets, []);
+});
+
+test('a payout is only confirmed with the units held before its ex day', () => {
+  const divs: Array<[string, number]> = [['2026-12-16', 1]];
+  const run = (held: number) => forecastProceeds([], new Map([['XPTO11', { name: 'Fundo', fund: true }]]), '2026-12-20', [], new Map([['XPTO11', { divs, units: 10, fund: true, heldBefore: () => held }]])).assets[0]!;
+  assert.deepEqual([run(4).confirmed, run(4).units, run(4).each], [true, 4, 400], 'the units of then, not those of today');
+  assert.deepEqual([run(0).confirmed, run(0).units, run(0).next > '2027-01'], [undefined, 10, true], 'bought after: only the estimate of the coming months');
 });
