@@ -639,7 +639,7 @@ export function InvProceedsWidget({ now, hidden, pixels, config, setConfig }: Wi
                         {everyLabel(a.every)} · próximo {fullDay(a.next)}{a.units && a.perUnit ? ` · ${a.units.toLocaleString('pt-BR', { maximumFractionDigits: 4 })} cotas × ${brl(Math.round(a.perUnit), hidden)}` : ''} · {brl(a.total, hidden)} em 12 meses
                       </span>
                     </span>
-                    {a.confirmed && <Badge tone="good" tip="A data-com já passou: o valor por cota está confirmado e falta o pagamento. O dia é estimado.">confirmado</Badge>}
+                    {a.confirmed && <Badge tone="good" tip="Você tinha o ativo antes da data ex: o valor está confirmado e falta o pagamento. O dia é estimado.">confirmado</Badge>}
                     {!a.steady && <Badge tone="warn" tip="Os últimos pagamentos foram bem diferentes entre si: o valor é só uma média">varia</Badge>}
                     <strong data-tip="Próximo pagamento previsto">{brl(a.each, hidden)}</strong>
                   </li>
