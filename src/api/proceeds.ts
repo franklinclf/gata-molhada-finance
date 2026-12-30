@@ -393,16 +393,16 @@ export function proceedsView(store: Store, now: Date, options: ViewOptions = {})
   const market = new Map<string, MarketPayer>();
   // Proof of holding before an ex day: the last reading of the portfolio dated before it, plus purchases typed by hand before it.
   // Without any reading that old, only a position the source says was bought before counts.
-  const readDay = (s: { day: string; referenceDate: string | null }): string => (s.referenceDate !== null && s.referenceDate < s.day ? s.referenceDate : s.day);
+  // The day the app read it, not the date the source puts on the position: that one can be older than purchases the reading already holds.
   const typed = readManual(store).filter((e) => e.settledAt === null && e.side !== 'sell');
   const positions = activeInvestments(store).visible.filter((p) => p.sourceId !== MANUAL_SOURCE);
   const heldBefore = (code: string) => (ex: string): number => {
     const bought = typed.filter((e) => e.code === code && e.day < ex).reduce((s, e) => s + (e.quantity ?? 0), 0);
-    const earlier = snapshots.filter((s) => readDay(s) < ex);
-    const last = earlier.map(readDay).sort().at(-1);
+    const earlier = snapshots.filter((s) => s.day < ex);
+    const last = earlier.map((s) => s.day).sort().at(-1);
     const read = last === undefined
       ? positions.filter((p) => p.code?.trim().toUpperCase() === code && p.purchaseDate !== null && p.purchaseDate < ex).reduce((s, p) => s + (p.quantity ?? 0), 0)
-      : earlier.filter((s) => readDay(s) === last && s.code?.trim().toUpperCase() === code).reduce((s, x) => s + (x.quantity ?? 0), 0);
+      : earlier.filter((s) => s.day === last && s.code?.trim().toUpperCase() === code).reduce((s, x) => s + (x.quantity ?? 0), 0);
     return read + bought;
   };
   for (const [code, row] of held) {
