@@ -1,6 +1,7 @@
 import { addMonths, dayNumber } from '../core/dates.ts';
 import { localDay } from '../core/time.ts';
 import { mergePositions, positionId, SOURCE_PRIORITY } from '../core/position-merge.ts';
+import { applyQuotes } from './quote-cache.ts';
 import { applySales, MANUAL_SOURCE, pendingPositions, readManual } from './manual-investments.ts';
 import type { Store, StoredSourceInvestment } from '../store/store.ts';
 import { heldOf } from './held.ts';
@@ -49,6 +50,8 @@ export interface PositionRow {
   /** What the owner typed about a fixed-income title, and what it is expected to pay at maturity. */
   terms?: FixedTerms | null;
   estimate?: Estimate | null;
+  /** When the market quote that values the position was read; absent when the value is the source's. */
+  quotedAt?: string;
   /** The day the source's figures are from. */
   referenceDay: string | null;
   /** The figures are older than STALE_POSITION_DAYS, so they may no longer be true. */
@@ -146,7 +149,7 @@ const MONTHS_SHOWN = 12;
  * connections of one) report for the same account are folded into one (see `mergePositions`); a choice the owner made on either twin, hiding
  * it or giving its cost, holds for the one that is shown. `dropped` counts what was folded or found gone.
  */
-export function activeInvestments(store: Store): { visible: StoredSourceInvestment[]; hidden: StoredSourceInvestment[]; aliases: Map<string, string[]>; dropped: number; sold: Map<string, number> } {
+export function activeInvestments(store: Store): { visible: StoredSourceInvestment[]; hidden: StoredSourceInvestment[]; aliases: Map<string, string[]>; dropped: number; sold: Map<string, number>; quoted: Map<string, string> } {
   const hiddenKeys = store.listHiddenInvestmentKeys();
   const { kept, aliases, dropped } = mergePositions(store.listSourceInvestments(), SOURCE_PRIORITY);
   const visible: StoredSourceInvestment[] = [];
@@ -159,8 +162,10 @@ export function activeInvestments(store: Store): { visible: StoredSourceInvestme
   // Contributions typed by hand count like positions until a source shows the real ones.
   for (const p of pendingPositions(store)) (hiddenKeys.has(positionId(p)) ? hidden : visible).push(p);
   // Sales typed by hand take from the positions until the sources show them.
-  const after = applySales(store, visible);
-  return { visible: after.positions, hidden, aliases, dropped: dropped.length, sold: after.sold };
+  // Traded positions, typed ones included, are worth their quantity at the last quote.
+  const priced = applyQuotes(store, visible);
+  const after = applySales(store, priced.positions);
+  return { visible: after.positions, hidden: applyQuotes(store, hidden).positions, aliases, dropped: dropped.length, sold: after.sold, quoted: priced.quoted };
 }
 
 /** The owner's costs by position, with the ones given to a folded twin moved to the position that is shown. */
@@ -361,6 +366,10 @@ export function investmentsView(store: Store, now: Date, options: ViewOptions = 
   const typed = readTerms(store);
   const indexes = yearlyIndexes(store);
   const stored = new Map(active.visible.map((p) => [`${p.sourceId}:${p.externalId}`, p]));
+  for (const row of positions) {
+    const at = active.quoted.get(row.id);
+    if (at) row.quotedAt = at;
+  }
   for (const row of positions) {
     if (row.dueDay === null) continue;
     row.terms = typed[row.id] ?? null;

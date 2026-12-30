@@ -1,7 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
-import { parseQuote, readQuotes, refreshQuotes, tickersOf } from '../../src/api/quotes.ts';
+import { investmentsView } from '../../src/api/investments.ts';
+import { addManual } from '../../src/api/manual-investments.ts';
+import { parseQuote, QUOTES_KEY, readQuotes, refreshQuotes, tickersOf } from '../../src/api/quotes.ts';
 import { openSqliteStore } from '../../src/store/sqlite-store.ts';
 
 const NOW = new Date('2026-12-29T15:00:00Z');
@@ -31,4 +33,20 @@ test('only tickers are asked, again after an hour, and a failure keeps the price
   assert.equal(asked.length, 3, 'the failed one is asked again, the fresh one is not');
   assert.equal(await refreshQuotes(store, new Date(NOW.getTime() + 3_700_000), async () => { throw new Error('down'); }), 0);
   assert.equal(readQuotes(store)['TEST3']!.price, 1234);
+});
+
+test('a traded position is worth its quantity at the quote, typed entries too, and the source value stands in when the quote is old or missing', () => {
+  const store = openSqliteStore(':memory:', fileURLToPath(new URL('../../migrations', import.meta.url)));
+  store.registerSource({ id: 'pluggy', kind: 'test', capabilities: {} }, NOW.toISOString());
+  const pos = (externalId: string, code: string, subtype: string, referenceDate: string) => ({ externalId, externalItemId: 'item', institution: 'Corretora', type: 'EQUITY', subtype, name: code, code, balance: 1000, amountOriginal: null, quantity: 10, purchaseDate: null, dueDate: null, referenceDate, status: 'ACTIVE', rateType: null, rate: null });
+  store.replaceSourceInvestments('pluggy', ['item'], [pos('a', 'TEST3', 'STOCK', '2026-12-29'), pos('b', 'OLDQ3', 'STOCK', '2026-12-29'), pos('c', 'NONE3', 'STOCK', '2026-12-29')], NOW.toISOString());
+  store.setSetting(QUOTES_KEY, JSON.stringify({ TEST3: { price: 250, at: NOW.toISOString() }, OLDQ3: { price: 900, at: '2026-12-20T15:00:00Z' }, HAND3: { price: 500, at: NOW.toISOString() } }), NOW.toISOString());
+  assert.ok(addManual(store, { kind: 'STOCK', code: 'HAND3', quantity: 4, amount: 1500, day: '2026-12-29' }, NOW).ok);
+  assert.ok(tickersOf(store).includes('HAND3'));
+  const rows = investmentsView(store, NOW).positions;
+  const by = (code: string) => rows.find((r) => r.code === code)!;
+  assert.deepEqual([by('TEST3').value, by('OLDQ3').value, by('NONE3').value], [2500, 1000, 1000]);
+  assert.deepEqual([by('HAND3').value, by('HAND3').cost, by('HAND3').result], [2000, 1500, 500]);
+  assert.ok(by('TEST3').quotedAt);
+  assert.equal(by('OLDQ3').quotedAt, undefined);
 });

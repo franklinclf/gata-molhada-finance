@@ -71,7 +71,7 @@ function cell(key: ColumnKey, p: PositionRow, total: number, facts: PlanFacts | 
     }
     case 'px': {
       const v = unitPrice(p);
-      return v === null ? dash : brl(v, hidden);
+      return v === null ? dash : p.quotedAt ? <span data-tip={`Cotação do Yahoo Finance, lida em ${fullDay(p.quotedAt.slice(0, 10))}`}>{brl(v, hidden)}</span> : brl(v, hidden);
     }
     case 'mv': return <Move value={p.priceChange} tip={p.priceChangeSince ? `Desde ${fullDay(p.priceChangeSince)}` : undefined} />;
     case 'ret': return p.liquid ? dash : <Move value={returnOf(p)} />;

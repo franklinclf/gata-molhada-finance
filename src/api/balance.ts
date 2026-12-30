@@ -1,6 +1,6 @@
 import { activeInvestments } from './investments.ts';
 import { readLots } from './lots.ts';
-import { readQuotes } from './quotes.ts';
+import { readQuotes } from './quote-cache.ts';
 import type { Store } from '../store/store.ts';
 import { adjustedTargets, allocationView, readPlan, type AllocationResult, type AllocationView, type AssetView, type ClassView, type PlanClass } from './allocation.ts';
 import { monthlyGoalOf } from './investments.ts';
