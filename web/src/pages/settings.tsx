@@ -1073,20 +1073,12 @@ const COLOR_LABELS: Array<[keyof CustomColors, string]> = [
 ];
 
 /** Color palette of the app, kept in this browser: suggested ones, and ones the owner builds color by color. */
-/** The order of the top bar sections, by buttons that work on touch and keyboard (the bar also accepts a drag on a mouse). */
+/** The order of the menu sections, by buttons that work on touch and keyboard (the side menu also accepts a drag on a mouse). */
 function MenuOrderSection() {
   const order = useNavOrder();
-  const dnd = useDnd<string>((id, target) => {
-    const ids = [...order.ids];
-    const from = ids.indexOf(id);
-    const to = ids.indexOf(target);
-    if (from < 0 || to < 0 || from === to) return;
-    ids.splice(from, 1);
-    ids.splice(to, 0, id);
-    order.set(ids);
-  });
+  const dnd = useDnd<string>(order.move);
   return (
-    <Panel title="Ordem do menu superior" actions={<Info label="Sobre a ordem do menu" tip={'Arraste uma seção para mudar a ordem, ou use as setas (úteis no celular).\nVale para telas largas e só neste navegador.\nCom a barra cheia, as últimas ficam em "Mais".'} />}>
+    <Panel title="Ordem do menu" actions={<Info label="Sobre a ordem do menu" tip={'Arraste uma seção para mudar a ordem, ou use as setas (úteis no celular).\nVale para o menu lateral e o "Mais" do celular, só neste navegador.'} />}>
       <ol class="menu-order">
         {order.items.map(([id, label], index) => (
           <li key={id} class={dnd.over === id ? 'drop-over' : ''} {...dnd.drag(id)} {...dnd.drop(id)}>

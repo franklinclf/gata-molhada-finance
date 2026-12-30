@@ -38,10 +38,10 @@ Regras de UI e UX do app. Elas vêm dos pedidos do dono e do que o código já f
 
 ## Layout e navegação
 
-- Página: `.main` de até 1400px; um `h1` com o título, depois período ou filtros, totais e a lista ou gráfico.
+- Página: `.main` de até 1400px, centralizada no espaço ao lado do menu; um `h1` com o título, depois período ou filtros, totais e a lista ou gráfico.
 - Painel dentro de painel não; use superfície `--card-2`.
-- Dashboard e Investimentos são grades de widgets: 13 colunas no computador, pilha de 2 meias colunas no celular, com layouts salvos separados. Personalizar fica no menu do topo, não numa linha acima da grade.
-- Barra do topo: marca, seções que couberem, "Mais", e à direita os botões de ícone personalizar, atualizar, ocultar valores e sair. Celular: barra inferior com quatro abas e "Mais".
+- Dashboard e Investimentos são grades de widgets: 13 colunas no computador, pilha de 2 meias colunas no celular, com layouts salvos separados. Personalizar fica no menu "⋯", junto dos botões do menu, não numa linha acima da grade.
+- Computador: menu lateral à esquerda com a marca, as seções e, sob a seção aberta ou sob o mouse, as subseções. Embaixo, flutuando e sempre à vista, os botões de ícone recolher o menu, personalizar, atualizar, ocultar valores e sair. O menu pode ser recolhido; no Dashboard e em Investimentos ele começa fechado, para as grades usarem a largura toda, e em janelas com menos de 1024px também. Recolhido, aparece ao levar o mouse à borda esquerda. Celular: barra inferior com quatro abas e "Mais".
 - O que define a tela (filtros, período, aba, mês, transação aberta) fica na URL. Ir de um número para a tela dele leva o mesmo recorte.
 - Endereço desconhecido mostra "Página não encontrada".
 
@@ -139,3 +139,4 @@ Regras de UI e UX do app. Elas vêm dos pedidos do dono e do que o código já f
 | 2026-12-30 | Gráficos de barras folheiam em vez de rolar para o lado, e o valor sobre a coluna vai sem “R$” | Pedido do dono: nada de rolagem lateral, colunas estreitas com o valor inteiro |
 | 2026-12-30 | Linhas do mesmo movimento juntas em Transações, com agrupamento por categoria e ocultar taxas opcionais | Pedido do dono: a lista repetia o mesmo movimento |
 | 2026-12-30 | Excluir categoria confirma e pergunta o destino das transações | Pedido do dono |
+| 2026-12-30 | Menu lateral recolhível no lugar da barra do topo, com botões flutuantes | Pedido do dono |

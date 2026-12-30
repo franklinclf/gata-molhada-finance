@@ -18,8 +18,10 @@ test('shifting moves one step and stops at the edges', () => {
   assert.deepEqual(shiftNavItem(known, 'zz', 1), known);
 });
 
-test('dropping on another section puts the dragged one right before it', () => {
+test('dropping on another section takes its place, after it going down and before it going up', () => {
   assert.deepEqual(moveNavItem(known, 'd', 'b'), ['a', 'd', 'b', 'c']);
+  assert.deepEqual(moveNavItem(known, 'a', 'b'), ['b', 'a', 'c', 'd']);
+  assert.deepEqual(moveNavItem(known, 'a', 'd'), ['b', 'c', 'd', 'a']);
   assert.deepEqual(moveNavItem(known, 'a', 'a'), known);
   assert.deepEqual(moveNavItem(known, 'a', 'zz'), known);
 });
