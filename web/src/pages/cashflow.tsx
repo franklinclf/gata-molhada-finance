@@ -77,7 +77,7 @@ export function CashflowPage({ route, now, hidden, embedded = false }: { route: 
             {perMonth.size > 0 && [...perMonth.values()].every((r) => r.inflow === 0 && r.outflow === 0) && !yearAgo.loading && <div class="muted chart-legend">Nenhuma entrada ou saída nas contas nestes 12 meses.</div>}
             {/* Until the year is back, bars would draw zero months as if they were facts. */}
             {yearAgo.data ? (
-              <Bars sizeKey="cashflow-year"
+              <Bars sizeKey="cashflow-year" fromEnd
                 hidden={hidden}
                 height={150}
                 selected={selectedMonth}

@@ -361,11 +361,10 @@ export function SpendingPage({ route, now, hidden }: { route: Route; now: Date; 
             <Panel class="year-bars" level={3} title="Últimos 12 meses" actions={<Info label="Como ler as barras" tip="Clique em uma barra para ver só aquele mês. Passe o mouse ou toque para ver o valor exato." />}>
               {/* Until the year is back, bars would draw zero months as if they were facts. */}
               {year.data ? (
-                <Bars sizeKey="spending-year"
+                <Bars sizeKey="spending-year" fromEnd
                   compact
                   hidden={hidden}
                   height={140}
-                  valueOnSelected
                   selected={selectedMonth}
                   onSelect={(m) => patchParams(monthBounds(m, today))}
                   data={months.map((m) => ({ key: m, label: monthName(m).slice(0, 3), value: perMonth.get(m) ?? 0, tip: `${monthName(m)}: ${brl(perMonth.get(m) ?? 0, hidden)}` }))}

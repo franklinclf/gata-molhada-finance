@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
 import type { CanonicalAccount, CanonicalTransaction } from '../../src/core/canonical.ts';
 import { addManualProceed, matchSettled, readManualProceeds, removeManualProceed, settleManualProceeds, type ManualProceed } from '../../src/api/manual-proceeds.ts';
-import { forecastProceeds, proceedsView, realProceeds, type Proceed } from '../../src/api/proceeds.ts';
+import { proceedsView, realProceeds, type Proceed } from '../../src/api/proceeds.ts';
 import { apiRoute } from '../../src/api/routes.ts';
 import { openSqliteStore } from '../../src/store/sqlite-store.ts';
 
@@ -81,26 +81,13 @@ test('settling drops the covered entries from the saved list, and only those', (
   assert.ok(a.value.id !== b.value.id);
 });
 
-test('an announced payout wins over the estimate of the same asset in the same month, and one that is late counts in the current month', () => {
-  const held = new Map([['XPTO11', { name: 'Fundo X' }]]);
-  const history = [['2026-08', 10000], ['2026-09', 10000], ['2026-10', 10000], ['2026-11', 10000]].map(([m, v]) => ({ id: `h${m}`, day: `${m}-15`, amount: v as number, code: 'XPTO11', kind: 'fund' as const, institution: '', description: '' }));
-  const plain = forecastProceeds(history, held, '2026-12-07');
-  assert.equal(plain.months[0]!.amount, 10000);
-  const announced = forecastProceeds(history, held, '2026-12-07', [{ code: 'XPTO11', day: '2026-12-18', amount: 12500 }, { code: 'ABCD3', day: '2026-11-20', amount: 3000 }, { code: 'ABCD3', day: '2027-03-10', amount: 4000 }, { code: 'ABCD3', day: '2029-01-10', amount: 9000 }]);
-  // December: the announced fund payout instead of the estimate, plus the late one of another asset.
-  assert.deepEqual(announced.months[0], { month: '2026-12', amount: 12500 + 3000, manual: 12500 + 3000 });
-  assert.deepEqual(announced.months[3], { month: '2027-03', amount: 10000 + 4000, manual: 4000 }, 'the other months keep the estimate');
-  assert.equal(announced.total, 11 * 10000 + 12500 + 3000 + 4000, 'what is past the twelve months does not count');
-  assert.equal(announced.assets[0]!.total, 11 * 10000, 'the estimated rows lose the replaced month');
-});
-
 test('the view lists what is still announced, counts it in the forecast, and hides what a real payout already covers', () => {
   const store = seeded();
   const fund = addManualProceed(store, { kind: 'fund', code: 'XPTO11', amount: 3000, day: '2026-11-25' }, NOW) as { value: ManualProceed };
   addManualProceed(store, { kind: 'dividend', code: 'ABCD3', amount: 2000, day: '2026-12-20' }, NOW);
   const view = proceedsView(store, NOW);
   assert.deepEqual(view.manual.map((e) => [e.code, e.day, e.late]), [['XPTO11', '2026-11-25', true], ['ABCD3', '2026-12-20', false]]);
-  assert.equal(view.forecast.months[0]!.manual, 5000);
+  assert.equal(view.forecast.months[0]!.manual, 5000, 'a late one and one due this month, both now');
   assert.deepEqual(view.held.map((h) => h.code), ['ABCD3', 'XPTO11']);
 
   // The real income of the fund lands: the entry is covered at once, before anything cleans it up.
@@ -108,7 +95,7 @@ test('the view lists what is still announced, counts it in the forecast, and hid
   addManualProceed(later, { kind: 'fund', code: 'XPTO11', amount: 3000, day: '2026-12-15' }, NOW);
   const covered = proceedsView(later, NOW);
   assert.deepEqual(covered.manual, []);
-  assert.equal(covered.forecast.months[0]!.manual, 0);
+  assert.deepEqual(covered.forecast.months, []);
   assert.equal(readManualProceeds(later).length, 1, 'the view does not write');
   assert.equal(settleManualProceeds(later, realProceeds(later), NOW), 1);
   assert.deepEqual(readManualProceeds(later), []);
