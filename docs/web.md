@@ -33,6 +33,10 @@ A corretora escreve o que aconteceu e com qual papel ("VENDA - CDB ...", "EMISSA
 
 A previsão de Contas e de Mês em curso vai até o vencimento da última fatura e nunca menos de 30 dias à frente, e Contas lista todos os compromissos, com rolagem.
 
+## Valor pela cotação
+
+Ações, FIIs, BDRs e ETFs com quantidade valem a quantidade vezes a última cotação do Yahoo Finance (`applyQuotes` em `src/api/quote-cache.ts`), em todas as telas que partem das posições: carteira, posições, alocação, rebalanceamento e patrimônio, incluindo os aportes lançados à mão. Vale o valor da fonte quando não há cotação, quando a leitura da fonte é de um dia posterior ao da cotação (as cotações pararam de chegar) ou quando não há quantidade. O histórico gravado continua com os valores das fontes, e a liquidação dos lançamentos também se baseia neles. A dica do preço atual na tabela de posições diz quando o valor vem da cotação.
+
 ## Widgets
 
 O widget Parcelas mostra quando cada compra acaba (`PayoffChart` em `web/src/installments.tsx`): uma linha por compra, a que termina primeiro em cima, com um bloco em cada mês ainda a pagar, na cor da situação, o que falta sob o nome e o total de cada mês embaixo; o nome abre as parcelas. A página Cartões continua com as barras por mês.

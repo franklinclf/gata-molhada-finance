@@ -1,30 +1,18 @@
 import type { Store } from '../store/store.ts';
 import { readPlan } from './allocation.ts';
+import { readManual } from './manual-investments.ts';
+import { QUOTES_KEY, readQuotes, type Quote } from './quote-cache.ts';
+
+export { QUOTES_KEY, readQuotes, type Quote };
 
 /**
  * Last prices of the tickers the owner holds or has on a list, from the public chart endpoint of Yahoo Finance. Only the tickers are sent,
  * never quantities or values. A price that cannot be read keeps the one read before; nothing fails the caller.
  */
-export const QUOTES_KEY = 'quotes_cache';
 const REFRESH_AFTER_MS = 3_600_000;
 const MAX_TICKERS = 80;
 /** A B3 ticker: four letters or digits starting with a letter, then the class number (PETR4, XPTO11, B3SA3). */
 const B3_TICKER = /^[A-Z][A-Z0-9]{3}\d{1,2}$/;
-
-export interface Quote {
-  /** Price of one unit in cents. */
-  price: number;
-  at: string;
-}
-
-export function readQuotes(store: Store): Record<string, Quote> {
-  try {
-    const value = JSON.parse(store.getSetting(QUOTES_KEY) || '{}') as unknown;
-    return value !== null && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, Quote>) : {};
-  } catch {
-    return {};
-  }
-}
 
 /** The price in a chart answer, in cents; null when there is none or it is not in reais. */
 export function parseQuote(text: string): number | null {
@@ -33,9 +21,9 @@ export function parseQuote(text: string): number | null {
   return meta?.currency === 'BRL' && typeof price === 'number' && Number.isFinite(price) && price > 0 ? Math.round(price * 100) : null;
 }
 
-/** The tickers to price: those of the positions and of the lists of the plan. */
+/** The tickers to price: those of the positions, of the entries typed by hand and of the lists of the plan. */
 export function tickersOf(store: Store): string[] {
-  const codes = [...store.listSourceInvestments().map((p) => p.code), ...(readPlan(store).assets ?? []).map((a) => a.code)];
+  const codes = [...store.listSourceInvestments().map((p) => p.code), ...readManual(store).filter((e) => e.settledAt === null).map((e) => e.code), ...(readPlan(store).assets ?? []).map((a) => a.code)];
   return [...new Set(codes.map((c) => (c ?? '').trim().toUpperCase()).filter((c) => B3_TICKER.test(c)))].sort().slice(0, MAX_TICKERS);
 }
 
