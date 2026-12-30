@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
 import { investmentsView } from '../../src/api/investments.ts';
+import { repriceReadings } from '../../src/api/market-cache.ts';
 import { addManual } from '../../src/api/manual-investments.ts';
 import { parseHistory, parseQuote, QUOTES_KEY, readQuotes, refreshQuotes, tickersOf } from '../../src/api/quotes.ts';
 import { openSqliteStore } from '../../src/store/sqlite-store.ts';
@@ -55,4 +56,10 @@ test('a chart answer gives closes, payouts per unit and splits by local day', ()
   const t = (day: string) => Date.parse(`${day}T13:00:00Z`) / 1000;
   const h = parseHistory(JSON.stringify({ chart: { result: [{ meta: { currency: 'BRL', gmtoffset: -10800 }, timestamp: [t('2026-12-15'), t('2026-12-16')], indicators: { quote: [{ close: [10, null] }] }, events: { dividends: { a: { date: t('2026-12-16'), amount: 0.81 } }, splits: { b: { date: t('2026-12-01'), numerator: 2, denominator: 1 } } } }] } }))!;
   assert.deepEqual(h, { closes: [['2026-12-15', 1000]], divs: [['2026-12-16', 0.81]], splits: [['2026-12-01', 2]] });
+});
+
+test('saved days are valued at the close of each day, in the units of today across a split', () => {
+  const histories = { TEST3: { at: NOW.toISOString(), closes: [['2026-12-01', 500], ['2026-12-28', 600]] as Array<[string, number]>, divs: [], splits: [['2026-12-15', 2]] as Array<[string, number]> } };
+  const rows = [{ day: '2026-12-02', code: 'test3', balance: 9999, quantity: 10 }, { day: '2026-12-28', code: 'TEST3', balance: 9999, quantity: 20 }, { day: '2026-12-20', code: 'TEST3', balance: 77, quantity: 20 }, { day: '2026-12-02', code: null, balance: 5, quantity: 1 }];
+  assert.deepEqual(repriceReadings(rows, histories).map((r) => [r.quantity, r.balance]), [[20, 10000], [20, 12000], [20, 77], [1, 5]]);
 });

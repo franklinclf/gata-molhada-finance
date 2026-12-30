@@ -1,7 +1,8 @@
 import { addMonths, dayNumber } from '../core/dates.ts';
 import { localDay } from '../core/time.ts';
 import { mergePositions, positionId, SOURCE_PRIORITY } from '../core/position-merge.ts';
-import { applyQuotes } from './quote-cache.ts';
+import { applyQuotes, readQuotes } from './quote-cache.ts';
+import { readHistory, repriceReadings } from './market-cache.ts';
 import { applySales, MANUAL_SOURCE, pendingPositions, readManual } from './manual-investments.ts';
 import type { Store, StoredSourceInvestment } from '../store/store.ts';
 import { heldOf } from './held.ts';
@@ -50,6 +51,10 @@ export interface PositionRow {
   /** What the owner typed about a fixed-income title, and what it is expected to pay at maturity. */
   terms?: FixedTerms | null;
   estimate?: Estimate | null;
+  /** `priceChange` is the market's change since the previous close. */
+  dayChange?: boolean;
+  /** Lowest and highest unit price of the last 52 weeks, in cents. */
+  range52?: { low: number; high: number };
   /** When the market quote that values the position was read; absent when the value is the source's. */
   quotedAt?: string;
   /** The day the source's figures are from. */
@@ -360,15 +365,31 @@ export function investmentsView(store: Store, now: Date, options: ViewOptions = 
     if (guess) estimates.set(id, { ...guess, cost: Math.round(guess.cost * (1 - share)) });
   }
   const snapshots = store.listPositionSnapshots();
+  // For the lines over time, each saved day is valued at that day's market close where there is one.
+  const repriced = repriceReadings(snapshots, readHistory(store));
+  const shift = new Map<string, number>();
+  repriced.forEach((r, i) => shift.set(r.day, (shift.get(r.day) ?? 0) + r.balance - snapshots[i]!.balance));
   const moves = priceChanges(snapshots, [...active.visible, ...active.hidden], today);
   const positions = [...active.visible.map((p) => toRow(p, today, costs, estimates, proceeds.byCode, moves)), ...held].sort(byValue);
   const hiddenPositions = active.hidden.map((p) => toRow(p, today, costs, estimates, proceeds.byCode, moves)).sort(byValue);
   const typed = readTerms(store);
   const indexes = yearlyIndexes(store);
   const stored = new Map(active.visible.map((p) => [`${p.sourceId}:${p.externalId}`, p]));
+  const quotes = readQuotes(store);
   for (const row of positions) {
     const at = active.quoted.get(row.id);
-    if (at) row.quotedAt = at;
+    const quote = quotes[(row.code ?? '').trim().toUpperCase()];
+    if (quote?.name && row.name.trim().toUpperCase() === (row.code ?? '').trim().toUpperCase()) row.name = quote.name;
+    if (quote?.high52 !== undefined && quote.low52 !== undefined) row.range52 = { low: quote.low52, high: quote.high52 };
+    if (at) {
+      row.quotedAt = at;
+      // The day's change of the market is newer than the one between two readings of the source.
+      if (quote?.change !== undefined) {
+        row.priceChange = quote.change;
+        row.priceChangeSince = null;
+        row.dayChange = true;
+      }
+    }
   }
   for (const row of positions) {
     if (row.dueDay === null) continue;
@@ -432,8 +453,8 @@ export function investmentsView(store: Store, now: Date, options: ViewOptions = 
     }, new Map<string, { year: string; value: number; count: number }>()).values()].sort((a, b) => a.year.localeCompare(b.year)),
     months: [...months.values()],
     monthlyGoal: monthlyGoalOf(store),
-    history: store.positionHistory().map((h) => ({ day: h.day, total: h.total })),
-    quotaReturn: quotaReturn(snapshots),
+    history: store.positionHistory().map((h) => ({ day: h.day, total: h.total + (shift.get(h.day) ?? 0) })),
+    quotaReturn: quotaReturn(repriced),
     invested: investedByDay(positions, today, store.positionHistory()[0]?.day ?? null),
   };
 }

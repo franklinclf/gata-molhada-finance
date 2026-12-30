@@ -24,9 +24,9 @@ test('the series are kept, read again only after half a day, and shown as an ind
     return url.includes('bcb.gov.br') ? cdi : yahoo;
   };
   assert.equal(await refreshBenchmarks(store, NOW, get), true);
-  assert.equal(calls, 4);
+  assert.equal(calls, 5);
   assert.equal(await refreshBenchmarks(store, new Date(NOW.getTime() + 3_600_000), get), false);
-  assert.equal(calls, 4);
+  assert.equal(calls, 5);
   const view = benchmarkView(store, '2026-12-04');
   const rate = view.series.find((s) => s.key === 'cdi')!;
   assert.equal(rate.points.length, 1);
