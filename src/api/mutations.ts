@@ -4,6 +4,7 @@ import { runReconciliation } from '../reconcile/run.ts';
 import type { Store } from '../store/store.ts';
 import { isManualId, manualNumber } from './manual.ts';
 import { categoryParents } from './category-groups.ts';
+import { carryMeaning, categoryMeanings, meaningOf, ROLE_CATEGORY } from './category-meaning.ts';
 import { overlapWith, removeGroupBudget, renameGroupBudget, rowsAfterGroupRename } from './budgets.ts';
 import { effectiveTransactions, resolveAlias, ruleKey } from './scope.ts';
 import { ESTIMATED_PREFIX, purchaseOfEstimated } from './installments.ts';
@@ -22,14 +23,19 @@ export function cleanCategoryName(value: unknown): string | null {
   return name.length >= 1 && name.length <= MAX_NAME && name.toLowerCase() !== 'sem categoria' ? name : null;
 }
 
+export const NAME_ERROR = `o nome precisa ter de 1 a ${MAX_NAME} caracteres e não pode ser "Sem categoria"`;
+const GROUP_ERROR = 'esse nome é de um grupo que tem outras categorias';
+const NOT_FOUND = 'categoria não encontrada';
+const GONE_ERROR = 'essa categoria foi excluída; desfaça a exclusão em Renomeadas e excluídas';
+
 /** A category that does not exist yet cannot take the name of a group that holds other categories. Every path that creates a category asks this. */
 export function newCategoryError(store: Store, name: string, known: ReadonlySet<string | null>): string | null {
   if (known.has(name)) return null;
-  return holdsOthers(categoryParents(store), name) ? 'this name is a group that holds other categories' : null;
+  return holdsOthers(categoryParents(store), name) ? GROUP_ERROR : null;
 }
 
-/** The name a category answers to now: a renamed or merged one goes to its new name. Names that mean a role are never renamed. */
-const resolveName = (store: Store, name: string): string => (FIXED_NAMES.has(name) ? name : resolveAlias(store.listCategoryAliases(), name));
+/** The name a category answers to now: a renamed or merged one goes to its new name. Empty when it was deleted. */
+const resolveName = (store: Store, name: string): string => resolveAlias(store.listCategoryAliases(), name);
 
 /** Sets or clears the category of one transaction. `applyToSimilar` also saves a rule for its description. */
 export function setTransactionCategory(store: Store, transactionId: string, category: unknown, applyToSimilar: boolean, now: Date): MutationResult {
@@ -41,9 +47,10 @@ export function setTransactionCategory(store: Store, transactionId: string, cate
     const manual = store.listManualTransactions().find((m) => m.id === manualNumber(transactionId));
     if (!manual) return { ok: false, status: 404, error: 'not_found' };
     const typed = category === null ? null : cleanCategoryName(category);
-    if (category !== null && typed === null) return { ok: false, status: 400, error: `category must be text of 1 to ${MAX_NAME} characters` };
+    if (category !== null && typed === null) return { ok: false, status: 400, error: NAME_ERROR };
     // A name the owner renamed goes to what it became, or the old category would come back.
     const name = typed === null ? null : resolveName(store, typed);
+    if (name === '') return { ok: false, status: 400, error: GONE_ERROR };
     if (name !== null && !store.listCustomCategories().includes(name)) {
       const known = new Set([...effectiveTransactions(store, { includeHidden: true, includeExcluded: true }).map((t) => t.category), ...store.listCustomCategories()]);
       const refused = newCategoryError(store, name, known);
@@ -61,8 +68,9 @@ export function setTransactionCategory(store: Store, transactionId: string, cate
     return { ok: true };
   }
   const typed = cleanCategoryName(category);
-  if (typed === null) return { ok: false, status: 400, error: `category must be text of 1 to ${MAX_NAME} characters` };
+  if (typed === null) return { ok: false, status: 400, error: NAME_ERROR };
   const name = resolveName(store, typed);
+  if (name === '') return { ok: false, status: 400, error: GONE_ERROR };
   const known = new Set([...effectiveTransactions(store, { includeHidden: true, includeExcluded: true }).map((t) => t.category), ...store.listCustomCategories()]);
   const refused = newCategoryError(store, name, known);
   if (refused) return { ok: false, status: 400, error: refused };
@@ -90,9 +98,11 @@ export function listCategories(store: Store): CategoryRow[] {
   const custom = new Set(store.listCustomCategories());
   const rows = new Map<string, CategoryRow>();
   const parents = categoryParents(store);
+  const meanings = categoryMeanings(store);
+  const systemNames = new Set(Object.values(ROLE_CATEGORY));
   for (const t of effectiveTransactions(store, { includeHidden: true })) {
     if (t.category === null) continue;
-    const row = rows.get(t.category) ?? { name: t.category, count: 0, custom: custom.has(t.category), builtin: CATEGORY_NAMES.includes(t.category), fromSource: !custom.has(t.category) && !CATEGORY_NAMES.includes(t.category) && !FIXED_NAMES.has(t.category), amount: 0, parent: parents.get(t.category) ?? null };
+    const row = rows.get(t.category) ?? { name: t.category, count: 0, custom: custom.has(t.category), builtin: CATEGORY_NAMES.includes(t.category), fromSource: !custom.has(t.category) && !CATEGORY_NAMES.includes(t.category) && !systemNames.has(meaningOf(meanings, t.category)), amount: 0, parent: parents.get(t.category) ?? null };
     row.count += 1;
     row.amount += -t.amount;
     rows.set(t.category, row);
@@ -104,28 +114,29 @@ export function listCategories(store: Store): CategoryRow[] {
   return [...rows.values()].filter((r) => !aliases.has(r.name)).sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
 }
 
-const FIXED_NAMES = new Set(['Pagamento de fatura', 'Transferência entre minhas contas', 'Investimentos', 'Pagamento de empréstimo']);
-
 /**
- * Renames a category, or merges it into another one when the new name already exists. Built-in, custom and source
- * categories can all be renamed: the old name is replaced by the new one on every transaction, rule, budget and group,
- * and "Desfazer" brings it back. The three that mean a role (card payment, move between your accounts, investment) keep their names.
+ * Renames a category, or merges it into another one when the new name already exists. Every category can be: the old name
+ * is replaced by the new one on every transaction, rule, budget and group, and "Desfazer" brings it back. A renamed
+ * category keeps its behavior (category-meaning.ts); a merged one takes the behavior of the category it joined.
  */
 export function renameCategory(store: Store, from: unknown, to: unknown, now: Date): MutationResult {
   const oldName = cleanCategoryName(from);
   const newName = cleanCategoryName(to);
-  if (oldName === null || newName === null) return { ok: false, status: 400, error: `names must be text of 1 to ${MAX_NAME} characters` };
-  if (oldName === newName) return { ok: false, status: 400, error: 'the new name is the same' };
+  if (oldName === null || newName === null) return { ok: false, status: 400, error: NAME_ERROR };
+  if (oldName === newName) return { ok: false, status: 400, error: 'o nome novo é igual ao atual' };
   const listed = listCategories(store);
-  if (!listed.some((c) => c.name === oldName)) return { ok: false, status: 404, error: 'not_found' };
-  if (FIXED_NAMES.has(oldName) || FIXED_NAMES.has(newName)) return { ok: false, status: 400, error: 'this name means card payment, move between your accounts or investment, and stays as it is' };
+  if (!listed.some((c) => c.name === oldName)) return { ok: false, status: 404, error: NOT_FOUND };
   const parents = categoryParents(store);
   // A category that sits in a group of its own name (the group Compras holds the category Compras) is a category like any other; a name that is only a group is not.
-  if (isOnlyGroup(parents, oldName) || isOnlyGroup(parents, newName)) return { ok: false, status: 400, error: 'this name is a group that holds other categories' };
-  if (resolveAlias(store.listCategoryAliases(), newName) === oldName) return { ok: false, status: 400, error: 'that would make a loop' };
+  if (isOnlyGroup(parents, oldName) || isOnlyGroup(parents, newName)) return { ok: false, status: 400, error: GROUP_ERROR };
+  const target = resolveName(store, newName);
+  if (target === '') return { ok: false, status: 400, error: GONE_ERROR };
+  if (target === oldName) return { ok: false, status: 400, error: 'esse nome já foi trocado por este; desfaça a troca em Renomeadas e excluídas' };
   const at = now.toISOString();
-  const target = resolveAlias(store.listCategoryAliases(), newName);
-  if (!listed.some((c) => c.name === target)) store.addCustomCategory(target, at);
+  if (!listed.some((c) => c.name === target)) {
+    store.addCustomCategory(target, at);
+    carryMeaning(store, oldName, target, now);
+  }
   store.setCategoryAlias(oldName, target, at);
   // The new name keeps the group the old one was in, unless it already has its own.
   const parent = parents.get(oldName);
@@ -138,14 +149,15 @@ export function renameCategory(store: Store, from: unknown, to: unknown, now: Da
 /** Brings back a category that was renamed or merged: its old name shows again. */
 export function undoRename(store: Store, from: unknown): MutationResult {
   const name = cleanCategoryName(from);
-  if (name === null || !store.listCategoryAliases().has(name)) return { ok: false, status: 404, error: 'not_found' };
+  if (name === null || !store.listCategoryAliases().has(name)) return { ok: false, status: 404, error: NOT_FOUND };
   store.setCategoryAlias(name, null, new Date().toISOString());
   return { ok: true };
 }
 
 export function addCategory(store: Store, name: unknown, now: Date): MutationResult {
   const clean = cleanCategoryName(name);
-  if (clean === null) return { ok: false, status: 400, error: `name must be text of 1 to ${MAX_NAME} characters` };
+  if (clean === null) return { ok: false, status: 400, error: NAME_ERROR };
+  if (store.listCategoryAliases().has(clean)) return { ok: false, status: 409, error: 'esse nome foi renomeado ou excluído; desfaça a troca em Renomeadas e excluídas' };
   const refused = newCategoryError(store, clean, new Set(listCategories(store).map((c) => c.name)));
   if (refused) return { ok: false, status: 400, error: refused };
   store.addCustomCategory(clean, now.toISOString());
@@ -164,18 +176,18 @@ function holdsOthers(parents: Map<string, string>, group: string): boolean {
 
 /** Puts a category in a group, or takes it out (`parent` null). Groups are one level deep: a group cannot sit in another group. */
 export function setCategoryParent(store: Store, category: string, parent: unknown, now: Date): MutationResult {
-  if (!listCategories(store).some((c) => c.name === category)) return { ok: false, status: 404, error: 'not_found' };
+  if (!listCategories(store).some((c) => c.name === category)) return { ok: false, status: 404, error: NOT_FOUND };
   if (parent === null) {
     // Built-in categories need an explicit "no group", or the default would come back.
     store.setCategoryParent(category, '', now.toISOString());
     return { ok: true };
   }
   const name = cleanCategoryName(parent);
-  if (name === null) return { ok: false, status: 400, error: `parent must be text of 1 to ${MAX_NAME} characters or null` };
+  if (name === null) return { ok: false, status: 400, error: NAME_ERROR };
   const parents = categoryParents(store);
   // A category may sit in a group of the same name (the group Compras holds the category Compras).
-  if (name !== category && parents.has(name) && parents.get(name) !== name) return { ok: false, status: 400, error: 'a group cannot sit inside another group' };
-  if (name !== category && holdsOthers(parents, category)) return { ok: false, status: 400, error: 'this name is a group that holds other categories' };
+  if (name !== category && parents.has(name) && parents.get(name) !== name) return { ok: false, status: 400, error: 'um grupo não pode ficar dentro de outro grupo' };
+  if (name !== category && holdsOthers(parents, category)) return { ok: false, status: 400, error: GROUP_ERROR };
   // Moving a category into a group that has a budget would count its spending in both lines.
   if (parents.get(category) !== name) {
     const rows = store.listBudgets();
@@ -189,21 +201,21 @@ export function setCategoryParent(store: Store, category: string, parent: unknow
 /** Creates a group or changes it: its name and the exact list of categories in it. Categories left out of the list leave the group. */
 export function saveGroup(store: Store, current: string | null, input: { name?: unknown; members?: unknown }, now: Date): MutationResult {
   const name = cleanCategoryName(input.name ?? current);
-  if (name === null) return { ok: false, status: 400, error: `name must be text of 1 to ${MAX_NAME} characters` };
-  if (!Array.isArray(input.members) || input.members.some((m) => typeof m !== 'string')) return { ok: false, status: 400, error: 'members must be a list of category names' };
+  if (name === null) return { ok: false, status: 400, error: NAME_ERROR };
+  if (!Array.isArray(input.members) || input.members.some((m) => typeof m !== 'string')) return { ok: false, status: 400, error: 'a lista de categorias do grupo é inválida' };
   const members = new Set(input.members as string[]);
   const known = new Set(listCategories(store).map((c) => c.name));
   const parents = categoryParents(store);
   const groupNames = new Set(parents.values());
-  if (current === null && parents.has(name) && !groupNames.has(name)) return { ok: false, status: 400, error: 'a category already sits in a group with this name' };
+  if (current === null && parents.has(name) && !groupNames.has(name)) return { ok: false, status: 400, error: 'já existe uma categoria em um grupo com esse nome' };
   // Renaming onto another group would merge the two silently, and there is no undo for groups.
   if (name !== current && groupNames.has(name)) return { ok: false, status: 409, error: 'já existe um grupo com esse nome; escolha outro nome ou use a edição desse grupo para incluir as categorias' };
   // A standalone category of that name would show twice in the lists, unless it joins the group (the group Compras holds the category Compras).
   if (name !== current && known.has(name) && !members.has(name)) return { ok: false, status: 400, error: 'já existe uma categoria com esse nome; inclua-a no grupo ou escolha outro nome' };
-  if ([...members].some((m) => !known.has(m))) return { ok: false, status: 404, error: 'not_found' };
+  if ([...members].some((m) => !known.has(m))) return { ok: false, status: 404, error: NOT_FOUND };
   const at = now.toISOString();
   // A group cannot be a member of a group.
-  if ([...members].some((m) => m !== name && groupNames.has(m) && m !== current)) return { ok: false, status: 400, error: 'a group cannot sit inside another group' };
+  if ([...members].some((m) => m !== name && groupNames.has(m) && m !== current)) return { ok: false, status: 400, error: 'um grupo não pode ficar dentro de outro grupo' };
   // A member that comes in with a budget of its own must not land in a group that has one (the group keeps its budget when renamed).
   const after = new Map(parents);
   for (const [category, parent] of parents) if (parent === (current ?? name) && !members.has(category)) after.delete(category);
@@ -225,7 +237,7 @@ export function saveGroup(store: Store, current: string | null, input: { name?: 
 /** Dissolves a group: its categories stay, without a group. */
 export function removeGroup(store: Store, name: string, now: Date): MutationResult {
   const members = [...categoryParents(store)].filter(([, parent]) => parent === name).map(([category]) => category);
-  if (members.length === 0) return { ok: false, status: 404, error: 'not_found' };
+  if (members.length === 0) return { ok: false, status: 404, error: 'grupo não encontrado' };
   store.transaction(() => {
     for (const category of members) store.setCategoryParent(category, '', now.toISOString());
     removeGroupBudget(store, name, now);
@@ -233,11 +245,25 @@ export function removeGroup(store: Store, name: string, now: Date): MutationResu
   return { ok: true };
 }
 
-export function removeCategory(store: Store, name: string): MutationResult {
-  if (!store.listCustomCategories().includes(name)) return { ok: false, status: 404, error: 'only categories you created can be deleted' };
-  store.deleteCustomCategory(name);
-  // A rule that points to a removed category would give transactions a category that no longer exists. It is switched off, not deleted.
-  for (const rule of store.listRules()) if (rule.actions.category === name && rule.active) store.saveRule({ ...rule, active: false }, new Date().toISOString());
+/**
+ * Deletes any category. Its transactions go to `to`, or stay uncategorized when there is none: the old name becomes an
+ * alias of that answer, so it also holds for what arrives later, and "Desfazer" brings the category back. A role found
+ * from the transaction itself (a card payment) stays.
+ */
+export function removeCategory(store: Store, name: string, to: unknown, now: Date): MutationResult {
+  const listed = listCategories(store);
+  if (!listed.some((c) => c.name === name)) return { ok: false, status: 404, error: NOT_FOUND };
+  const target = to === null || to === undefined || to === '' ? '' : cleanCategoryName(to);
+  if (target === null || (target !== '' && (target === name || !listed.some((c) => c.name === target)))) return { ok: false, status: 400, error: 'escolha outra categoria que exista para receber as transações' };
+  const at = now.toISOString();
+  store.transaction(() => {
+    store.setCategoryAlias(name, target, at);
+    if (target === '') {
+      for (const row of store.listBudgets()) if (row.scope === 'category' && row.name === name) store.setBudget(row.scope, row.name, row.month, null, false, at);
+    } else store.renameBudgetCategory(name, target);
+    store.setCategoryParent(name, null, at);
+    if (store.listCustomCategories().includes(name)) store.deleteCustomCategory(name);
+  });
   return { ok: true };
 }
 
@@ -387,9 +413,10 @@ export function bulkEdit(store: Store, ids: unknown, change: BulkChange, now: Da
   let rebuilds = false;
   if ('category' in change) {
     const typed = change.category === null ? null : cleanCategoryName(change.category);
-    if (change.category !== null && typed === null) return { ok: false, status: 400, error: `category must be text of 1 to ${MAX_NAME} characters` };
+    if (change.category !== null && typed === null) return { ok: false, status: 400, error: NAME_ERROR };
     // A renamed name goes to what it became, or the old category would be created again.
     const name = typed === null ? null : resolveName(store, typed);
+    if (name === '') return { ok: false, status: 400, error: GONE_ERROR };
     const known = new Set([...all.map((t) => t.category), ...store.listCustomCategories()]);
     if (name !== null) {
       const refused = newCategoryError(store, name, known);

@@ -215,7 +215,7 @@ export interface RowPick {
   hold: () => void;
 }
 
-export function TxRow({ t, hidden, onOpen, pick: wanted }: { t: { id: string; estimated?: true; sourceIds?: string[]; title?: string; customName?: string | null; description: string; amount: number; occurredAt: string; status: string; state: string; category: string | null; foreign?: { currency: string; amount: number; converted: boolean } | null; reversal?: { side: 'charge' | 'refund'; otherDay: string; amount: number; partial: boolean } | null; account: { institution: string; last4: string | null } }; hidden: boolean; onOpen: (id: string) => void; pick?: RowPick }) {
+export function TxRow({ t, hidden, onOpen, pick: wanted }: { t: { id: string; estimated?: true; sourceIds?: string[]; title?: string; customName?: string | null; description: string; amount: number; occurredAt: string; status: string; state: string; category: string | null; role?: string | null; foreign?: { currency: string; amount: number; converted: boolean } | null; reversal?: { side: 'charge' | 'refund'; otherDay: string; amount: number; partial: boolean } | null; account: { institution: string; last4: string | null } }; hidden: boolean; onOpen: (id: string) => void; pick?: RowPick }) {
   // An estimated installment is read-only (no category, status or bill to change), so it is never picked: a click opens its explanation.
   const pick = t.estimated ? undefined : wanted;
   const hold = useRef<{ timer: ReturnType<typeof setTimeout>; x: number; y: number } | null>(null);
@@ -246,7 +246,7 @@ export function TxRow({ t, hidden, onOpen, pick: wanted }: { t: { id: string; es
   const act = (shift: boolean) => (pick?.active ? pick.toggle(shift) : onOpen(t.id));
   return (
     <li
-      class={`tx${pick?.on ? ' picked' : ''}${pressing ? ' pressing' : ''}${pick ? ' holdable' : ''}${t.category && NOT_SPENDING.has(t.category) ? ' quiet' : ''}`}
+      class={`tx${pick?.on ? ' picked' : ''}${pressing ? ' pressing' : ''}${pick ? ' holdable' : ''}${t.role || (t.category && NOT_SPENDING.has(t.category)) ? ' quiet' : ''}`}
       data-no-nav
       data-id={t.id}
       onPointerDown={press}

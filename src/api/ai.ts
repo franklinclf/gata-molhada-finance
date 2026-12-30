@@ -4,7 +4,7 @@ import { localMonth } from '../core/time.ts';
 import { monthSpend } from '../ai/spend.ts';
 import type { AiStatus, Store } from '../store/store.ts';
 import { categoryForMcc } from './mcc.ts';
-import { cleanCategoryName, newCategoryError, type MutationResult } from './mutations.ts';
+import { cleanCategoryName, NAME_ERROR, newCategoryError, type MutationResult } from './mutations.ts';
 import { effectiveTransactions, ruleKey } from './scope.ts';
 
 export interface Suggestion {
@@ -96,7 +96,7 @@ export function decide(store: Store, key: unknown, action: unknown, category: un
   const iso = now.toISOString();
   if (action === 'accept') {
     const chosen = category === undefined || category === null ? entry.category : cleanCategoryName(category);
-    if (chosen === null) return { ok: false, status: 400, error: 'category must be text of 1 to 60 characters' };
+    if (chosen === null) return { ok: false, status: 400, error: NAME_ERROR };
     const known = new Set<string>([...effectiveTransactions(store, { includeHidden: true }).flatMap((t) => (t.category === null ? [] : [t.category])), ...store.listCustomCategories()]);
     const refused = isBuiltin(chosen) ? null : newCategoryError(store, chosen, known);
     if (refused) return { ok: false, status: 400, error: refused };
@@ -207,7 +207,7 @@ export function acceptSuggestion(store: Store, key: unknown, category: unknown, 
   const entry = store.listAiCategories().get(key);
   if (!entry || entry.status !== 'suggested') return { ok: false, status: 404, error: 'not_found' };
   const chosen = category === undefined || category === null ? entry.category : cleanCategoryName(category);
-  if (chosen === null) return { ok: false, status: 400, error: 'category must be text of 1 to 60 characters' };
+  if (chosen === null) return { ok: false, status: 400, error: NAME_ERROR };
   const known = new Set<string>([...effectiveTransactions(store, { includeHidden: true }).flatMap((t) => (t.category === null ? [] : [t.category])), ...store.listCustomCategories()]);
   const refused = isBuiltin(chosen) ? null : newCategoryError(store, chosen, known);
   if (refused) return { ok: false, status: 400, error: refused };

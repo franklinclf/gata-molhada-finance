@@ -17,6 +17,7 @@ import { CheckList, Go, Loading, Switch } from '../ui.tsx';
 import { planLine, resultLine, skippedLine } from '../auvp-tags.ts';
 import type { CategoryRow, TagPlanSummary } from '../api.ts';
 import { CategorySelect } from '../CategorySelect.tsx';
+import { categoryOptions } from '../category-options.ts';
 import { Select } from '../Select.tsx';
 import { Badge, Button, Field, Panel, Tabs } from '../ds.tsx';
 import { ScrollX } from '../ui.tsx';
@@ -197,6 +198,8 @@ function CategoriesTab({ hidden }: { hidden: boolean }) {
   // A category dropped on the "new group" card waits here for the group's name.
   const [grouping, setGrouping] = useState<string | null>(null);
   const [groupName, setGroupName] = useState('');
+  const [asking, setAsking] = useState(false);
+  const [asked, setAsked] = useState<string | null>(null);
   const run = async (work: () => Promise<unknown>) => {
     setMessage(null);
     try {
@@ -224,6 +227,26 @@ function CategoriesTab({ hidden }: { hidden: boolean }) {
     const current = data?.items.find((c) => c.name === category)?.parent ?? '';
     if (current !== target) void run(() => api.setCategoryParent(category, target === '' ? null : target));
   });
+  // Where the transactions of a deleted category go is picked in the confirmation; empty leaves them uncategorized.
+  const remove = async (c: CategoryRow) => {
+    let to = '';
+    const ok = await askConfirm({
+      message: `Excluir a categoria “${c.name}”? Escolha para onde vão as transações dela. Dá para desfazer em Renomeadas e excluídas.`,
+      action: 'Excluir',
+      danger: true,
+      choice: { label: 'Para onde vão as transações', emptyLabel: 'Ficam sem categoria', options: categoryOptions((data?.items ?? []).filter((x) => x.name !== c.name && !x.fromSource)), onChange: (value) => { to = value; } },
+    });
+    if (ok) await run(() => api.deleteCategory(c.name, to));
+  };
+  const propose = async () => {
+    setAsking(true);
+    setAsked(null);
+    await run(async () => {
+      const reply = await api.runAi({ scope: 'categories' });
+      setAsked(reply.stoppedBy === 'budget' ? 'O orçamento da IA deste mês acabou.' : reply.stoppedBy === 'error' ? 'A IA não respondeu. Tente de novo.' : reply.suggested === 0 ? 'Nenhuma categoria nova a propor.' : null);
+    });
+    setAsking(false);
+  };
   if (!data) return <Loading error={error} />;
   const groups = [...new Set(data.items.map((c) => c.parent).filter((g): g is string => g !== null))];
   const orphans = data.items.filter((c) => c.fromSource);
@@ -256,11 +279,9 @@ function CategoriesTab({ hidden }: { hidden: boolean }) {
             <button type="button" role="menuitem" class="menu-item" onClick={() => { close(); setEditing(editing === c.name ? null : c.name); setNewName(c.name); }}>
               Renomear ou mover
             </button>
-            {c.custom && (
-              <button type="button" role="menuitem" class="menu-item" onClick={() => { close(); void askConfirm({ message: `Excluir a categoria “${c.name}”? As transações dela voltam para a categoria que a fonte informa.`, action: 'Excluir', danger: true }).then((ok) => { if (ok) void run(() => api.deleteCategory(c.name)); }); }}>
-                Excluir categoria
-              </button>
-            )}
+            <button type="button" role="menuitem" class="menu-item" onClick={() => { close(); void remove(c); }}>
+              Excluir categoria
+            </button>
           </div>
         )}
       </Popover>
@@ -271,7 +292,7 @@ function CategoriesTab({ hidden }: { hidden: boolean }) {
             onSubmit={async (e) => {
               e.preventDefault();
               const target = newName.trim();
-              if (data.items.some((x) => x.name === target) && !(await askConfirm({ message: `Juntar “${c.name}” em “${target}”? As transações passam para “${target}” e isso não tem volta.`, action: 'Juntar', danger: true }))) return;
+              if (data.items.some((x) => x.name === target) && !(await askConfirm({ message: `Juntar “${c.name}” em “${target}”? As transações passam para “${target}”. Dá para desfazer em Renomeadas e excluídas.`, action: 'Juntar', danger: true }))) return;
               void run(async () => {
                 await api.renameCategory(c.name, newName);
                 setEditing(null);
@@ -316,10 +337,49 @@ function CategoriesTab({ hidden }: { hidden: boolean }) {
         </form>
         <Info label="Como a categoria é definida" tip={'A categoria de uma transação vem, nesta ordem, de: sua escolha na transação, uma regra (aba Regras), o que a fonte diz (traduzido para as categorias abaixo) e a IA.\nOs grupos só servem para somar nos gráficos e no orçamento.\nArraste uma categoria para outro grupo para movê-la.\nOs valores são o gasto líquido (o que saiu menos o que entrou). Em verde, com +, ficam as categorias que receberam mais do que gastaram, como a renda; o total de cada grupo mostra o gasto e, à parte, o que entrou.'} />
       </div>
-      {message && <div class="error">{message}</div>}
+      {message && <div class="error" role="alert">{message}</div>}
+      <Panel
+        title="Categorias novas sugeridas pela IA"
+        actions={
+          <span class="icon-row">
+            <Info label="Sobre as sugestões de categoria" tip={'A IA olha as transações recentes sem categoria ou em "Outros" e propõe categorias novas. Nada é criado sem você aceitar. Ao aceitar, as transações de exemplo e as de mesma descrição passam para a categoria.\nUsa o orçamento da IA.'} />
+            <Button size="sm" disabled={asking} onClick={() => void propose()}>
+              {asking ? 'Pedindo...' : 'Pedir sugestões'}
+            </Button>
+          </span>
+        }
+      >
+        {asked && <div class="note" role="status">{asked}</div>}
+        {data.proposals.length === 0 ? (
+          <div class="muted">Nenhuma sugestão esperando.</div>
+        ) : (
+          <ul class="rows tall">
+            {data.proposals.map((p) => (
+              <li key={p.name}>
+                <div class="grow">
+                  <div class="clip">
+                    {p.name} <span class="muted">· {count(p.count)} {plural(p.count, 'transação', 'transações')}</span>
+                  </div>
+                  {p.examples.map((t) => (
+                    <div key={t.id} class="muted clip">
+                      {dayMonth(t.occurredAt)} · {t.description} · {signedBrl(t.amount, hidden)}
+                    </div>
+                  ))}
+                </div>
+                <IconButton label={`Aceitar ${p.name}`} onClick={() => void run(() => api.decideProposal(p.name, true))}>
+                  <CheckIcon />
+                </IconButton>
+                <IconButton label={`Recusar ${p.name}`} onClick={() => void run(() => api.decideProposal(p.name, false))}>
+                  <XIcon />
+                </IconButton>
+              </li>
+            ))}
+          </ul>
+        )}
+      </Panel>
       {orphans.length > 0 && (
         <Panel title={`Sem equivalente (${orphans.length})`} actions={<Info label="Sobre os nomes sem equivalente" tip={'Nomes que o banco ou o Meu Pluggy mandou e que não são uma categoria nossa nem sua.\nEscolha para onde cada um vai: o app cria uma regra "categoria da fonte é X" e todas as transações com esse nome mudam de uma vez.'} />}>
-          <ul class="mini-grid wide">
+          <ul class="mini-grid wide cat-orphans">
             {orphans.map((c) => (
               <li key={c.name}>
                 <Go class="grow clip" page="transactions" params={{ category: c.name }}>
@@ -327,6 +387,9 @@ function CategoriesTab({ hidden }: { hidden: boolean }) {
                 </Go>
                 <span class="muted nowrap">{c.count}</span>
                 <span>{brl(c.amount, hidden)}</span>
+                <IconButton label={`Excluir ${c.name}`} onClick={() => void remove(c)}>
+                  <TrashIcon />
+                </IconButton>
                 <CategorySelect
                   ariaLabel={`Mapear ${c.name} para`}
                   placeholder="Mapear para..."
@@ -378,13 +441,13 @@ function CategoriesTab({ hidden }: { hidden: boolean }) {
         <Panel>
           <details class="alias-details">
             <summary>
-              <h2>Renomeadas ({data.aliases.length})</h2>
+              <h2>Renomeadas e excluídas ({data.aliases.length})</h2>
             </summary>
             <ul class="rows alias-list">
               {data.aliases.map((a) => (
                 <li key={a.from}>
                   <span class="grow clip">
-                    {a.from} → {a.to}
+                    {a.from} → {a.to || 'excluída'}
                   </span>
                   <IconButton label={`Desfazer a troca de ${a.from}`} onClick={() => void run(() => api.undoRenameCategory(a.from))}>
                     <UndoIcon />

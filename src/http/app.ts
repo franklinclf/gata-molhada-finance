@@ -354,7 +354,7 @@ export function handle(request: AppRequest, deps: AppDeps): RouteResult {
       const input = parseJson(request);
       const kind = input?.scope;
       const id = typeof input?.transactionId === 'string' ? input.transactionId : '';
-      if (kind !== 'pending' && kind !== 'all' && !(kind === 'transaction' && id !== '')) return done(json(400, { error: 'bad_request', message: 'scope must be pending, all or transaction (with transactionId)' }));
+      if (kind !== 'pending' && kind !== 'all' && kind !== 'categories' && !(kind === 'transaction' && id !== '')) return done(json(400, { error: 'bad_request', message: 'scope must be pending, all, categories or transaction (with transactionId)' }));
       if (categorizeBusy) return done(json(429, { error: 'busy', message: 'a IA já está trabalhando' }));
       const categorize = deps.categorize;
       const scope: AiRunScope = kind === 'transaction' ? { kind, id } : { kind };

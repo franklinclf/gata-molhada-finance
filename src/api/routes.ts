@@ -35,6 +35,7 @@ import { createRule, deleteRule, exportRules, importRules, listRules, previewRul
 import { isDevice, isPage, loadLayout, parseLayout, saveLayout } from './layout.ts';
 import { billCheck, setBillCheckDismissed } from './bill-check.ts';
 import { applyBillFile, listBillImports, previewBillFile, undoBillImport, type ImportResult } from './bill-import.ts';
+import { decideProposal, listProposals } from '../ai/category-proposals.ts';
 import { bulkEdit, addCategory, dismissSuggestion, editBill, duplicateCandidates, joinCandidates, joinTransactions, listCategories, removeCategory, removeGroup, renameCategory, saveGroup, undoRename, separateTransaction, setCategoryParent, setCycleSettled, setTransactionInstallment, setAccountHidden, setAccountInvestment, setIgnored, setInvestmentCost, setInvestmentTerms, setInvestmentHidden, setTransactionCategory, setTransactionName, setReversal, setTransactionCycle, setTransactionStatus, type MutationResult } from './mutations.ts';
 import { effectiveTransactions, type ViewOptions } from './scope.ts';
 import * as views from './views.ts';
@@ -757,7 +758,7 @@ export function apiRoute(method: string, pathname: string, params: URLSearchPara
     }
     case 'categories': {
       if (parts.length === 2) {
-        if (method === 'GET') return { status: 200, body: { items: listCategories(store), rules: [...store.listCategoryRules()].map(([match, category]) => ({ match, category })), aliases: [...store.listCategoryAliases()].map(([from, to]) => ({ from, to })) } };
+        if (method === 'GET') return { status: 200, body: { items: listCategories(store), rules: [...store.listCategoryRules()].map(([match, category]) => ({ match, category })), aliases: [...store.listCategoryAliases()].map(([from, to]) => ({ from, to })), proposals: listProposals(store) } };
         if (method !== 'POST') return methodNotAllowed();
         const input = parseBody(body);
         if (!input) return badRequest('body must be { name }');
@@ -796,7 +797,7 @@ export function apiRoute(method: string, pathname: string, params: URLSearchPara
         } catch {
           return badRequest('bad category name');
         }
-        return fromMutation(removeCategory(store, name));
+        return fromMutation(removeCategory(store, name, params.get('to'), now));
       }
       return null;
     }
@@ -812,6 +813,7 @@ export function apiRoute(method: string, pathname: string, params: URLSearchPara
       const parsed = parseBody(body);
       if (parsed === null && body.trim() !== '') return badRequest('body must be a JSON object');
       const input = parsed ?? {};
+      if (id === 'category-proposal') return fromMutation(decideProposal(store, input.name, input.accept, now));
       if (id === 'accept') return fromMutation(acceptSuggestion(store, input.key, input.category, now));
       if (id === 'reject') return fromMutation(rejectSuggestion(store, input.key));
       if (id === 'decide') return fromMutation(decide(store, input.key, input.action, input.category, now));

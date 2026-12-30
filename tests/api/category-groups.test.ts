@@ -99,7 +99,7 @@ test('bulk edit can save a rule for the same description, and resolves renamed n
   assert.equal(bulkEdit(store, ['m1'], { category: 'Parcelados' }, NOW).ok, true);
   assert.equal(store.listCustomCategories().includes('Parcelados'), false);
   assert.equal(listCategories(store).some((c) => c.name === 'Parcelados'), false);
-  assert.equal(listCategories(store).find((c) => c.name === 'Compras parceladas')?.count, 1);
+  assert.equal(listCategories(store).find((c) => c.name === 'Compras parceladas')?.count, 4, 'the choice and the rule follow the new name');
 });
 
 test('coverage follows who decided the category of the latest transaction', () => {

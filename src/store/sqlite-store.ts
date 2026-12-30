@@ -1387,8 +1387,6 @@ export function openSqliteStore(path: string, migrationsDir: string): Store {
       inTransaction(() => {
         db.prepare('DELETE FROM custom_categories WHERE name = ?').run(name);
         db.prepare('DELETE FROM category_parents WHERE category = ?').run(name);
-        db.prepare('DELETE FROM category_overrides WHERE category = ?').run(name);
-        db.prepare('DELETE FROM category_rules WHERE category = ?').run(name);
       });
     },
 

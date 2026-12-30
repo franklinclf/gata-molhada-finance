@@ -89,6 +89,8 @@ export interface CategoriesResponse {
   rules: Array<{ match: string; category: string }>;
   /** Categories renamed or merged by the owner: old name to new name. */
   aliases: Array<{ from: string; to: string }>;
+  /** New categories the AI proposes, waiting for the owner. */
+  proposals: Array<{ name: string; count: number; examples: Array<{ id: string; description: string; amount: number; occurredAt: string }> }>;
 }
 
 export interface FindingItem {
@@ -215,7 +217,7 @@ export const api = {
   decisions: (status?: string, q?: string) => request<{ items: Decision[]; counts: Record<DecisionStatus, number> }>(`/api/ai/decisions${query({ status, q })}`),
   decide: (key: string, action: 'accept' | 'reject' | 'reset', category?: string) =>
     request<{ ok: true }>('/api/ai/decide', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ key, action, category }) }),
-  runAi: (scope: { scope: 'pending' | 'all' } | { scope: 'transaction'; transactionId: string }) => request<AiRunReply>('/api/ai/run', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(scope) }),
+  runAi: (scope: { scope: 'pending' | 'all' | 'categories' } | { scope: 'transaction'; transactionId: string }) => request<AiRunReply>('/api/ai/run', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(scope) }),
   resetDecisions: (statuses: string[] | 'all') => request<{ reset: number }>('/api/ai/reset', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ statuses }) }),
   forecast: () => request<ForecastView>('/api/cards/forecast'),
   accounts: () => request<{ items: AccountItem[] }>('/api/accounts'),
@@ -364,7 +366,8 @@ export const api = {
   renameCategory: (name: string, to: string) =>
     request<{ ok: true }>(`/api/categories/${encodeURIComponent(name)}/rename`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ to }) }),
   undoRenameCategory: (name: string) => request<{ ok: true }>(`/api/categories/${encodeURIComponent(name)}/rename`, { method: 'DELETE' }),
-  deleteCategory: (name: string) => request<{ ok: true }>(`/api/categories/${encodeURIComponent(name)}`, { method: 'DELETE' }),
+  deleteCategory: (name: string, to: string) => request<{ ok: true }>(`/api/categories/${encodeURIComponent(name)}?to=${encodeURIComponent(to)}`, { method: 'DELETE' }),
+  decideProposal: (name: string, accept: boolean) => request<{ ok: true }>('/api/ai/category-proposal', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name, accept }) }),
   deleteRule: (match: string) => request<{ ok: true }>(`/api/category-rules/${encodeURIComponent(match)}`, { method: 'DELETE' }),
   setCycleSettled: (accountId: string, cycleKey: string, settled: boolean | null) =>
     request<{ ok: true }>('/api/cycles', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ accountId, cycleKey, settled }) }),

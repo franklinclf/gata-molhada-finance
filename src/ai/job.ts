@@ -3,6 +3,7 @@ import { AI_JOB_KEY, resetDecisions } from '../api/ai.ts';
 import { effectiveTransactions, ruleKey } from '../api/scope.ts';
 import { runReconciliation } from '../reconcile/run.ts';
 import { categorizePending, type CategorizerResult } from './categorizer.ts';
+import { proposeCategories } from './category-proposals.ts';
 import { matchPending, type MatcherResult } from './matcher.ts';
 import { openRouterClient, type AiClient } from './openrouter.ts';
 import { refreshKeyUsage } from './spend.ts';
@@ -49,6 +50,7 @@ export async function runCategorizerOnce(store: Store, config: AiConfig, now: ()
     const ai = client ?? openRouterClient(config.apiKey!);
     const result = await categorizePending(store, { client: ai, models: config.models, now, monthlyBudgetUsd: config.monthlyBudgetUsd });
     const matched = await matchPending(store, { client: ai, models: config.matchModels, now, monthlyBudgetUsd: config.monthlyBudgetUsd, rebuild: () => void runReconciliation(store, { now }) });
+    await proposeCategories(store, { client: ai, models: config.models, now, monthlyBudgetUsd: config.monthlyBudgetUsd });
     save(describe(result) + describeMatch(matched));
     return result;
   } catch (error) {
@@ -82,7 +84,7 @@ export function startAiLoop(store: Store, config: AiConfig | (() => AiConfig), s
   signal.addEventListener('abort', () => clearInterval(timer));
 }
 
-export type AiRunScope = { kind: 'pending' } | { kind: 'all' } | { kind: 'transaction'; id: string };
+export type AiRunScope = { kind: 'pending' } | { kind: 'all' } | { kind: 'transaction'; id: string } | { kind: 'categories' };
 
 export interface AiRunReply extends CategorizerResult {
   scope: AiRunScope['kind'];
@@ -100,6 +102,10 @@ export async function runCategorizerNow(store: Store, config: AiConfig, now: () 
   if (!config.enabled || (!config.apiKey && !client)) throw new RangeError('A IA está desligada');
   const ai = client ?? openRouterClient(config.apiKey!);
   const options = { client: ai, models: config.models, now, monthlyBudgetUsd: config.monthlyBudgetUsd };
+  if (scope.kind === 'categories') {
+    const found = await proposeCategories(store, { ...options, force: true });
+    return { scope: scope.kind, asked: found.asked, applied: 0, suggested: found.proposed, dropped: 0, costUsd: found.costUsd, stoppedBy: found.stoppedBy };
+  }
   if (scope.kind === 'transaction') {
     const found = effectiveTransactions(store, { includeHidden: true, includeExcluded: true }).find((t) => t.id === scope.id);
     const key = found ? ruleKey(found.description) : '';

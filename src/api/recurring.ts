@@ -3,6 +3,7 @@ import { merchantOf } from '../core/merchant.ts';
 import { addMonths, dayNumber, nextMonth } from '../core/dates.ts';
 import { normalizeName } from '../core/names.ts';
 import { localDay } from '../core/time.ts';
+import { categoryMeanings, meaningOf } from './category-meaning.ts';
 import type { RecurringOverride, Store } from '../store/store.ts';
 import { cleanCategoryName } from './mutations.ts';
 import { loanRecurring } from './loans.ts';
@@ -116,6 +117,8 @@ export function dayInMonth(month: string, day: number): string {
 }
 
 interface Occurrence {
+  /** What the category stands for when the owner renamed it (category-meaning.ts). */
+  meaning: string | null;
   day: number;
   amount: number;
   category: string | null;
@@ -156,7 +159,7 @@ function byDayOfMonth(list: Occurrence[]): Occurrence[][] {
  * instead, and `rest` is what is still due this month.
  */
 function rentAmount(sorted: Occurrence[], today: string): { amount: number; rest: number | null } | null {
-  if (!sorted.some((o) => o.category !== null && RENT_CATEGORIES.has(o.category))) return null;
+  if (!sorted.some((o) => o.category !== null && RENT_CATEGORIES.has(o.meaning!))) return null;
   const totals = new Map<string, number>();
   for (const o of sorted) totals.set(o.month, (totals.get(o.month) ?? 0) + o.amount);
   const months = [...totals.keys()].sort();
@@ -198,6 +201,7 @@ function detect(store: Store, now: Date, opts: ViewOptions, onlyIgnored: boolean
   const overrides = store.listRecurringOverrides();
   const cardIds = new Set(store.listCanonicalAccounts().filter((a) => a.kind === 'credit_card').map((a) => a.id));
   const aliases = recurringAliases(store);
+  const meanings = categoryMeanings(store);
   /** The names that were merged into an item, by the key they were merged into. */
   const mergedNames = new Map<string, Set<string>>();
   /** The name the item the others were merged into is called by its own charges. */
@@ -216,7 +220,7 @@ function detect(store: Store, now: Date, opts: ViewOptions, onlyIgnored: boolean
     // A charge dated ahead (scheduled debit, planned entry) has not happened: counting it as the last one would push the next
     // expected date a month ahead, and the calendar would show neither the real charge nor the expected one.
     if (day > today) continue;
-    groups.set(key, [...(groups.get(key) ?? []), { day: dayNumber(day), amount: Math.abs(t.amount), category: t.category, name, month: day.slice(0, 7), card: cardIds.has(t.accountId) }]);
+    groups.set(key, [...(groups.get(key) ?? []), { day: dayNumber(day), amount: Math.abs(t.amount), category: t.category, meaning: t.category === null ? null : meaningOf(meanings, t.category), name, month: day.slice(0, 7), card: cardIds.has(t.accountId) }]);
   }
   // A merchant the owner marked by amount is split: the charges near each marked amount are an item of their own, and the rest stay with the merchant.
   for (const [base, cents] of recurringScopes(store)) {
@@ -322,7 +326,8 @@ function itemOf(key: string, sorted: Occurrence[], gaps: number[], mark: 'subscr
     next = dayOf(month);
   }
   const category = [...sorted].reverse().find((o) => o.category !== null)?.category ?? null;
-  const label = mark ?? (category !== null && SUBSCRIPTION_CATEGORIES.has(category) ? 'subscription' : null);
+  const meaning = [...sorted].reverse().find((o) => o.meaning !== null)?.meaning ?? null;
+  const label = mark ?? (meaning !== null && SUBSCRIPTION_CATEGORIES.has(meaning) ? 'subscription' : null);
   return {
     key,
     name: edit?.name ?? last.name,
