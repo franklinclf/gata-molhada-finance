@@ -2,9 +2,9 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
 import { investmentsView } from '../../src/api/investments.ts';
-import { repriceReadings } from '../../src/api/market-cache.ts';
+import { marketValueFor, repriceReadings } from '../../src/api/market-cache.ts';
 import { addManual } from '../../src/api/manual-investments.ts';
-import { parseHistory, parseQuote, QUOTES_KEY, readQuotes, refreshQuotes, tickersOf } from '../../src/api/quotes.ts';
+import { parseHistory, parseProfile, parseQuote, QUOTES_KEY, readQuotes, refreshQuotes, tickersOf } from '../../src/api/quotes.ts';
 import { openSqliteStore } from '../../src/store/sqlite-store.ts';
 
 const NOW = new Date('2026-12-29T15:00:00Z');
@@ -62,4 +62,15 @@ test('saved days are valued at the close of each day, in the units of today acro
   const histories = { TEST3: { at: NOW.toISOString(), closes: [['2026-12-01', 500], ['2026-12-28', 600]] as Array<[string, number]>, divs: [], splits: [['2026-12-15', 2]] as Array<[string, number]> } };
   const rows = [{ day: '2026-12-02', code: 'test3', balance: 9999, quantity: 10 }, { day: '2026-12-28', code: 'TEST3', balance: 9999, quantity: 20 }, { day: '2026-12-20', code: 'TEST3', balance: 77, quantity: 20 }, { day: '2026-12-02', code: null, balance: 5, quantity: 1 }];
   assert.deepEqual(repriceReadings(rows, histories).map((r) => [r.quantity, r.balance]), [[20, 10000], [20, 12000], [20, 77], [1, 5]]);
+});
+
+test('a search answer gives the sector of exactly that ticker, and only sectors and fund segments are suggested', () => {
+  const answer = JSON.stringify({ quotes: [{ symbol: 'PETR4F.SA', sector: 'x' }, { symbol: 'TEST3.SA', sector: 'Energy', industry: 'Oil & Gas' }] });
+  assert.deepEqual(parseProfile(answer, 'TEST3'), { sector: 'Energy', industry: 'Oil & Gas' });
+  assert.equal(parseProfile(answer, 'NONE3'), null);
+  const at = NOW.toISOString();
+  assert.equal(marketValueFor('Setor', { at, sector: 'Energy', industry: 'Oil & Gas' }), 'Petróleo, gás e energia');
+  assert.equal(marketValueFor('Segmento', { at, sector: 'Real Estate', industry: 'REIT—Industrial' }), 'Logística');
+  assert.equal(marketValueFor('Setor', { at, sector: 'Real Estate', industry: 'REIT—Industrial' }), null);
+  assert.equal(marketValueFor('Emissor', { at, sector: 'Energy', industry: null }), null);
 });

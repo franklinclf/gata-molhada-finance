@@ -41,6 +41,10 @@ Ações, FIIs, BDRs e ETFs com quantidade valem a quantidade vezes a última cot
 
 Os gráficos da Carteira (valor bruto e rentabilidade) valorizam cada dia já lido pelo fechamento daquele dia no Yahoo Finance, com desdobramentos ajustados (`repriceReadings` em `src/api/market-cache.ts`); sem fechamento perto do dia vale o que a fonte disse. Nada é desenhado antes da primeira leitura do app. Na tabela de posições, a Variação de um ativo cotado é a do dia (desde o fechamento anterior), a dica do preço traz a mínima e a máxima de 52 semanas, e um ativo que a fonte chama só pelo código ganha o nome completo, assim como os itens das listas do plano. A rentabilidade também se compara com o dólar (`BRL=X`). O IFIX não entra porque a API só devolve o último dia dele.
 
+## Setor e segmento pelo mercado
+
+Em Lacunas a preencher, "Sugerir" usa primeiro o que o Yahoo Finance informa sobre cada ticker (lido uma vez por mês em `market_profiles`): o setor das ações nas divisões chamadas "Setor" e, para fundos imobiliários, o tipo de imóvel nas chamadas "Segmento", traduzidos (`marketValueFor` em `src/api/market-cache.ts`). A IA só é consultada para o que faltar, e desligada não impede as sugestões do mercado.
+
 ## Proventos pelo mercado
 
 Para os ativos da B3 que o dono tem, os proventos previstos usam o que o Yahoo Finance informa que cada cota pagou (`marketUpcoming` em `src/api/proceeds.ts`, lido duas vezes por dia em `market_history`). O que já passou da data-com e ainda não caiu numa conta aparece como confirmado, com as cotas que havia naquela data; o dia do pagamento é estimado pelo intervalo visto nos recebimentos do ativo (sem eles, 8 dias para fundos e 30 para os demais). Depois disso, um fundo repete o último valor todo mês e os demais repetem um ano depois os pagamentos dos últimos 12 meses, sempre com as cotas de hoje. Um lançamento à mão vale no lugar no mesmo mês. Sem dados de mercado, ou com dados de mais de 10 dias, vale a estimativa pelo histórico das contas. O valor de JCP informado é o bruto, sem o IR.

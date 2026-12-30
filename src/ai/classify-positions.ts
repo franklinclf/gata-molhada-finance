@@ -1,4 +1,5 @@
-import { gapsOf, readPlan, type Gap } from '../api/allocation.ts';
+import { gapsOf, readPlan, type Gap, type PlanDimension } from '../api/allocation.ts';
+import { marketValueFor, readProfiles } from '../api/market-cache.ts';
 import { localMonth } from '../core/time.ts';
 import { normalizeName } from '../core/names.ts';
 import type { Store } from '../store/store.ts';
@@ -6,7 +7,8 @@ import { parseJson, type AiClient } from './openrouter.ts';
 import { monthSpend, recordFailedCost } from './spend.ts';
 
 export interface ClassifyOptions {
-  client: AiClient;
+  /** Null: the AI is off, and only what the market knows is suggested. */
+  client: AiClient | null;
   models: string[];
   now: () => Date;
   monthlyBudgetUsd: number;
@@ -106,9 +108,31 @@ export async function suggestFill(store: Store, options: ClassifyOptions): Promi
   const classById = new Map(plan.classes.map((c) => [c.id, c]));
   const at = () => options.now().toISOString();
   const month = localMonth(at());
+  const valueOf = (dimension: PlanDimension, raw: string): Suggestion['values'][number] => {
+    const wanted = normalizeName(raw);
+    const existing = dimension.values.find((v) => normalizeName(v.name) === wanted || v.aliases.some((a) => normalizeName(a) === wanted));
+    return { dimensionId: dimension.id, dimensionName: dimension.name, valueId: existing?.id ?? null, valueName: existing?.name ?? raw, isNew: existing === undefined };
+  };
 
-  for (let from = 0; from < gaps.length; from += BATCH) {
-    const batch = gaps.slice(from, from + BATCH);
+  // Sectors and fund segments the market knows are filled first; the model is asked only for the rest.
+  const profiles = readProfiles(store);
+  const known = new Map<string, Suggestion['values']>();
+  const rest: Gap[] = [];
+  for (const gap of gaps) {
+    const dimensions = classById.get(gap.classId ?? '')?.dimensions ?? [];
+    const values = gap.dimensions.flatMap((g) => {
+      const dimension = dimensions.find((d) => d.id === g.id);
+      const value = marketValueFor(g.name, profiles[(gap.code ?? '').trim().toUpperCase()]);
+      return dimension && value ? [valueOf(dimension, value)] : [];
+    });
+    if (values.length > 0) known.set(gap.key, values);
+    const left = gap.dimensions.filter((g) => !values.some((v) => v.dimensionId === g.id));
+    if (gap.needsClass || left.length > 0) rest.push({ ...gap, dimensions: left });
+  }
+  const ask = options.client;
+
+  for (let from = 0; ask !== null && from < rest.length; from += BATCH) {
+    const batch = rest.slice(from, from + BATCH);
     if (monthSpend(store, month).spent >= options.monthlyBudgetUsd) {
       result.stoppedBy = 'budget';
       break;
@@ -116,7 +140,7 @@ export async function suggestFill(store: Store, options: ClassifyOptions): Promi
     let reply: Reply | null = null;
     for (const model of options.models) {
       try {
-        const answer = await options.client({ model, system: CLASSIFY_SYSTEM, user: promptFor(batch, classes), schema: CLASSIFY_SCHEMA, maxTokens: 4000 });
+        const answer = await ask({ model, system: CLASSIFY_SYSTEM, user: promptFor(batch, classes), schema: CLASSIFY_SCHEMA, maxTokens: 4000 });
         store.recordAiUsage({ kind: 'allocation', model, items: batch.length, costUsd: answer.costUsd, at: at() });
         result.costUsd += answer.costUsd;
         reply = parseJson<Reply>(answer.content);
@@ -144,12 +168,18 @@ export async function suggestFill(store: Store, options: ClassifyOptions): Promi
         if (!dimension || (gap.classId !== null && !gap.dimensions.some((d) => d.id === dimension.id))) continue;
         const name = entry.value.trim().replace(/\s+/g, ' ');
         if (name === '' || name.length > MAX_VALUE_LENGTH) continue;
-        const wanted = normalizeName(name);
-        const existing = dimension.values.find((v) => normalizeName(v.name) === wanted || v.aliases.some((a) => normalizeName(a) === wanted));
-        values.push({ dimensionId: dimension.id, dimensionName: dimension.name, valueId: existing?.id ?? null, valueName: existing?.name ?? name, isNew: existing === undefined });
+        values.push(valueOf(dimension, name));
       }
       if (classId !== null || values.length > 0) result.suggestions.push({ key: gap.key, name: gap.name, classId, className: classId === null ? null : (classById.get(classId)?.name ?? null), values });
     }
+  }
+  // What the market gave joins the model's answer for the same position, or stands alone.
+  for (const gap of gaps) {
+    const values = known.get(gap.key);
+    if (!values) continue;
+    const found = result.suggestions.find((x) => x.key === gap.key);
+    if (found) found.values.push(...values);
+    else result.suggestions.push({ key: gap.key, name: gap.name, classId: null, className: null, values });
   }
   return result;
 }

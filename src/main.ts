@@ -1,5 +1,5 @@
 import { refreshBenchmarks } from './api/benchmarks.ts';
-import { refreshHistory, refreshQuotes } from './api/quotes.ts';
+import { refreshHistory, refreshProfiles, refreshQuotes } from './api/quotes.ts';
 import { randomBytes } from 'node:crypto';
 import { chmodSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
@@ -134,7 +134,7 @@ const readBenchmarks = () => void refreshBenchmarks(store, new Date(), readPubli
 readBenchmarks();
 setInterval(readBenchmarks, 12 * 3_600_000).unref();
 // Each ticker is asked at most once an hour; the shorter timer picks up one that was just added.
-const readPrices = () => void refreshQuotes(store, new Date(), readPublic).then(() => refreshHistory(store, new Date(), readPublic)).catch(() => 0);
+const readPrices = () => void refreshQuotes(store, new Date(), readPublic).then(() => refreshHistory(store, new Date(), readPublic)).then(() => refreshProfiles(store, new Date(), readPublic)).catch(() => 0);
 readPrices();
 setInterval(readPrices, 10 * 60_000).unref();
 let observer: Observer | undefined;
@@ -179,7 +179,11 @@ const pluggyHook = pluggySecret
       },
     }
   : undefined;
-const classifyPositions = aiKey ? () => { const ai = liveAi(); return suggestFill(store, { client: openRouterClient(aiKey), models: ai.models, now: () => new Date(), monthlyBudgetUsd: ai.monthlyBudgetUsd }).finally(() => void refreshKeyUsage(store, aiKey, new Date())); } : undefined;
+const classifyPositions = () => {
+  const ai = liveAi();
+  const useAi = aiKey !== null && aiOn();
+  return suggestFill(store, { client: useAi ? openRouterClient(aiKey!) : null, models: ai.models, now: () => new Date(), monthlyBudgetUsd: ai.monthlyBudgetUsd }).finally(() => void (useAi ? refreshKeyUsage(store, aiKey!, new Date()) : undefined));
+};
 const reportAi = aiKey ? (): ReportAi => { const ai = liveAi(); return { client: openRouterClient(aiKey), models: ai.models, monthlyBudgetUsd: ai.monthlyBudgetUsd }; } : undefined;
 const categorize = aiKey ? (scope: AiRunScope) => runCategorizerNow(store, liveAi(), () => new Date(), scope).finally(() => void refreshKeyUsage(store, aiKey, new Date())) : undefined;
 /** The owner asked for a refresh at Meu Pluggy: check its items often for a while, so the new data shows up even if a webhook is late. */
