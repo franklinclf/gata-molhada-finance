@@ -39,24 +39,43 @@ export function patchParams(updates: Record<string, string | string[] | null | u
   window.dispatchEvent(new HashChangeEvent('hashchange'));
 }
 
-// A new page opens at its top: without this the scroll of the page left behind carries over (Orçamento opened half way down).
-// Only a change of page counts, so a filter or tab on the same page keeps the place.
+/** What counts as another screen: the page and its sub-view. Filters and search do not, so they change in place. */
+function screenOf(route: Route): string {
+  return [route.page, ...['tab', 'view', 'by'].map((key) => route.params.get(key) ?? '')].join('/');
+}
+
+const subscribers = new Set<(route: Route) => void>();
+
+// One listener for the whole app, so the scroll and the new screen land inside the same view transition.
 if (typeof window !== 'undefined') {
-  let shownPage = parseHash(location.hash).page;
+  let shown = parseHash(location.hash);
   window.addEventListener('hashchange', () => {
-    const page = parseHash(location.hash).page;
-    if (page === shownPage) return;
-    shownPage = page;
-    window.scrollTo(0, 0);
+    const next = parseHash(location.hash);
+    const newPage = next.page !== shown.page;
+    const newScreen = screenOf(next) !== screenOf(shown);
+    shown = next;
+    const show = () => {
+      for (const update of subscribers) update(next);
+      // A new page opens at its top: without this the scroll of the page left behind carries over (Orçamento opened half way down).
+      // Only a change of page counts, so a filter or tab on the same page keeps the place.
+      if (newPage) window.scrollTo(0, 0);
+    };
+    if (!newScreen || !document.startViewTransition || matchMedia('(prefers-reduced-motion: reduce)').matches) return show();
+    const transition = document.startViewTransition(async () => {
+      show();
+      // Preact renders in a microtask; the browser takes the new picture after this resolves. No animation frames run meanwhile.
+      await new Promise((done) => setTimeout(done));
+    });
+    // A click during the fade skips it, which rejects `ready`. The screen still changes.
+    transition.ready.catch(() => {});
   });
 }
 
 export function useRoute(): Route {
   const [route, setRoute] = useState(() => parseHash(location.hash));
   useEffect(() => {
-    const onChange = () => setRoute(parseHash(location.hash));
-    window.addEventListener('hashchange', onChange);
-    return () => window.removeEventListener('hashchange', onChange);
+    subscribers.add(setRoute);
+    return () => void subscribers.delete(setRoute);
   }, []);
   return route;
 }
