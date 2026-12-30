@@ -2135,6 +2135,11 @@ input[type='checkbox']:indeterminate::before { transform: scale(1); clip-path: p
   .dual input[type='range']::-webkit-slider-thumb { margin-top: 9px; }
 }
 
+/* ---------- moving between screens: a short cross-fade, and "Carregando…" shows only when the wait is noticeable ---------- */
+::view-transition-old(root), ::view-transition-new(root) { animation-duration: 0.2s; }
+.empty.loading { animation: appear 0.2s ease 0.15s both; }
+@keyframes appear { from { opacity: 0; } }
+
 /* ---------- less motion, when the system asks for it. The loading spin stays, slower ---------- */
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }

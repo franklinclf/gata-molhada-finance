@@ -10,7 +10,7 @@ import { HOLD_MS, movedTooFar } from './row-selection.ts';
 import { moreToRight, scrolledFromLeft } from './scroll-x.ts';
 
 export function Loading({ error }: { error?: string | null }) {
-  return error ? <div class="error">Não foi possível carregar: {error}</div> : <div class="empty">Carregando…</div>;
+  return error ? <div class="error">Não foi possível carregar: {error}</div> : <div class="empty loading">Carregando…</div>;
 }
 
 /** An on/off switch with its label. A button, so Space and Enter work; the state is announced through aria-checked. */
