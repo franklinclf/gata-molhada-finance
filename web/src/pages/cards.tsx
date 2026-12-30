@@ -694,7 +694,6 @@ function ForecastTab({ hidden, installments, route }: { hidden: boolean; install
           compact
           hidden={hidden}
           height={170}
-          valueOnSelected
           selected={open}
           onSelect={(k) => setOpen(open === k ? null : k)}
           data={data.months.map((m) => ({
@@ -845,7 +844,7 @@ function InstallmentsTab({ installments, hidden, route }: { installments: Return
         </div>
       </div>
       <Panel class="chart-fit" style={{ '--cols': months.length }} level={3} title="Parcelas por fatura" titleClass="card-title" actions={<Info label="Sobre o gráfico" tip="Clique em um mês para ver só as compras dele." />}>
-        <MonthBars compact months={months} hidden={hidden} height={150} valueOnSelected selected={month} onSelect={(m) => patchParams({ month: month === m ? null : m })} />
+        <MonthBars compact months={months} hidden={hidden} height={150} selected={month} onSelect={(m) => patchParams({ month: month === m ? null : m })} />
         <div class="legend">
           <span><i style={{ background: 'var(--good)' }} /> paga</span>
           <span><i style={{ background: 'var(--warn)' }} /> fatura fechada, a pagar</span>
@@ -964,10 +963,9 @@ export function CardsPage({ route, hidden, now }: { route: Route; now: Date; hid
       <Tabs value={tab} onChange={(id) => patchParams({ tab: id === 'cards' ? null : id })} items={[{ id: 'cards', label: 'Faturas' }, { id: 'check', label: 'Conferir' }, { id: 'forecast', label: 'Futuras e parcelas' }]} />
       {tab === 'cards' && bills.data && (
         <Panel level={3} title="Faturas por mês de vencimento" titleClass="card-title" actions={<Info label="Sobre o gráfico" tip="Clique em uma barra para ver a fatura daquele mês." />}>
-          <Bars sizeKey="cards-history"
+          <Bars sizeKey="cards-history" fromEnd
             hidden={hidden}
             height={150}
-            valueOnSelected
             selected={cycle}
             onSelect={(key) => patchParams({ cycle: key === cycle || key === currentBill ? null : key })}
             data={bills.data.bars.map((b) => ({

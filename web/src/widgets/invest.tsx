@@ -1,4 +1,3 @@
-import { isPhone } from '../breakpoint.ts';
 import { useState } from 'preact/hooks';
 import { Fragment } from 'preact';
 import type { InvestmentsView, PositionRow, ProceedKind } from '../api.ts';
@@ -11,7 +10,7 @@ import { brl, brlCompact, count, monthName, percent, plural, signedBrl, signedPe
 import { useLoad } from '../hooks.ts';
 import { chartHeight, CostForm, EyeIcon, EyeOffIcon, fullDay, Goal, IconButton, PencilIcon, resultPercent, tone, useInvestmentActions, useInvestments } from '../invest-parts.tsx';
 import { Info } from '../Info.tsx';
-import { PlusIcon, RankIcon, RingIcon, TrashIcon } from '../icons.tsx';
+import { PlusIcon, RankIcon, RingIcon, TrashIcon, XIcon } from '../icons.tsx';
 import { invalidateData } from '../invalidate.ts';
 import { Select } from '../Select.tsx';
 import { Loading } from '../ui.tsx';
@@ -348,7 +347,7 @@ export function InvMonthsWidget({ now, hidden, pixels }: WidgetProps) {
         <>
           {any ? (
             <>
-              <Bars sizeKey="inv-months"
+              <Bars sizeKey="inv-months" fromEnd
                 hidden={hidden}
                 height={chartHeight(pixels, 300, 70, 200, 100)}
                 selected={picked}
@@ -518,12 +517,8 @@ export function InvLadderWidget({ now, hidden }: WidgetProps) {
 const PROCEED_KIND: Record<ProceedKind, string> = { dividend: 'Dividendo', jcp: 'JCP', fund: 'Rendimento', coupon: 'Cupom', other: 'Provento' };
 
 /** What the assets paid: the total of the last twelve months, the amount by month, and a list by asset or payment by payment. */
-const EVERY: Record<number, string> = { 1: 'mensal', 3: 'trimestral', 6: 'semestral', 12: 'anual' };
-const everyLabel = (months: number): string => EVERY[months] ?? `a cada ${months} meses`;
-/** The estimated bars: the color of the received ones, lighter, so a forecast is never taken for money that came in. */
-const FORECAST_COLOR = 'color-mix(in srgb, var(--good) 40%, transparent)';
 /** What the three parts of a month are called and drawn in, in the bars and in the legend. */
-const PROCEED_PARTS = [['Recebido', 'var(--good)'], ['Lançado por você', 'var(--chart-2)'], ['Estimado', FORECAST_COLOR]] as const;
+const PROCEED_PARTS = [['Recebido', 'var(--good)'], ['Confirmado', 'color-mix(in srgb, var(--good) 45%, transparent)'], ['Lançado por você', 'var(--chart-2)']] as const;
 
 export function InvProceedsWidget({ now, hidden, pixels, config, setConfig }: WidgetProps) {
   const { data, error, loading } = useLoad(() => api.proceeds(), []);
@@ -543,14 +538,24 @@ export function InvProceedsWidget({ now, hidden, pixels, config, setConfig }: Wi
       setRemoveError(e instanceof Error ? e.message : 'Não foi possível excluir.');
     }
   };
-  const hasForecast = (forecast?.assets.length ?? 0) > 0 || (data?.manual.length ?? 0) > 0;
-  // One time line: the months already paid, then the ones ahead. The current month is in both, so its bar stacks what came in and what is
-  // still to come. A phone has room for half a year on each side.
+  const hasForecast = (forecast?.months.length ?? 0) > 0;
+  const current = today.slice(0, 7);
+  // A late entry counts in the current month, as in the totals.
+  const monthOf = (day: string): string => (day.slice(0, 7) < current ? current : day.slice(0, 7));
   const months = new Map<string, [number, number, number]>();
   for (const m of data?.months ?? []) months.set(m.month, [m.amount, 0, 0]);
-  for (const m of forecast?.months ?? []) months.set(m.month, [months.get(m.month)?.[0] ?? 0, m.manual, m.amount - m.manual]);
-  const current = data?.months.length ?? 0;
-  const timeline = [...months].sort(([a], [b]) => a.localeCompare(b)).slice(...(isPhone() ? [Math.max(0, current - 6), current + 5] : [0]));
+  for (const m of forecast?.months ?? []) months.set(m.month, [months.get(m.month)?.[0] ?? 0, m.amount - m.manual, m.manual]);
+  // The chart starts where there is something to show and ends at the last month with something.
+  const sorted = [...months].sort(([a], [b]) => a.localeCompare(b));
+  const filled = sorted.flatMap(([, v], i) => (v.some((x) => x > 0) ? [i] : []));
+  const timeline = filled.length === 0 ? [] : sorted.slice(filled[0], filled.at(-1)! + 1);
+  const years = new Set(timeline.map(([m]) => m.slice(0, 4))).size;
+  const month = picked !== null && timeline.some(([m]) => m === picked) ? picked : null;
+  const confirmed = (forecast?.confirmed ?? []).filter((c) => month === null || monthOf(c.day) === month);
+  const manual = (data?.manual ?? []).filter((e) => month === null || monthOf(e.day) === month);
+  const entries = (data?.entries ?? []).filter((e) => month === null || e.day.startsWith(month));
+  // A chosen month is read payment by payment.
+  const byPayment = mode === 'payments' || month !== null;
   return (
     <Widget
       title="Proventos"
@@ -560,38 +565,39 @@ export function InvProceedsWidget({ now, hidden, pixels, config, setConfig }: Wi
       actions={
         <span class="icon-row">
           <Chip on={adding} icon={<PlusIcon />} onClick={() => setAdding(!adding)} data-tip="Lançar um provento que você sabe que vem">Provento</Chip>
-          <Info tip={'Os proventos recebidos vêm dos créditos nas contas que o app lê (dividendos, JCP, rendimentos de fundos e cupons).\nOs previstos juntam o que você lançou à mão com uma estimativa do histórico de cada ativo que você ainda tem: o ritmo entre os pagamentos e a média dos últimos três. Fundo imobiliário é mensal e repete o último rendimento recebido, ou um mais novo que você lançar.\nPara ativos da B3, o valor por cota vem do Yahoo Finance quando disponível: o que já passou da data-com aparece como confirmado. O JCP informado é o bruto. Um provento lançado à mão vale no lugar da estimativa do mesmo ativo e mês, e sai sozinho quando o pagamento de verdade cai numa conta. O mês atual só conta o que ainda falta chegar. O Open Finance e o AUVP só informam o que já foi pago, não o calendário de proventos, então anúncios novos, mudança de valor e de quantidade só entram se você lançar.'} />
+          <Info tip={'Recebidos vêm dos créditos nas contas que o app lê (dividendos, JCP, rendimentos de fundos e cupons).\nConfirmados são os de ativos que você comprovadamente tinha antes da data ex e que ainda não caíram; o valor por cota vem do Yahoo Finance, o dia é estimado e o JCP é o bruto.\nOs lançados por você somem quando o pagamento cai numa conta; um igual a um confirmado (mesmo ativo, mês e valor) aparece uma vez só.\nToque numa coluna para ver só aquele mês.'} />
         </span>
       }
       head={
         data && (
           <>
             <div class="big">{brl(data.totals.last12, hidden)}</div>
-            <div class="muted">recebidos em 12 meses{hasForecast && <> · <span data-tip="Lançados por você e estimados pelo histórico, nos próximos 12 meses">{brl(forecast!.total, hidden)} previstos</span></>}</div>
+            <div class="muted">recebidos em 12 meses{hasForecast && <> · {brl(forecast!.total, hidden)} a receber</>}</div>
           </>
         )
       }
     >
       {data && adding && <ManualProceedForm held={data.held} today={today} onDone={() => setAdding(false)} />}
-      {data && !any && !hasForecast && !adding && <div class="muted">Nenhum provento nos registros. <Info tip="Dividendos, JCP e rendimentos de fundos aparecem aqui quando entram numa conta que o app lê. A estimativa precisa de ao menos dois meses com pagamento do mesmo ativo; você também pode lançar um provento à mão." label="Sobre os proventos" /></div>}
+      {data && !any && !hasForecast && !adding && <div class="muted">Nenhum provento nos registros. <Info tip="Dividendos, JCP e rendimentos de fundos aparecem aqui quando entram numa conta que o app lê. Você também pode lançar um provento à mão." label="Sobre os proventos" /></div>}
       {data && (any || hasForecast) && (
         <>
           <StackedBars sizeKey="inv-proceeds"
+            compact
             hidden={hidden}
             height={chartHeight(pixels, 330, 70, 150, 90)}
-            valueOnSelected
-            selected={picked}
-            onSelect={(key) => setPicked(picked === key ? null : key)}
-            data={timeline.map(([month, values]) => ({
-              key: month,
-              label: monthName(month).slice(0, 3),
+            selected={month}
+            onSelect={(key) => setPicked(month === key ? null : key)}
+            data={timeline.map(([m, values]) => ({
+              key: m,
+              label: years > 1 ? `${monthName(m).slice(0, 3)}/${m.slice(2, 4)}` : monthName(m).slice(0, 3),
               parts: PROCEED_PARTS.map(([label, color], i) => ({ label, color, value: values[i]! })),
-              tip: [monthName(month), ...PROCEED_PARTS.flatMap(([label], i) => (values[i]! > 0 ? [`${label} ${brl(values[i]!, hidden)}`] : []))].join('\n'),
+              tip: [monthName(m), ...PROCEED_PARTS.flatMap(([label], i) => (values[i]! > 0 ? [`${label} ${brl(values[i]!, hidden)}`] : []))].join('\n'),
             }))}
           />
           <div class="muted chart-legend">
             {PROCEED_PARTS.map(([label, color]) => <span key={label}><span class="dot" style={{ background: color }} />{label.toLowerCase()} </span>)}
           </div>
+          {month !== null && <div class="chips"><Chip on icon={<XIcon />} onClick={() => setPicked(null)}>{monthName(month)}</Chip></div>}
           {any && (
             <div class="stat-grid">
               <div>
@@ -608,11 +614,30 @@ export function InvProceedsWidget({ now, hidden, pixels, config, setConfig }: Wi
               </div>
             </div>
           )}
-          {data.manual.length > 0 && (
+          {confirmed.length > 0 && (
+            <>
+              <div class="muted fine proceeds-sub">Confirmados</div>
+              <ul class="rows">
+                {confirmed.map((c) => (
+                  <li key={`${c.code}-${c.day}-${c.amount}`}>
+                    <span class="grow">
+                      <strong>{c.code}</strong>
+                      <span class="muted fine proceeds-line" data-tip={c.name ?? undefined}>
+                        previsto para {fullDay(c.day)} · {c.units.toLocaleString('pt-BR', { maximumFractionDigits: 4 })} cotas × {brl(Math.round(c.perUnit), hidden)}
+                      </span>
+                    </span>
+                    {c.manualId !== null && <Badge tip="Igual ao que você lançou: contado uma vez só">lançado por você</Badge>}
+                    <strong>{brl(c.amount, hidden)}</strong>
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
+          {manual.length > 0 && (
             <>
               <div class="muted fine proceeds-sub">Lançados por você</div>
               <ul class="rows">
-                {data.manual.map((e) => (
+                {manual.map((e) => (
                   <li key={e.id}>
                     <span class="grow">
                       <strong>{e.code}</strong>
@@ -627,29 +652,9 @@ export function InvProceedsWidget({ now, hidden, pixels, config, setConfig }: Wi
               </ul>
             </>
           )}
-          {forecast!.assets.length > 0 && (
-            <>
-              <div class="muted fine proceeds-sub">Estimados pelo histórico</div>
-              <ul class="rows">
-                {forecast!.assets.map((a) => (
-                  <li key={a.code}>
-                    <span class="grow">
-                      <strong>{a.code}</strong>
-                      <span class="muted fine proceeds-line" data-tip={a.name ?? undefined}>
-                        {everyLabel(a.every)} · próximo {fullDay(a.next)}{a.units && a.perUnit ? ` · ${a.units.toLocaleString('pt-BR', { maximumFractionDigits: 4 })} cotas × ${brl(Math.round(a.perUnit), hidden)}` : ''} · {brl(a.total, hidden)} em 12 meses
-                      </span>
-                    </span>
-                    {a.confirmed && <Badge tone="good" tip="Você tinha o ativo antes da data ex: o valor está confirmado e falta o pagamento. O dia é estimado.">confirmado</Badge>}
-                    {!a.steady && <Badge tone="warn" tip="Os últimos pagamentos foram bem diferentes entre si: o valor é só uma média">varia</Badge>}
-                    <strong data-tip="Próximo pagamento previsto">{brl(a.each, hidden)}</strong>
-                  </li>
-                ))}
-              </ul>
-            </>
-          )}
-          {any && <div class="muted fine proceeds-sub">Recebidos</div>}
-          {any && <Seg value={mode} label="Ver proventos" options={[['assets', 'Por ativo'], ['payments', 'Pagamentos']]} onChange={(next) => setConfig({ ...config, view: next })} />}
-          {any && (mode === 'assets' ? (
+          {any && (month === null || entries.length > 0) && <div class="muted fine proceeds-sub">Recebidos</div>}
+          {any && month === null && <Seg value={mode} label="Ver proventos" options={[['assets', 'Por ativo'], ['payments', 'Pagamentos']]} onChange={(next) => setConfig({ ...config, view: next })} />}
+          {any && (!byPayment ? (
             <ul class="rows">
               {data.assets.map((a) => (
                 <li key={a.code ?? 'none'}>
@@ -665,7 +670,7 @@ export function InvProceedsWidget({ now, hidden, pixels, config, setConfig }: Wi
             </ul>
           ) : (
             <ul class="rows">
-              {data.entries.map((e) => (
+              {entries.map((e) => (
                 <li key={e.id}>
                   <span class="muted">{fullDay(e.day)}</span>
                   <span class="grow clip" data-tip={e.description}>
@@ -677,7 +682,7 @@ export function InvProceedsWidget({ now, hidden, pixels, config, setConfig }: Wi
               ))}
             </ul>
           ))}
-          {mode === 'payments' && data.entryCount > data.entries.length && <div class="muted">Os {data.entries.length} mais recentes de {data.entryCount}.</div>}
+          {mode === 'payments' && month === null && data.entryCount > data.entries.length && <div class="muted">Os {data.entries.length} mais recentes de {data.entryCount}.</div>}
         </>
       )}
     </Widget>

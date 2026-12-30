@@ -116,18 +116,21 @@ function useWidth() {
 }
 
 /** Writes a bar value with the currency when the column is wide enough for it, and without it ("3,7 mil") when it is not. */
-function barValueFormat(values: number[], columns: number, width: number, gap: number): (cents: number, hidden: boolean) => string {
-  if (width <= 0 || columns === 0) return brlCompact;
-  const widest = Math.max(...values.map((v) => brlCompact(v).length));
-  const room = (width - gap * (columns - 1)) / columns;
-  return widest * 6.2 + 2 > room ? numCompact : brlCompact;
+/** The narrowest a column can be so that its full figure fits above it. */
+const columnWidth = (values: number[], hidden: boolean): number => Math.ceil(Math.max(0, ...values.map((v) => (v > 0 ? brl(v, hidden).length : 0))) * 6.3) + 6;
+
+/** Opens a chart that scrolls sideways at its latest column, for a history read from the end. */
+function useFromEnd(box: { current: HTMLElement | null }, fromEnd: boolean, columns: number, width: number): void {
+  useEffect(() => {
+    if (fromEnd && box.current) box.current.scrollLeft = box.current.scrollWidth;
+  }, [fromEnd, columns, width]);
 }
 
 /**
  * Vertical bars. Hover shows the exact figure; when onSelect is given a bar can be clicked to choose that period,
  * and the selected bar stays highlighted while the others dim.
  */
-export function Bars({ data, hidden, selected, onSelect, height: base = 130, valueOnSelected = false, compact = false, sizeKey }: { /** Name under which the dragged height is kept; without it the chart is not resizable. */ sizeKey?: string; data: BarDatum[]; hidden: boolean; selected?: string | null; onSelect?: (key: string) => void; height?: number; /** On narrow screens only the selected bar keeps its value, because twelve columns are too thin for twelve values. */ valueOnSelected?: boolean; /** Bars stay slim and sit at the left instead of spreading over the whole width, so the chart can share a row with other panels. */ compact?: boolean }) {
+export function Bars({ data, hidden, selected, onSelect, height: base = 130, compact = false, fromEnd = false, sizeKey }: { /** Name under which the dragged height is kept; without it the chart is not resizable. */ sizeKey?: string; data: BarDatum[]; hidden: boolean; selected?: string | null; onSelect?: (key: string) => void; height?: number; /** Opens scrolled to the last column. */ fromEnd?: boolean; /** Bars stay slim and sit at the left instead of spreading over the whole width, so the chart can share a row with other panels. */ compact?: boolean }) {
   const max = Math.max(1, ...data.map((d) => d.value));
   const Tag = onSelect ? 'button' : 'div';
   const size = useChartHeight(sizeKey);
@@ -143,10 +146,13 @@ export function Bars({ data, hidden, selected, onSelect, height: base = 130, val
   }
   const longest = Math.max(1, ...columns.map((c) => (c.map((d) => d.label).find((l) => l !== '') ?? '').length));
   const gap = isPhone() ? 4 : 6;
-  const valueText = valueOnSelected && isPhone() ? brlCompact : barValueFormat(data.map((d) => d.value), columns.length, width, gap);
-  const shownLabel = width > 0 ? labelPlan(columns.length, width, longest * 6.5 + 6, gap) : columns.map(() => true);
+  // A column with one figure is kept wide enough to write it in full, and the chart scrolls sideways when they do not all fit.
+  const paired = columns.some((c) => c.length > 1);
+  const barMin = paired ? 0 : columnWidth(data.map((d) => d.value), hidden);
+  useFromEnd(box, fromEnd, columns.length, width);
+  const shownLabel = paired && width > 0 ? labelPlan(columns.length, width, longest * 6.5 + 6, gap) : columns.map(() => true);
   const chart = (
-    <div ref={box} class={`${valueOnSelected ? 'bars sel-values' : 'bars'}${compact ? ' compact' : ''}`} style={{ height: `${height}px` }} role="group">
+    <div ref={box} class={`bars${compact ? ' compact' : ''}`} style={{ height: `${height}px`, '--bar-min': `${barMin}px` }} role="group">
       {columns.map((column, index) => {
         const first = column[0]!;
         const id = first.group ?? first.key;
@@ -165,7 +171,7 @@ export function Bars({ data, hidden, selected, onSelect, height: base = 130, val
             aria-pressed={onSelect ? selected === id : undefined}
           >
             {/* A month with nothing keeps the row, so the bars line up, but shows no "0". */}
-            {!paired && <span class="bar-value">{first.value > 0 ? valueText(first.value, hidden) : '\u00a0'}</span>}
+            {!paired && <span class="bar-value">{first.value > 0 ? brl(first.value, hidden) : '\u00a0'}</span>}
             <span class="bar-track">
               {column.map((d) => (
                 <span key={d.key} class="bar-fill" style={{ height: `${(d.value / max) * 100}%`, background: d.color ?? 'var(--accent)', opacity: on ? 1 : 0.35 }} />
@@ -262,18 +268,17 @@ export interface StackDatum {
 }
 
 /** Bars made of stacked parts, for a total whose makeup matters (installments, repeating charges, the usual spending). */
-export function StackedBars({ data, hidden, height: base = 150, selected, onSelect, valueOnSelected = false, compact = false, sizeKey }: { sizeKey?: string; data: StackDatum[]; hidden: boolean; height?: number; selected?: string | null; onSelect?: (key: string) => void; /** On narrow screens only the selected bar keeps its value (see `Bars`). */ valueOnSelected?: boolean; /** Slim bars at the left (see `Bars`). */ compact?: boolean }) {
+export function StackedBars({ data, hidden, height: base = 150, selected, onSelect, compact = false, fromEnd = false, sizeKey }: { sizeKey?: string; data: StackDatum[]; hidden: boolean; height?: number; selected?: string | null; onSelect?: (key: string) => void; /** See `Bars`. */ fromEnd?: boolean; /** Slim bars at the left (see `Bars`). */ compact?: boolean }) {
   const max = Math.max(1, ...data.map((d) => d.parts.reduce((s, p) => s + p.value, 0)));
   const Tag = onSelect ? 'button' : 'div';
   const [box, width] = useWidth();
-  const valueText = valueOnSelected && isPhone() ? brlCompact : barValueFormat(data.map((d) => d.parts.reduce((s, p) => s + p.value, 0)), data.length, width, isPhone() ? 4 : 6);
+  const barMin = columnWidth(data.map((d) => d.parts.reduce((s, p) => s + p.value, 0)), hidden);
+  useFromEnd(box, fromEnd, data.length, width);
   const size = useChartHeight(sizeKey);
   const height = size.height ?? base;
-  // Many columns on a narrow chart: only the labels that fit are written, as in `Bars`.
-  const shownLabel = width > 0 ? labelPlan(data.length, width, Math.max(1, ...data.map((d) => d.label.length)) * 6.5 + 6, isPhone() ? 4 : 6) : data.map(() => true);
   const chart = (
-    <div ref={box} class={`${valueOnSelected ? 'bars sel-values' : 'bars'}${compact ? ' compact' : ''}`} style={{ height: `${height}px` }} role="group">
-      {data.map((d, index) => {
+    <div ref={box} class={`bars${compact ? ' compact' : ''}`} style={{ height: `${height}px`, '--bar-min': `${barMin}px` }} role="group">
+      {data.map((d) => {
         const total = d.parts.reduce((s, p) => s + p.value, 0);
         const on = selected === undefined || selected === null || selected === d.key;
         return (
@@ -284,7 +289,7 @@ export function StackedBars({ data, hidden, height: base = 150, selected, onSele
             onClick={() => onSelect?.(d.key)}
             aria-pressed={onSelect ? selected === d.key : undefined}
           >
-            <span class="bar-value">{total > 0 ? valueText(total, hidden) : '\u00a0'}</span>
+            <span class="bar-value">{total > 0 ? brl(total, hidden) : '\u00a0'}</span>
             <span class="bar-track">
               <span class="stacked" style={{ height: `${(total / max) * 100}%`, opacity: on ? 1 : 0.35 }}>
                 {d.parts.map((p, i) => (
@@ -292,7 +297,7 @@ export function StackedBars({ data, hidden, height: base = 150, selected, onSele
                 ))}
               </span>
             </span>
-            <span class="bar-label">{shownLabel[index] ? d.label : '\u00a0'}</span>
+            <span class="bar-label">{d.label}</span>
           </Tag>
         );
       })}
