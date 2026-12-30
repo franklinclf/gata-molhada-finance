@@ -1,12 +1,13 @@
 import { Fragment } from 'preact';
 import { useState } from 'preact/hooks';
 import type { InstallmentPurchase, InstallmentSlot } from './api.ts';
-import { Bars } from './charts.tsx';
+import { isPhone } from './breakpoint.ts';
+import { Bars, usePages } from './charts.tsx';
 import { brl, brlCompact, monthName } from './format.ts';
 import { payoffRows } from './timeline.ts';
 import { Info } from './Info.tsx';
 import { IconButton, ListIcon } from './icons.tsx';
-import { Go, ScrollX } from './ui.tsx';
+import { Go } from './ui.tsx';
 
 export const SLOT_LABEL: Record<InstallmentSlot['status'], string> = {
   paid: 'paga',
@@ -41,8 +42,7 @@ export function SlotStrip({ p, hidden }: { p: InstallmentPurchase; hidden: boole
 /** Installment by installment: bill, status and date. */
 function SlotTable({ p }: { p: InstallmentPurchase }) {
   return (
-    <ScrollX stickyFirst>
-      <table class="table">
+      <table class="table slot-table">
         <thead>
           <tr>
             <th>Parcela</th>
@@ -81,7 +81,6 @@ function SlotTable({ p }: { p: InstallmentPurchase }) {
           ))}
         </tbody>
       </table>
-    </ScrollX>
   );
 }
 
@@ -120,13 +119,16 @@ export function PurchaseCard({ p, hidden }: { p: InstallmentPurchase; hidden: bo
 export function PayoffChart({ purchases, months, hidden }: { purchases: InstallmentPurchase[]; months: Array<{ cycle: string; billed: number; open: number; future: number }>; hidden: boolean }) {
   const [open, setOpen] = useState<string | null>(null);
   const rows = payoffRows(purchases, months.map((m) => m.cycle));
+  // Only the months that fit beside the names are drawn; the others are a page away, and the chart opens on the current one.
+  const pages = usePages(months.length, 40, 0, false, -1, isPhone() ? 112 : 160);
+  const shown = months.slice(pages.from, pages.to);
   return (
-    <ScrollX stickyFirst>
+    <div ref={pages.box} class="payoff-box">
       <table class="table payoff">
         <thead>
           <tr>
             <th>Compra</th>
-            {months.map((m) => <th key={m.cycle} data-tip={`Fatura com venc. ${monthName(m.cycle)}`}>{monthName(m.cycle).slice(0, 3)}</th>)}
+            {shown.map((m) => <th key={m.cycle} data-tip={`Fatura com venc. ${monthName(m.cycle)}`}>{monthName(m.cycle).slice(0, 3)}</th>)}
           </tr>
         </thead>
         <tbody>
@@ -139,15 +141,15 @@ export function PayoffChart({ purchases, months, hidden }: { purchases: Installm
                     <span class="muted fine">falta {brl(p.remaining, hidden)}</span>
                   </button>
                 </td>
-                {cells.map((cell, i) => (
-                  <td key={months[i]!.cycle}>
+                {cells.slice(pages.from, pages.to).map((cell, i) => (
+                  <td key={shown[i]!.cycle}>
                     {cell && <span class={cell.inferred ? 'payoff-block inferred' : 'payoff-block'} style={{ background: cell.status === 'future' ? 'var(--muted)' : SLOT_COLOR[cell.status] }} data-tip={`Parcela ${cell.number} de ${p.total} · ${brl(p.amount, hidden)}\n${SLOT_LABEL[cell.status]}${cell.inferred ? ' (mês estimado)' : ''}`} />}
                   </td>
                 ))}
               </tr>
               {open === p.id && (
                 <tr>
-                  <td colSpan={months.length + 1}><SlotTable p={p} /></td>
+                  <td colSpan={shown.length + 1}><SlotTable p={p} /></td>
                 </tr>
               )}
             </Fragment>
@@ -156,18 +158,21 @@ export function PayoffChart({ purchases, months, hidden }: { purchases: Installm
         <tfoot>
           <tr>
             <th>Por mês</th>
-            {months.map((m) => <td key={m.cycle} class="money">{brlCompact(m.billed + m.open + m.future, hidden)}</td>)}
+            {shown.map((m) => <td key={m.cycle} class="money">{brlCompact(m.billed + m.open + m.future, hidden)}</td>)}
           </tr>
         </tfoot>
       </table>
-    </ScrollX>
+      {pages.pager}
+    </div>
   );
 }
 
 /** What the installments weigh on each bill, month by month. The colour is the least settled status in the month. */
 export function MonthBars({ months, hidden, selected, onSelect, height = 110, compact = false }: { months: Array<{ cycle: string; paid: number; billed: number; open: number; future: number; count: number }>; hidden: boolean; selected?: string | null; onSelect?: (cycle: string) => void; height?: number; /** Slim bars at the left (see `Bars`). */ compact?: boolean }) {
   return (
-    <Bars sizeKey="installments"
+    <Bars sizeKey="installments" fromEnd={false}
+      // Opens on the first month that still has something to pay.
+      startAt={selected ?? months.find((m) => m.billed + m.open + m.future > 0)?.cycle}
       compact={compact}
       hidden={hidden}
       height={height}

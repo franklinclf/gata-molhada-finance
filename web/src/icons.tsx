@@ -158,6 +158,11 @@ export const AlertIcon = () => (
     <path d="M12 3l10 18H2ZM12 10v5M12 18h.01" />
   </svg>
 );
+export const ChevronLeftIcon = () => (
+  <svg {...svg}>
+    <path d="M15 6l-6 6 6 6" />
+  </svg>
+);
 export const ChevronRightIcon = () => (
   <svg {...svg}>
     <path d="M9 6l6 6-6 6" />

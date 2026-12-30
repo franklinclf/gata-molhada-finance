@@ -61,7 +61,7 @@ Regras de UI e UX do app. Elas vêm dos pedidos do dono e do que o código já f
 - `Ring` para partes de um todo, `Meter` ou `StackBar` para uma linha, `Bars` e `StackedBars` para comparar muitos meses, `MaturityLine` (linha do tempo em escala) para datas futuras espaçadas, `PayoffChart` (uma linha por item) quando o que importa é quanto cada um dura, `LineChart` para acumulado, `CompareChart` para várias séries no tempo (com `area` quando as séries se sobrepõem), `HBars` para ranking.
 - Todo gráfico grande é redimensionável por arraste (`sizeKey`). Só o gráfico muda; o widget fica como está. A altura fica no navegador, separada para computador e celular.
 - A escala de tempo segue o intervalo dos dados. Com menos de dois pontos, "Sem dados no período".
-- Barras com o valor completo (`R$ 1.234,56`) em cima e o nome de todas as colunas; a coluna alarga para o valor caber e o gráfico rola para o lado quando não cabem todas. O gráfico começa onde há dado. Formato compacto só nos eixos dos gráficos de linha. Com poucas colunas, ou quando o que importa é a duração, use linha do tempo em vez de barras largas.
+- Gráfico de barras nunca rola para o lado: as colunas ficam estreitas, aparecem só as que cabem, e dois botões (anteriores e próximas) folheiam. Histórico abre na última página; o que vem pela frente, na primeira. Toda coluna à vista tem o nome e, em cima, o valor completo com centavos e sem “R$” (`1.534,20`), sem corte nem abreviação. Colunas agrupadas mostram um valor por barra, empilhados na cor da série. O gráfico começa onde há dado. Formato compacto só nos eixos dos gráficos de linha. Com poucas colunas, ou quando o que importa é a duração, use linha do tempo em vez de barras largas.
 - O período atual em destaque; o passado, apagado. Valor estimado é mais claro, marcado, e não entra no realizado.
 
 ## Listas e tabelas
@@ -134,3 +134,4 @@ Regras de UI e UX do app. Elas vêm dos pedidos do dono e do que o código já f
 | 2026-12-29 | Gráficos redimensionáveis sem mudar o widget | Escolha do dono |
 | 2026-12-29 | Vencimentos em linha do tempo e Parcelas com uma linha por compra | Barras largas, com três colunas, não comunicavam nada |
 | 2026-12-30 | Valor completo sobre as colunas em todos os gráficos de barras | O formato compacto cortava o valor |
+| 2026-12-30 | Gráficos de barras folheiam em vez de rolar para o lado, e o valor sobre a coluna vai sem “R$” | Pedido do dono: nada de rolagem lateral, colunas estreitas com o valor inteiro |
