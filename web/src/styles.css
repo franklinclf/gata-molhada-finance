@@ -836,7 +836,7 @@ body.wide .main { max-width: none; }
 .outlook-origin { flex-basis: 100%; font-size: 12px; white-space: normal; }
 .outlook-amount { display: flex; flex-direction: column; align-items: flex-end; flex: none; text-align: right; }
 .outlook-amount small { font-size: 12px; white-space: nowrap; }
-.outlook-row.short { background: color-mix(in srgb, var(--bad) 8%, transparent); padding: 4px 6px; margin: 0 -6px; }
+.outlook-row.short { background: color-mix(in srgb, var(--bad) 8%, transparent); padding: 4px 6px; }
 .outlook-committed .facts { margin-top: 6px; }
 @media (max-width: 640px) {
   .outlook-origin:not(.outlook-note) { display: none; }
@@ -1491,8 +1491,6 @@ input[type='checkbox']:indeterminate::before { transform: scale(1); clip-path: p
 .compare-legend { display: flex; gap: 6px 14px; flex-wrap: wrap; font-size: 12px; margin-top: 6px; }
 .compare-legend i { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 4px; }
 .recurring-grid > li.editing { grid-column: 1 / -1; }
-.recurring-grid .recurring-edit .recat { flex-wrap: wrap; }
-.recurring-grid .recurring-edit input { min-width: 90px; flex: 1 1 120px; }
 .check-grid details { grid-column: 1 / -1; }
 .trend-grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); gap: 10px; }
 .trend-card { background: var(--card-2); border-radius: var(--radius-md); padding: 12px; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
@@ -1807,9 +1805,13 @@ input[type='checkbox']:indeterminate::before { transform: scale(1); clip-path: p
 .bal-head { padding: 0 0 4px; }
 /* The lines of an open class use the columns of the class row (no side padding), and only the name is set in. */
 .bal-children { padding: 2px 0 8px; display: flex; flex-direction: column; gap: 2px; }
-.bal-children .bal-sub > .c-name { padding-left: 22px; }
+.bal-children .bal-sub > .c-name, .bal-children .bal-sub > .bal-asset { padding-left: 22px; }
+/* The name and, beside it, how it can be bought. */
+.bal-asset { display: flex; align-items: baseline; gap: 4px 10px; min-width: 0; }
+.bal-asset > .c-name, .bal-asset > .bal-name { min-width: 0; }
+.bal-lot-open { flex: none; white-space: nowrap; }
 .bal-lot { padding: 0 6px 6px 22px; text-align: left; }
-.bal-lot > .link { color: var(--muted); text-decoration: underline; text-underline-offset: 3px; }
+.bal-lot-open { color: var(--muted); text-decoration: underline; text-underline-offset: 3px; }
 .bal-lot-form { display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-end; margin-top: 4px; }
 .bal-split { margin: 4px 0 2px 22px; }
 .bal-split-tabs { margin: 4px 0 4px 22px; }
@@ -1831,7 +1833,7 @@ input[type='checkbox']:indeterminate::before { transform: scale(1); clip-path: p
 .summary > div > .muted { display: inline-flex; align-items: center; gap: 4px; }
 @media (max-width: 680px) {
   .bal-cols { grid-template-columns: minmax(0, 1fr) auto; row-gap: 4px; column-gap: 8px; }
-  .bal-cols .bal-name, .bal-cols > .c-name { grid-column: 1; grid-row: 1; }
+  .bal-cols .bal-name, .bal-cols > .c-name, .bal-cols > .bal-asset { grid-column: 1; grid-row: 1; }
   .bal-cols > .bal-pct:not(.bal-after) { grid-column: 2; grid-row: 1; text-align: right; font-size: 12px; }
   .bal-cols .bal-give { grid-column: 1 / -1; grid-row: 2; grid-template-columns: minmax(0, 1fr) auto 24px; }
   .bal-cols .bal-give.idle { display: none; }
@@ -1844,7 +1846,7 @@ input[type='checkbox']:indeterminate::before { transform: scale(1); clip-path: p
   .bal-cols > .bal-money::before, .bal-cols > .bal-after::before { content: attr(data-label) ' '; font-size: 12px; font-weight: 400; color: var(--muted); }
   .bal-sub .bal-after { display: none; }
   .bal-sub { padding: 5px 0; }
-  .bal-children .bal-sub > .c-name { padding-left: 22px; }
+  .bal-children .bal-sub > .c-name, .bal-children .bal-sub > .bal-asset { padding-left: 22px; }
   .bal-head { display: none; }
   .bal-sub, .bal-class { padding-right: 0; }
   .alloc-cols, .rows li.alloc-cols { grid-template-columns: minmax(0, 1fr) auto 28px 18px; row-gap: 6px; column-gap: 8px; }

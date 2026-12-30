@@ -1,5 +1,6 @@
 import { inLots } from './balance-lots.ts';
 import { invalidateData } from '../invalidate.ts';
+import type { ComponentChildren } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import { api } from '../api.ts';
 import type { BalanceNode, BalanceView, BalanceWarning } from '../api.ts';
@@ -72,7 +73,7 @@ function NameOf({ n, muted, pinned }: { n: BalanceNode; muted?: boolean; pinned?
 }
 
 /** How a line can be bought, with a form to correct it: the price of one unit and the smallest first purchase. */
-function LotLine({ n, hidden }: { n: BalanceNode; hidden: boolean }) {
+function LotLine({ n, hidden, children }: { n: BalanceNode; hidden: boolean; /** Draws the row with the button beside the name. */ children: (button: ComponentChildren) => ComponentChildren }) {
   const [editing, setEditing] = useState(false);
   const show = (v: number | undefined) => (v ? (v / 100).toFixed(2).replace('.', ',') : '');
   const [unit, setUnit] = useState(show(n.unit));
@@ -90,27 +91,25 @@ function LotLine({ n, hidden }: { n: BalanceNode; hidden: boolean }) {
       setError('Não foi possível salvar.');
     }
   };
-  return (
-    <div class="bal-lot">
-      <button type="button" class="link muted fine" aria-expanded={editing} onClick={() => { setUnit(show(n.unit)); setMin(show(n.min)); setEditing(!editing); }}>{text || 'Informar cota ou mínimo'}</button>
-      {editing && (
-        <div class="bal-lot-form">
-          <Field label="Preço da cota (R$)"><input aria-label={`Preço da cota de ${n.name}`} inputMode="decimal" value={unit} onInput={(e) => setUnit((e.currentTarget as HTMLInputElement).value)} /></Field>
-          <Field label="Aplicação mínima (R$)"><input aria-label={`Aplicação mínima de ${n.name}`} inputMode="decimal" value={min} onInput={(e) => setMin((e.currentTarget as HTMLInputElement).value)} /></Field>
-          <Button variant="primary" size="sm" onClick={() => void save()}>Salvar</Button>
-          {error && <span class="error">{error}</span>}
-        </div>
-      )}
+  const button = (
+    <button type="button" class="link muted fine bal-lot-open" aria-expanded={editing} onClick={() => { setUnit(show(n.unit)); setMin(show(n.min)); setEditing(!editing); }}>{text || 'Informar cota ou mínimo'}</button>
+  );
+  const form = editing && (
+    <div class="bal-lot bal-lot-form">
+      <Field label="Preço da cota (R$)"><input aria-label={`Preço da cota de ${n.name}`} inputMode="decimal" value={unit} onInput={(e) => setUnit((e.currentTarget as HTMLInputElement).value)} /></Field>
+      <Field label="Aplicação mínima (R$)"><input aria-label={`Aplicação mínima de ${n.name}`} inputMode="decimal" value={min} onInput={(e) => setMin((e.currentTarget as HTMLInputElement).value)} /></Field>
+      <Button variant="primary" size="sm" onClick={() => void save()}>Salvar</Button>
+      {error && <span class="error">{error}</span>}
     </div>
   );
+  return <>{children(button)}{form}</>;
 }
 
 /** A line inside a class: what it gets follows the class. */
 function SubRow({ n, hidden, exact }: { n: BalanceNode; hidden: boolean; exact: boolean }) {
-  return (
-    <>
+  const row = (lot?: ComponentChildren) => (
     <div class="bal-cols bal-sub">
-      <NameOf n={n} muted />
+      {lot ? <span class="bal-asset"><NameOf n={n} muted />{lot}</span> : <NameOf n={n} muted />}
       <Shares n={n} />
       <span class={`bal-give${n.buy > 0 ? '' : ' idle'}`} data-label="Aportar">
         <span class="bal-slot" />
@@ -120,22 +119,25 @@ function SubRow({ n, hidden, exact }: { n: BalanceNode; hidden: boolean; exact: 
       <Money value={n.sell} hidden={hidden} tone="bad" label="Vender" />
       <span class="bal-pct bal-after" data-label="Depois">{percent(n.afterPct / 100)}</span>
     </div>
-    {exact && n.kind !== 'rest' && <LotLine n={n} hidden={hidden} />}
-    </>
   );
+  return exact && n.kind !== 'rest' ? <LotLine n={n} hidden={hidden}>{row}</LotLine> : row();
 }
 
 /** A class: the slider moves what it gets, and the free classes share what is left. */
-function ClassRow({ n, hidden, open, onToggle, max, step, locked, onMove, onFree }: {
-  n: BalanceNode; hidden: boolean; open: boolean; onToggle: () => void; max: number; step: number; locked: boolean; onMove: (cents: number) => void; onFree: () => void;
+function ClassRow({ n, hidden, open, onToggle, max, step, locked, onMove, onFree, lot }: {
+  /** How to buy it, beside the name, for a class that takes the money itself. */
+  lot?: ComponentChildren; n: BalanceNode; hidden: boolean; open: boolean; onToggle: () => void; max: number; step: number; locked: boolean; onMove: (cents: number) => void; onFree: () => void;
 }) {
   const movable = takesMoney(n) && max > 0;
+  const name = (
+    <button class="bal-name" onClick={onToggle} aria-expanded={open}>
+      <span class="c-chevron" aria-hidden="true">{open ? <ChevronDownIcon /> : <ChevronRightIcon />}</span>
+      <NameOf n={n} pinned={locked} />
+    </button>
+  );
   return (
     <div class={`bal-cols bal-class ${locked ? 'locked' : ''}`}>
-      <button class="bal-name" onClick={onToggle} aria-expanded={open}>
-        <span class="c-chevron" aria-hidden="true">{open ? <ChevronDownIcon /> : <ChevronRightIcon />}</span>
-        <NameOf n={n} pinned={locked} />
-      </button>
+      {lot ? <span class="bal-asset">{name}{lot}</span> : name}
       <Shares n={n} />
       <span class={`bal-give${movable || n.buy > 0 ? '' : ' idle'}`} data-label="Aportar">
         {movable ? (
@@ -300,10 +302,11 @@ export function BalancePanel({ hidden, now }: { hidden: boolean; now: Date }) {
           <div class={`bal-table${showSell ? '' : ' no-sell'}`}>
             <PlanHead />
             <ul class="rows tall">
-              {plan.classes.map((c) => (
-                <li key={c.id} class="expandable">
+              {plan.classes.map((c) => {
+                const row = (lot?: ComponentChildren) => (
                   <ClassRow
                     n={c}
+                    lot={lot}
                     hidden={hidden}
                     open={open === c.id}
                     onToggle={() => { setOpen(open === c.id ? null : c.id); setSplitBy(''); }}
@@ -313,7 +316,10 @@ export function BalancePanel({ hidden, now }: { hidden: boolean; now: Date }) {
                     onMove={(cents) => setLocks({ ...locks, [c.id]: Math.min(cents, maxFor(v, locks, c.id)) })}
                     onFree={() => { const next = { ...locks }; delete next[c.id]; setLocks(next); }}
                   />
-                  {exact && c.children.length === 0 && (takesMoney(c) || c.sell > 0) && <LotLine n={c} hidden={hidden} />}
+                );
+                return (
+                <li key={c.id} class="expandable">
+                  {exact && c.children.length === 0 && (takesMoney(c) || c.sell > 0) ? <LotLine n={c} hidden={hidden}>{row}</LotLine> : row()}
                   {open === c.id && (
                     <div class="bal-children">
                       {(() => {
@@ -334,7 +340,8 @@ export function BalancePanel({ hidden, now }: { hidden: boolean; now: Date }) {
                     </div>
                   )}
                 </li>
-              ))}
+                );
+              })}
             </ul>
           </div>
         )

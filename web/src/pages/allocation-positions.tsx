@@ -9,7 +9,7 @@ import { ScrollX } from '../ui.tsx';
 import { Mark } from '../marks.tsx';
 import { AlertIcon, BanIcon, CheckIcon, ChevronDownIcon, ChevronRightIcon } from '../icons.tsx';
 import { layoutTree, type Placed, type TreeNode } from '../treemap.ts';
-import { dimensionNames, groupPositions, type ClassGroup } from './positions-tree.ts';
+import { dimensionNames, groupPositions, tileName, type ClassGroup } from './positions-tree.ts';
 
 const num = (v: number): string => (Math.round(v * 10) / 10).toString().replace('.', ',');
 const SHOWN = 40;
@@ -81,7 +81,7 @@ function PositionsMap({ groups, groupBy, hidden, onPick }: { groups: ClassGroup[
           const a = d.position;
           return (
             <button key={p.node.id} type="button" class={`pos-tile${a.asset?.status === 'avoid' ? ' avoid' : ''}`} style={style} data-tip={tip(p)} aria-label={tip(p)} onClick={() => onPick(a.key)}>
-              {roomy && <span class="clip">{a.code ?? a.name}</span>}
+              {roomy && <span class="clip">{tileName(a)}</span>}
               {roomy && b.h > 54 && <span class="muted fine">{percent(d.pct / 100)}{b.w > 120 ? (d.subName ? ' da divisão' : ' da classe') : ''}</span>}
             </button>
           );

@@ -18,7 +18,7 @@ import { applyReport, compareReports, deleteReport, editReport, listReports, rep
 import { commitmentsView, createCommitment, deleteCommitment, updateCommitment, type CommitmentResult } from './commitments.ts';
 import { add as addConn, change as changeConn, connectionsView, remove as removeConn, setProducts } from './connections.ts';
 import { outlook } from './outlook.ts';
-import { detectRecurring, ignoredRecurring, ignoreRecurring, markRecurring, mergeRecurring, overrideRecurring } from './recurring.ts';
+import { detectRecurring, ignoredRecurring, ignoreRecurring, linkRecurring, markRecurring, paymentCandidates, mergeRecurring, overrideRecurring } from './recurring.ts';
 import { createLoan, deleteLoan, loansView, type LoanResult } from './loans.ts';
 import { createManual, deleteManual, updateManual, type ManualResult } from './manual.ts';
 import { compareMonths, isMonth } from './compare.ts';
@@ -270,6 +270,12 @@ export function apiRoute(method: string, pathname: string, params: URLSearchPara
         const input = parseBody(body);
         if (!input || !('into' in input)) return badRequest('body must be { from, into } with into the key to merge into, or null to undo');
         return fromMutation(mergeRecurring(store, input.from, input.into, now));
+      }
+      if (parts.length === 3 && id === 'candidates') return method === 'GET' ? { status: 200, body: { items: paymentCandidates(store, params.get('key') ?? '', now, opts) } } : methodNotAllowed();
+      if (parts.length === 3 && id === 'link') {
+        if (method !== 'PUT') return methodNotAllowed();
+        const input = parseBody(body);
+        return input ? fromMutation(linkRecurring(store, input, now, opts)) : badRequest('body must be { key, dayOfMonth, transactionId, linked? }');
       }
       if (parts.length === 3 && id === 'ignore') {
         if (method !== 'POST') return methodNotAllowed();

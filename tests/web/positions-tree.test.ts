@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { dimensionNames, groupPositions } from '../../web/src/pages/positions-tree.ts';
+import { dimensionNames, groupPositions, tileName } from '../../web/src/pages/positions-tree.ts';
 import type { AllocationView } from '../../web/src/api.ts';
 
 const pos = (key: string, value: number, classId: string | null, valueId: string | null = null) => ({
@@ -40,4 +40,11 @@ test('grouped by a division, the values come biggest first and the positions wit
 test('a class with nothing in it is left out, and the division names are listed once', () => {
   assert.equal(groupPositions(view, null).some((g) => g.name === 'Reserva'), false);
   assert.deepEqual(dimensionNames(view), ['Setor']);
+});
+
+test('a map tile shows the ticker, and the friendly name when the code is a fixed income identifier', () => {
+  assert.equal(tileName({ code: 'ABCD3', name: 'Ação Exemplo' }), 'ABCD3');
+  assert.equal(tileName({ code: 'BRXXXXCDB001', name: 'CDB Exemplo 2027' }), 'CDB Exemplo 2027');
+  assert.equal(tileName({ code: '123456', name: 'LCI Exemplo' }), 'LCI Exemplo');
+  assert.equal(tileName({ code: null, name: 'Tesouro Exemplo' }), 'Tesouro Exemplo');
 });
