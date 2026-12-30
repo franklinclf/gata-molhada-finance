@@ -175,3 +175,16 @@ test('a payout is only confirmed with the units held before its ex day', () => {
   assert.deepEqual([run(4).confirmed, run(4).units, run(4).each], [true, 4, 400], 'the units of then, not those of today');
   assert.deepEqual([run(0).confirmed, run(0).units, run(0).next > '2027-01'], [undefined, 10, true], 'bought after: only the estimate of the coming months');
 });
+
+test('proof of holding is the day the app read the portfolio, not the older date the source puts on the position', () => {
+  const read = (day: string) => {
+    const store = openSqliteStore(':memory:', MIGRATIONS);
+    store.registerSource({ id: 'pluggy', kind: 'test', capabilities: {} }, T);
+    store.replaceSourceInvestments('pluggy', ['item'], [{ externalId: 'a', externalItemId: 'item', institution: 'Corretora', type: 'EQUITY', subtype: 'REAL_ESTATE_FUND', name: 'Fundo', code: 'XPTO11', balance: 40_000, amountOriginal: null, quantity: 4, purchaseDate: null, dueDate: null, referenceDate: '2026-11-01', status: 'ACTIVE', rateType: null, rate: null }], T);
+    store.savePositionSnapshot(day);
+    store.setSetting('market_history', JSON.stringify({ XPTO11: { at: NOW.toISOString(), closes: [['2026-12-01', 10000]], divs: [['2026-12-02', 1]], splits: [] } }), T);
+    return proceedsView(store, NOW).forecast.assets[0]!;
+  };
+  assert.equal(read('2026-12-01').confirmed, true, 'read before the ex day');
+  assert.equal(read('2026-12-05').confirmed, undefined, 'read after it, whatever date the source gives');
+});
