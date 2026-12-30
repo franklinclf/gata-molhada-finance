@@ -717,21 +717,20 @@ function ForecastTab({ hidden, installments, route }: { hidden: boolean; install
         </div>
       </Panel>
       <Panel>
-        <ScrollX stickyFirst minWidth={340}>
         <table class="table forecast">
           <thead>
             <tr>
               <th>Vencimento</th>
-              <th>Parcelas</th>
-              <th class="hide-phone">Repetem</th>
-              {guess && <th>De costume</th>}
-              <th>{guess ? 'Estimado' : 'Previsto'}</th>
+              <th class="num">Parcelas</th>
+              <th class="num hide-phone">Repetem</th>
+              {guess && <th class="num">De costume</th>}
+              <th class="num">{guess ? 'Estimado' : 'Previsto'}</th>
             </tr>
           </thead>
           <tbody>
             {data.months.map((m) => (
               <tr key={m.key} onClick={() => setOpen(open === m.key ? null : m.key)} class="clickable-row">
-                <td class="num">
+                <td class="nowrap">
                   {monthName(m.key)}
                   {m.open && <div class="muted">em aberto</div>}
                 </td>
@@ -750,7 +749,6 @@ function ForecastTab({ hidden, installments, route }: { hidden: boolean; install
             ))}
           </tbody>
         </table>
-        </ScrollX>
         {chosen && (
           <ul class="rows tall">
             {chosen.cards.map((c) => (

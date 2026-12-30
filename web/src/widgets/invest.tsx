@@ -520,6 +520,9 @@ const PROCEED_KIND: Record<ProceedKind, string> = { dividend: 'Dividendo', jcp: 
 /** What the three parts of a month are called and drawn in, in the bars and in the legend. */
 const PROCEED_PARTS = [['Recebido', 'var(--good)'], ['Confirmado', 'color-mix(in srgb, var(--good) 45%, transparent)'], ['Lançado por você', 'var(--chart-2)']] as const;
 
+/** "2026-12" is followed by "2027-01". */
+const nextMonth = (month: string): string => new Date(Date.UTC(Number(month.slice(0, 4)), Number(month.slice(5, 7)), 1)).toISOString().slice(0, 7);
+
 export function InvProceedsWidget({ now, hidden, pixels, config, setConfig }: WidgetProps) {
   const { data, error, loading } = useLoad(() => api.proceeds(), []);
   const [picked, setPicked] = useState<string | null>(null);
@@ -545,11 +548,15 @@ export function InvProceedsWidget({ now, hidden, pixels, config, setConfig }: Wi
   const months = new Map<string, [number, number, number]>();
   for (const m of data?.months ?? []) months.set(m.month, [m.amount, 0, 0]);
   for (const m of forecast?.months ?? []) months.set(m.month, [months.get(m.month)?.[0] ?? 0, m.amount - m.manual, m.manual]);
-  // The chart starts where there is something to show and ends at the last month with something.
-  const sorted = [...months].sort(([a], [b]) => a.localeCompare(b));
-  const filled = sorted.flatMap(([, v], i) => (v.some((x) => x > 0) ? [i] : []));
-  const timeline = filled.length === 0 ? [] : sorted.slice(filled[0], filled.at(-1)! + 1);
+  // The chart starts at the first month with something and goes on month by month, the empty ones included, at least to the current one.
+  const filled = [...months].flatMap(([m, v]) => (v.some((x) => x > 0) ? [m] : [])).sort();
+  const timeline: Array<[string, [number, number, number]]> = [];
+  if (filled.length > 0) {
+    const end = filled.at(-1)! > current ? filled.at(-1)! : current;
+    for (let m = filled[0]!; m <= end; m = nextMonth(m)) timeline.push([m, months.get(m) ?? [0, 0, 0]]);
+  }
   const years = new Set(timeline.map(([m]) => m.slice(0, 4))).size;
+  const columnLabel = (m: string): string => (years > 1 ? `${monthName(m).slice(0, 3)}/${m.slice(2, 4)}` : monthName(m).slice(0, 3));
   const month = picked !== null && timeline.some(([m]) => m === picked) ? picked : null;
   const confirmed = (forecast?.confirmed ?? []).filter((c) => month === null || monthOf(c.day) === month);
   const manual = (data?.manual ?? []).filter((e) => month === null || monthOf(e.day) === month);
@@ -583,13 +590,19 @@ export function InvProceedsWidget({ now, hidden, pixels, config, setConfig }: Wi
         <>
           <StackedBars sizeKey="inv-proceeds"
             compact
+            fromEnd
+            zeros
+            pad={(last) => {
+              const m = nextMonth(last.key);
+              return { key: m, label: columnLabel(m), parts: PROCEED_PARTS.map(([label, color]) => ({ label, color, value: 0 })), tip: monthName(m) };
+            }}
             hidden={hidden}
             height={chartHeight(pixels, 330, 70, 150, 90)}
             selected={month}
             onSelect={(key) => setPicked(month === key ? null : key)}
             data={timeline.map(([m, values]) => ({
               key: m,
-              label: years > 1 ? `${monthName(m).slice(0, 3)}/${m.slice(2, 4)}` : monthName(m).slice(0, 3),
+              label: columnLabel(m),
               parts: PROCEED_PARTS.map(([label, color], i) => ({ label, color, value: values[i]! })),
               tip: [monthName(m), ...PROCEED_PARTS.flatMap(([label], i) => (values[i]! > 0 ? [`${label} ${brl(values[i]!, hidden)}`] : []))].join('\n'),
             }))}

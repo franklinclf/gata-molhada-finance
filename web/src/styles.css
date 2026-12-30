@@ -433,11 +433,14 @@ span.clip, a.clip, div.clip { min-width: 0; }
 .chart-resize:hover::after, .chart-resize:focus-visible::after, .chart-resize.dragging::after { background: var(--accent); }
 .chart-resize:focus-visible { outline: none; }
 @media (pointer: coarse) { .chart-resize { height: 24px; } .chart-resize::after { top: 10px; } }
-.bars { display: flex; align-items: stretch; gap: 6px; overflow-x: auto; overflow-y: hidden; }
+.bars { display: flex; align-items: stretch; gap: 6px; min-width: 0; overflow: hidden; }
+.bar-pager { display: flex; justify-content: flex-end; gap: 6px; margin-top: 6px; }
 .bar { flex: 1; min-width: var(--bar-min, 0px); display: flex; flex-direction: column; justify-content: flex-end; align-items: stretch; gap: 4px; background: none; border: 0; padding: 0; color: inherit; font: inherit; }
 .bar-track { flex: 1; display: flex; align-items: flex-end; min-height: 0; }
 .bar-fill { display: block; width: 100%; border-radius: 6px 6px 3px 3px; min-height: 2px; transition: height 0.2s, opacity 0.15s, filter 0.15s; }
-.bar-value, .bar-label { font-size: 11px; color: var(--muted); text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.bar-value, .bar-label { font-size: 11px; color: var(--muted); text-align: center; white-space: nowrap; }
+.bar-value { font-variant-numeric: tabular-nums; line-height: 1.2; }
+.bar-value + .bar-value { margin-top: -4px; }
 .bar.clickable { cursor: pointer; border-radius: var(--radius-sm); }
 .bar.clickable:hover .bar-fill { filter: brightness(1.25); }
 .bar.clickable:hover { background: color-mix(in srgb, var(--text) 5%, transparent); }
@@ -544,12 +547,18 @@ span.clip, a.clip, div.clip { min-width: 0; }
 .widget.sm .not-sm { display: none; }
 /* Payoff chart: a row per purchase, a block in each month still to pay. */
 .payoff th, .payoff td { padding: 4px 3px; text-align: center; }
-.payoff th:first-child, .payoff td:first-child { text-align: left; }
-.payoff-name { display: flex; flex-direction: column; max-width: 160px; background: none; border: 0; padding: 0; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.payoff th:first-child, .payoff td:first-child { text-align: left; width: 160px; }
+.payoff-box { min-width: 0; }
+.payoff { width: 100%; table-layout: fixed; }
+.payoff-name { display: flex; flex-direction: column; width: 100%; max-width: 160px; min-width: 0; overflow: hidden; background: none; border: 0; padding: 0; color: inherit; font: inherit; text-align: left; cursor: pointer; }
 .payoff-name .clip { max-width: 100%; }
-.payoff-block { display: block; min-width: 28px; height: 14px; border-radius: var(--radius-sm); }
+.payoff-block { display: block; height: 14px; border-radius: var(--radius-sm); }
 .payoff-block.inferred { opacity: 0.6; }
 .payoff tfoot th, .payoff tfoot td { border-bottom: 0; }
+.payoff tfoot td { font-size: 11px; white-space: nowrap; }
+@media (max-width: 760px) { .payoff th:first-child, .payoff td:first-child { width: 112px; } }
+.slot-table { width: 100%; font-size: 13px; }
+.slot-table :is(th, td), .table.slot-table :is(th, td).num { padding-inline: 3px; white-space: normal; }
 .purchase-grid { grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); }
 .mini-grid > li.purchase-card { display: flex; flex-direction: column; align-items: stretch; gap: 4px; padding: 10px 12px; }
 .purchase-head { display: flex; align-items: center; gap: 8px; min-width: 0; }
@@ -1709,7 +1718,7 @@ input[type='checkbox']:indeterminate::before { transform: scale(1); clip-path: p
 
 /* Slim bars: a chart of a handful of columns keeps a column about 44 px wide, at the left, so it can share a row with another panel. */
 .bars.compact { justify-content: flex-start; }
-.bars.compact .bar { flex: 0 0 max(64px, var(--bar-min, 0px)); }
+.bars.compact .bar { flex: 0 1 max(64px, var(--bar-min, 0px)); }
 .chart-row { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-start; }
 .chart-row > .panel, .chart-row > .summary { flex: 1 1 340px; min-width: 0; }
 /* A chart panel as wide as its columns need (a column and its gap are about 50 px), never wider than the row. */
