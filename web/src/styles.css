@@ -888,6 +888,16 @@ body.wide .main { max-width: none; }
 .tx-grouped .tx-meta .tx-day { display: none; }
 .tx-grouped .tx-meta .tx-cat { padding-left: 0; }
 .tx-grouped .tx-meta .tx-cat::before { display: none; }
+.tx-fold-meta { font-size: 12px; }
+.tx-fold .badge { margin-left: 6px; }
+.tx-fold .clip:first-child { white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.tx-caret { flex: none; width: 12px; text-align: center; color: var(--muted); transition: transform 0.12s; }
+.tx-caret.open { transform: rotate(90deg); }
+.tx.tx-sub { background: color-mix(in srgb, var(--card-2) 55%, transparent); }
+.tx.tx-sub > :first-child { margin-left: 16px; }
+.tx.compact { padding-top: 2px; padding-bottom: 2px; font-size: 13px; }
+.tx.compact .tx-meta, .tx.compact .tx-fold-meta { font-size: 11px; }
+@media (max-width: 760px) { .tx.compact { min-height: 44px; padding-top: 4px; padding-bottom: 4px; } }
 .tx-meta { display: flex; gap: 0; min-width: 0; overflow: hidden; white-space: nowrap; }
 .tx-meta > span { flex: none; }
 .tx-meta .tx-day { order: 1; }

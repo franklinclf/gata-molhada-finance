@@ -66,14 +66,14 @@ test('the cash of an investment account is listed apart, and maturities within t
   assert.deepEqual(view.maturities.map((m) => [m.name, m.dueDay]), [['Tesouro Selic 2029', '2029-03-01']], 'the ones that end after three years are left out');
 });
 
-test('months count money put in, taken out and yield, and leave out what happens inside an investment account and ordinary spending', () => {
+test('months count money put in, taken out and yield, a purchase made inside an investment account included, and leave out ordinary spending', () => {
   const months = investmentsView(seeded(), NOW).months;
   assert.equal(months.length, 12);
   assert.equal(months.at(-1)!.month, '2026-12');
   const nov = months.find((m) => m.month === '2026-11')!;
   const dec = months.find((m) => m.month === '2026-12')!;
   assert.deepEqual([nov.applied, nov.redeemed, nov.yield], [200000, 0, 0]);
-  assert.deepEqual([dec.applied, dec.redeemed, dec.yield], [50000, 120000, 1500]);
+  assert.deepEqual([dec.applied, dec.redeemed, dec.yield], [80000, 120000, 1500]);
 });
 
 test('kinds have names in Portuguese, with a fallback by type', () => {
