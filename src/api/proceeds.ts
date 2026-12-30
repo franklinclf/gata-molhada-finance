@@ -5,6 +5,7 @@ import type { CanonicalAccount } from '../core/canonical.ts';
 import type { Store } from '../store/store.ts';
 import { effectiveTransactions, visibleAccounts, type EffectiveTransaction, type ViewOptions } from './scope.ts';
 import { activeInvestments } from './investments.ts';
+import { readHistory } from './market-cache.ts';
 import { matchSettled, readManualProceeds, type ManualProceed } from './manual-proceeds.ts';
 
 /** What an asset paid: a dividend, interest on equity (JCP), the income of a real estate fund, a bond coupon, or another payout. */
@@ -98,6 +99,10 @@ export interface ForecastAsset {
   /** For a fund whose quota count is known: the quotas held now and what one quota paid, in cents (not rounded). */
   units?: number;
   perUnit?: number;
+  /** `market`: from the payouts per unit the market reports; absent, from what landed in the accounts. */
+  from?: 'market';
+  /** The next one already has its right fixed (the ex day passed) and only waits to be paid. */
+  confirmed?: boolean;
   /** The last payments were within a quarter of each other (a fund's monthly income), so the figure is firmer. */
   steady: boolean;
 }
@@ -118,6 +123,76 @@ const monthIndex = (month: string): number => {
   return y * 12 + (m - 1);
 };
 
+/** What the market says an asset paid per unit, and the units held. */
+export interface MarketPayer {
+  divs: ReadonlyArray<[string, number]>;
+  units: number;
+  unitsOn?: ((day: string) => number | null) | undefined;
+  fund: boolean;
+}
+
+/** How long after the ex day a payout may still be on its way. */
+const PAY_WINDOW_DAYS = 90;
+/** Days from the ex day to the money, when no payout of the asset was seen to learn it from. */
+const PAY_LAG = { fund: 8, other: 30 };
+
+const plusDays = (day: string, n: number): string => new Date(Date.parse(`${day}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
+const daysFrom = (a: string, b: string): number => Math.round((Date.parse(`${b}T00:00:00Z`) - Date.parse(`${a}T00:00:00Z`)) / 86_400_000);
+
+interface Upcoming {
+  day: string;
+  amount: number;
+  perUnit: number;
+  confirmed: boolean;
+}
+
+/**
+ * The payouts ahead of one asset from the market's figures: those whose ex day passed and did not land yet (confirmed), and then the
+ * estimate, which for a fund repeats its last payout every month and for the rest repeats those of the last twelve months a year on.
+ */
+export function marketUpcoming(payer: MarketPayer, received: readonly Proceed[], today: string): Upcoming[] {
+  const divs = [...payer.divs].filter(([day]) => day <= today).sort((a, b) => a[0].localeCompare(b[0]));
+  if (payer.units <= 0 || divs.length === 0) return [];
+  // Match each payout with the ex day before it, once, to learn the lag and to know what already arrived.
+  const paidEx = new Set<string>();
+  const lags: number[] = [];
+  for (const p of [...received].sort((a, b) => a.day.localeCompare(b.day))) {
+    const ex = [...divs].reverse().find(([day]) => !paidEx.has(day) && day <= p.day && daysFrom(day, p.day) <= PAY_WINDOW_DAYS);
+    if (ex) {
+      paidEx.add(ex[0]);
+      lags.push(daysFrom(ex[0], p.day));
+    }
+  }
+  const lag = lags.sort((a, b) => a - b)[Math.floor((lags.length - 1) / 2)] ?? (payer.fund ? PAY_LAG.fund : PAY_LAG.other);
+  const out: Upcoming[] = [];
+  const end = `${addMonths(today.slice(0, 7), 11)}-31`;
+  const add = (ex: string, perUnit: number, units: number, confirmed: boolean, expected: string): void => {
+    const amount = Math.round(perUnit * units * 100);
+    if (amount > 0 && expected <= end) out.push({ day: expected < today ? today : expected, amount, perUnit: perUnit * 100, confirmed });
+  };
+  for (const [ex, perUnit] of divs) {
+    // A payout long overdue, or from before the app saw this asset, is not waited for.
+    const late = daysFrom(ex, today);
+    if (paidEx.has(ex) || late > (payer.fund ? lag + 20 : PAY_WINDOW_DAYS)) continue;
+    add(ex, perUnit, payer.unitsOn?.(ex) ?? payer.units, true, plusDays(ex, lag));
+  }
+  if (payer.fund) {
+    const [lastEx, perUnit] = divs.at(-1)!;
+    for (let k = 1; k <= 13; k++) {
+      const month = addMonths(lastEx.slice(0, 7), k);
+      const ex = `${month}-${String(Math.min(28, Number(lastEx.slice(8, 10)))).padStart(2, '0')}`;
+      add(ex, perUnit, payer.units, false, plusDays(ex, lag));
+    }
+  } else {
+    for (const [ex, perUnit] of divs) {
+      if (daysFrom(ex, today) > 365) continue;
+      const next = plusDays(ex, 365);
+      if (next > today) add(next, perUnit, payer.units, false, plusDays(next, lag));
+    }
+  }
+  return out.sort((a, b) => a.day.localeCompare(b.day));
+}
+
 /**
  * What the assets still held are expected to pay in the next twelve months, from what each paid before. There is no payout calendar
  * in the data the app reads (Open Finance and AUVP report only what was paid), so this is an estimate and says so:
@@ -127,7 +202,7 @@ const monthIndex = (month: string): number => {
  * so buying or selling units since then is not reflected. A payout the owner announced by hand wins over the estimate of the same asset in the
  * same month (one that is late counts in the current month).
  */
-export function forecastProceeds(proceeds: readonly Proceed[], held: ReadonlyMap<string, { name: string; /** A real estate fund: it pays every month. */ fund?: boolean; /** Quotas held now. */ units?: number; /** Quotas held on a day, when a reading of it was kept. */ unitsOn?: (day: string) => number | null }>, today: string, manual: ReadonlyArray<Pick<ManualProceed, 'code' | 'day' | 'amount'>> = []): ProceedsForecast {
+export function forecastProceeds(proceeds: readonly Proceed[], held: ReadonlyMap<string, { name: string; /** A real estate fund: it pays every month. */ fund?: boolean; /** Quotas held now. */ units?: number; /** Quotas held on a day, when a reading of it was kept. */ unitsOn?: (day: string) => number | null }>, today: string, manual: ReadonlyArray<Pick<ManualProceed, 'code' | 'day' | 'amount'>> = [], market: ReadonlyMap<string, MarketPayer> = new Map()): ProceedsForecast {
   const currentMonth = today.slice(0, 7);
   const todayDay = Number(today.slice(8, 10));
   const since = addMonths(currentMonth, -(FORECAST_LOOKBACK_MONTHS - 1));
@@ -157,7 +232,22 @@ export function forecastProceeds(proceeds: readonly Proceed[], held: ReadonlyMap
   }
 
   const assets: ForecastAsset[] = [];
+  // Where the market reports what each unit paid, it wins over the history of the accounts.
+  const fromMarket = new Set<string>();
+  for (const [code, payer] of market) {
+    const upcoming = marketUpcoming(payer, proceeds.filter((p) => p.code === code), today).filter((u) => !announced.has(`${code}|${u.day.slice(0, 7)}`) && months.has(u.day.slice(0, 7)));
+    if (upcoming.length === 0) continue;
+    fromMarket.add(code);
+    for (const u of upcoming) months.set(u.day.slice(0, 7), months.get(u.day.slice(0, 7))! + u.amount);
+    const first = upcoming[0]!;
+    const recent = payer.divs.slice(-3).map(([, v]) => v);
+    const mean = recent.reduce((s, v) => s + v, 0) / recent.length;
+    const perYear = payer.divs.filter(([day]) => daysFrom(day, today) <= 365).length;
+    const every = payer.fund ? 1 : Math.min(12, Math.max(1, Math.round(12 / Math.max(1, perYear))));
+    assets.push({ code, name: held.get(code)?.name ?? null, next: first.day, every, each: first.amount, total: upcoming.reduce((s, u) => s + u.amount, 0), steady: recent.every((v) => Math.abs(v - mean) <= mean * STEADY_SPREAD), units: payer.units, perUnit: first.perUnit, from: 'market', ...(first.confirmed ? { confirmed: true } : {}) });
+  }
   for (const [code, perMonth] of byCode) {
+    if (fromMarket.has(code)) continue;
     const fund = held.get(code)?.fund === true;
     const paid = [...perMonth.keys()].sort();
     const typed = fund ? manual.filter((e) => e.code === code).sort((a, b) => a.day.localeCompare(b.day)).at(-1) : undefined;
@@ -277,7 +367,6 @@ export function proceedsView(store: Store, now: Date, options: ViewOptions = {})
   // The quotas of each fund on the days a reading was kept, so a payout is divided by what was held when it came in.
   const snapshots = store.listPositionSnapshots();
   for (const [code, row] of held) {
-    if (!row.fund) continue;
     const byDay = new Map<string, number>();
     for (const s of snapshots) if (s.code?.trim().toUpperCase() === code && s.quantity !== null) byDay.set(s.day, (byDay.get(s.day) ?? 0) + s.quantity);
     const days = [...byDay.keys()].sort();
@@ -295,5 +384,12 @@ export function proceedsView(store: Store, now: Date, options: ViewOptions = {})
   const announced = readManualProceeds(store);
   const covered = matchSettled(announced, proceeds);
   const pending = announced.filter((e) => !covered.has(e.id)).sort((a, b) => a.day.localeCompare(b.day) || a.createdAt.localeCompare(b.createdAt));
-  return { generatedAt: now.toISOString(), totals, months: [...months].map(([month, amount]) => ({ month, amount })), assets, entries: proceeds.slice(0, ENTRIES_SHOWN), entryCount: proceeds.length, forecast: forecastProceeds(proceeds, held, today, pending), manual: pending.map((e) => ({ ...e, late: e.day < today })), held: [...held].map(([code, row]) => ({ code, name: row.name })).sort((a, b) => a.code.localeCompare(b.code)) };
+  // Payouts per unit the market reports, when read in the last ten days; an older reading falls back to the history.
+  const histories = readHistory(store);
+  const market = new Map<string, MarketPayer>();
+  for (const [code, row] of held) {
+    const history = histories[code];
+    if (history && history.divs.length > 0 && now.getTime() - Date.parse(history.at) < 10 * 86_400_000) market.set(code, { divs: history.divs, units: row.units, unitsOn: row.unitsOn, fund: row.fund });
+  }
+  return { generatedAt: now.toISOString(), totals, months: [...months].map(([month, amount]) => ({ month, amount })), assets, entries: proceeds.slice(0, ENTRIES_SHOWN), entryCount: proceeds.length, forecast: forecastProceeds(proceeds, held, today, pending, market), manual: pending.map((e) => ({ ...e, late: e.day < today })), held: [...held].map(([code, row]) => ({ code, name: row.name })).sort((a, b) => a.code.localeCompare(b.code)) };
 }

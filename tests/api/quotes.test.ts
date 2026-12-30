@@ -3,14 +3,14 @@ import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
 import { investmentsView } from '../../src/api/investments.ts';
 import { addManual } from '../../src/api/manual-investments.ts';
-import { parseQuote, QUOTES_KEY, readQuotes, refreshQuotes, tickersOf } from '../../src/api/quotes.ts';
+import { parseHistory, parseQuote, QUOTES_KEY, readQuotes, refreshQuotes, tickersOf } from '../../src/api/quotes.ts';
 import { openSqliteStore } from '../../src/store/sqlite-store.ts';
 
 const NOW = new Date('2026-12-29T15:00:00Z');
 const answer = (price: number, currency = 'BRL') => JSON.stringify({ chart: { result: [{ meta: { regularMarketPrice: price, currency } }] } });
 
 test('a price is read in cents, and only in reais', () => {
-  assert.equal(parseQuote(answer(21.4)), 2140);
+  assert.equal(parseQuote(answer(21.4))?.price, 2140);
   assert.equal(parseQuote(answer(10, 'USD')), null);
   assert.equal(parseQuote('{"chart":{"result":null}}'), null);
 });
@@ -49,4 +49,10 @@ test('a traded position is worth its quantity at the quote, typed entries too, a
   assert.deepEqual([by('HAND3').value, by('HAND3').cost, by('HAND3').result], [2000, 1500, 500]);
   assert.ok(by('TEST3').quotedAt);
   assert.equal(by('OLDQ3').quotedAt, undefined);
+});
+
+test('a chart answer gives closes, payouts per unit and splits by local day', () => {
+  const t = (day: string) => Date.parse(`${day}T13:00:00Z`) / 1000;
+  const h = parseHistory(JSON.stringify({ chart: { result: [{ meta: { currency: 'BRL', gmtoffset: -10800 }, timestamp: [t('2026-12-15'), t('2026-12-16')], indicators: { quote: [{ close: [10, null] }] }, events: { dividends: { a: { date: t('2026-12-16'), amount: 0.81 } }, splits: { b: { date: t('2026-12-01'), numerator: 2, denominator: 1 } } } }] } }))!;
+  assert.deepEqual(h, { closes: [['2026-12-15', 1000]], divs: [['2026-12-16', 0.81]], splits: [['2026-12-01', 2]] });
 });

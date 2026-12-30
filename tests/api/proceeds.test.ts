@@ -150,3 +150,21 @@ test('a fund payout is for the quotas held when it came in, and the forecast fol
   assert.equal(bought.assets[0]!.each, 810);
   assert.equal(bought.total, 12 * 810);
 });
+
+test('with the payouts per unit of the market: what passed its ex day is confirmed, and the rest repeats', () => {
+  const divs: Array<[string, number]> = [['2026-10-16', 0.8], ['2026-11-16', 0.8], ['2026-12-16', 0.81]];
+  const payer = { divs, units: 4, fund: true, unitsOn: () => 4 };
+  // November landed 7 days after its ex day; December's right is fixed and the money is due on the 23rd.
+  const waiting = forecastProceeds([paid('XPTO11', '2026-11-23', 320)], new Map([['XPTO11', { name: 'Fundo', fund: true }]]), '2026-12-20', [], new Map([['XPTO11', payer]]));
+  const a = waiting.assets[0]!;
+  assert.deepEqual([a.next, a.each, a.confirmed, a.units, a.from], ['2026-12-23', 324, true, 4, 'market']);
+  assert.equal(waiting.total, 12 * 324, 'December and the eleven months after');
+  // Once it lands, it is no longer expected.
+  const landed = forecastProceeds([paid('XPTO11', '2026-11-23', 320), paid('XPTO11', '2026-12-23', 324)], new Map([['XPTO11', { name: 'Fundo', fund: true }]]), '2026-12-28', [], new Map([['XPTO11', payer]]));
+  assert.deepEqual([landed.assets[0]!.next, landed.assets[0]!.confirmed], ['2027-01-23', undefined]);
+  // A share repeats last year's payments a year on; a sold one projects nothing.
+  const share = { divs: [['2026-03-10', 1], ['2026-09-10', 0.5]] as Array<[string, number]>, units: 10, fund: false };
+  const s = forecastProceeds([], new Map([['ABCD3', { name: 'Acao' }]]), '2026-12-20', [], new Map([['ABCD3', share]]));
+  assert.deepEqual([s.assets[0]!.next, s.assets[0]!.each, s.total], ['2027-04-09', 1000, 1500]);
+  assert.deepEqual(forecastProceeds([], new Map(), '2026-12-20', [], new Map([['ABCD3', { ...share, units: 0 }]])).assets, []);
+});
