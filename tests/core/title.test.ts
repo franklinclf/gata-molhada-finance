@@ -27,7 +27,8 @@ test('the operation is read from the text when the source does not say it', () =
 test('transfers between your accounts and investments have fixed names, by direction', () => {
   assert.equal(titleOf(t({ role: 'own_transfer' })), 'Transferência para suas contas');
   assert.equal(titleOf(t({ role: 'own_transfer', amount: 100 })), 'Transferência de suas contas');
-  assert.equal(titleOf(t({ role: 'investment', description: 'Aplicação APL APLIC AUT MAIS' })), 'Aplicação');
+  assert.equal(titleOf(t({ role: 'investment', description: 'Aplicação APL APLIC AUT MAIS' })), 'Aplicação automática do saldo');
+  assert.equal(titleOf(t({ role: 'investment', description: 'CONTA REMUNERADA - RESGATE APLICAÇÃO', amount: 2000 })), 'Resgate automático do saldo');
   assert.equal(titleOf(t({ role: 'investment', description: 'Resgate RDB', amount: 2000 })), 'Resgate');
   assert.equal(titleOf(t({ role: 'investment', description: 'Lucro', amount: 236 })), 'Rendimento');
 });

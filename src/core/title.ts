@@ -44,6 +44,8 @@ function operationOf(text: string): string | null {
   return null;
 }
 
+const SWEEP_LINE = /\baplic aut\b|aplicacao automatica|resgate automatico|conta remunerada (aplicacao|resgate aplicacao)/;
+
 /** A broker writes what happened and to which title: "VENDA - CDB BANCO X S.A. - Venc: 01/01/2030 CODE". */
 const ASSET_LINE = /^\s*(emiss[aã]o|venda|compra|resgate|vencimento|aplica[cç][aã]o|irrf|iof)\s+-\s+((?:cdb|rdb|lci|lca|lc|lf|cri|cra|deb[eê]nture)\b.*?)(?:\s+-\s+venc\b.*)?$/i;
 const ASSET_VERB: Record<string, string> = { emissao: 'Aplicação', compra: 'Aplicação', aplicacao: 'Aplicação', venda: 'Resgate', resgate: 'Resgate', vencimento: 'Resgate', irrf: 'IR', iof: 'IOF' };
@@ -66,6 +68,8 @@ export function assetTitle(description: string): string | null {
  */
 export function titleOf(t: TitleInput): string {
   const out = t.amount < 0;
+  // The bank parks the free balance by itself (a sale's net amount goes there the same night): neither a purchase nor a redemption of the owner's.
+  if (t.role === 'investment' && SWEEP_LINE.test(normalizeName(t.description))) return out ? 'Aplicação automática do saldo' : 'Resgate automático do saldo';
   // What a piggy bank pays on its balance is a yield, not money put in.
   if (t.role === null && !out && /^rendimento_aplic_financeira$/.test((t.operation ?? '').toLowerCase()) && /piggybank|cofrinho/.test(normalizeName(t.description))) return 'Rendimento do cofrinho';
   // A yield, a tax or a move of one asset says which asset; a role the owner or the app gave (own transfer, loan) comes first.

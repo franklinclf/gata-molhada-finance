@@ -70,7 +70,8 @@ Regras de UI e UX do app. Elas vêm dos pedidos do dono e do que o código já f
 - No filtro lateral, todas as seções começam recolhidas. Cada seção mostra a contagem quando ativa e "Limpar" só quando tem filtro.
 - Transação é sempre `TxRow`: nome, linha com data, categoria e conta, valor à direita. Movimento que não é gasto fica apagado; parcela estimada é marcada e não selecionável.
 - Carregamento por rolagem, sem botão "carregar mais". A seleção começa por toque longo, atalho ou "Selecionar", e a barra de ações não empurra o conteúdo.
-- Agrupar por dia é uma opção, desligada por padrão.
+- Agrupar por dia e por categoria são opções, desligadas por padrão.
+- Linhas que são o mesmo movimento (venda e seus impostos, os dois lados de uma transferência no mesmo dia) viram uma linha só (`TxGroupRow`), que abre nas originais. Juntar não muda nenhum total.
 - Tabela: `table.table` dentro de `ScrollX` com a primeira coluna fixa; o cabeçalho se repete em cada grupo; no celular só as colunas essenciais.
 
 ## Controles e formulários
@@ -134,3 +135,4 @@ Regras de UI e UX do app. Elas vêm dos pedidos do dono e do que o código já f
 | 2026-12-29 | Gráficos redimensionáveis sem mudar o widget | Escolha do dono |
 | 2026-12-29 | Vencimentos em linha do tempo e Parcelas com uma linha por compra | Barras largas, com três colunas, não comunicavam nada |
 | 2026-12-30 | Valor completo sobre as colunas em todos os gráficos de barras | O formato compacto cortava o valor |
+| 2026-12-30 | Linhas do mesmo movimento juntas em Transações, com agrupamento por categoria e ocultar taxas opcionais | Pedido do dono: a lista repetia o mesmo movimento |

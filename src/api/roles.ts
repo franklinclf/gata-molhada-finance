@@ -63,12 +63,20 @@ export function isApplication(t: { description: string; amount: number; operatio
 /** What an investment pays out: a dividend, a share of profit, interest. It is income, unlike moving money in or out of the investment. */
 const YIELD_TEXT = /^(rendimentos?|lucro)\b|\bcor (rendimento|dividendos?|jscp|jcp|btc)\b|\b(dividendos?|proventos?|jscp|jcp|juros sobre capital)\b|\bpagamento de cupom\b|\bcupom (de )?juros\b/;
 /** What it costs to invest: exchange fees, income tax withheld, IOF, custody. Spending on investing, not a move of principal. */
-const COST_TEXT = /\btx (emol|tta|ccp|liq|reg)\b|\birrf\b|\biof\b|come ?cotas|\bcustodia\b/;
+const COST_TEXT = /\btx (emol|tta|ccp|liq|reg)\b|\birrf\b|\biof\b|come ?cotas|\bcustodia\b|\bir etf\b/;
 /** Money that a bank moves by itself between the balance and an investment (Itaú APLIC AUT MAIS, a remunerated account). Not a decision of the owner. */
 const SWEEP_TEXT = /\baplic aut\b|aplicacao automatica|resgate automatico|conta remunerada/;
 /** Open Finance names the kind of operation. An application or a redemption is a move of principal. */
 const PRINCIPAL_OPERATION = /^(aplicacao|resgate)_aplic_financeira$/;
 const YIELD_OPERATION = /^rendimento_aplic_financeira$/;
+
+/** One asset bought or sold: a bond or deposit by its name, the Treasury, the exchange settlement of a trade day. A transfer to a broker is not one. */
+const TRADE_TEXT = /tesouro direto|^(emissao|venda|compra|resgate|vencimento|aplicacao) (cdb|rdb|lci|lca|lc|lf|cri|cra|debenture)\b|(compra|venda) de (renda (variavel|fixa)|cripto)|\bliq bolsa\b|\bcor (itaucor )?(liquidacao|operacoes b3)\b/;
+
+/** True when the transaction is the purchase or the sale of an asset (not a fee or a tax of it). */
+export function isAssetTrade(description: string): boolean {
+  return !isInvestmentCost(description) && TRADE_TEXT.test(normalizeName(description));
+}
 
 /** True when the text is a cost of investing (a fee, a tax withheld). */
 export function isInvestmentCost(description: string): boolean {
