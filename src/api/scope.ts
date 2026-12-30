@@ -209,6 +209,8 @@ export function effectiveTransactions(
       else if (engineRules.length > 0 && (engineHit = categoryFromRules(ruleSubjectOf({ ...t, counterparty, sourceLabels: labels, operation: operationNamed, mcc: parties?.mcc ?? null, role: evidenceRole(labels, t.description, operationNamed) }, institutionOf.get(t.accountId) ?? ''), engineRules, regexes))) [category, origin] = [engineHit.category, 'rule'];
       // A tax slip is a tax whatever the source called it (one source labels federal tax slips as fixed income).
       else if (TAX_SLIP.test(normalizeName(t.description))) category = 'Impostos e taxas';
+      // The bank says it is payroll, whatever the employer's line of business made the source call it.
+      else if (t.amount > 0 && parties?.operation === 'FOLHA_PAGAMENTO') category = 'Salário';
       else if (labels.some((l) => mapSourceCategory(l) !== null)) category = labels.map((l) => mapSourceCategory(l)).find((c) => c !== null) ?? category;
       // Money sent by Pix or TED to a person (a CPF) is a transfer, whatever the text says. A company could be a shop, so that is left to the label, the merchant code and the AI.
       else if (/^(pix|ted)$/i.test(parties?.operation ?? '') && counterparty?.kind === 'person' && !counterparty.isOwner) category = 'Transferências';

@@ -6,7 +6,7 @@ import { AUVP_SOURCE } from '../core/sources.ts';
 import { DATA_START, localDay } from '../core/time.ts';
 import type { SyncResult } from '../sync/sync.ts';
 import type { Store } from '../store/store.ts';
-import type { Role } from './roles.ts';
+import { evidenceRole, type Role } from './roles.ts';
 import { effectiveTransactions, ROLE_CATEGORY } from './scope.ts';
 
 /** Setting: '1' when the tags are written after every read of AUVP. Off until the owner turns it on. */
@@ -122,8 +122,11 @@ function saveMemory(store: Store, memory: Map<string, string>, now: Date): void 
 }
 
 /** The tag name the app would use for a transaction, or why it uses none. */
-function wanted(t: { excluded: boolean; role: Role | null; category: string | null }): { name: string } | { skip: SkipReason } {
+function wanted(t: { excluded: boolean; role: Role | null; category: string | null; sourceLabels: string[]; description: string }, internal: boolean): { name: string } | { skip: SkipReason } {
   if (t.excluded) return { skip: 'excluded' };
+  // The screen calls money sent to an investment account "Investimentos". AUVP already sets these records apart as moves between own
+  // accounts, and the purchase made there is tagged on its own, so the tag says it is a transfer.
+  if (internal && t.role === 'investment' && evidenceRole(t.sourceLabels, t.description) === 'own_transfer') return { name: ROLE_CATEGORY.own_transfer };
   // A card payment, a move between own accounts, an investment or a loan payment is not spending, but it is still a record the owner
   // looks at in AUVP: it gets the name of its role, so no record is left without a tag.
   if (t.role !== null) return { name: t.category ?? ROLE_CATEGORY[t.role] };
@@ -155,19 +158,20 @@ export async function planAuvpTags(store: Store, adapter: AuvpTagging, now: Date
       skipped.not_in_app++;
       continue;
     }
-    const decision = wanted(t);
+    const decision = wanted(t, record.internal === true);
     if ('skip' in decision) {
       skipped[decision.skip]++;
       continue;
     }
     const change = (fromName: string | null): TagChange => ({ description: t.title, day: localDay(t.occurredAt), amount: t.amount, from: fromName, to: decision.name });
-    if (record.tagIds.length === 0) {
+    const remembered = memory.get(record.externalId);
+    // No tag on a record the app had tagged means the owner took it off.
+    if (record.tagIds.length === 0 && remembered === undefined) {
       items.push({ auvpId: record.auvpId, fingerprint: record.externalId, removeIds: [], to: decision.name, change: change(null) });
       continue;
     }
     // Only tags the app put there, under the name it remembers, can be changed. Anything else on the record is the owner's work.
-    const remembered = memory.get(record.externalId);
-    const ours = remembered !== undefined && record.tagIds.every((id) => id !== UNKNOWN_TAG_ID && tagById.has(id) && tagKey(tagById.get(id)!.name) === tagKey(remembered));
+    const ours = remembered !== undefined && record.tagIds.length > 0 && record.tagIds.every((id) => id !== UNKNOWN_TAG_ID && tagById.has(id) && tagKey(tagById.get(id)!.name) === tagKey(remembered));
     if (!ours) skipped.owner_tag++;
     else if (tagKey(remembered) === tagKey(decision.name)) skipped.already++;
     else items.push({ auvpId: record.auvpId, fingerprint: record.externalId, removeIds: record.tagIds, to: decision.name, change: change(remembered) });
@@ -241,6 +245,8 @@ export async function applyAuvpTags(store: Store, adapter: AuvpTagging, plan: Au
         if (item.removeIds.length > 0) {
           writes++;
           await adapter.removeTags(item.auvpId, item.removeIds);
+          // Forgotten as soon as it is off, so a failure below leaves a record the next run tags, not one that looks cleared by the owner.
+          memory.delete(item.fingerprint);
           await sleep(delayMs);
         }
         if (!tag) throw new Error('a tag não foi encontrada no AUVP');

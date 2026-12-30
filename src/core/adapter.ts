@@ -1,3 +1,4 @@
+import type { ItemSync } from './item-sync.ts';
 import type { Freshness, SourceAccount, SourceBill, SourceId, SourceInvestment, SourceLoan, SourceTransaction } from './types.ts';
 
 export interface AdapterCapabilities {
@@ -72,4 +73,8 @@ export interface SourceAdapter {
   refreshQuota?(): Promise<RefreshQuota>;
   /** Returns and clears notes about records the adapter skipped, for the sync report. */
   drainWarnings?(): string[];
+  /** The import of each connection at the source, as of the last read of its connection list. */
+  itemSyncs?(): ItemSync[];
+  /** Changes when the source finishes importing a connection again, even if the bank's own read time did not move. Null when it says nothing. */
+  importStamp?(): string | null;
 }

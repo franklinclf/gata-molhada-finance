@@ -262,3 +262,46 @@ test('the key is in no plan, result, saved setting or recorded body', async () =
   assert.ok(!everything.includes(KEY));
   assert.ok(server.http.calls.every((c) => c.options?.headers?.['x-api-key'] === KEY), 'the key only travels in the header');
 });
+
+test('a tag the owner took off is not put back', async () => {
+  const { server, adapter, store } = await rig([tx(1, 'Padaria Exemplo')], [], { 'Padaria Exemplo': 'Mercado' });
+  await runAuvpTags(store, adapter, NOW(), OPTIONS);
+  server.txs[0]!.tagIds = [];
+  const plan = await planAuvpTags(store, adapter, NOW());
+  assert.equal(plan.items.length, 0);
+  assert.equal(plan.skipped.owner_tag, 1);
+});
+
+test('a change of tag that stops halfway is finished by the next run', async () => {
+  const { server, adapter, store, idOf } = await rig([tx(1, 'Padaria Exemplo')], [], { 'Padaria Exemplo': 'Mercado' });
+  await runAuvpTags(store, adapter, NOW(), OPTIONS);
+  setTransactionCategory(store, idOf('Padaria Exemplo'), 'Cinema', false, NOW());
+  const plan = await planAuvpTags(store, adapter, NOW());
+  const assign = adapter.assignTags.bind(adapter);
+  adapter.assignTags = async () => {
+    throw new Error('boom');
+  };
+  await applyAuvpTags(store, adapter, plan, NOW(), OPTIONS);
+  adapter.assignTags = assign;
+  assert.deepEqual(server.tagsOf(1), []);
+  await runAuvpTags(store, adapter, NOW(), OPTIONS);
+  assert.deepEqual(server.tagNames(1), ['Cinema']);
+});
+
+test('money AUVP sets apart as a transfer to an investment account is tagged as a transfer, not as an investment', async () => {
+  const transfer = tx(1, 'Transferencia mesma titularidade', { is_internal_transfer: true });
+  const { adapter, store, rows } = await rig([transfer]);
+  store.markInvestmentAccountIfUnset(rows()[0]!.accountId, NOW().toISOString());
+  assert.equal(effectiveTransactions(store, { includeExcluded: true })[0]!.role, 'investment');
+  const plan = await planAuvpTags(store, adapter, NOW());
+  assert.equal(plan.items[0]?.to, 'Transferência entre minhas contas');
+});
+
+test('a payroll deposit is salary whatever the source called it, and tax withheld on an ETF is a tax', async () => {
+  const pay = tx(1, 'Salario Empresa Exemplo', { amount: 1234, type: 'CREDIT', operation_type: 'FOLHA_PAGAMENTO' });
+  const tax = tx(2, 'LIQ BOLSA (IR ETF Exemplo)', { amount: -5 });
+  const { rows } = await rig([pay, tax]);
+  const of = (description: string) => rows().find((t) => t.description === description)!;
+  assert.equal(of('Salario Empresa Exemplo').category, 'Salário');
+  assert.equal(of('LIQ BOLSA (IR ETF Exemplo)').role, null);
+});

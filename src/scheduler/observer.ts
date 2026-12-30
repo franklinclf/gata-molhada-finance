@@ -26,6 +26,8 @@ export interface ObserverDeps {
   /** Resolves after `ms`, or earlier when the signal aborts. */
   sleep?: (ms: number, signal: AbortSignal) => Promise<void>;
   onEvent?: (event: ObserverEvent) => void;
+  /** Runs when a check of a source begins. Its end is one of the events. */
+  onCheckStart?: (sourceId: SourceId) => void;
   /** Days of transactions to re-read when a source reports new data. Defaults to SYNC_LOOKBACK_DAYS. */
   lookbackDays?: number;
   /** Longest wait after repeated failures. Defaults to 30 minutes. */
@@ -101,16 +103,22 @@ export class Observer {
     const state = this.states.get(adapter.id) as SourceState;
     if (!adapter.fetchFreshness) return;
     state.rewake = false;
+    this.deps.onCheckStart?.(adapter.id);
     try {
       const freshness = await adapter.fetchFreshness();
       const changed = freshness.filter((f) => this.deps.store.upsertFreshness(f).changed);
-      if (changed.length === 0 && !state.needsSync && !state.forceSync) {
+      const stampKey = `import_stamp:${adapter.id}`;
+      const stamp = adapter.importStamp?.() ?? null;
+      const imported = stamp !== null && stamp !== this.deps.store.getSetting(stampKey);
+      if (changed.length === 0 && !imported && !state.needsSync && !state.forceSync) {
         this.emit({ type: 'checked', sourceId: adapter.id });
       } else {
         if (changed.length > 0) this.emit({ type: 'changed', sourceId: adapter.id, institutions: changed.map((c) => c.institution) });
         state.needsSync = true;
         state.forceSync = false;
         this.remember(adapter.id, true);
+        // Saved after the pending mark, so a read that fails or is cut off is still owed.
+        if (imported) this.deps.store.setSetting(stampKey, stamp, this.now().toISOString());
         const usual = this.now().getTime() - (this.deps.lookbackDays ?? SYNC_LOOKBACK_DAYS) * 86_400_000;
         const readFrom = state.readFrom;
         const since = new Date(readFrom !== null ? Math.min(usual, readFrom) : usual);

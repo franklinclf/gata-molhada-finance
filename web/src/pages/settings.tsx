@@ -25,7 +25,7 @@ import { askConfirm } from '../confirm.ts';
 import { offerUndo } from '../undo.ts';
 import { allPalettes, chooseAccent, choosePalette, colorsOf, customPalettes, deleteCustomPalette, savedAccent, savedPalette, saveCustomPalette, type CustomColors, type CustomPalette } from '../theme.ts';
 import { RulesTab } from './rules.tsx';
-import { StatusPage } from './status.tsx';
+import { HiddenNotices, StatusPage } from './status.tsx';
 import { BillImportPanel } from '../BillImport.tsx';
 import { Popover } from '../Popover.tsx';
 import { aiResultText, firstFilled, groupTotals, usd } from './settings-logic.ts';
@@ -1242,6 +1242,7 @@ export function SettingsPage({ route, hidden, now }: { route: Route; hidden: boo
   return (
     <div class="page-body">
       <h1 class="page-title">Ajustes</h1>
+      <div class="tab-row">
       <Tabs
         value={tab}
         onChange={(id) => patchParams({ tab: id === 'accounts' ? null : id })}
@@ -1255,6 +1256,8 @@ export function SettingsPage({ route, hidden, now }: { route: Route; hidden: boo
           { id: 'security', label: 'Segurança' },
         ]}
       />
+      {tab === 'data' && <HiddenNotices />}
+      </div>
       {tab === 'categories' ? <CategoriesTab hidden={hidden} /> : tab === 'rules' ? <RulesTab hidden={hidden} /> : tab === 'data' ? <DataSections hidden={hidden} now={now} /> : tab === 'ai' ? <AiTab now={now} /> : tab === 'security' ? <SecurityTab now={now} /> : tab === 'appearance' ? <AppearanceTab /> : <AccountsTab hidden={hidden} />}
     </div>
   );

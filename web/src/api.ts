@@ -39,6 +39,8 @@ import type { ConnectionsView } from '../../src/api/connections.ts';
 import type { AiOptionsView } from '../../src/ai/settings.ts';
 import type { BalancesView, BillsView, CardsView, CashFlowView, FreshnessView, SpendingView } from '../../src/api/views.ts';
 import type { QuotaState, RefreshReply } from '../../src/scheduler/refresh-sources.ts';
+import type { SourceState } from '../../src/scheduler/source-status.ts';
+export type { SourceState };
 import type { AccountPreview, AccountPreviewLine } from '../../src/api/account-import.ts';
 import type { AuvpTagsState, ApplyResult as AuvpApplyResult, TagPlanSummary } from '../../src/api/auvp-tags.ts';
 import type { ApplyResult, BillImportView, BillPreview, ImageOnly, PreviewLine } from '../../src/api/bill-import.ts';
@@ -402,8 +404,9 @@ export const api = {
   /** Asks the sources that take a refresh through their API (AUVP) to read their banks now. 202 when one accepted, 200 when every one is blocked by its quota. */
   setConnectionProducts: (sourceId: 'pluggy' | 'auvp', itemId: string, use: string[]) =>
     request<{ ok: true }>('/api/connections/products', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sourceId, itemId, use }) }),
-  checkSource: (sourceId: string) => request<{ asked: true }>('/api/sources/check', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sourceId }) }),
-  refreshSources: () => request<RefreshReply>('/api/sources/refresh', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' }),
+  checkSource: (sourceId: string) => request<{ asked: true }>('/api/sources/check', { method: 'POST', signal: AbortSignal.timeout(30_000), headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sourceId }) }),
+  refreshSources: () => request<RefreshReply>('/api/sources/refresh', { method: 'POST', signal: AbortSignal.timeout(90_000), headers: { 'Content-Type': 'application/json' }, body: '{}' }),
+  sourceStatus: () => request<{ sources: SourceState[] }>('/api/sources/status', { signal: AbortSignal.timeout(15_000) }),
   refreshQuota: () => request<{ sources: QuotaState[] }>('/api/sources/refresh'),
   resetState: () => request<{ available: boolean; running?: boolean; mode?: 'soft' | 'hard' | null; step?: string | null; startedAt?: string | null; finishedAt?: string | null; result?: 'completed' | 'failed' | null; summary?: string | null; error?: string | null }>('/api/reset'),
   startReset: (mode: 'soft' | 'hard') => request<{ started: true }>('/api/reset', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ mode }) }),
