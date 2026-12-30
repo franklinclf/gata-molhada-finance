@@ -2,7 +2,7 @@ import type { Store } from '../store/store.ts';
 import { readPlan } from './allocation.ts';
 import { readManual } from './manual-investments.ts';
 import { QUOTES_KEY, readQuotes, type Quote } from './quote-cache.ts';
-import { HISTORY_KEY, readHistory, type TickerHistory } from './market-cache.ts';
+import { HISTORY_KEY, PROFILES_KEY, readHistory, readProfiles, type TickerHistory, type TickerProfile } from './market-cache.ts';
 
 export { QUOTES_KEY, readQuotes, type Quote };
 
@@ -103,5 +103,31 @@ export async function refreshHistory(store: Store, now: Date, get: (url: string)
   const got = Object.keys(read).length;
   // Tickers that are no longer of interest are dropped.
   if (got > 0) store.setSetting(HISTORY_KEY, JSON.stringify(Object.fromEntries(tickers.flatMap((t) => (read[t] ?? old[t] ? [[t, read[t] ?? old[t]]] : [])))), now.toISOString());
+  return got;
+}
+
+const PROFILE_AFTER_MS = 30 * 86_400_000;
+
+/** The sector and industry in a search answer for exactly this ticker; null when it is not there. */
+export function parseProfile(text: string, ticker: string): Omit<TickerProfile, 'at'> | null {
+  const found = (JSON.parse(text) as { quotes?: Array<{ symbol?: unknown; sector?: unknown; industry?: unknown }> }).quotes?.find((q) => q.symbol === `${ticker}.SA`);
+  const word = (v: unknown): string | null => (typeof v === 'string' && v !== '' ? v.slice(0, 80) : null);
+  return found ? { sector: word(found.sector), industry: word(found.industry) } : null;
+}
+
+/** What each ticker is, asked once a month. */
+export async function refreshProfiles(store: Store, now: Date, get: (url: string) => Promise<string>): Promise<number> {
+  const old = readProfiles(store);
+  const read: Record<string, TickerProfile> = {};
+  for (const ticker of tickersOf(store).filter((t) => !old[t] || now.getTime() - Date.parse(old[t].at) >= PROFILE_AFTER_MS)) {
+    try {
+      const profile = parseProfile(await get(`https://query1.finance.yahoo.com/v1/finance/search?q=${ticker}.SA&quotesCount=3&newsCount=0`), ticker);
+      if (profile !== null) read[ticker] = { ...profile, at: now.toISOString() };
+    } catch {
+      // Asked again next time.
+    }
+  }
+  const got = Object.keys(read).length;
+  if (got > 0) store.setSetting(PROFILES_KEY, JSON.stringify({ ...old, ...read }), now.toISOString());
   return got;
 }

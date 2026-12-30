@@ -54,3 +54,44 @@ export function repriceReadings<T extends Reading>(rows: readonly T[], histories
     return { ...r, quantity, balance: Math.round(close[1] * quantity) };
   });
 }
+
+/** What kind of business each ticker is, as the market describes it (in English). */
+export const PROFILES_KEY = 'market_profiles';
+
+export interface TickerProfile {
+  at: string;
+  sector: string | null;
+  industry: string | null;
+}
+
+export function readProfiles(store: Store): Record<string, TickerProfile> {
+  try {
+    const value = JSON.parse(store.getSetting(PROFILES_KEY) || '{}') as unknown;
+    return value !== null && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, TickerProfile>) : {};
+  } catch {
+    return {};
+  }
+}
+
+const SECTORS: Record<string, string> = {
+  'Basic Materials': 'Materiais básicos', 'Communication Services': 'Comunicações', 'Consumer Cyclical': 'Consumo cíclico', 'Consumer Defensive': 'Consumo não cíclico',
+  Energy: 'Petróleo, gás e energia', 'Financial Services': 'Financeiro', Healthcare: 'Saúde', Industrials: 'Bens industriais', 'Real Estate': 'Imobiliário',
+  Technology: 'Tecnologia', Utilities: 'Utilidade pública',
+};
+const FUND_SEGMENTS: Array<[RegExp, string]> = [
+  [/industrial/i, 'Logística'], [/office/i, 'Lajes corporativas'], [/retail/i, 'Shoppings e varejo'], [/mortgage/i, 'Papel (recebíveis)'], [/residential/i, 'Residencial'],
+  [/healthcare/i, 'Saúde'], [/hotel/i, 'Hotéis'], [/diversified/i, 'Híbrido'],
+];
+
+/**
+ * The value a ticker takes in a division of the plan, when the division is a sector or a segment and the market knows it. A real estate
+ * fund has a segment (from its kind of property) and no sector worth naming; anything else has a sector.
+ */
+export function marketValueFor(dimension: string, profile: TickerProfile | undefined): string | null {
+  if (!profile) return null;
+  const name = dimension.trim().toLowerCase();
+  const fund = /^REIT/i.test(profile.industry ?? '');
+  if (name === 'segmento' && fund) return FUND_SEGMENTS.find(([pattern]) => pattern.test(profile.industry!))?.[1] ?? null;
+  if (name === 'setor' && !fund) return SECTORS[profile.sector ?? ''] ?? null;
+  return null;
+}

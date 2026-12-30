@@ -330,7 +330,7 @@ export function handle(request: AppRequest, deps: AppDeps): RouteResult {
     }
     if (pathname === '/api/allocation/suggest') {
       if (method !== 'POST') return done(notAllowed('POST'));
-      if (!deps.classifyPositions || deps.aiEnabled?.() === false) return done(json(503, { error: 'unavailable' }));
+      if (!deps.classifyPositions) return done(json(503, { error: 'unavailable' }));
       if (categorizeBusy) return done(json(429, { error: 'busy', message: 'a IA já está trabalhando' }));
       const classify = deps.classifyPositions;
       const base = done(json(200, {}));

@@ -236,7 +236,7 @@ function GapsPanel({ view, onApplied, onError }: { view: AllocationView; onAppli
       const reply = await api.suggestAllocationFill();
       setSuggestions(reply.suggestions);
       setSkipped(new Set());
-      setNote(reply.suggestions.length === 0 ? 'O modelo não teve certeza de nenhuma.' : reply.stoppedBy === 'budget' ? 'O limite de gasto com IA do mês foi atingido, então só uma parte foi perguntada.' : reply.stoppedBy === 'error' ? 'O modelo falhou antes de terminar, então só uma parte foi perguntada.' : null);
+      setNote(reply.suggestions.length === 0 ? 'Nenhuma sugestão desta vez.' : reply.stoppedBy === 'budget' ? 'O limite de gasto com IA do mês foi atingido, então só uma parte foi perguntada.' : reply.stoppedBy === 'error' ? 'O modelo falhou antes de terminar, então só uma parte foi perguntada.' : null);
     } catch (e) {
       onError(e instanceof Error ? e.message : 'Não foi possível consultar o modelo.');
     } finally {
@@ -260,7 +260,7 @@ function GapsPanel({ view, onApplied, onError }: { view: AllocationView; onAppli
     }
   };
   return (
-    <Panel level={3} title="Lacunas a preencher" actions={<Info label="Sobre as lacunas" tip={'O Pluggy não informa setor, segmento nem a classe de alguns ativos (um ETF de CDI, por exemplo). A IA propõe o valor de cada lacuna, preferindo os valores que você já tem, e nada é salvo até você aceitar. Ela devolve vazio quando não conhece o ativo.\nDepois de aceitar uma classe, peça de novo para preencher os setores das posições que entraram nela.'} />}>
+    <Panel level={3} title="Lacunas a preencher" actions={<Info label="Sobre as lacunas" tip={'O Pluggy não informa setor, segmento nem a classe de alguns ativos (um ETF de CDI, por exemplo). Setor e segmento de ativos da B3 vêm do Yahoo Finance quando ele conhece; a IA, se ligada, propõe o resto, preferindo os valores que você já tem. Nada é salvo até você aceitar. Ela devolve vazio quando não conhece o ativo.\nDepois de aceitar uma classe, peça de novo para preencher os setores das posições que entraram nela.'} />}>
       <div class="muted">
         {classes > 0 ? `${classes} ${classes === 1 ? 'posição sem classe' : 'posições sem classe'}` : ''}
         {classes > 0 && divisions > 0 ? ' · ' : ''}
@@ -268,8 +268,8 @@ function GapsPanel({ view, onApplied, onError }: { view: AllocationView; onAppli
       </div>
       {suggestions === null ? (
         <div class="links">
-          <Button variant="primary" disabled={busy || status.data?.available === false} onClick={() => void ask()}>{busy ? 'Consultando…' : 'Sugerir com IA'}</Button>
-          {status.data?.available === false && <span class="muted">A IA não está ligada.</span>}
+          <Button variant="primary" disabled={busy} onClick={() => void ask()}>{busy ? 'Consultando…' : 'Sugerir'}</Button>
+          {status.data?.available === false && <span class="muted">IA desligada: só o que o mercado informa.</span>}
         </div>
       ) : (
         <>
