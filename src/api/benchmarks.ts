@@ -143,6 +143,12 @@ export function benchmarkView(store: Store, from: string): BenchmarkView {
   return { fetchedAt: cache.fetchedAt, series };
 }
 
+/** The CDI of the latest day read, as a yearly percentage. */
+export function latestCdi(store: Store): number | null {
+  const daily = readCache(store)?.cdi.at(-1)?.[1];
+  return daily === undefined ? null : ((1 + daily / 100) ** 252 - 1) * 100;
+}
+
 /** CDI and IPCA of the last twelve months as yearly percentages; null until enough of each has been read. */
 export function yearlyIndexes(store: Store): { cdi: number | null; ipca: number | null } {
   const cache = readCache(store);

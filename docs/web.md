@@ -29,6 +29,7 @@ Toda consulta a uma fonte pública passa por `src/api/sources.ts`: as fontes tê
 | Histórico de 2 anos (2 vezes por dia) | Yahoo Finance | o histórico lido antes |
 | Proventos anunciados | B3 | pagamentos por cota do Yahoo |
 | Preço dos títulos do Tesouro (2 vezes por dia) | Tesouro Transparente, um arquivo com todos os preços | o saldo que o banco informa |
+| IPCA e Selic esperados (uma vez por dia) | boletim Focus, nos dados abertos do Banco Central | o IPCA e o CDI dos últimos 12 meses |
 | Documentos dos FIIs (2 vezes por dia) | Fundos.NET, pelo CNPJ que o informe da CVM dá para o ISIN | os últimos lidos e o link para a página do fundo |
 | P/VP, DY, P/L e vacância (uma vez por dia) | Fundamentus, duas páginas com o mercado todo | fiis.com.br por fundo, depois o informe mensal da CVM (valor patrimonial da cota, do qual sai o P/VP) |
 
@@ -46,7 +47,7 @@ Gráficos de barras (`Bars` e `StackedBars` em `web/src/charts.tsx`; a conta das
 
 ## Valor no vencimento da renda fixa
 
-O Open Finance não informa a taxa contratada de todos os títulos (o Tesouro IPCA+ vem como "100% do IPCA" e o Prefixado vem sem taxa). Em Vencimentos, o dono informa em cada título o valor no vencimento, ou a taxa (prefixado, IPCA+, % do CDI ou Selic+), guardados em `settings` (`fixed_terms`, `PUT /api/investments/:id` com `{ terms }`). Quando a fonte traz uma taxa completa (por exemplo CDB a 115% do CDI), a estimativa sai sozinha. O cálculo está em `src/api/fixed-income.ts`: o prefixado cresce do valor aplicado na data da compra; os indexados crescem do valor de hoje, com IPCA e CDI dos últimos 12 meses (séries 433 e 12 do Banco Central) repetidos para a frente; o valor líquido desconta o IR pela tabela regressiva sobre o ganho (LCI, LCA, CRI e CRA são isentos). Títulos com juros semestrais só mostram valor informado. A linha do tempo passa a usar o valor no vencimento quando há um, e a estimativa é marcada com "≈".
+O Open Finance não informa a taxa contratada de todos os títulos (o Tesouro IPCA+ vem como "100% do IPCA" e o Prefixado vem sem taxa). Em Vencimentos, o dono informa em cada título o valor no vencimento, ou a taxa (prefixado, IPCA+, % do CDI ou Selic+), guardados em `settings` (`fixed_terms`, `PUT /api/investments/:id` com `{ terms }`). Quando a fonte traz uma taxa completa (por exemplo CDB a 115% do CDI), a estimativa sai sozinha. O cálculo está em `src/api/fixed-income.ts`: o prefixado cresce do valor aplicado na data da compra; os indexados crescem do valor de hoje. O IPCA e o CDI de cada ano à frente vêm da mediana do boletim Focus (`src/api/focus.ts`; o CDI de um ano fica 0,1 ponto abaixo da média entre a Selic do começo e a do fim, e o último ano previsto vale para os seguintes). Sem uma pesquisa de menos de 45 dias, repetem os últimos 12 meses (séries 433 e 12 do Banco Central); o valor líquido desconta o IR pela tabela regressiva sobre o ganho (LCI, LCA, CRI e CRA são isentos). Títulos com juros semestrais só mostram valor informado. A linha do tempo passa a usar o valor no vencimento quando há um, e a estimativa é marcada com "≈".
 
 ## Venda lançada à mão
 

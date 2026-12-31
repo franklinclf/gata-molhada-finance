@@ -465,7 +465,7 @@ export function InvLadderWidget({ now, hidden }: WidgetProps) {
       loading={loading && !data}
       error={error}
       empty={data && due.length === 0 ? 'Nenhuma posição com vencimento' : undefined}
-      actions={<Info tip="Cada marca é um título, na data em que vence; quanto maior, mais dinheiro. Em cima, o total de cada ano. Toque numa marca para ver só aquele ano, e de novo para ver todos. O valor no vencimento é uma estimativa (≈) pela taxa do título; o Open Finance não informa a taxa contratada de todos, então informe a sua em cada um. IPCA e CDI futuros repetem os últimos 12 meses." />}
+      actions={<Info tip="Cada marca é um título, na data em que vence; quanto maior, mais dinheiro. Em cima, o total de cada ano. Toque numa marca para ver só aquele ano, e de novo para ver todos. O valor no vencimento é uma estimativa (≈) pela taxa do título; o Open Finance não informa a taxa contratada de todos, então informe a sua em cada um. IPCA e CDI futuros seguem a previsão do boletim Focus; sem ela, repetem os últimos 12 meses." />}
     >
       {data && due.length > 0 && (
         <div>
