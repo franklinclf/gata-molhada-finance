@@ -28,9 +28,12 @@ Toda consulta a uma fonte pública passa por `src/api/sources.ts`: as fontes tê
 | Cotação (a cada hora) | Yahoo Finance | `cotacao.b3.com.br` |
 | Histórico de 2 anos (2 vezes por dia) | Yahoo Finance | o histórico lido antes |
 | Proventos anunciados | B3 | pagamentos por cota do Yahoo |
+| Preço dos títulos do Tesouro (2 vezes por dia) | Tesouro Transparente, um arquivo com todos os preços | o saldo que o banco informa |
 | P/VP, DY, P/L e vacância (uma vez por dia) | Fundamentus, duas páginas com o mercado todo | fiis.com.br por fundo, depois o informe mensal da CVM (valor patrimonial da cota, do qual sai o P/VP) |
 
-A tabela de posições mostra os indicadores nas colunas P/VP, DY 12m, P/L e Vacância (as duas primeiras por padrão no computador), com a fonte e a data na dica. Um indicador sem leitura há 45 dias deixa de aparecer. O Google Finance não é usado, porque responde a consultas automáticas com uma verificação anti-robô.
+A tabela de posições mostra os indicadores nas colunas P/VP, DY 12m, P/L e Vacância (as duas primeiras por padrão no computador), com a fonte e a data na dica. Um indicador sem leitura há 45 dias deixa de aparecer. O Google Finance não é usado, porque responde ao cliente do app com uma verificação anti-robô.
+
+Um título do Tesouro com quantidade vale a quantidade vezes o preço de resgate do último dia (`src/api/treasury-cache.ts`), achado pelo tipo no nome e pelo vencimento. O preço não é usado quando mudaria o saldo do banco em mais de 15% (a fonte pode contar outra coisa como quantidade), nem quando é de um dia anterior à leitura do banco.
 
 ## Altura dos gráficos
 

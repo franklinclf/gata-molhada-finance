@@ -1,5 +1,6 @@
 import { refreshEvents } from './api/b3.ts';
 import { refreshFundamentals } from './api/fundamentals.ts';
+import { refreshTreasury } from './api/treasury.ts';
 import { refreshBenchmarks } from './api/benchmarks.ts';
 import { refreshHistory, refreshProfiles, refreshQuotes } from './api/quotes.ts';
 import { randomBytes } from 'node:crypto';
@@ -150,6 +151,9 @@ const web = { bytes: readBytes, text: async (url: string, encoding = 'utf-8') =>
 const readIndicators = () => void refreshFundamentals(store, new Date(), web).catch(() => 0);
 readIndicators();
 setInterval(readIndicators, 3_600_000).unref();
+const readTitles = () => void refreshTreasury(store, new Date(), (url) => web.text(url)).catch(() => false);
+readTitles();
+setInterval(readTitles, 3_600_000).unref();
 // Announced payouts, apart from the prices so that one source being down does not hold the other.
 const readAnnounced = () => void refreshEvents(store, new Date(), readPublic).catch(() => 0);
 readAnnounced();
