@@ -58,6 +58,8 @@ export interface PositionRow {
   range52?: { low: number; high: number };
   /** Indicators of the ticker, when a public source gives them. */
   indicators?: { pvp?: number; dy?: number; pl?: number; vacancy?: number; from: string; at: string };
+  /** The day of the official Treasury price that values the position; absent when the value is not from it. */
+  officialAt?: string;
   /** When the market quote that values the position was read; absent when the value is the source's. */
   quotedAt?: string;
   /** The day the source's figures are from. */
@@ -149,7 +151,7 @@ const MONTHS_SHOWN = 12;
  * connections of one) report for the same account are folded into one (see `mergePositions`); a choice the owner made on either twin, hiding
  * it or giving its cost, holds for the one that is shown. `dropped` counts what was folded or found gone.
  */
-export function activeInvestments(store: Store): { visible: StoredSourceInvestment[]; hidden: StoredSourceInvestment[]; aliases: Map<string, string[]>; dropped: number; sold: Map<string, number>; quoted: Map<string, string> } {
+export function activeInvestments(store: Store): { visible: StoredSourceInvestment[]; hidden: StoredSourceInvestment[]; aliases: Map<string, string[]>; dropped: number; sold: Map<string, number>; quoted: Map<string, string>; official: Map<string, { day: string; change: number | null }> } {
   const hiddenKeys = store.listHiddenInvestmentKeys();
   const { kept, aliases, dropped } = mergePositions(store.listSourceInvestments(), SOURCE_PRIORITY);
   const visible: StoredSourceInvestment[] = [];
@@ -165,7 +167,7 @@ export function activeInvestments(store: Store): { visible: StoredSourceInvestme
   // Traded positions, typed ones included, are worth their quantity at the last quote.
   const priced = applyQuotes(store, visible);
   const after = applySales(store, priced.positions);
-  return { visible: after.positions, hidden: applyQuotes(store, hidden).positions, aliases, dropped: dropped.length, sold: after.sold, quoted: priced.quoted };
+  return { visible: after.positions, hidden: applyQuotes(store, hidden).positions, aliases, dropped: dropped.length, sold: after.sold, quoted: priced.quoted, official: priced.official };
 }
 
 /** The owner's costs by position, with the ones given to a folded twin moved to the position that is shown. */
@@ -379,6 +381,15 @@ export function investmentsView(store: Store, now: Date, options: ViewOptions = 
       // The ratio a source computed, or else the price over the book value.
       const pvp = read.pvp ?? (read.vp && quotes[code] ? quotes[code].price / read.vp : undefined);
       row.indicators = { ...(pvp !== undefined ? { pvp } : {}), ...(read.dy !== undefined ? { dy: read.dy } : {}), ...(read.pl !== undefined ? { pl: read.pl } : {}), ...(read.vacancy !== undefined ? { vacancy: read.vacancy } : {}), from: [...new Set(Object.values(read.from))].join(', '), at: read.at };
+    }
+    const official = active.official.get(row.id);
+    if (official) {
+      row.officialAt = official.day;
+      if (official.change !== null) {
+        row.priceChange = official.change;
+        row.priceChangeSince = null;
+        row.dayChange = true;
+      }
     }
     const at = active.quoted.get(row.id);
     const quote = quotes[(row.code ?? '').trim().toUpperCase()];

@@ -75,7 +75,7 @@ function cell(key: ColumnKey, p: PositionRow, total: number, facts: PlanFacts | 
     }
     case 'px': {
       const v = unitPrice(p);
-      const tip = [p.quotedAt ? `Cotação do Yahoo Finance, lida em ${fullDay(p.quotedAt.slice(0, 10))}` : '', p.range52 ? `52 semanas: de ${brl(p.range52.low, hidden)} a ${brl(p.range52.high, hidden)}` : ''].filter(Boolean).join('\n');
+      const tip = [p.quotedAt ? `Cotação lida em ${fullDay(p.quotedAt.slice(0, 10))}` : '', p.officialAt ? `Preço de resgate do Tesouro em ${fullDay(p.officialAt)}` : '', p.range52 ? `52 semanas: de ${brl(p.range52.low, hidden)} a ${brl(p.range52.high, hidden)}` : ''].filter(Boolean).join('\n');
       return v === null ? dash : tip ? <span data-tip={tip}>{brl(v, hidden)}</span> : brl(v, hidden);
     }
     case 'mv': return <Move value={p.priceChange} tip={p.dayChange ? 'Desde o fechamento anterior' : p.priceChangeSince ? `Desde ${fullDay(p.priceChangeSince)}` : undefined} />;
