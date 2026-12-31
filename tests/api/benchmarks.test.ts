@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
-import { benchmarkView, parseCdi, parseYahoo, refreshBenchmarks } from '../../src/api/benchmarks.ts';
+import { benchmarkView, parseCdi, parseIndexYear, parseYahoo, refreshBenchmarks } from '../../src/api/benchmarks.ts';
 import { apiRoute } from '../../src/api/routes.ts';
 import { openSqliteStore } from '../../src/store/sqlite-store.ts';
 
@@ -24,9 +24,9 @@ test('the series are kept, read again only after half a day, and shown as an ind
     return url.includes('bcb.gov.br') ? cdi : yahoo;
   };
   assert.equal(await refreshBenchmarks(store, NOW, get), true);
-  assert.equal(calls, 5);
+  assert.equal(calls, 9);
   assert.equal(await refreshBenchmarks(store, new Date(NOW.getTime() + 3_600_000), get), false);
-  assert.equal(calls, 5);
+  assert.equal(calls, 9);
   const view = benchmarkView(store, '2026-12-04');
   const rate = view.series.find((s) => s.key === 'cdi')!;
   assert.equal(rate.points.length, 1);
@@ -43,4 +43,10 @@ test('a source that fails leaves the last values, and all of them failing change
   assert.deepEqual(benchmarkView(store, '2020-01-01'), { fetchedAt: null, series: [] });
   assert.equal(await refreshBenchmarks(store, NOW, async (url) => { if (url.includes('bcb')) return cdi; throw new Error('down'); }), true);
   assert.deepEqual(benchmarkView(store, '2020-01-01').series.map((s) => s.key), ['cdi']);
+});
+
+test('a year of a B3 index is read from its grid of days by months', () => {
+  const text = JSON.stringify({ results: [{ day: 2, rateValue1: '1.000,50', rateValue2: null }, { day: 1, rateValue2: '1.010,00' }] });
+  assert.deepEqual(parseIndexYear(text, 2026), [['2026-01-02', 1000.5], ['2026-02-01', 1010]]);
+  assert.deepEqual(parseIndexYear('{}', 2026), []);
 });

@@ -4,7 +4,7 @@ import type { Store } from '../store/store.ts';
 
 /** What a portfolio is compared with. The numbers come from public sources and are only read, never sent anything. */
 export interface BenchmarkSeries {
-  key: 'cdi' | 'ibov' | 'sp500' | 'usd';
+  key: 'cdi' | 'ibov' | 'sp500' | 'usd' | 'ifix';
   label: string;
   /** Index with 100 on the first day of the range, so it can sit on the same chart as the portfolio return. */
   points: Array<{ day: string; index: number }>;
@@ -27,6 +27,8 @@ interface Cache {
   usd?: Array<[string, number]>;
   /** Monthly IPCA in percent, by the first day of the month. */
   ipca?: Array<[string, number]>;
+  /** Closing level of the real estate fund index, from B3. */
+  ifix?: Array<[string, number]>;
 }
 
 const KEY = 'benchmarks_cache';
@@ -63,11 +65,29 @@ export function parseYahoo(text: string): Array<[string, number]> {
   return out;
 }
 
-/** Reads the three series and keeps them in `settings`. A source that fails leaves its old values; nothing fails the caller. */
+/** One year of an index from the statistics pages of B3: one row per day of the month, one column per month ("3.876,65"). */
+export function parseIndexYear(text: string, year: number): Array<[string, number]> {
+  const rows = (JSON.parse(text) as { results?: unknown }).results;
+  if (!Array.isArray(rows)) return [];
+  const out: Array<[string, number]> = [];
+  for (const row of rows as Array<Record<string, unknown>>) {
+    for (let month = 1; month <= 12; month++) {
+      const raw = row[`rateValue${month}`];
+      const value = typeof raw === 'string' ? Number(raw.replaceAll('.', '').replace(',', '.')) : NaN;
+      if (value > 0 && typeof row.day === 'number') out.push([`${year}-${String(month).padStart(2, '0')}-${String(row.day).padStart(2, '0')}`, value]);
+    }
+  }
+  return out.sort((a, b) => a[0].localeCompare(b[0]));
+}
+
+const indexUrl = (index: string, year: number): string =>
+  `https://sistemaswebb3-listados.b3.com.br/indexStatisticsProxy/IndexCall/GetPortfolioDay/${Buffer.from(JSON.stringify({ language: 'pt-br', index, year: String(year) })).toString('base64')}`;
+
+/** Reads the series and keeps them in `settings`. A source that fails leaves its old values; nothing fails the caller. */
 export async function refreshBenchmarks(store: Store, now: Date, get: (url: string) => Promise<string>): Promise<boolean> {
   const previous = readCache(store);
   // A cache saved before a series existed (or whose read of it failed) does not wait for its age.
-  if (previous && previous.ipca?.length && previous.usd?.length && now.getTime() - Date.parse(previous.fetchedAt) < REFRESH_AFTER_MS) return false;
+  if (previous && previous.ipca?.length && previous.usd?.length && previous.ifix && now.getTime() - Date.parse(previous.fetchedAt) < REFRESH_AFTER_MS) return false;
   const today = localDay(now.toISOString());
   const from = addDays(today, -365 * YEARS);
   const tryGet = async <T,>(url: string, parse: (text: string) => T): Promise<T | null> => {
@@ -77,16 +97,20 @@ export async function refreshBenchmarks(store: Store, now: Date, get: (url: stri
       return null;
     }
   };
-  const [cdi, ibov, sp500, ipca, usd] = await Promise.all([
+  const years = Array.from({ length: YEARS + 1 }, (_, i) => Number(today.slice(0, 4)) - YEARS + i);
+  const [cdi, ibov, sp500, ipca, usd, ...byYear] = await Promise.all([
     tryGet(`https://api.bcb.gov.br/dados/serie/bcdata.sgs.12/dados?formato=json&dataInicial=${brDate(from)}&dataFinal=${brDate(today)}`, parseCdi),
     tryGet(`https://query1.finance.yahoo.com/v8/finance/chart/%5EBVSP?range=${YEARS}y&interval=1d`, parseYahoo),
     tryGet(`https://query1.finance.yahoo.com/v8/finance/chart/%5EGSPC?range=${YEARS}y&interval=1d`, parseYahoo),
     // Series 433 has the same shape as the CDI one.
     tryGet(`https://api.bcb.gov.br/dados/serie/bcdata.sgs.433/dados?formato=json&dataInicial=${brDate(from)}&dataFinal=${brDate(today)}`, parseCdi),
     tryGet(`https://query1.finance.yahoo.com/v8/finance/chart/BRL%3DX?range=${YEARS}y&interval=1d`, parseYahoo),
+    ...years.map((year) => tryGet(indexUrl('IFIX', year), (text) => parseIndexYear(text, year))),
   ]);
   if (!cdi && !ibov && !sp500) return false;
-  const next: Cache = { fetchedAt: now.toISOString(), cdi: cdi ?? previous?.cdi ?? [], ibov: ibov ?? previous?.ibov ?? [], sp500: sp500 ?? previous?.sp500 ?? [], ipca: ipca ?? previous?.ipca ?? [], usd: usd ?? previous?.usd ?? [] };
+  // A year that could not be read keeps the days already saved.
+  const ifix = new Map([...(previous?.ifix ?? []), ...byYear.flatMap((rows) => rows ?? [])].filter(([day]) => day >= from));
+  const next: Cache = { fetchedAt: now.toISOString(), cdi: cdi ?? previous?.cdi ?? [], ibov: ibov ?? previous?.ibov ?? [], sp500: sp500 ?? previous?.sp500 ?? [], ipca: ipca ?? previous?.ipca ?? [], usd: usd ?? previous?.usd ?? [], ifix: [...ifix].sort((a, b) => a[0].localeCompare(b[0])) };
   store.setSetting(KEY, JSON.stringify(next), now.toISOString());
   return true;
 }
@@ -112,7 +136,7 @@ export function benchmarkView(store: Store, from: string): BenchmarkView {
     let factor = 100;
     series.push({ key: 'cdi', label: 'CDI', points: cdi.map(([day, rate]) => ({ day, index: (factor *= 1 + rate / 100) })) });
   }
-  for (const [key, label, rows] of [['ibov', 'Ibovespa', cache.ibov], ['sp500', 'S&P 500', cache.sp500], ['usd', 'Dólar', cache.usd ?? []]] as const) {
+  for (const [key, label, rows] of [['ibov', 'Ibovespa', cache.ibov], ['sp500', 'S&P 500', cache.sp500], ['usd', 'Dólar', cache.usd ?? []], ['ifix', 'IFIX', cache.ifix ?? []]] as const) {
     const inside = rows.filter(([day]) => day >= from);
     if (inside.length > 0) series.push({ key, label, points: inside.map(([day, close]) => ({ day, index: (close / inside[0]![1]) * 100 })) });
   }
