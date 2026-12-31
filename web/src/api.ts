@@ -270,6 +270,7 @@ export const api = {
   saveTaxRule: (scope: string, path: string, value: number | string | null) => request<unknown>('/api/taxes/rules', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ scope, path, value }) }),
   resetTaxRules: (scope: string) => request<unknown>(`/api/taxes/rules?scope=${encodeURIComponent(scope)}`, { method: 'DELETE' }),
   saveTaxInputs: (inputs: TaxInputs, year: number) => request<TaxInputs>(`/api/taxes/inputs?year=${year}`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(inputs) }),
+  saveTaxMark: (type: 'deduction' | 'pay', key: string, value: boolean | string | null) => request<unknown>('/api/taxes/marks', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ type, key, value }) }),
   addTrade: (trade: Omit<Trade, 'id' | 'from'>) => request<Trade>('/api/taxes/trades', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(trade) }),
   removeTrade: (id: string) => request<unknown>(`/api/taxes/trades/${encodeURIComponent(id)}`, { method: 'DELETE' }),
   importTrades: (text: string) => request<{ added: number; skipped: number; errors: string[] }>('/api/taxes/import', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text }) }),

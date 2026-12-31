@@ -31,6 +31,7 @@ import { heldNotFree, setHeldFree } from './held.ts';
 import { investmentsView, setMonthlyGoal } from './investments.ts';
 import { proceedsView } from './proceeds.ts';
 import { TAX_YEARS } from '../core/tax-rules.ts';
+import { saveTaxMark } from './tax-history.ts';
 import { saveTaxInputs } from './tax-calculator.ts';
 import { addTrade, importTrades, removeTrade, saveOpening, type TaxTradeResult } from './tax-trades.ts';
 import { defaultTaxYear, taxesView } from './taxes.ts';
@@ -428,6 +429,11 @@ export function apiRoute(method: string, pathname: string, params: URLSearchPara
         const input = parseBody(body);
         if (!input) return badRequest('body must be an object');
         return asResult<unknown>(id === 'inputs' ? saveTaxInputs(store, year, input, now) : saveOpening(store, input, now));
+      }
+      if (id === 'marks') {
+        if (method !== 'PUT') return methodNotAllowed();
+        const input = parseBody(body);
+        return input ? asResult(saveTaxMark(store, input, now)) : badRequest('body must be { type, key, value }');
       }
       if (id === 'trades' || id === 'import') {
         if (method !== 'POST') return methodNotAllowed();

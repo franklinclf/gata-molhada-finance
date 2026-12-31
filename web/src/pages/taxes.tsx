@@ -188,15 +188,59 @@ function Declaration({ data, hidden }: { data: TaxesView; hidden: boolean }) {
           <ul class="rows">{a.debts.map((d, i) => <li key={i}><span class="grow">{d.name} <span class="muted">{d.institution}</span></span><strong class="money">{brl(d.balance, hidden)}</strong></li>)}</ul>
         )}
       </Panel>
-      <Panel title="Possíveis deduções">
-        {a.deductions.length === 0 ? <Empty>Nenhuma despesa encontrada no ano.</Empty> : a.deductions.map((d) => (
-          <details key={d.kind} class="tax-fold">
-            <summary><span class="grow">{DEDUCTION_LABEL[d.kind]} <span class="muted">{count(d.items.length)} {plural(d.items.length, 'lançamento', 'lançamentos')}</span></span><strong class="money">{brl(d.total, hidden)}</strong></summary>
-            <ul class="rows">{d.items.map((x, i) => <li key={i}><span class="muted">{dayMonth(x.day)}</span><span class="grow">{x.name}</span><span class="money">{brl(x.amount, hidden)}</span></li>)}</ul>
-          </details>
-        ))}
-      </Panel>
+      <Pay data={data} hidden={hidden} />
+      <Deductions data={data} hidden={hidden} />
     </>
+  );
+}
+
+const PAY_OPTIONS = [['salario', 'Salário'], ['bolsa', 'Bolsa'], ['outro', 'Outro rendimento'], ['ignorar', 'Não é rendimento']] as const;
+
+function Pay({ data, hidden }: { data: TaxesView; hidden: boolean }) {
+  const { error, run } = useSave();
+  return (
+    <Panel title="Recebimentos" actions={<Info label="Sobre os recebimentos" tip={'O que entrou nas suas contas, por quem pagou. É o valor líquido.\nDiga o que é cada um: o extrato não mostra se um recebimento é isento.'} />}>
+      <ErrorLine text={error} />
+      {data.annual.pay.length === 0 ? <Empty>Nenhum recebimento encontrado no ano.</Empty> : (
+        <ul class="rows">
+          {data.annual.pay.map((p) => (
+            <li key={p.payer}>
+              <span class="grow">
+                {p.payer}
+                <div class="muted">{count(p.count)} {plural(p.count, 'crédito', 'créditos')} em {count(p.months)} {plural(p.months, 'mês', 'meses')}</div>
+              </span>
+              <strong class="money">{brl(p.total, hidden)}</strong>
+              <Select ariaLabel={`O que é o recebimento de ${p.payer}`} placeholder="O que é?" value={p.mark ?? p.guess ?? ''} onChange={(value) => void run(() => api.saveTaxMark('pay', p.payer, value))} options={PAY_OPTIONS.map(([value, label]) => ({ value, label }))} />
+            </li>
+          ))}
+        </ul>
+      )}
+    </Panel>
+  );
+}
+
+function Deductions({ data, hidden }: { data: TaxesView; hidden: boolean }) {
+  const { error, run } = useSave();
+  const list = data.annual.deductions;
+  return (
+    <Panel title="Possíveis deduções" actions={<Info label="Sobre as deduções" tip={'Marque o que vai deduzir. A soma marcada, menos os reembolsos marcados, entra na calculadora quando o campo está em branco.'} />}>
+      <ErrorLine text={error} />
+      {list.length === 0 ? <Empty>Nenhuma despesa encontrada no ano.</Empty> : list.map((d) => (
+        <details key={d.kind} class="tax-fold">
+          <summary><span class="grow">{DEDUCTION_LABEL[d.kind]} <span class="muted">{brl(d.confirmed, hidden)} marcado</span></span><strong class="money">{brl(d.total, hidden)}</strong></summary>
+          <ul class="rows">
+            {d.items.map((x) => (
+              <li key={x.id}>
+                <span class="muted">{dayMonth(x.day)}</span>
+                <span class="grow">{x.name} {x.amount < 0 ? <Badge tone="info">reembolso</Badge> : !x.likely && <Badge tone="warn" tip="Confira se esta despesa é dedutível.">confira</Badge>}</span>
+                <span class="money">{brl(x.amount, hidden)}</span>
+                <Tabs kind="seg" label={`Deduzir ${x.name}`} items={[{ id: 'yes', label: x.amount < 0 ? 'Descontar' : 'Deduzir' }, { id: 'no', label: 'Não' }]} value={x.confirmed === null ? '' : x.confirmed ? 'yes' : 'no'} onChange={(v) => void run(() => api.saveTaxMark('deduction', x.id, v === 'yes'))} />
+              </li>
+            ))}
+          </ul>
+        </details>
+      ))}
+    </Panel>
   );
 }
 
@@ -311,6 +355,7 @@ function Trades({ data, hidden, now }: { data: TaxesView; hidden: boolean; now: 
     void run(async () => {
       await api.removeTrade(t.id);
       const { id: _id, from: _from, ...rest } = t;
+      // A trade of the broker is set aside, so undoing lists it again as typed.
       offerUndo({ message: `A negociação de ${t.code} foi excluída.`, undo: () => api.addTrade(rest) });
     });
   return (
@@ -326,6 +371,7 @@ function Trades({ data, hidden, now }: { data: TaxesView; hidden: boolean; now: 
                 <div class="muted">{fullDay(t.day)} · {hidden ? '••••' : quantityText(t.quantity)} un.</div>
               </span>
               <strong class="money">{brl(t.amount, hidden)}</strong>
+              {t.from === 'broker' && <Badge tip="Informada pela corretora, com as taxas da B3 do pregão quando o extrato as mostra.">corretora</Badge>}
               {t.from === 'manual' ? (
                 <Badge tip="Lançada em Investimentos; apague por lá.">você</Badge>
               ) : (
