@@ -1066,7 +1066,7 @@ function DataTab({ hidden, now }: { hidden: boolean; now: Date }) {
 const SOURCE_NAMES: Record<string, string> = {
   yahoo: 'Cotações: Yahoo Finance', 'b3-cotacao': 'Cotações: B3 (reserva)', 'yahoo-historico': 'Histórico: Yahoo Finance', 'b3-proventos': 'Proventos: B3',
   fundamentus: 'Indicadores: Fundamentus', 'fiis.com.br': 'Indicadores: fiis.com.br (reserva)', cvm: 'Indicadores: CVM (reserva)', tesouro: 'Títulos: Tesouro Transparente',
-  'cvm-cadastro': 'Cadastro dos fundos: CVM', fnet: 'Documentos: Fundos.NET',
+  'cvm-cadastro': 'Cadastro dos fundos: CVM', fnet: 'Documentos: Fundos.NET', focus: 'Projeções: Focus (Banco Central)',
 };
 const when = (iso: string): string => new Date(iso).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' });
 

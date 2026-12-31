@@ -1,4 +1,5 @@
 import { dayNumber } from '../core/dates.ts';
+import type { Ahead, ByYear } from './focus.ts';
 import type { Store } from '../store/store.ts';
 
 /**
@@ -22,10 +23,35 @@ export interface Estimate {
   assumption: string;
 }
 
-/** Yearly indexes of the last twelve months, in percent. */
+/** Yearly indexes of the last twelve months, in percent, and what is expected for the years ahead when a survey is at hand. */
 export interface Indexes {
   cdi: number | null;
   ipca: number | null;
+  ahead?: Ahead | null;
+}
+
+/**
+ * The yearly index between two days: each calendar year at what is expected for it (the last year expected stands for the ones after),
+ * or the last twelve months for all of it.
+ */
+function indexOver(kind: 'cdi' | 'ipca', indexes: Indexes, from: string, to: string): { value: number; words: string } | null {
+  const name = kind.toUpperCase();
+  const byYear: ByYear = indexes.ahead?.[kind] ?? {};
+  const years = Object.keys(byYear).sort();
+  if (years.length > 0) {
+    let log = 0;
+    let days = 0;
+    for (let y = Number(from.slice(0, 4)); y <= Number(to.slice(0, 4)); y++) {
+      const part = Math.max(0, Math.min(dayNumber(to), dayNumber(`${y + 1}-01-01`)) - Math.max(dayNumber(from), dayNumber(`${y}-01-01`)));
+      const rate = byYear[years.find((known) => Number(known) >= y) ?? years.at(-1)!]!;
+      log += part * Math.log1p(rate / 100);
+      days += part;
+    }
+    const value = days > 0 ? Math.expm1(log / days) * 100 : byYear[years[0]!]!;
+    return { value, words: `${name} de ${percent(value)} (previsão do Focus)` };
+  }
+  const last = indexes[kind];
+  return last === null ? null : { value: last, words: `${name} de ${percent(last)}` };
 }
 
 export function readTerms(store: Store): Record<string, FixedTerms> {
@@ -91,14 +117,11 @@ export function estimateMaturity(p: EstimateInput, own: FixedTerms | null, sourc
     const rate = terms.rate / 100;
     let yearly: number;
     if (terms.kind === 'pre') yearly = rate;
-    else if (terms.kind === 'ipca') {
-      if (indexes.ipca === null) return null;
-      yearly = (1 + indexes.ipca / 100) * (1 + rate) - 1;
-      assumption = `IPCA de ${percent(indexes.ipca)}`;
-    } else {
-      if (indexes.cdi === null) return null;
-      yearly = terms.kind === 'cdi' ? (indexes.cdi / 100) * rate : indexes.cdi / 100 + rate;
-      assumption = `CDI de ${percent(indexes.cdi)}`;
+    else {
+      const index = indexOver(terms.kind === 'ipca' ? 'ipca' : 'cdi', indexes, today, due);
+      if (index === null) return null;
+      assumption = index.words;
+      yearly = terms.kind === 'ipca' ? (1 + index.value / 100) * (1 + rate) - 1 : terms.kind === 'cdi' ? (index.value / 100) * rate : index.value / 100 + rate;
     }
     // A fixed rate is exact from what was paid; an index is only known up to today, so it grows from today's value.
     const fromCost = terms.kind === 'pre' && p.cost !== null && p.purchaseDay !== null;

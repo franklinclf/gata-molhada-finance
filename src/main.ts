@@ -1,6 +1,7 @@
 import { refreshEvents } from './api/b3.ts';
 import { refreshFundamentals } from './api/fundamentals.ts';
 import { refreshDocuments } from './api/documents.ts';
+import { refreshFocus } from './api/focus.ts';
 import { refreshTreasury } from './api/treasury.ts';
 import { refreshBenchmarks } from './api/benchmarks.ts';
 import { refreshHistory, refreshProfiles, refreshQuotes } from './api/quotes.ts';
@@ -138,6 +139,9 @@ const readPublic = async (url: string): Promise<string> => {
 const readBenchmarks = () => void refreshBenchmarks(store, new Date(), readPublic).catch(() => false);
 readBenchmarks();
 setInterval(readBenchmarks, 12 * 3_600_000).unref();
+const readExpectations = () => void refreshFocus(store, new Date(), readPublic).catch(() => false);
+readExpectations();
+setInterval(readExpectations, 3_600_000).unref();
 // Each ticker is asked at most once an hour; the shorter timer picks up one that was just added.
 const readPrices = () => void refreshQuotes(store, new Date(), readPublic).then(() => refreshHistory(store, new Date(), readPublic)).then(() => refreshProfiles(store, new Date(), readPublic)).catch(() => 0);
 readPrices();

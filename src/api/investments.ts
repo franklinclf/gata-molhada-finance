@@ -9,7 +9,8 @@ import type { Store, StoredSourceInvestment } from '../store/store.ts';
 import { heldOf } from './held.ts';
 import { collectProceeds, totalsOf, type ProceedsTotals } from './proceeds.ts';
 import { estimateMaturity, readTerms, sourceTerms, type Estimate, type FixedTerms } from './fixed-income.ts';
-import { yearlyIndexes } from './benchmarks.ts';
+import { latestCdi, yearlyIndexes } from './benchmarks.ts';
+import { expectedIndexes } from './focus.ts';
 import { estimateCosts, type CostEstimate } from './position-cost.ts';
 import { monthlyFlows, type InvestmentMonth } from './investment-flows.ts';
 import { effectiveTransactions, visibleAccounts, type ViewOptions } from './scope.ts';
@@ -370,7 +371,7 @@ export function investmentsView(store: Store, now: Date, options: ViewOptions = 
   const positions = [...active.visible.map((p) => toRow(p, today, costs, estimates, proceeds.byCode, moves)), ...held].sort(byValue);
   const hiddenPositions = active.hidden.map((p) => toRow(p, today, costs, estimates, proceeds.byCode, moves)).sort(byValue);
   const typed = readTerms(store);
-  const indexes = yearlyIndexes(store);
+  const indexes = { ...yearlyIndexes(store), ahead: expectedIndexes(store, now, latestCdi(store)) };
   const stored = new Map(active.visible.map((p) => [`${p.sourceId}:${p.externalId}`, p]));
   const quotes = readQuotes(store);
   const fundamentals = readFundamentals(store);
