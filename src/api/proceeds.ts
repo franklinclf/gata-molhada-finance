@@ -1,8 +1,9 @@
+import { readBrokerTrades } from './broker-trades.ts';
 import { addMonths } from '../core/dates.ts';
 import { normalizeName } from '../core/names.ts';
 import { taxYear } from '../core/tax-rules.ts';
 import { effectiveRules } from './tax-settings.ts';
-import { localDay } from '../core/time.ts';
+import { DATA_START, localDay } from '../core/time.ts';
 import type { CanonicalAccount } from '../core/canonical.ts';
 import type { Store } from '../store/store.ts';
 import { effectiveTransactions, visibleAccounts, type EffectiveTransaction, type ViewOptions } from './scope.ts';
@@ -312,10 +313,32 @@ function withAnnouncedKinds(proceeds: Proceed[], events: Record<string, { cash: 
   });
 }
 
+/**
+ * The proventos the banks listed before the app's history starts. The rest of the app begins on that day; the proventos take these too,
+ * for the totals and to learn how long each asset takes to pay. The same credit from two sources counts once.
+ */
+export function earlierProceeds(store: Store, options: ViewOptions = {}): Proceed[] {
+  const accounts = new Map(visibleAccounts(store, options).flatMap((a) => a.refs.map((r) => [`${r.sourceId}|${r.externalId}`, a] as const)));
+  const found = new Map<string, Proceed[]>();
+  for (const sourceId of new Set(store.listCanonicalAccounts().flatMap((a) => a.refs.map((r) => r.sourceId)))) {
+    const mine = new Map<string, Proceed[]>();
+    for (const t of store.listSourceTransactions(sourceId)) {
+      const account = accounts.get(`${sourceId}|${t.accountExternalId}`);
+      const day = localDay(t.occurredAt);
+      const what = account && t.status === 'posted' && t.amount > 0 && day < DATA_START ? proceedOf(t.description) : null;
+      if (!account || !what) continue;
+      const key = `${account.id}|${day}|${t.amount}|${what.code}|${what.kind}`;
+      mine.set(key, [...(mine.get(key) ?? []), { id: `${sourceId}:${t.externalId}`, day, amount: t.amount, code: what.code, kind: what.kind, institution: account.institution, description: t.description }]);
+    }
+    for (const [key, list] of mine) if (list.length > (found.get(key)?.length ?? 0)) found.set(key, list);
+  }
+  return [...found.values()].flat();
+}
+
 export function proceedsView(store: Store, now: Date, options: ViewOptions = {}): ProceedsView {
   const today = localDay(now.toISOString());
   const events = readEvents(store);
-  const proceeds = withAnnouncedKinds(realProceeds(store, options), events);
+  const proceeds = withAnnouncedKinds([...realProceeds(store, options), ...earlierProceeds(store, options)].sort((a, b) => b.day.localeCompare(a.day) || a.id.localeCompare(b.id)), events);
   const { totals, byCode } = totalsOf(proceeds, today);
 
   const currentMonth = today.slice(0, 7);
@@ -348,10 +371,12 @@ export function proceedsView(store: Store, now: Date, options: ViewOptions = {})
   const histories = readHistory(store);
   const market = new Map<string, MarketPayer>();
   const snapshots = store.listPositionSnapshots();
-  // Proof of holding before an ex day: the last reading of the portfolio dated before it, plus purchases typed by hand before it.
+  // Proof of holding before an ex day: the last reading of the portfolio dated before it, plus purchases typed by hand before it, and
+  // what the broker traded since that reading.
   // Without any reading that old, only a position the source says was bought before counts.
   // The day the app read it, not the date the source puts on the position: that one can be older than purchases the reading already holds.
   const typed = readManual(store).filter((e) => e.settledAt === null && e.side !== 'sell');
+  const broker = readBrokerTrades(store);
   const positions = activeInvestments(store).visible.filter((p) => p.sourceId !== MANUAL_SOURCE);
   const heldBefore = (code: string) => (ex: string): number => {
     const bought = typed.filter((e) => e.code === code && e.day < ex).reduce((s, e) => s + (e.quantity ?? 0), 0);
@@ -360,7 +385,9 @@ export function proceedsView(store: Store, now: Date, options: ViewOptions = {})
     const read = last === undefined
       ? positions.filter((p) => p.code?.trim().toUpperCase() === code && p.purchaseDate !== null && p.purchaseDate < ex).reduce((s, p) => s + (p.quantity ?? 0), 0)
       : earlier.filter((s) => s.day === last && s.code?.trim().toUpperCase() === code).reduce((s, x) => s + (x.quantity ?? 0), 0);
-    return read + bought;
+    const traded = broker.filter((t) => t.code === code && t.day < ex && (last === undefined || t.day > last)).reduce((s, t) => s + (t.side === 'buy' ? t.quantity : -t.quantity), 0);
+    // A purchase typed and the broker's record of it are the same one.
+    return Math.max(0, read + (traded > 0 ? Math.max(bought, traded) : bought + traded));
   };
   for (const [code, row] of held) {
     const history = histories[code];

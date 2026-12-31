@@ -7,6 +7,8 @@ import { fileURLToPath } from 'node:url';
 import { apiRoute } from '../../src/api/routes.ts';
 import { monthRange } from '../../src/api/views.ts';
 import type { CanonicalAccount, CanonicalTransaction } from '../../src/core/canonical.ts';
+import { saveBrokerTrades } from '../../src/api/broker-trades.ts';
+import type { SourceInvestment } from '../../src/core/types.ts';
 import { saveTaxInputs } from '../../src/api/tax-calculator.ts';
 import { addTrade, saveOpening } from '../../src/api/tax-trades.ts';
 import { createGoal } from '../../src/api/goals.ts';
@@ -133,6 +135,8 @@ export function buildFixtures(now = new Date(), variant: FixtureVariant = 'defau
   }
   for (let k = 0; k < 4; k++) add('cardA', addDays(today, -35 * k - 3), -28305, 'EXTRAFARMA C*pagu', 'Pharmacy', { installment: { number: 3 - k >= 1 ? 3 - k : 1, total: 3 } });
   for (let k = 0; k < 3; k++) add('cardC', addDays(today, -31 * k - 5), -16982, 'Shopping do Nu', 'Shopping', { installment: { number: 9 - k, total: 10 } });
+  add('chk1', addDays(today, -12), -35000, 'CLINICA EXEMPLO', 'Healthcare');
+  add('chk1', addDays(today, -9), 12000, 'REEMBOLSO PLANO EXEMPLO', 'Healthcare');
   add('cardC', addDays(today, -3), -99900, 'Jim.Com* Instituto Au 5/6', 'Healthcare', { installment: { number: 5, total: 6 } });
   add('chk1', addDays(today, -2), -9000, 'PIX ENVIADO', 'Transfers', { sourceIds: ['pluggy'], state: 'single_source' });
   add('chk1', addDays(today, -1), -9000, 'Transferência enviada pelo Pix', 'Transfers', { sourceIds: ['pluggy'], state: 'single_source' });
@@ -248,6 +252,7 @@ export function buildFixtures(now = new Date(), variant: FixtureVariant = 'defau
   addTrade(store, { day: addDays(today, -70), code: 'ABCD3', asset: 'stock', side: 'sell', quantity: 1200, amount: 2640000 }, now);
   addTrade(store, { day: addDays(today, -40), code: 'XPTO11', asset: 'fii', side: 'buy', quantity: 50, amount: 500000 }, now);
   addTrade(store, { day: addDays(today, -8), code: 'XPTO11', asset: 'fii', side: 'sell', quantity: 20, amount: 230000 }, now);
+  saveBrokerTrades(store, [{ code: 'EFGH3', subtype: 'STOCK', trades: [{ id: 'broker1', day: addDays(today, -15), side: 'BUY', quantity: 10, amount: 41000 }] } as SourceInvestment], now);
   saveTaxInputs(store, 2026, { taxableIncome: 9600000, withheld: 820000, socialSecurity: 900000, health: 240000, dependents: 1, education: [400000], monthlyRental: { '2026-10': 650000, '2026-11': 650000 } }, now);
   createGoal(store, { name: 'Reserva de emergência', target: 3000000, track: 'manual', saved: 1200000, targetDay: addDays(today, 240) }, now);
   createGoal(store, { name: 'Viagem de fim de ano', target: 800000, track: 'manual', saved: 150000, targetDay: addDays(today, 60) }, now);

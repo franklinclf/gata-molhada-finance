@@ -198,7 +198,10 @@ export class PluggyAdapter implements SourceAdapter {
    */
   private async withTradeCosts(found: SourceInvestment[]): Promise<void> {
     for (const position of found) {
-      if (position.balance <= 0 || position.status !== 'ACTIVE' || position.quantity === null || (position.amountOriginal ?? 0) > 0) continue;
+      // A listed asset keeps its trades, sold or not; another position is only asked about when its cost is missing.
+      const listed = position.code !== null && (position.type === 'EQUITY' || position.type === 'ETF');
+      const lacksCost = position.balance > 0 && position.status === 'ACTIVE' && position.quantity !== null && (position.amountOriginal ?? 0) <= 0;
+      if (!listed && !lacksCost) continue;
       try {
         const trades: Trade[] = [];
         for (let page = 1; ; page++) {
@@ -209,7 +212,8 @@ export class PluggyAdapter implements SourceAdapter {
           }
           if (page >= (typeof body.totalPages === 'number' ? body.totalPages : 1)) break;
         }
-        position.tradeCost = costFromTrades(trades, position.quantity);
+        if (listed) position.trades = trades;
+        if (lacksCost) position.tradeCost = costFromTrades(trades, position.quantity);
       } catch (error) {
         if (!(error instanceof SourceHttpError) && !(error instanceof SourceFormatError)) throw error;
       }

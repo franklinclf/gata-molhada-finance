@@ -35,15 +35,16 @@ Aplicações no exterior seguem a [Lei 14.754](https://www.planalto.gov.br/ccivi
 
 ## O que é calculado
 
-- Imposto mensal de renda variável e cripto, com preço médio, day trade, compensação de prejuízos, isenções, DARF mínimo e vencimento (`src/api/tax-trades.ts`). As negociações são as lançadas, importadas ou registradas à mão em Investimentos.
+- Imposto mensal de renda variável e cripto, com preço médio, day trade, compensação de prejuízos, isenções, DARF mínimo e vencimento (`src/api/tax-trades.ts`). As negociações são as lançadas, importadas, registradas à mão em Investimentos ou informadas pela corretora (`src/api/broker-trades.ts`; só algumas informam). Nas da corretora entram as taxas da B3 do pregão, rateadas pelo valor, e um pregão que liquidou mais que o listado gera um aviso (`src/api/b3-settlement.ts`).
 - Carnê-leão sobre o valor recebido de pessoas físicas, por mês (`src/api/tax-calculator.ts`).
 - Declaração completa e simplificada a partir do que o dono digita (`src/api/tax-calculator.ts`).
 - Rascunho de rendimentos, bens e direitos, dívidas, possíveis deduções e critérios de obrigatoriedade a partir dos dados do app (`src/api/tax-annual.ts`).
+- Recebimentos por fonte pagadora, com o valor líquido que caiu na conta, e despesas de saúde, educação e PGBL para o dono confirmar; o que ele confirma vale na calculadora quando o campo está em branco (`src/api/tax-history.ts`).
 
 ## O que não é calculado
 
 - IR retido na fonte nas negociações ("dedo-duro"), que não é abatido do DARF.
-- Corretagem, emolumentos e outras taxas, a menos que já estejam no valor digitado.
+- Corretagem, e as taxas das negociações digitadas ou importadas, a menos que já estejam no valor.
 - Desdobramentos, grupamentos, bonificações e amortizações.
 - Deduções mensais do carnê-leão além do desconto simplificado.
 - Soma ao DARF seguinte de um carnê-leão abaixo do mínimo.
@@ -53,7 +54,7 @@ Aplicações no exterior seguem a [Lei 14.754](https://www.planalto.gov.br/ccivi
 - A retenção sobre dividendos acima de R$ 50 mil por mês e o imposto mínimo acima de R$ 600 mil: o app só avisa.
 - Um ano de negociações com regras de anos diferentes: o cálculo de um ano usa as regras dele para todo o histórico.
 - Cripto no exterior e outras aplicações fora do Brasil.
-- Salários no rascunho; posições vendidas no ano em Bens e Direitos; saldos de 31/12 de contas e dívidas que não foram guardados.
+- O bruto, o imposto retido e o INSS dos salários, que só o informe traz; posições vendidas no ano em Bens e Direitos; saldos de 31/12 de contas e dívidas que não foram guardados.
 - Operações em bolsa no critério de obrigatoriedade.
 
 ## Pendências do dono
@@ -64,7 +65,7 @@ Aplicações no exterior seguem a [Lei 14.754](https://www.planalto.gov.br/ccivi
 - Conferir a classe dos códigos terminados em 11 importados (FII, ETF ou unit).
 - Descontar do DARF o IR retido que consta nas notas de corretagem, e verificar o que já foi pago.
 - Informar o custo das posições sem custo.
-- Confirmar quais despesas são dedutíveis, guardar os comprovantes e informar reembolsos.
+- Dizer o que é cada recebimento, marcar as despesas dedutíveis e os reembolsos e guardar os comprovantes.
 - Confirmar o saldo das dívidas em 31/12 com o credor.
 - Informar se houve desdobramento, bonificação ou amortização e se há aplicações no exterior.
 - Em janeiro e depois de cada mudança de lei, conferir as regras na aba Regras.

@@ -1,7 +1,7 @@
 import { TAX_SOURCES, TAX_YEARS, type TaxYear } from '../core/tax-rules.ts';
 import { localDay } from '../core/time.ts';
 import type { Store } from '../store/store.ts';
-import { annualDraft, type AnnualDraft } from './tax-annual.ts';
+import { annualDraft, type AnnualDraft, type DeductionKind } from './tax-annual.ts';
 import { annualTax, carneLeao, lateness, readTaxInputs, taxCalendar, type AnnualTax, type CarneLeaoMonth, type Lateness, type TaxDate, type TaxInputs } from './tax-calculator.ts';
 import { effectiveRules, ruleFields, type RuleField } from './tax-settings.ts';
 import { readOpening, readTrades, tradeDoubts, tradeTaxes, type Opening, type Trade } from './tax-trades.ts';
@@ -56,7 +56,9 @@ export function taxesView(store: Store, year: number, now: Date): TaxesView {
   const months = all.months.filter((m) => m.month.startsWith(`${year}-`));
   const draft = annualDraft(store, year, now);
   const inputs = readTaxInputs(store, year);
-  const calc = annualTax(inputs, rules);
+  // A deduction left blank takes what the owner confirmed in the statement.
+  const confirmed = (kind: DeductionKind): number => draft.deductions.find((d) => d.kind === kind)?.confirmed ?? 0;
+  const calc = annualTax({ ...inputs, health: inputs.health || confirmed('saude'), education: inputs.education.length > 0 ? inputs.education : confirmed('educacao') > 0 ? [confirmed('educacao')] : [], pension: inputs.pension || confirmed('previdencia') }, rules);
   const carne = carneLeao(inputs, rules);
 
   // Exempt gains of the trades are declared too.

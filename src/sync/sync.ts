@@ -1,4 +1,5 @@
 import type { SourceAdapter, TransactionRead } from '../core/adapter.ts';
+import { saveBrokerTrades } from '../api/broker-trades.ts';
 import { SourceHttpError, type SnapshotSink } from '../core/http.ts';
 import { institutionKey, normalizeName } from '../core/names.ts';
 import { localDay } from '../core/time.ts';
@@ -181,6 +182,8 @@ async function runSync(adapter: SourceAdapter, deps: SyncDeps, since: Date, opti
       const fetched = await adapter.fetchInvestments();
       const wanted = (id: string): boolean => !isLeftOut(id, 'investments');
       const investments = fetched.investments.filter((p) => p.externalItemId === null || wanted(p.externalItemId));
+      // The trades of a connection left out of investments are kept too: they are history, and no position is counted twice by them.
+      saveBrokerTrades(store, fetched.investments, now());
       store.replaceSourceInvestments(adapter.id, fetched.readItemIds.filter(wanted), investments, now().toISOString());
       if (fetched.itemIds) store.pruneSourceInvestmentsExcept(adapter.id, fetched.itemIds.filter(wanted));
       store.savePositionSnapshot(localDay(now().toISOString()));

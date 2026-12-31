@@ -56,6 +56,8 @@ export interface SourceInvestment {
   amountOriginal: Cents | null;
   /** What the quantity still held cost by its purchases and sales (average price), for positions the source gives no cost for. */
   tradeCost?: Cents | null;
+  /** The purchases and sales of a listed asset, when the source reports them. */
+  trades?: Array<{ id: string; day: string; side: 'BUY' | 'SELL'; quantity: number; amount: Cents }>;
   quantity: number | null;
   purchaseDate: string | null;
   dueDate: string | null;

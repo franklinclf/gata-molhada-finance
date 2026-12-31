@@ -4,6 +4,8 @@ import { lastDayOf, nextMonth } from '../core/dates.ts';
 import type { TaxYear } from '../core/tax-rules.ts';
 import { localDay } from '../core/time.ts';
 import type { Store } from '../store/store.ts';
+import { settlements } from './b3-settlement.ts';
+import { ignoreBrokerTrade, readBrokerTrades } from './broker-trades.ts';
 import { readManual } from './manual-investments.ts';
 
 /**
@@ -31,7 +33,7 @@ export interface Trade {
   quantity: number;
   /** Total of the order. */
   amount: number;
-  from: 'typed' | 'imported' | 'manual';
+  from: 'typed' | 'imported' | 'manual' | 'broker';
 }
 
 /** Losses and positions before the first trade listed. */
@@ -106,11 +108,61 @@ export function readTrades(store: Store): Trade[] {
     if (covered.length === 0) typed.push(trade);
     else for (const t of covered) free.delete(t);
   }
-  return [...stored, ...typed].sort((a, b) => a.day.localeCompare(b.day));
+  const listed = [...stored, ...typed];
+  return [...listed, ...brokerTrades(store, listed)].sort((a, b) => a.day.localeCompare(b.day));
 }
 
 /** How far apart a purchase typed in Investimentos and the same one from a statement may be dated. */
 const SAME_ORDER_DAYS = 5;
+const daysApart = (a: string, b: string): number => Math.abs(Date.parse(a) - Date.parse(b)) / 86_400_000;
+
+/** The broker's trades that nothing typed or imported already lists, with the B3 fees of the trading day in their amount. */
+function brokerTrades(store: Store, listed: readonly Trade[]): Trade[] {
+  const etfs = new Set(store.listSourceInvestments().flatMap((p) => (p.subtype === 'ETF' && p.code ? [cleanCode(p.code)] : [])));
+  const all = readBrokerTrades(store).map((t): Trade => ({ id: t.id, day: t.day, code: t.code, asset: etfs.has(t.code) ? 'etf' : KIND_ASSET[t.subtype ?? ''] ?? guessAsset(t.code), side: t.side, quantity: t.quantity, amount: t.amount, from: 'broker' }));
+  const days = settlements(store);
+  const turnover = new Map<string, number>();
+  for (const t of all) turnover.set(t.day, (turnover.get(t.day) ?? 0) + t.amount);
+  const used = new Set<Trade>();
+  const near = (a: Trade, b: Trade): boolean => a.code === b.code && a.side === b.side && daysApart(a.day, b.day) <= SAME_ORDER_DAYS;
+  const free = new Set(all);
+  // First one order against one order, then the fills of a day against one order that adds them up.
+  for (const t of [...free]) {
+    const twin = listed.filter((o) => !used.has(o) && near(t, o) && Math.abs(o.quantity - t.quantity) < EPS).sort((a, b) => daysApart(a.day, t.day) - daysApart(b.day, t.day))[0];
+    if (twin) {
+      used.add(twin);
+      free.delete(t);
+    }
+  }
+  for (const o of listed) {
+    if (used.has(o)) continue;
+    for (const first of [...free].filter((t) => near(t, o))) {
+      const fills = [...free].filter((t) => t.code === first.code && t.side === first.side && t.day === first.day);
+      if (Math.abs(fills.reduce((s, t) => s + t.quantity, 0) - o.quantity) >= EPS) continue;
+      for (const t of fills) free.delete(t);
+      break;
+    }
+  }
+  return [...free].map((t) => {
+    const day = days.get(t.day);
+    if (!day) return t;
+    const share = Math.round((day.fees * t.amount) / Math.max(turnover.get(t.day)!, Math.abs(day.net)));
+    return { ...t, amount: t.side === 'buy' ? t.amount + share : t.amount - share };
+  });
+}
+
+/** A day whose settlement is larger than the trades listed for it has a trade missing. */
+function missingTrades(store: Store, trades: readonly Trade[]): string[] {
+  // Fees were added to the broker's trades: the settlement is compared with the price alone.
+  const raw = new Map(readBrokerTrades(store).map((t) => [t.id, t.amount]));
+  const out: string[] = [];
+  for (const [day, { net }] of [...settlements(store)].sort(([a], [b]) => a.localeCompare(b))) {
+    const listed = trades.filter((t) => t.day === day && t.asset !== 'crypto').reduce((s, t) => s + (t.side === 'buy' ? 1 : -1) * (raw.get(t.id) ?? t.amount), 0);
+    // Another broker on the same day can only make the list larger.
+    if (Math.abs(net) - Math.abs(listed) > 100) out.push(`Pregão de ${day.split('-').reverse().join('/')}: a liquidação da B3 soma ${brl(Math.abs(net))} e as negociações listadas somam ${brl(Math.abs(listed))}. Falta lançar alguma.`);
+  }
+  return out;
+}
 
 /** What may make the tax wrong without showing: a sale typed without a quantity, and what looks like the same order listed twice. */
 export function tradeDoubts(store: Store): string[] {
@@ -120,13 +172,15 @@ export function tradeDoubts(store: Store): string[] {
     if (KIND_ASSET[e.kind] && e.side === 'sell' && e.quantity === null) out.push(`A venda de ${e.code ?? e.name} em ${brDay(e.day)} não tem quantidade e ficou fora do imposto.`);
   }
   const trades = readTrades(store);
-  const listed = trades.filter((t) => t.from !== 'manual');
+  const listed = trades.filter((t) => t.from === 'typed' || t.from === 'imported');
   for (const t of trades.filter((x) => x.from === 'manual')) {
     const twin = listed.find((o) => o.code === t.code && o.side === t.side && Math.abs(o.quantity - t.quantity) < EPS && Math.abs(Date.parse(o.day) - Date.parse(t.day)) <= SAME_ORDER_DAYS * 86_400_000);
     if (twin) out.push(`${t.code}: a mesma ${t.side === 'buy' ? 'compra' : 'venda'} parece lançada duas vezes (${brDay(t.day)} e ${brDay(twin.day)}). Apague uma.`);
   }
-  return out;
+  return [...out, ...missingTrades(store, trades)];
 }
+
+const brl = (cents: number): string => (cents / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 
 const newId = (now: Date): string => `t${now.getTime().toString(36)}${randomBytes(4).toString('hex')}`;
 
@@ -150,6 +204,7 @@ export function addTrade(store: Store, input: Record<string, unknown>, now: Date
 
 export function removeTrade(store: Store, id: string, now: Date): TaxTradeResult<null> {
   const list = readStored(store);
+  if (ignoreBrokerTrade(store, id, now)) return { ok: true, value: null };
   if (!list.some((t) => t.id === id)) return { ok: false, status: 404, error: 'not_found' };
   writeStored(store, list.filter((t) => t.id !== id), now);
   return { ok: true, value: null };

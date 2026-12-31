@@ -4,9 +4,10 @@ import type { Store } from '../store/store.ts';
 import { activeInvestments, investmentsView } from './investments.ts';
 import { loansView } from './loans.ts';
 import { effectiveRules } from './tax-settings.ts';
+import { deductionsOf, paySources, type Deduction, type PaySource } from './tax-history.ts';
 import { collectProceeds, proceedOf, type ProceedKind } from './proceeds.ts';
 import { isYield } from './roles.ts';
-import { effectiveTransactions, resolveAlias, visibleAccounts, type EffectiveTransaction } from './scope.ts';
+import { effectiveTransactions, visibleAccounts } from './scope.ts';
 
 /**
  * A draft of the annual declaration of one calendar year from what the app already holds. It is a list of candidates: the figures that
@@ -39,7 +40,7 @@ export interface AssetRow {
   missing: string | null;
 }
 
-export type DeductionKind = 'saude' | 'educacao' | 'previdencia';
+export type { Deduction, DeductionKind, PaySource } from './tax-history.ts';
 
 export interface AnnualDraft {
   year: number;
@@ -47,7 +48,9 @@ export interface AnnualDraft {
   assets: AssetRow[];
   debts: Array<{ name: string; institution: string; balance: number }>;
   /** Candidates the owner must confirm; none is certain to be deductible. */
-  deductions: Array<{ kind: DeductionKind; total: number; items: Array<{ day: string; name: string; amount: number }> }>;
+  deductions: Deduction[];
+  /** Who paid into the accounts: salaries, grants and others, net of what was withheld. */
+  pay: PaySource[];
   mustFile: Array<{ label: string; value: number; limit: number; over: boolean }>;
   pending: string[];
 }
@@ -190,28 +193,8 @@ export function annualDraft(store: Store, year: number, now: Date): AnnualDraft 
     ...loans.overdrafts.map((o) => ({ name: o.productName, institution: o.institution, balance: o.outstanding })),
   ].filter((d) => d.balance > rules.minDebt);
 
-  // Deductions: candidates by category (or a subcategory of it), and PGBL by description.
-  const categoryAliases = store.listCategoryAliases();
-  const parents = store.listCategoryParents();
-  const inCategory = (t: EffectiveTransaction, name: string): boolean => {
-    const target = resolveAlias(categoryAliases, name);
-    return t.category !== null && (t.category === target || parents.get(t.category) === target);
-  };
-  const isDeduction: Record<DeductionKind, (t: EffectiveTransaction) => boolean> = {
-    previdencia: (t) => /\bpgbl\b/.test(normalizeName(t.description)),
-    saude: (t) => t.role === null && inCategory(t, 'Saúde'),
-    educacao: (t) => t.role === null && inCategory(t, 'Educação'),
-  };
-  const taken = new Set<string>();
-  const deductions: AnnualDraft['deductions'] = [];
-  for (const kind of Object.keys(isDeduction) as DeductionKind[]) {
-    // A charge that was refunded is not an expense.
-    const found = inYear.filter((t) => t.amount < 0 && t.reversal === null && !taken.has(t.id) && isDeduction[kind](t));
-    for (const t of found) taken.add(t.id);
-    if (found.length === 0) continue;
-    const items = found.map((t) => ({ day: localDay(t.occurredAt), name: t.title, amount: -t.amount })).sort((a, b) => a.day.localeCompare(b.day));
-    deductions.push({ kind, total: items.reduce((s, i) => s + i.amount, 0), items });
-  }
+  const { deductions, left } = deductionsOf(store, inYear);
+  const pay = paySources(store, inYear, accounts);
 
   const exempt = incomeRows.reduce((s, r) => (r.group === 'tributavel' ? s : s + r.amount), 0);
   // Assets count at what was paid for them; the balance stands in when there is no cost.
@@ -232,15 +215,18 @@ export function annualDraft(store: Store, year: number, now: Date): AnnualDraft 
     // Positions typed without an institution have nobody to send a report.
     .filter((name) => name !== '' && name !== 'Lançamento manual').sort();
   for (const name of institutions) pending.push(`Informe de rendimentos de ${year}: ${name}.`);
-  pending.push('Salários e outros rendimentos tributáveis não estão neste rascunho: use os informes das fontes pagadoras.');
+  const kindOfPay = (p: PaySource) => p.mark ?? p.guess;
+  for (const p of pay) if (kindOfPay(p) === 'salario' || kindOfPay(p) === 'bolsa') pending.push(`Informe de rendimentos de ${year}: ${p.payer.replace(/\.$/, '')}.`);
+  if (pay.filter((p) => kindOfPay(p) === 'salario').length > 1) pending.push('Há salário de mais de uma fonte: cada uma desconta o imposto sozinha, e o ajuste anual costuma gerar imposto a pagar.');
+  pending.push('O extrato mostra o valor líquido: o rendimento bruto, o imposto retido e o INSS vêm do informe de cada fonte.');
+  if (left > 0) pending.push(`${left} despesa(s) de farmácia, academia ou loja ficaram fora das deduções: não são dedutíveis.`);
   const noCost = assets.filter((a) => a.missing?.includes('custo de aquisição')).length;
   if (noCost > 0) pending.push(`Informe o custo de aquisição de ${noCost} posição(ões); Bens e Direitos usa o custo, não o valor de mercado.`);
   const gone = new Set(snapshots.filter((s) => s.day >= `${year - 1}-12-01` && s.day <= end).map((s) => `${s.sourceId}:${s.externalId}`).filter((id) => !known.has(id)));
   if (gone.size > 0) pending.push(`${gone.size} posição(ões) lida(s) antes não está(ão) mais na carteira: confira venda ou resgate.`);
   if (ended && debts.length > 0) pending.push('Os saldos das dívidas são os de hoje: confirme o saldo em 31/12 com o credor.');
   if (deductions.length > 0) pending.push('Confirme cada despesa dedutível e guarde o comprovante com CPF ou CNPJ de quem recebeu.');
-  if (inYear.some((t) => t.amount > 0 && t.role === null && t.reversal === null && inCategory(t, 'Saúde'))) pending.push('Há créditos na categoria Saúde: se forem reembolsos, desconte das despesas médicas.');
   pending.push('Os limites de obrigatoriedade são os de ' + rules.mustFile.referenceOf + ', porque os deste ano podem não ter saído.');
 
-  return { year, income: incomeRows, assets, debts, deductions, mustFile, pending };
+  return { year, income: incomeRows, assets, debts, deductions, pay, mustFile, pending };
 }
