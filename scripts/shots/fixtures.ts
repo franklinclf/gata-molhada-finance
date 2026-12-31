@@ -211,6 +211,8 @@ export function buildFixtures(now = new Date(), variant: FixtureVariant = 'defau
   ], at);
   // One title with a known final value and one with its rate, so Vencimentos shows both kinds of estimate.
   // A year of a steady CDI, which the estimates of indexed titles repeat.
+  store.setSetting('fundamentals', JSON.stringify({ XPTO11: { at, pvp: 0.92, dy: 0.098, vacancy: 0.041, from: { pvp: 'fundamentus', dy: 'fundamentus' } }, ABCD3: { at, pvp: 1.35, dy: 0.052, pl: 7.8, from: { pvp: 'fundamentus' } } }), at);
+  store.setSetting('market_sources', JSON.stringify({ yahoo: { okAt: at, fails: 0 }, fundamentus: { okAt: at, fails: 0 }, 'b3-proventos': { failAt: at, error: 'HTTP 503', fails: 3 } }), at);
   store.setSetting('benchmarks_cache', JSON.stringify({ fetchedAt: at, cdi: Array.from({ length: 260 }, (_, i) => [addDays(today, i - 260), 0.04]), ibov: [], sp500: [] }), at);
   setInvestmentTerms(store, 'pluggy:p3', { finalValue: 561000 }, now);
   setInvestmentTerms(store, 'pluggy:p1', { kind: 'selic', rate: 0.1 }, now);
@@ -371,6 +373,7 @@ function screenResponses(store: Store, now: Date, pick: { detailId: string | nul
     '/api/networth': call('/api/networth'),
     '/api/investments': call('/api/investments'),
     '/api/proceeds': call('/api/proceeds'),
+    '/api/market/status': call('/api/market/status'),
     '/api/allocation': call('/api/allocation'),
     '/api/allocation/reports': { reports: [
       { id: 'rep2', importedAt: '2026-12-04T12:00:00Z', month: '2026-12', baseDay: '2026-12-03', profile: 'Moderado | Acumulação', wealth: 21000000, appliedAt: null, appliedSections: [], classes: 4, assets: 8 },
@@ -440,7 +443,7 @@ function emptyFixtures(now: Date): Fixtures {
   const range = monthRange(now);
   const before = previousMonth(range.from);
   const call = (path: string, query = '') => apiRoute('GET', path, new URLSearchParams(query), store, now, '')?.body;
-  const paths = ['/api/layout', '/api/proceeds', '/api/balances', '/api/cards', '/api/cards/bills', '/api/cards/forecast', '/api/installments', '/api/freshness', '/api/connections', '/api/commitments', '/api/bill-check', '/api/rules', '/api/budgets', '/api/networth', '/api/investments', '/api/allocation', '/api/goals', '/api/chat/conversations', '/api/calendar', '/api/findings', '/api/categories', '/api/accounts', '/api/ai', '/api/income', '/api/loans', '/api/bill-imports', '/api/rules/suggestions', '/api/budgets/suggestions'];
+  const paths = ['/api/layout', '/api/proceeds', '/api/balances', '/api/cards', '/api/cards/bills', '/api/cards/forecast', '/api/installments', '/api/freshness', '/api/connections', '/api/commitments', '/api/bill-check', '/api/rules', '/api/budgets', '/api/networth', '/api/investments', '/api/allocation', '/api/goals', '/api/chat/conversations', '/api/calendar', '/api/findings', '/api/categories', '/api/accounts', '/api/ai', '/api/income', '/api/loans', '/api/bill-imports', '/api/rules/suggestions', '/api/budgets/suggestions', '/api/market/status'];
   const responses: Record<string, unknown> = Object.fromEntries(paths.map((p) => [p, call(p)]));
   Object.assign(responses, {
     '/api/layout?device=desktop': call('/api/layout', 'device=desktop'),

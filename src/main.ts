@@ -1,4 +1,5 @@
 import { refreshEvents } from './api/b3.ts';
+import { refreshFundamentals } from './api/fundamentals.ts';
 import { refreshBenchmarks } from './api/benchmarks.ts';
 import { refreshHistory, refreshProfiles, refreshQuotes } from './api/quotes.ts';
 import { randomBytes } from 'node:crypto';
@@ -139,6 +140,16 @@ setInterval(readBenchmarks, 12 * 3_600_000).unref();
 const readPrices = () => void refreshQuotes(store, new Date(), readPublic).then(() => refreshHistory(store, new Date(), readPublic)).then(() => refreshProfiles(store, new Date(), readPublic)).catch(() => 0);
 readPrices();
 setInterval(readPrices, 10 * 60_000).unref();
+// Indicators and other large files, read as bytes because some are not UTF-8.
+const readBytes = async (url: string): Promise<Uint8Array> => {
+  const response = await fetch(url, { headers: { 'User-Agent': 'Mozilla/5.0' }, signal: AbortSignal.timeout(60_000) });
+  if (!response.ok) throw new Error(`HTTP ${response.status}`);
+  return new Uint8Array(await response.arrayBuffer());
+};
+const web = { bytes: readBytes, text: async (url: string, encoding = 'utf-8') => new TextDecoder(encoding).decode(await readBytes(url)) };
+const readIndicators = () => void refreshFundamentals(store, new Date(), web).catch(() => 0);
+readIndicators();
+setInterval(readIndicators, 3_600_000).unref();
 // Announced payouts, apart from the prices so that one source being down does not hold the other.
 const readAnnounced = () => void refreshEvents(store, new Date(), readPublic).catch(() => 0);
 readAnnounced();

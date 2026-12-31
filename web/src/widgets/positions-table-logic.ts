@@ -11,6 +11,10 @@ export const COLUMNS = [
   ['cost', 'Aplicado'],
   ['val', 'Saldo'],
   ['inc', 'Proventos'],
+  ['pvp', 'P/VP'],
+  ['dy', 'DY 12m'],
+  ['pl', 'P/L'],
+  ['vac', 'Vacância'],
   ['pct', '% carteira'],
   ['ideal', '% ideal'],
   ['buy', 'Comprar?'],
@@ -18,7 +22,7 @@ export const COLUMNS = [
   ['due', 'Vencimento'],
 ] as const;
 export type ColumnKey = (typeof COLUMNS)[number][0];
-export const DEFAULT_COLUMNS: ColumnKey[] = ['q', 'avg', 'px', 'mv', 'ret', 'val', 'pct', 'ideal', 'buy'];
+export const DEFAULT_COLUMNS: ColumnKey[] = ['q', 'avg', 'px', 'mv', 'ret', 'val', 'pvp', 'dy', 'pct', 'ideal', 'buy'];
 /** What a phone shows until the owner picks columns: the balance and the result, which are what the owner opens the table for. */
 export const PHONE_COLUMNS: ColumnKey[] = ['val', 'ret'];
 
@@ -132,6 +136,10 @@ export function sortValue(p: PositionRow, key: string, facts: Map<string, PlanFa
     case 'val':
     case 'pct': return p.value;
     case 'inc': return p.income;
+    case 'pvp': return p.indicators?.pvp ?? null;
+    case 'dy': return p.indicators?.dy ?? null;
+    case 'pl': return p.indicators?.pl ?? null;
+    case 'vac': return p.indicators?.vacancy ?? null;
     case 'ideal': return facts.get(p.id)?.ideal ?? null;
     case 'buy': {
       const b = facts.get(p.id)?.buy ?? null;

@@ -31,7 +31,7 @@ test('only tickers are asked, again after an hour, and a failure keeps the price
   assert.equal(await refreshQuotes(store, NOW, get), 1);
   assert.deepEqual(readQuotes(store)['TEST3'], { price: 1234, at: NOW.toISOString() });
   assert.equal(await refreshQuotes(store, new Date(NOW.getTime() + 60_000), get), 0);
-  assert.equal(asked.length, 3, 'the failed one is asked again, the fresh one is not');
+  assert.equal(asked.length, 5, 'the one Yahoo fails is asked to B3, then both again; the fresh one is not');
   assert.equal(await refreshQuotes(store, new Date(NOW.getTime() + 3_700_000), async () => { throw new Error('down'); }), 0);
   assert.equal(readQuotes(store)['TEST3']!.price, 1234);
 });

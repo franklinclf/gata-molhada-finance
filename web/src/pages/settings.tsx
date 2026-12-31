@@ -1033,6 +1033,7 @@ function DataTab({ hidden, now }: { hidden: boolean; now: Date }) {
       <ResetPanel />
       <AuvpTagsPanel hidden={hidden} now={now} />
       <BillImportPanel hidden={hidden} />
+      <MarketSourcesPanel />
       <Panel
         title="Backup e exportação"
         actions={
@@ -1059,6 +1060,31 @@ function DataTab({ hidden, now }: { hidden: boolean; now: Date }) {
         </div>
       </Panel>
     </div>
+  );
+}
+
+const SOURCE_NAMES: Record<string, string> = {
+  yahoo: 'Cotações: Yahoo Finance', 'b3-cotacao': 'Cotações: B3 (reserva)', 'yahoo-historico': 'Histórico: Yahoo Finance', 'b3-proventos': 'Proventos: B3',
+  fundamentus: 'Indicadores: Fundamentus', 'fiis.com.br': 'Indicadores: fiis.com.br (reserva)', cvm: 'Indicadores: CVM (reserva)',
+};
+const when = (iso: string): string => new Date(iso).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' });
+
+/** How each public source of market data has been answering; absent until one was asked. */
+function MarketSourcesPanel() {
+  const { data } = useLoad(() => api.marketStatus(), []);
+  if (!data || data.sources.length === 0) return null;
+  return (
+    <Panel title="Dados de mercado" actions={<Info label="Sobre os dados de mercado" tip={'Fontes públicas, consultadas só com o código de cada ativo. Uma fonte que falha três vezes seguidas fica de lado por 6 horas; o app usa a reserva e mantém o último valor lido.'} />}>
+      <ul class="rows">
+        {data.sources.map((s) => (
+          <li key={s.source}>
+            <span class="grow">{SOURCE_NAMES[s.source] ?? s.source}</span>
+            {s.fails > 0 && <Badge tone="warn" tip={`${s.error ?? 'falhou'}${s.failAt ? `, em ${when(s.failAt)}` : ''}`}>falhando</Badge>}
+            <span class="muted">{s.okAt ? `lido em ${when(s.okAt)}` : 'nunca lido'}</span>
+          </li>
+        ))}
+      </ul>
+    </Panel>
   );
 }
 

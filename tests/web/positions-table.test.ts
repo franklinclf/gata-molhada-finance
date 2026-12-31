@@ -62,5 +62,5 @@ test('the saved columns keep the table order and drop unknown keys; nothing save
   assert.deepEqual(columnsOf(undefined, true), PHONE_COLUMNS);
   assert.deepEqual(columnsOf('q,val', true), ['q', 'val'], 'a saved choice wins on a phone too');
   assert.ok(DEFAULT_COLUMNS.join(',').length <= 60, 'fits a widget setting');
-  assert.ok(COLUMNS.map(([k]) => k).join(',').length <= 60, 'every column fits a widget setting');
+  assert.ok(COLUMNS.map(([k]) => k).join(',').length <= 80, 'every column fits a widget setting');
 });

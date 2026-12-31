@@ -27,6 +27,10 @@ const TIP: Partial<Record<ColumnKey, string>> = {
   ideal: 'Parte do total que a carteira recomendada dá a esta posição (peso do ativo vezes a meta da classe). Só para ativos com peso na lista do consultor.',
   buy: 'O que a página Alocação diz: continuar aportando, parar, fora da lista da classe ou não recomendado.',
   inc: 'Dividendos, JCP e rendimentos que o papel pagou desde que o app tem registros.',
+  pvp: 'Preço sobre o valor patrimonial de uma unidade.',
+  dy: 'O que pagou em 12 meses sobre o preço, segundo o mercado.',
+  pl: 'Preço sobre o lucro por ação em 12 meses.',
+  vac: 'Parte da área do fundo sem inquilino.',
 };
 
 /** True on a phone-sized screen, where the table shows fewer columns and the group headers only their key figures. */
@@ -83,6 +87,16 @@ function cell(key: ColumnKey, p: PositionRow, total: number, facts: PlanFacts | 
     case 'pct': return percent(total > 0 ? p.value / total : 0);
     case 'ideal': return facts?.ideal != null && total > 0 ? percent(facts.ideal / total) : dash;
     case 'buy': return <BuyMark facts={facts} />;
+    case 'pvp':
+    case 'pl':
+    case 'dy':
+    case 'vac': {
+      const read = p.indicators;
+      const v = key === 'vac' ? read?.vacancy : read?.[key];
+      if (!read || v === undefined) return dash;
+      const text = key === 'dy' || key === 'vac' ? percent(v) : v.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+      return <span data-tip={`${read.from}, lido em ${fullDay(read.at.slice(0, 10))}`}>{text}</span>;
+    }
     case 'idx': return p.indexer;
     case 'due': return p.dueDay ? fullDay(p.dueDay) : dash;
   }

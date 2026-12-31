@@ -249,7 +249,7 @@ function parseConfig(value: unknown): Record<string, string> | undefined | null 
   if (entries.length > 10) return null;
   const out: Record<string, string> = {};
   for (const [key, v] of entries) {
-    if (typeof v !== 'string' || v.length > 60 || key.length > 30) return null;
+    if (typeof v !== 'string' || v.length > 80 || key.length > 30) return null;
     out[key] = v;
   }
   return out;
