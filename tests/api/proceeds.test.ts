@@ -93,7 +93,7 @@ test('only a payout whose ex day passed with the asset held is confirmed, and it
   const market = (held: number) => new Map([['XPTO11', { divs, fund: true, heldBefore: (ex: string) => (ex > '2026-12-01' ? held : 0) }]]);
   // November landed 7 days after its ex day; December's right is fixed and the money is due on the 23rd.
   const waiting = forecastProceeds([paid('XPTO11', '2026-11-23', 320)], names, '2026-12-20', [], market(4));
-  assert.deepEqual(waiting.confirmed.map((c) => [c.day, c.amount, c.units, c.perUnit, c.manualId]), [['2026-12-23', 324, 4, 81, null]]);
+  assert.deepEqual(waiting.confirmed.map((c) => [c.day, c.amount, c.units, c.perUnit, c.typed]), [['2026-12-23', 324, 4, 81, null]]);
   assert.deepEqual([waiting.months, waiting.total], [[{ month: '2026-12', amount: 324, manual: 0 }], 324], 'nothing is estimated for the months after');
   assert.deepEqual(forecastProceeds([paid('XPTO11', '2026-11-23', 320), paid('XPTO11', '2026-12-23', 324)], names, '2026-12-28', [], market(4)).confirmed, []);
   assert.deepEqual(forecastProceeds([], names, '2026-12-20', [], market(0)).confirmed, [], 'bought after the ex day');
@@ -103,10 +103,13 @@ test('a typed payout equal to a confirmed one counts once; a different one stays
   const market = new Map([['XPTO11', { divs: [['2026-12-16', 0.81]] as Array<[string, number]>, fund: true, heldBefore: () => 4 }]]);
   const typed = (id: string, day: string, amount: number) => ({ id, code: 'XPTO11', day, amount });
   const same = forecastProceeds([], new Map(), '2026-12-20', [typed('m1', '2026-12-24', 324)], market);
-  assert.deepEqual([same.confirmed[0]!.manualId, same.total, same.months[0]!.manual], ['m1', 324, 0]);
-  const other = forecastProceeds([], new Map(), '2026-12-20', [typed('m2', '2026-12-24', 300), typed('m3', '2026-11-05', 100), typed('m4', '2027-01-20', 50)], market);
-  assert.equal(other.confirmed[0]!.manualId, null);
+  assert.deepEqual([same.confirmed[0]!.typed?.id, same.total, same.months[0]!.manual], ['m1', 324, 0]);
+  const other = forecastProceeds([], new Map(), '2026-12-20', [typed('m2', '2026-12-28', 300), typed('m3', '2026-11-05', 100), typed('m4', '2027-01-20', 50)], market);
+  assert.equal(other.confirmed[0]!.typed, null);
   assert.deepEqual(other.months, [{ month: '2026-12', amount: 724, manual: 400 }, { month: '2027-01', amount: 50, manual: 50 }]);
+  // The same day with another amount is one payment, with the owner's figure.
+  const sameDay = forecastProceeds([], new Map(), '2026-12-20', [typed('m5', '2026-12-24', 300)], market);
+  assert.deepEqual([sameDay.confirmed.map((c) => [c.amount, c.computed]), sameDay.total], [[[300, 324]], 300]);
 });
 
 test('the proventos view has nothing to come when nothing was paid or typed', () => {

@@ -100,9 +100,13 @@ export interface ExpectedPayout {
   perUnit: number;
   /** What B3 calls it. Without B3, a fund pays its income and a share is told only by what the owner typed, else null. */
   kind: ProceedKind | null;
-  /** The entry typed by hand that says the same (same asset, month and amount), shown as one with this. */
-  manualId: string | null;
+  /** The entry typed by hand that says the same, shown as one with this, so it can still be changed or removed. */
+  typed: TypedPayout | null;
+  /** What the market figures give, when the amount shown is the owner's and differs from it. */
+  computed: number | null;
 }
+
+export type TypedPayout = Pick<ManualProceed, 'id' | 'code' | 'day' | 'amount'> & { kind?: ProceedKind };
 
 export interface ProceedsForecast {
   /** The months that have something to come, oldest first. `manual` is the part of `amount` typed by the owner. */
@@ -194,26 +198,69 @@ export function announcedPayouts(payer: MarketPayer, received: readonly Proceed[
   });
 }
 
+/** Rounding between the broker and the announced figures. */
+const CENTS_SLACK = 2;
+/** Days between the two dates of one payout: holidays and banks move it a little; a day only guessed can be further off. */
+const DATE_SLACK = 10;
+const GUESS_SLACK = 45;
+
+type Payout = Omit<ExpectedPayout, 'typed' | 'computed'>;
+
 /**
- * What is still to come: the confirmed payouts and what the owner typed. One typed for the same asset, month and amount as a confirmed
- * one is the same money, counted once; one with another amount stays beside it. A late one typed counts in the current month.
+ * Puts what the owner typed together with the confirmed payouts of the same asset and kind, so the money counts once. The surest rules go
+ * first, over all of them, so a loose one does not take what belongs to another:
+ * 1. the same amount within a few cents, paid in the same month or a few days apart;
+ * 2. JCP typed by its gross amount;
+ * 3. several payouts of one day that add up to what was typed;
+ * 4. the same day with another amount, where the owner saw what the broker shows.
+ * The amount shown is the owner's, except for a gross JCP, where what lands is the net one.
  */
-export function forecastProceeds(proceeds: readonly Proceed[], names: ReadonlyMap<string, { name: string }>, today: string, manual: ReadonlyArray<Pick<ManualProceed, 'id' | 'code' | 'day' | 'amount'> & { kind?: ProceedKind }> = [], market: ReadonlyMap<string, MarketPayer> = new Map(), jcpRate?: number): ProceedsForecast {
+export function mergeTyped(payouts: readonly Payout[], manual: readonly TypedPayout[], jcpRate: number): { confirmed: ExpectedPayout[]; free: TypedPayout[] } {
+  const free = new Set(manual);
+  const open = new Set(payouts);
+  const out: ExpectedPayout[] = [];
+  const near = (c: Payout, e: TypedPayout): boolean =>
+    e.code === c.code && (c.kind === null || e.kind === undefined || e.kind === c.kind || e.kind === 'other' || c.kind === 'other') &&
+    (e.day.slice(0, 7) === c.day.slice(0, 7) || Math.abs(daysFrom(c.day, e.day)) <= (c.estimated ? GUESS_SLACK : DATE_SLACK));
+  const close = (a: number, b: number): boolean => Math.abs(a - b) <= CENTS_SLACK;
+  const take = (parts: Payout[], typed: TypedPayout, amount: number): void => {
+    const [first] = parts as [Payout];
+    const computed = parts.reduce((s, p) => s + p.amount, 0);
+    for (const p of parts) open.delete(p);
+    free.delete(typed);
+    out.push({ ...first, kind: first.kind ?? typed.kind ?? null, perUnit: parts.reduce((s, p) => s + p.perUnit, 0), amount, typed, computed: computed === amount ? null : computed });
+  };
+  const pair = (fits: (c: Payout, e: TypedPayout) => boolean, amountOf: (c: Payout, e: TypedPayout) => number): void => {
+    for (const c of [...open]) {
+      const [best] = [...free].filter((e) => near(c, e) && fits(c, e)).sort((a, b) => Math.abs(a.amount - c.amount) - Math.abs(b.amount - c.amount) || Math.abs(daysFrom(c.day, a.day)) - Math.abs(daysFrom(c.day, b.day)));
+      if (best) take([c], best, amountOf(c, best));
+    }
+  };
+  pair((c, e) => close(c.amount, e.amount), (_, e) => e.amount);
+  pair((c, e) => c.kind === 'jcp' && close(c.amount / (1 - jcpRate), e.amount), (c) => c.amount);
+  for (const e of [...free]) {
+    const groups = new Map<string, Payout[]>();
+    for (const c of open) if (near(c, e)) groups.set(`${c.day}|${c.kind}`, [...(groups.get(`${c.day}|${c.kind}`) ?? []), c]);
+    const parts = [...groups.values()].find((g) => g.length > 1 && close(g.reduce((s, c) => s + c.amount, 0), e.amount));
+    if (parts) take(parts, e, e.amount);
+  }
+  pair((c, e) => c.day === e.day, (_, e) => e.amount);
+  return { confirmed: [...out, ...[...open].map((c) => ({ ...c, typed: null, computed: null }))], free: [...free] };
+}
+
+/** What is still to come: the confirmed payouts and what the owner typed, each counted once. A late one typed counts in the current month. */
+export function forecastProceeds(proceeds: readonly Proceed[], names: ReadonlyMap<string, { name: string }>, today: string, manual: readonly TypedPayout[] = [], market: ReadonlyMap<string, MarketPayer> = new Map(), jcpRate: number = taxYear(Number(today.slice(0, 4))).jcpRate): ProceedsForecast {
   const currentMonth = today.slice(0, 7);
   const monthOf = (day: string): string => (day.slice(0, 7) < currentMonth ? currentMonth : day.slice(0, 7));
-  const free = [...manual];
-  const confirmed: ExpectedPayout[] = [];
+  const expected: Payout[] = [];
   for (const [code, payer] of market) {
     const received = proceeds.filter((p) => p.code === code);
     const payouts = payer.events
       ? announcedPayouts(payer, received, today, jcpRate)
       : confirmedPayouts(payer, received, today).map((c) => ({ ...c, estimated: true, kind: null }));
-    for (const c of payouts) {
-      const at = free.findIndex((e) => e.code === code && e.amount === c.amount && monthOf(e.day) === monthOf(c.day));
-      const typed = at < 0 ? null : free.splice(at, 1)[0]!;
-      confirmed.push({ code, name: names.get(code)?.name ?? null, ...c, kind: c.kind ?? (payer.fund ? 'fund' : typed?.kind ?? null), manualId: typed?.id ?? null });
-    }
+    for (const c of payouts) expected.push({ code, name: names.get(code)?.name ?? null, ...c, kind: c.kind ?? (payer.fund ? 'fund' : null) });
   }
+  const { confirmed, free } = mergeTyped(expected, manual, jcpRate);
   confirmed.sort((a, b) => a.day.localeCompare(b.day) || a.code.localeCompare(b.code));
   const months = new Map<string, { amount: number; manual: number }>();
   const add = (month: string, amount: number, typed: number): void => {
@@ -322,5 +369,5 @@ export function proceedsView(store: Store, now: Date, options: ViewOptions = {})
     if (announced.length > 0 || divs.length > 0) market.set(code, { divs, heldBefore: heldBefore(code), fund: row.fund, ...(announced.length > 0 ? { events: announced } : {}) });
   }
   const forecast = forecastProceeds(proceeds, held, today, pending, market, effectiveRules(store, Number(today.slice(0, 4))).jcpRate);
-  return { generatedAt: now.toISOString(), totals, months: [...months].map(([month, amount]) => ({ month, amount })), assets, entries: proceeds.slice(0, ENTRIES_SHOWN), entryCount: proceeds.length, forecast, manual: pending.filter((e) => !forecast.confirmed.some((c) => c.manualId === e.id)).map((e) => ({ ...e, late: e.day < today })), held: [...held].map(([code, row]) => ({ code, name: row.name })).sort((a, b) => a.code.localeCompare(b.code)) };
+  return { generatedAt: now.toISOString(), totals, months: [...months].map(([month, amount]) => ({ month, amount })), assets, entries: proceeds.slice(0, ENTRIES_SHOWN), entryCount: proceeds.length, forecast, manual: pending.filter((e) => !forecast.confirmed.some((c) => c.typed?.id === e.id)).map((e) => ({ ...e, late: e.day < today })), held: [...held].map(([code, row]) => ({ code, name: row.name })).sort((a, b) => a.code.localeCompare(b.code)) };
 }

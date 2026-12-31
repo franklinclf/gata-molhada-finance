@@ -17,21 +17,22 @@ const shifted = (day: string, days: number): string => new Date(Date.parse(`${da
  * A provento the owner knows is coming, typed by hand: it counts in the forecast until the real payout shows up in an account the app reads,
  * and then it goes away on its own. The ticker is how the real one is recognized, so it is picked from the assets in the portfolio or typed.
  */
-export function ManualProceedForm({ held, today, onDone }: { held: Array<{ code: string; name: string }>; today: string; onDone: () => void }) {
-  const [kind, setKind] = useState<ProceedKind>('dividend');
-  const [code, setCode] = useState('');
-  const [amount, setAmount] = useState('');
-  const [day, setDay] = useState(shifted(today, 7));
+export function ManualProceedForm({ held, today, onDone, entry }: { held: Array<{ code: string; name: string }>; today: string; onDone: () => void; entry?: { id: string; kind?: ProceedKind; code: string; amount: number; day: string } | undefined }) {
+  const [kind, setKind] = useState<ProceedKind>(entry?.kind ?? 'dividend');
+  const [code, setCode] = useState(entry?.code ?? '');
+  const [amount, setAmount] = useState(entry ? (entry.amount / 100).toFixed(2).replace('.', ',') : '');
+  const [day, setDay] = useState(entry?.day ?? shifted(today, 7));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const cents = parseBrl(amount);
-  const ready = cents !== null && cents > 0 && code.trim().length >= 3 && day >= shifted(today, -45) && day <= shifted(today, 730);
+  const ready = cents !== null && cents > 0 && code.trim().length >= 3 && (day === entry?.day || (day >= shifted(today, -45) && day <= shifted(today, 730)));
   const save = async () => {
     if (!ready || cents === null) return;
     setBusy(true);
     setError(null);
     try {
-      await api.addManualProceed({ kind, code: code.trim(), amount: cents, day });
+      const fields = { kind, code: code.trim(), amount: cents, day };
+      await (entry ? api.updateManualProceed(entry.id, fields) : api.addManualProceed(fields));
       invalidateData();
       onDone();
     } catch (e) {
@@ -61,7 +62,7 @@ export function ManualProceedForm({ held, today, onDone }: { held: Array<{ code:
         <Info tip="Conta nas previsões até o provento de verdade cair numa conta que o app lê (mesmo ativo e tipo, de 10 dias antes a 45 dias depois da data), e depois sai sozinho. O valor não precisa bater." />
         <span class="grow" />
         <Button variant="link" onClick={onDone}>Cancelar</Button>
-        <Button variant="primary" disabled={!ready || busy} onClick={() => void save()}>Lançar</Button>
+        <Button variant="primary" disabled={!ready || busy} onClick={() => void save()}>{entry ? 'Salvar' : 'Lançar'}</Button>
       </div>
     </div>
   );
