@@ -14,8 +14,10 @@ test('a few cents of rounding and a few days apart are the same money, with the 
   assert.deepEqual(merge([payout('ABCD3', 362)], [typed('a', 'ABCD3', 359, '2026-03-21')]).free, ['a']);
   // Another month, further than a few days: two payments.
   assert.deepEqual(merge([payout('ABCD3', 362, '2026-04-20')], [typed('a', 'ABCD3', 362, '2026-03-20')]).free, ['a']);
-  // Another kind is another payment.
-  assert.deepEqual(merge([payout('ABCD3', 362)], [typed('a', 'ABCD3', 362, '2026-03-20', 'jcp')]).free, ['a']);
+  // The same figure typed under another kind is still the same money.
+  assert.deepEqual(merge([payout('ABCD3', 362)], [typed('a', 'ABCD3', 362, '2026-03-20', 'jcp')]), { confirmed: [['ABCD3', 362, 'a', null]], free: [] });
+  // With another figure too, it is another payment.
+  assert.deepEqual(merge([payout('ABCD3', 362)], [typed('a', 'ABCD3', 500, '2026-03-20', 'jcp')]).free, ['a']);
 });
 
 test('gross JCP, parts of one day and another amount on the same day', () => {

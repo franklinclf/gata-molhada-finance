@@ -582,7 +582,7 @@ export function InvProceedsWidget({ now, hidden, pixels, config, setConfig }: Wi
       actions={
         <span class="icon-row">
           <Chip on={adding} icon={<PlusIcon />} onClick={() => setAdding(!adding)} data-tip="Lançar um provento que você sabe que vem">Provento</Chip>
-          <Info tip={'Recebidos vêm dos créditos nas contas que o app lê (dividendos, JCP, rendimentos de fundos e cupons).\nConfirmados são os de ativos que você comprovadamente tinha antes da data ex e que ainda não caíram; o tipo, o valor por cota e o dia do pagamento vêm da B3 (sem ela, o valor vem do Yahoo Finance e o dia é estimado). O JCP aparece líquido do IR.\nOs lançados por você somem quando o pagamento cai numa conta; um que é o mesmo de um confirmado (mesmo ativo e tipo, com valor ou dia iguais) aparece uma vez só, e pode ser editado ou excluído.\nToque numa coluna para ver só aquele mês.'} />
+          <Info tip={'Recebidos vêm dos créditos nas contas que o app lê (dividendos, JCP, rendimentos de fundos e cupons).\nConfirmados são os de ativos que você comprovadamente tinha antes da data ex e que ainda não caíram; o tipo, o valor por cota e o dia do pagamento vêm da B3 (sem ela, o valor vem do Yahoo Finance e o dia é estimado). O JCP aparece líquido do IR.\nOs lançados por você somem quando o pagamento cai numa conta; um que é o mesmo de um confirmado (mesmo ativo, com o mesmo valor, ou mesmo tipo e dia) aparece uma vez só, e pode ser editado ou excluído.\nToque numa coluna para ver só aquele mês.'} />
         </span>
       }
       head={
