@@ -95,3 +95,42 @@ export function marketValueFor(dimension: string, profile: TickerProfile | undef
   if (name === 'setor' && !fund) return SECTORS[profile.sector ?? ''] ?? null;
   return null;
 }
+
+/** The payouts each issuer announced, as last read from B3. Keyed by the four letters of the ticker. */
+export const EVENTS_KEY = 'b3_events';
+
+export interface CashEvent {
+  /** Which paper of the issuer pays: common, preferred, unit, fund quota or BDR each have their own. */
+  isin: string;
+  /** What B3 calls it: DIVIDENDO, JRS CAP PROPRIO, RENDIMENTO... */
+  label: string;
+  /** Gross, in reais, per unit. */
+  rate: number;
+  /** The last day on which a buyer still gets it ("data com"). */
+  lastDay: string;
+  /** Null while the issuer has not set it. */
+  payDay: string | null;
+}
+
+export interface IssuerEvents {
+  at: string;
+  cash: CashEvent[];
+}
+
+export function readEvents(store: Store): Record<string, IssuerEvents> {
+  try {
+    const value = JSON.parse(store.getSetting(EVENTS_KEY) || '{}') as unknown;
+    return value !== null && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, IssuerEvents>) : {};
+  } catch {
+    return {};
+  }
+}
+
+/** The ISIN letters of the paper each ticker number stands for. */
+const PAPER: Record<string, RegExp> = { '3': /ACNOR/, '4': /ACNPR/, '5': /ACNPA/, '6': /ACNPB/, '7': /ACNPC/, '8': /ACNPD/, '11': /^BR.{4}(CTF|CDA)/ };
+
+/** Whether an ISIN is the paper of this ticker. A fund also lists its subscription receipts, which have other ISINs. */
+export function isinFits(ticker: string, isin: string): boolean {
+  const number = /(\d{1,2})$/.exec(ticker)?.[1] ?? '';
+  return (/^3[1-9]$/.test(number) ? /BDR/ : PAPER[number])?.test(isin) ?? false;
+}

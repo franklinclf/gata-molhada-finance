@@ -572,7 +572,7 @@ export function InvProceedsWidget({ now, hidden, pixels, config, setConfig }: Wi
       actions={
         <span class="icon-row">
           <Chip on={adding} icon={<PlusIcon />} onClick={() => setAdding(!adding)} data-tip="Lançar um provento que você sabe que vem">Provento</Chip>
-          <Info tip={'Recebidos vêm dos créditos nas contas que o app lê (dividendos, JCP, rendimentos de fundos e cupons).\nConfirmados são os de ativos que você comprovadamente tinha antes da data ex e que ainda não caíram; o valor por cota vem do Yahoo Finance, o dia é estimado e o JCP é o bruto. O Yahoo não diz se é dividendo ou JCP, então numa ação o tipo só aparece quando você lançou o mesmo provento.\nOs lançados por você somem quando o pagamento cai numa conta; um igual a um confirmado (mesmo ativo, mês e valor) aparece uma vez só.\nToque numa coluna para ver só aquele mês.'} />
+          <Info tip={'Recebidos vêm dos créditos nas contas que o app lê (dividendos, JCP, rendimentos de fundos e cupons).\nConfirmados são os de ativos que você comprovadamente tinha antes da data ex e que ainda não caíram; o tipo, o valor por cota e o dia do pagamento vêm da B3 (sem ela, o valor vem do Yahoo Finance e o dia é estimado). O JCP é o bruto.\nOs lançados por você somem quando o pagamento cai numa conta; um igual a um confirmado (mesmo ativo, mês e valor) aparece uma vez só.\nToque numa coluna para ver só aquele mês.'} />
         </span>
       }
       head={
@@ -636,7 +636,7 @@ export function InvProceedsWidget({ now, hidden, pixels, config, setConfig }: Wi
                     <span class="grow">
                       <strong>{c.code}</strong>
                       <span class="muted fine proceeds-line" data-tip={c.name ?? undefined}>
-                        previsto para {fullDay(c.day)} · {c.units.toLocaleString('pt-BR', { maximumFractionDigits: 4 })} cotas × {brl(Math.round(c.perUnit), hidden)}
+                        {c.estimated ? 'previsto para' : 'pagamento em'} {fullDay(c.day)} · {c.units.toLocaleString('pt-BR', { maximumFractionDigits: 4 })} cotas × {brl(Math.round(c.perUnit), hidden)}
                       </span>
                     </span>
                     {c.manualId !== null && <Badge tip="Igual ao que você lançou: contado uma vez só">lançado por você</Badge>}

@@ -5,7 +5,7 @@ import type { CanonicalAccount } from '../core/canonical.ts';
 import type { Store } from '../store/store.ts';
 import { effectiveTransactions, visibleAccounts, type EffectiveTransaction, type ViewOptions } from './scope.ts';
 import { activeInvestments } from './investments.ts';
-import { readHistory } from './market-cache.ts';
+import { isinFits, readEvents, readHistory, type CashEvent } from './market-cache.ts';
 import { MANUAL_SOURCE, readManual } from './manual-investments.ts';
 import { matchSettled, readManualProceeds, type ManualProceed } from './manual-proceeds.ts';
 
@@ -89,13 +89,14 @@ export function totalsOf(proceeds: readonly Proceed[], today: string): { totals:
 export interface ExpectedPayout {
   code: string;
   name: string | null;
-  /** The day it is expected to be paid (the market gives the ex day only). */
+  /** The day it is paid. `estimated` when the source gives only the ex day, or no payment date yet. */
   day: string;
+  estimated: boolean;
   amount: number;
   /** Units held before the ex day, and what one paid, in cents (not rounded). */
   units: number;
   perUnit: number;
-  /** A fund pays its income; for a share the market does not tell dividend from JCP, so only what the owner typed says it, else null. */
+  /** What B3 calls it. Without B3, a fund pays its income and a share is told only by what the owner typed, else null. */
   kind: ProceedKind | null;
   /** The entry typed by hand that says the same (same asset, month and amount), shown as one with this. */
   manualId: string | null;
@@ -114,6 +115,8 @@ export interface MarketPayer {
   /** Units proven to be held before this ex day. Zero when there is no proof. */
   heldBefore: (ex: string) => number;
   fund: boolean;
+  /** What B3 announced for this paper. When present it replaces `divs`. */
+  events?: ReadonlyArray<CashEvent>;
 }
 
 /** How long after the ex day a payout may still be on its way. */
@@ -149,6 +152,44 @@ export function confirmedPayouts(payer: MarketPayer, received: readonly Proceed[
   });
 }
 
+/** How long a payout past its payment day is still waited for, and how far from that day its credit may land. */
+const LATE_DAYS = 7;
+
+function kindOf(event: CashEvent): ProceedKind {
+  const label = event.label.toUpperCase();
+  if (label.includes('CAP PROPRIO')) return 'jcp';
+  if (label.startsWith('DIVIDENDO')) return 'dividend';
+  return label.startsWith('RENDIMENTO') && /^BR.{4}CTF/.test(event.isin) ? 'fund' : 'other';
+}
+
+/** The announced payouts of one asset whose ex day passed with the owner holding it and that did not land in an account yet. */
+export function announcedPayouts(payer: MarketPayer, received: readonly Proceed[], today: string): Array<{ day: string; estimated: boolean; amount: number; units: number; perUnit: number; kind: ProceedKind }> {
+  const free = [...received];
+  const events = [...(payer.events ?? [])].sort((a, b) => (a.payDay ?? a.lastDay).localeCompare(b.payDay ?? b.lastDay) || b.rate - a.rate);
+  return events.flatMap((e) => {
+    const ex = plusDays(e.lastDay, 1);
+    // Until the ex day the asset can still be sold, so nothing is certain.
+    if (ex > today) return [];
+    const units = payer.heldBefore(ex);
+    const amount = Math.round(e.rate * units * 100);
+    if (amount <= 0) return [];
+    const kind = kindOf(e);
+    // Each credit settles one payout: of the same kind when the bank says it, else the closest in amount (JCP lands net of tax).
+    const near = free.filter((p) => (e.payDay === null ? p.day > e.lastDay && daysFrom(e.lastDay, p.day) <= PAY_WINDOW_DAYS : Math.abs(daysFrom(e.payDay, p.day)) <= LATE_DAYS));
+    const rank = (p: Proceed): number => (p.kind === kind ? 0 : 1);
+    const got = near.sort((a, b) => rank(a) - rank(b) || Math.abs(a.amount - amount) - Math.abs(b.amount - amount))[0];
+    if (got) {
+      free.splice(free.indexOf(got), 1);
+      return [];
+    }
+    const lag = payer.fund ? PAY_LAG.fund : PAY_LAG.other;
+    const late = e.payDay === null ? daysFrom(e.lastDay, today) > PAY_WINDOW_DAYS : daysFrom(e.payDay, today) > LATE_DAYS;
+    if (late) return [];
+    const guess = plusDays(ex, lag);
+    return [{ day: e.payDay ?? (guess < today ? today : guess), estimated: e.payDay === null, amount, units, perUnit: e.rate * 100, kind }];
+  });
+}
+
 /**
  * What is still to come: the confirmed payouts and what the owner typed. One typed for the same asset, month and amount as a confirmed
  * one is the same money, counted once; one with another amount stays beside it. A late one typed counts in the current month.
@@ -159,10 +200,14 @@ export function forecastProceeds(proceeds: readonly Proceed[], names: ReadonlyMa
   const free = [...manual];
   const confirmed: ExpectedPayout[] = [];
   for (const [code, payer] of market) {
-    for (const c of confirmedPayouts(payer, proceeds.filter((p) => p.code === code), today)) {
+    const received = proceeds.filter((p) => p.code === code);
+    const payouts = payer.events
+      ? announcedPayouts(payer, received, today)
+      : confirmedPayouts(payer, received, today).map((c) => ({ ...c, estimated: true, kind: null }));
+    for (const c of payouts) {
       const at = free.findIndex((e) => e.code === code && e.amount === c.amount && monthOf(e.day) === monthOf(c.day));
       const typed = at < 0 ? null : free.splice(at, 1)[0]!;
-      confirmed.push({ code, name: names.get(code)?.name ?? null, ...c, kind: payer.fund ? 'fund' : typed?.kind ?? null, manualId: typed?.id ?? null });
+      confirmed.push({ code, name: names.get(code)?.name ?? null, ...c, kind: c.kind ?? (payer.fund ? 'fund' : typed?.kind ?? null), manualId: typed?.id ?? null });
     }
   }
   confirmed.sort((a, b) => a.day.localeCompare(b.day) || a.code.localeCompare(b.code));
@@ -204,9 +249,20 @@ export function realProceeds(store: Store, options: ViewOptions = {}): Proceed[]
   return collectProceeds(effectiveTransactions(store, options, accounts), accounts);
 }
 
+/** A credit the bank only calls "provento" takes the kind of the announced payout paid around that day, when they agree on one. */
+function withAnnouncedKinds(proceeds: Proceed[], events: Record<string, { cash: CashEvent[] }>): Proceed[] {
+  return proceeds.map((p) => {
+    if (p.kind !== 'other' || p.code === null) return p;
+    const near = (events[p.code.slice(0, 4)]?.cash ?? []).filter((e) => e.payDay !== null && isinFits(p.code!, e.isin) && Math.abs(daysFrom(e.payDay, p.day)) <= LATE_DAYS);
+    const kinds = new Set(near.map(kindOf));
+    return kinds.size === 1 ? { ...p, kind: [...kinds][0]! } : p;
+  });
+}
+
 export function proceedsView(store: Store, now: Date, options: ViewOptions = {}): ProceedsView {
   const today = localDay(now.toISOString());
-  const proceeds = realProceeds(store, options);
+  const events = readEvents(store);
+  const proceeds = withAnnouncedKinds(realProceeds(store, options), events);
   const { totals, byCode } = totalsOf(proceeds, today);
 
   const currentMonth = today.slice(0, 7);
@@ -255,7 +311,11 @@ export function proceedsView(store: Store, now: Date, options: ViewOptions = {})
   };
   for (const [code, row] of held) {
     const history = histories[code];
-    if (history && history.divs.length > 0 && now.getTime() - Date.parse(history.at) < 10 * 86_400_000) market.set(code, { divs: history.divs, heldBefore: heldBefore(code), fund: row.fund });
+    const fresh = (at: string): boolean => now.getTime() - Date.parse(at) < 10 * 86_400_000;
+    const issuer = events[code.slice(0, 4)];
+    const announced = issuer && fresh(issuer.at) ? issuer.cash.filter((e) => isinFits(code, e.isin)) : [];
+    const divs = history && fresh(history.at) ? history.divs : [];
+    if (announced.length > 0 || divs.length > 0) market.set(code, { divs, heldBefore: heldBefore(code), fund: row.fund, ...(announced.length > 0 ? { events: announced } : {}) });
   }
   const forecast = forecastProceeds(proceeds, held, today, pending, market);
   return { generatedAt: now.toISOString(), totals, months: [...months].map(([month, amount]) => ({ month, amount })), assets, entries: proceeds.slice(0, ENTRIES_SHOWN), entryCount: proceeds.length, forecast, manual: pending.filter((e) => !forecast.confirmed.some((c) => c.manualId === e.id)).map((e) => ({ ...e, late: e.day < today })), held: [...held].map(([code, row]) => ({ code, name: row.name })).sort((a, b) => a.code.localeCompare(b.code)) };

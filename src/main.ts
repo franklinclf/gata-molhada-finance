@@ -1,3 +1,4 @@
+import { refreshEvents } from './api/b3.ts';
 import { refreshBenchmarks } from './api/benchmarks.ts';
 import { refreshHistory, refreshProfiles, refreshQuotes } from './api/quotes.ts';
 import { randomBytes } from 'node:crypto';
@@ -138,6 +139,10 @@ setInterval(readBenchmarks, 12 * 3_600_000).unref();
 const readPrices = () => void refreshQuotes(store, new Date(), readPublic).then(() => refreshHistory(store, new Date(), readPublic)).then(() => refreshProfiles(store, new Date(), readPublic)).catch(() => 0);
 readPrices();
 setInterval(readPrices, 10 * 60_000).unref();
+// Announced payouts, apart from the prices so that one source being down does not hold the other.
+const readAnnounced = () => void refreshEvents(store, new Date(), readPublic).catch(() => 0);
+readAnnounced();
+setInterval(readAnnounced, 10 * 60_000).unref();
 let observer: Observer | undefined;
 let wakeTimer: NodeJS.Timeout | undefined;
 /** What the events of one burst asked for, merged: a forced read wins over a check, and the oldest start wins. */
