@@ -99,28 +99,43 @@ export function parseFiis(html: string): Partial<Fundamentals> {
   return out;
 }
 
-/** The book value of a quota of each fund asked for, from the latest month of the CVM monthly report. Funds are told by their ISIN. */
-export function parseCvm(zip: Uint8Array, year: number, tickers: readonly string[]): Record<string, Partial<Fundamentals>> {
-  const table = (name: string): Array<Record<string, string>> => {
-    const file = unzipFile(zip, `inf_mensal_fii_${name}_${year}.csv`);
-    if (file === null) throw new Error('o arquivo da CVM mudou');
-    const [header = '', ...lines] = file.toString('latin1').split(/\r?\n/);
-    const names = header.split(';');
-    return lines.filter((l) => l !== '').map((l) => Object.fromEntries(l.split(';').map((v, i) => [names[i]!, v])));
-  };
+/** One table of the CVM monthly report, as rows by column name. */
+function cvmTable(zip: Uint8Array, year: number, name: string): Array<Record<string, string>> {
+  const file = unzipFile(zip, `inf_mensal_fii_${name}_${year}.csv`);
+  if (file === null) throw new Error('o arquivo da CVM mudou');
+  const [header = '', ...lines] = file.toString('latin1').split(/\r?\n/);
+  const names = header.split(';');
+  return lines.filter((l) => l !== '').map((l) => Object.fromEntries(l.split(';').map((v, i) => [names[i]!, v])));
+}
+
+/** The CNPJ of each fund asked for, as the CVM report writes it, told by the ISIN. */
+export function cvmFunds(zip: Uint8Array, year: number, tickers: readonly string[]): Map<string, string> {
   const wanted = new Map(tickers.filter((t) => t.endsWith('11')).map((t) => [t.slice(0, 4), t]));
   const funds = new Map<string, string>();
-  for (const row of table('geral')) {
+  for (const row of cvmTable(zip, year, 'geral')) {
     const ticker = wanted.get(/^BR(.{4})CTF/.exec(row.Codigo_ISIN ?? '')?.[1] ?? '');
     if (ticker) funds.set(row.CNPJ_Fundo_Classe!, ticker);
   }
+  return funds;
+}
+
+/** The book value of a quota of each fund asked for, from the latest month of the CVM monthly report. */
+export function parseCvm(zip: Uint8Array, year: number, tickers: readonly string[]): Record<string, Partial<Fundamentals>> {
+  const funds = cvmFunds(zip, year, tickers);
   const latest = new Map<string, [string, number]>();
-  for (const row of table('complemento')) {
+  for (const row of cvmTable(zip, year, 'complemento')) {
     const ticker = funds.get(row.CNPJ_Fundo_Classe!);
     const value = Number(row.Valor_Patrimonial_Cotas);
     if (ticker && value > 0 && row.Data_Referencia! >= (latest.get(ticker)?.[0] ?? '')) latest.set(ticker, [row.Data_Referencia!, value]);
   }
   return Object.fromEntries([...latest].map(([ticker, [, value]]) => [ticker, { vp: Math.round(value * 100) }]));
+}
+
+/** The CVM report of this year, or of the one before while this year's is not there yet. */
+export async function cvmReport<T>(web: Web, now: Date, read: (zip: Uint8Array, year: number) => T): Promise<T> {
+  const year = Number(localDay(now.toISOString()).slice(0, 4));
+  const file = async (y: number) => read(await web.bytes(`https://dados.cvm.gov.br/dados/FII/DOC/INF_MENSAL/DADOS/inf_mensal_fii_${y}.zip`), y);
+  return file(year).catch(() => file(year - 1));
 }
 
 export interface Web {
@@ -129,7 +144,6 @@ export interface Web {
 }
 
 export function fundamentalSources(web: Web, now: Date): Array<Source<Fundamentals>> {
-  const year = Number(localDay(now.toISOString()).slice(0, 4));
   const only = (all: Record<string, Partial<Fundamentals>>, keys: readonly string[]) => Object.fromEntries(keys.flatMap((k) => (all[k] ? [[k, all[k]]] : [])));
   return [
     {
@@ -151,9 +165,7 @@ export function fundamentalSources(web: Web, now: Date): Array<Source<Fundamenta
       id: 'cvm',
       read: async (keys) => {
         if (!keys.some((k) => k.endsWith('11'))) return {};
-        const file = async (y: number) => parseCvm(await web.bytes(`https://dados.cvm.gov.br/dados/FII/DOC/INF_MENSAL/DADOS/inf_mensal_fii_${y}.zip`), y, keys);
-        // Early in a year its file is not there yet.
-        return file(year).catch(() => file(year - 1));
+        return cvmReport(web, now, (zip, year) => parseCvm(zip, year, keys));
       },
     },
   ];

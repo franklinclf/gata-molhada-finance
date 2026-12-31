@@ -1,3 +1,4 @@
+import { documentsView } from './documents-cache.ts';
 import { saveLot } from './lots.ts';
 import { confirmChange, declineChange, messagesWithChanges, undoChange, type ChangeResult } from '../ai/analyst-actions.ts';
 import { localDay } from '../core/time.ts';
@@ -404,6 +405,7 @@ export function apiRoute(method: string, pathname: string, params: URLSearchPara
         const from = params.get('from') ?? '';
         return /^\d{4}-\d{2}-\d{2}$/.test(from) ? { status: 200, body: benchmarkView(store, from) } : badRequest('from must be YYYY-MM-DD');
       }
+      if (parts.length === 3 && id === 'documents') return method === 'GET' ? { status: 200, body: documentsView(store) } : methodNotAllowed();
       if (id === 'manual') {
         const asResult = <T,>(r: ManualInvestmentResult<T>): ApiResult => (r.ok ? { status: 200, body: r.value ?? { ok: true } } : { status: r.status, body: { error: r.error } });
         if (parts.length === 3) {

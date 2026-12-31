@@ -374,6 +374,11 @@ function screenResponses(store: Store, now: Date, pick: { detailId: string | nul
     '/api/investments': call('/api/investments'),
     '/api/proceeds': call('/api/proceeds'),
     '/api/market/status': call('/api/market/status'),
+    '/api/investments/documents': { funds: [{ code: 'HGLG11', page: 'https://example.com/fundo', at, docs: [
+      { id: 3, on: addDays(today, -3), ref: '11/2026', title: 'Relatório Gerencial', url: 'https://example.com/3' },
+      { id: 2, on: addDays(today, -17), ref: '', title: 'Rendimentos e Amortizações', url: 'https://example.com/2' },
+      { id: 1, on: addDays(today, -30), ref: '', title: 'Assembleia (AGE): Carta Consulta', url: 'https://example.com/1' },
+    ] }, { code: 'MXRF11', page: 'https://example.com/outro', at: null, docs: [] }] },
     '/api/allocation': call('/api/allocation'),
     '/api/allocation/reports': { reports: [
       { id: 'rep2', importedAt: '2026-12-04T12:00:00Z', month: '2026-12', baseDay: '2026-12-03', profile: 'Moderado | Acumulação', wealth: 21000000, appliedAt: null, appliedSections: [], classes: 4, assets: 8 },
@@ -443,7 +448,7 @@ function emptyFixtures(now: Date): Fixtures {
   const range = monthRange(now);
   const before = previousMonth(range.from);
   const call = (path: string, query = '') => apiRoute('GET', path, new URLSearchParams(query), store, now, '')?.body;
-  const paths = ['/api/layout', '/api/proceeds', '/api/balances', '/api/cards', '/api/cards/bills', '/api/cards/forecast', '/api/installments', '/api/freshness', '/api/connections', '/api/commitments', '/api/bill-check', '/api/rules', '/api/budgets', '/api/networth', '/api/investments', '/api/allocation', '/api/goals', '/api/chat/conversations', '/api/calendar', '/api/findings', '/api/categories', '/api/accounts', '/api/ai', '/api/income', '/api/loans', '/api/bill-imports', '/api/rules/suggestions', '/api/budgets/suggestions', '/api/market/status'];
+  const paths = ['/api/layout', '/api/proceeds', '/api/balances', '/api/cards', '/api/cards/bills', '/api/cards/forecast', '/api/installments', '/api/freshness', '/api/connections', '/api/commitments', '/api/bill-check', '/api/rules', '/api/budgets', '/api/networth', '/api/investments', '/api/allocation', '/api/goals', '/api/chat/conversations', '/api/calendar', '/api/findings', '/api/categories', '/api/accounts', '/api/ai', '/api/income', '/api/loans', '/api/bill-imports', '/api/rules/suggestions', '/api/budgets/suggestions', '/api/market/status', '/api/investments/documents'];
   const responses: Record<string, unknown> = Object.fromEntries(paths.map((p) => [p, call(p)]));
   Object.assign(responses, {
     '/api/layout?device=desktop': call('/api/layout', 'device=desktop'),

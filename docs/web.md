@@ -29,11 +29,14 @@ Toda consulta a uma fonte pública passa por `src/api/sources.ts`: as fontes tê
 | Histórico de 2 anos (2 vezes por dia) | Yahoo Finance | o histórico lido antes |
 | Proventos anunciados | B3 | pagamentos por cota do Yahoo |
 | Preço dos títulos do Tesouro (2 vezes por dia) | Tesouro Transparente, um arquivo com todos os preços | o saldo que o banco informa |
+| Documentos dos FIIs (2 vezes por dia) | Fundos.NET, pelo CNPJ que o informe da CVM dá para o ISIN | os últimos lidos e o link para a página do fundo |
 | P/VP, DY, P/L e vacância (uma vez por dia) | Fundamentus, duas páginas com o mercado todo | fiis.com.br por fundo, depois o informe mensal da CVM (valor patrimonial da cota, do qual sai o P/VP) |
 
 A tabela de posições mostra os indicadores nas colunas P/VP, DY 12m, P/L e Vacância (as duas primeiras por padrão no computador), com a fonte e a data na dica. Um indicador sem leitura há 45 dias deixa de aparecer. O Google Finance não é usado, porque responde ao cliente do app com uma verificação anti-robô.
 
 Um título do Tesouro com quantidade vale a quantidade vezes o preço de resgate do último dia (`src/api/treasury-cache.ts`), achado pelo tipo no nome e pelo vencimento. O preço não é usado quando mudaria o saldo do banco em mais de 15% (a fonte pode contar outra coisa como quantidade), nem quando é de um dia anterior à leitura do banco.
+
+O widget Documentos dos fundos, em Investimentos, lista o que os FIIs do dono publicaram no Fundos.NET (relatórios, avisos, fatos relevantes e assembleias), do mais novo ao mais antigo, até 15 por fundo, sem os substituídos e cancelados. Cada linha abre o documento. Um fundo sem leitura mostra o link para a página dele. Só o CNPJ dos fundos é enviado. Quem já salvou o layout de Investimentos o acrescenta em Personalizar.
 
 ## Altura dos gráficos
 

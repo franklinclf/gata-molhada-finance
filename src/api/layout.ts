@@ -3,7 +3,7 @@ import type { Store } from '../store/store.ts';
 /** The widgets of the main dashboard. */
 export const WIDGET_IDS = ['outlook', 'balances', 'cards', 'cashflow', 'spending', 'installments', 'budget', 'networth', 'investments', 'goals', 'summary', 'calendar', 'trend', 'review', 'recent', 'freshness', 'findings'] as const;
 /** The widgets of the investments dashboard. */
-export const INVESTMENT_WIDGET_IDS = ['inv-total', 'inv-costs', 'inv-alloc', 'inv-months', 'inv-positions', 'inv-result', 'inv-ladder', 'inv-proceeds'] as const;
+export const INVESTMENT_WIDGET_IDS = ['inv-total', 'inv-costs', 'inv-alloc', 'inv-months', 'inv-positions', 'inv-result', 'inv-ladder', 'inv-proceeds', 'inv-docs'] as const;
 const ALL_WIDGET_IDS = [...WIDGET_IDS, ...INVESTMENT_WIDGET_IDS] as const;
 export type WidgetId = (typeof ALL_WIDGET_IDS)[number];
 
@@ -77,6 +77,7 @@ export const DEFAULT_SIZES: Record<WidgetId, Size> = {
   'inv-result': { w: 4, h: 6 },
   'inv-ladder': { w: 9, h: 6 },
   'inv-proceeds': { w: 13, h: 8 },
+  'inv-docs': { w: 13, h: 6 },
   review: { w: 2, h: 2 },
   recent: { w: 4, h: 6 },
   freshness: { w: 2, h: 2 },
@@ -113,6 +114,7 @@ export const MIN_SIZES: Record<WidgetId, Size> = {
   'inv-result': { w: 2, h: 3 },
   'inv-ladder': { w: 2, h: 3 },
   'inv-proceeds': { w: 3, h: 3 },
+  'inv-docs': { w: 2, h: 2 },
 };
 
 /** The phone stack in reading order, with each widget's width in half columns (2 = full width) and height: 2 rows or less is the compact look. */
@@ -146,6 +148,7 @@ const MOBILE_INVESTMENTS: Array<[WidgetId, number, number]> = [
   ['inv-result', 2, 6],
   ['inv-ladder', 2, 5],
   ['inv-proceeds', 2, 8],
+  ['inv-docs', 2, 6],
 ];
 
 /** Size a widget starts with when it is added to the phone layout. */
@@ -235,6 +238,7 @@ const INVESTMENTS_DEFAULT: Array<[WidgetId, number, number, number, number]> = [
   ['inv-positions', 0, 12, 13, 10],
   ['inv-ladder', 0, 22, 13, 4],
   ['inv-proceeds', 0, 26, 13, 8],
+  ['inv-docs', 0, 34, 13, 6],
 ];
 
 export function defaultLayout(device: Device = 'desktop', page: Page = 'dashboard'): Layout {
