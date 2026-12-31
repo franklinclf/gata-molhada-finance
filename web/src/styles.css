@@ -883,10 +883,14 @@ body.wide .main { max-width: none; }
 .tx-fold-meta { font-size: 12px; }
 .tx-fold .badge { margin-left: 6px; }
 .tx-fold .clip:first-child { white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
-.tx-caret { flex: none; width: 12px; text-align: center; color: var(--muted); transition: transform 0.12s; }
+/* The chevron sits in the row's own left padding, so the title of an expandable row starts where every other title does. */
+.tx.tx-fold { position: relative; }
+.tx-caret { position: absolute; left: 0; top: 0; bottom: 0; width: 10px; display: flex; align-items: center; justify-content: center; color: var(--muted); transition: transform 0.12s; }
+/* In the timeline the padding holds the line and its dots, so the chevron goes between them and the text. */
+.tx-grouped .tx-caret { left: 21px; width: 12px; }
 .tx-caret.open { transform: rotate(90deg); }
 .tx.tx-sub { background: color-mix(in srgb, var(--card-2) 55%, transparent); }
-.tx.tx-sub > :first-child { margin-left: 16px; }
+.tx.tx-sub > .tx-gutter { margin-left: 16px; }
 .tx.compact { padding-top: 2px; padding-bottom: 2px; font-size: 13px; }
 .tx.compact .tx-meta, .tx.compact .tx-fold-meta { font-size: 11px; }
 @media (max-width: 760px) { .tx.compact { min-height: 44px; padding-top: 4px; padding-bottom: 4px; } }
