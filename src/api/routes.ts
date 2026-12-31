@@ -24,6 +24,7 @@ import { createManual, deleteManual, updateManual, type ManualResult } from './m
 import { compareMonths, isMonth } from './compare.ts';
 import { categoryTrend } from './trends.ts';
 import { benchmarkView } from './benchmarks.ts';
+import { readHealth } from './sources.ts';
 import { heldNotFree, setHeldFree } from './held.ts';
 import { investmentsView, setMonthlyGoal } from './investments.ts';
 import { proceedsView } from './proceeds.ts';
@@ -595,6 +596,9 @@ export function apiRoute(method: string, pathname: string, params: URLSearchPara
       const target = typeof input?.id === 'string' ? input.id : '';
       return views.setHealthHidden(store, target, id === 'hide', now) ? { status: 200, body: { ok: true } } : badRequest('id is required');
     }
+    case 'market':
+      if (parts.length !== 3 || id !== 'status') return null;
+      return method === 'GET' ? { status: 200, body: { sources: Object.entries(readHealth(store)).map(([source, h]) => ({ source, ...h })) } } : methodNotAllowed();
     case 'freshness':
       if (parts.length !== 2) return null;
       return method === 'GET' ? { status: 200, body: views.freshness(store, now) } : methodNotAllowed();

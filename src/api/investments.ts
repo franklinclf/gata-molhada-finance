@@ -3,6 +3,7 @@ import { localDay } from '../core/time.ts';
 import { mergePositions, positionId, SOURCE_PRIORITY } from '../core/position-merge.ts';
 import { applyQuotes, readQuotes } from './quote-cache.ts';
 import { readHistory, repriceReadings } from './market-cache.ts';
+import { readFundamentals } from './fundamentals.ts';
 import { applySales, MANUAL_SOURCE, pendingPositions, readManual } from './manual-investments.ts';
 import type { Store, StoredSourceInvestment } from '../store/store.ts';
 import { heldOf } from './held.ts';
@@ -55,6 +56,8 @@ export interface PositionRow {
   dayChange?: boolean;
   /** Lowest and highest unit price of the last 52 weeks, in cents. */
   range52?: { low: number; high: number };
+  /** Indicators of the ticker, when a public source gives them. */
+  indicators?: { pvp?: number; dy?: number; pl?: number; vacancy?: number; from: string; at: string };
   /** When the market quote that values the position was read; absent when the value is the source's. */
   quotedAt?: string;
   /** The day the source's figures are from. */
@@ -368,7 +371,15 @@ export function investmentsView(store: Store, now: Date, options: ViewOptions = 
   const indexes = yearlyIndexes(store);
   const stored = new Map(active.visible.map((p) => [`${p.sourceId}:${p.externalId}`, p]));
   const quotes = readQuotes(store);
+  const fundamentals = readFundamentals(store);
   for (const row of positions) {
+    const code = (row.code ?? '').trim().toUpperCase();
+    const read = fundamentals[code];
+    if (read && Object.keys(read.from).length > 0) {
+      // The ratio a source computed, or else the price over the book value.
+      const pvp = read.pvp ?? (read.vp && quotes[code] ? quotes[code].price / read.vp : undefined);
+      row.indicators = { ...(pvp !== undefined ? { pvp } : {}), ...(read.dy !== undefined ? { dy: read.dy } : {}), ...(read.pl !== undefined ? { pl: read.pl } : {}), ...(read.vacancy !== undefined ? { vacancy: read.vacancy } : {}), from: [...new Set(Object.values(read.from))].join(', '), at: read.at };
+    }
     const at = active.quoted.get(row.id);
     const quote = quotes[(row.code ?? '').trim().toUpperCase()];
     if (quote?.name && row.name.trim().toUpperCase() === (row.code ?? '').trim().toUpperCase()) row.name = quote.name;

@@ -2,13 +2,14 @@ import type { Store } from '../store/store.ts';
 import { readPlan } from './allocation.ts';
 import { readManual } from './manual-investments.ts';
 import { QUOTES_KEY, readQuotes, type Quote } from './quote-cache.ts';
+import { eachKey, readChain } from './sources.ts';
 import { HISTORY_KEY, PROFILES_KEY, readHistory, readProfiles, type TickerHistory, type TickerProfile } from './market-cache.ts';
 
 export { QUOTES_KEY, readQuotes, type Quote };
 
 /**
- * Last prices of the tickers the owner holds or has on a list, from the public chart endpoint of Yahoo Finance. Only the tickers are sent,
- * never quantities or values. A price that cannot be read keeps the one read before; nothing fails the caller.
+ * Last prices of the tickers the owner holds or has on a list, from the public chart endpoint of Yahoo Finance, or from the quotation
+ * endpoint of B3 for what Yahoo does not answer. Only the tickers are sent, never quantities or values. A price that cannot be read keeps the one read before; nothing fails the caller.
  */
 const REFRESH_AFTER_MS = 3_600_000;
 const MAX_TICKERS = 80;
@@ -67,19 +68,25 @@ export function tickersOf(store: Store): string[] {
 
 const chartUrl = (ticker: string, query: string): string => `https://query1.finance.yahoo.com/v8/finance/chart/${ticker}.SA?${query}`;
 
-/** Reads the tickers whose price is missing or older than an hour, one after the other, and returns how many it got. */
+/** The price in an answer of the B3 quotation endpoint; null when B3 does not quote the ticker. */
+export function parseB3Quote(text: string): Omit<Quote, 'at'> | null {
+  const body = JSON.parse(text) as { BizSts?: { cd?: unknown }; Trad?: Array<{ scty?: { SctyQtn?: { curPrc?: unknown; prcFlcn?: unknown } } }> };
+  if (body.BizSts?.cd === 'NOK') return null;
+  const quote = body.Trad?.[0]?.scty?.SctyQtn;
+  if (!positive(quote?.curPrc)) throw new Error('a resposta da B3 mudou');
+  return { price: Math.round(quote.curPrc * 100), ...(typeof quote.prcFlcn === 'number' && Number.isFinite(quote.prcFlcn) ? { change: quote.prcFlcn / 100 } : {}) };
+}
+
+/** Reads the tickers whose price is missing or older than an hour and returns how many it got. */
 export async function refreshQuotes(store: Store, now: Date, get: (url: string) => Promise<string>): Promise<number> {
   const old = readQuotes(store);
   const due = tickersOf(store).filter((t) => !old[t] || now.getTime() - Date.parse(old[t].at) >= REFRESH_AFTER_MS);
-  const read: Record<string, Quote> = {};
-  for (const ticker of due) {
-    try {
-      const quote = parseQuote(await get(chartUrl(ticker, 'range=1d&interval=1d')));
-      if (quote !== null) read[ticker] = { ...quote, at: now.toISOString() };
-    } catch {
-      // This one keeps what it had.
-    }
-  }
+  const found = await readChain<Omit<Quote, 'at'>>(store, now, due, [
+    { id: 'yahoo', read: (keys) => eachKey(keys, async (t) => parseQuote(await get(chartUrl(t, 'range=1d&interval=1d')))) },
+    { id: 'b3-cotacao', read: (keys) => eachKey(keys, async (t) => parseB3Quote(await get(`https://cotacao.b3.com.br/mds/api/v1/instrumentQuotation/${t}`))) },
+  ], (_, quote) => quote.price !== undefined);
+  // What the fallback does not give (name, 52 weeks) stays from the reading before.
+  const read = Object.fromEntries(Object.entries(found).map(([t, f]) => [t, { ...old[t], ...(f.value as Omit<Quote, 'at'>), at: now.toISOString() }]));
   const got = Object.keys(read).length;
   if (got > 0) store.setSetting(QUOTES_KEY, JSON.stringify({ ...old, ...read }), now.toISOString());
   return got;
@@ -91,15 +98,11 @@ const HISTORY_AFTER_MS = 12 * 3_600_000;
 export async function refreshHistory(store: Store, now: Date, get: (url: string) => Promise<string>): Promise<number> {
   const old = readHistory(store);
   const tickers = tickersOf(store);
-  const read: Record<string, TickerHistory> = {};
-  for (const ticker of tickers.filter((t) => !old[t] || now.getTime() - Date.parse(old[t].at) >= HISTORY_AFTER_MS)) {
-    try {
-      const history = parseHistory(await get(chartUrl(ticker, 'range=2y&interval=1d&events=div%2Csplit')));
-      if (history !== null) read[ticker] = { ...history, at: now.toISOString() };
-    } catch {
-      // This one keeps what it had.
-    }
-  }
+  const due = tickers.filter((t) => !old[t] || now.getTime() - Date.parse(old[t].at) >= HISTORY_AFTER_MS);
+  const found = await readChain<Omit<TickerHistory, 'at'>>(store, now, due, [
+    { id: 'yahoo-historico', read: (keys) => eachKey(keys, async (t) => parseHistory(await get(chartUrl(t, 'range=2y&interval=1d&events=div%2Csplit')))) },
+  ], () => true);
+  const read: Record<string, TickerHistory> = Object.fromEntries(Object.entries(found).map(([t, f]) => [t, { ...(f.value as Omit<TickerHistory, 'at'>), at: now.toISOString() }]));
   const got = Object.keys(read).length;
   // Tickers that are no longer of interest are dropped.
   if (got > 0) store.setSetting(HISTORY_KEY, JSON.stringify(Object.fromEntries(tickers.flatMap((t) => (read[t] ?? old[t] ? [[t, read[t] ?? old[t]]] : [])))), now.toISOString());

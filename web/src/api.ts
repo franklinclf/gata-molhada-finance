@@ -160,6 +160,15 @@ const query = (params: Record<string, string | number | undefined>) => {
   return text ? `?${text}` : '';
 };
 
+/** How a public source of market data has been answering. */
+export interface MarketSource {
+  source: string;
+  okAt?: string;
+  failAt?: string;
+  error?: string;
+  fails: number;
+}
+
 export const api = {
   login: (password: string, code: string, trust = false, deviceName = '') =>
     request<{ expiresAt: string; trusted: boolean }>('/api/auth/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ password, code, trust, deviceName }) }),
@@ -406,6 +415,7 @@ export const api = {
     request<{ ok: true }>('/api/connections/products', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sourceId, itemId, use }) }),
   checkSource: (sourceId: string) => request<{ asked: true }>('/api/sources/check', { method: 'POST', signal: AbortSignal.timeout(30_000), headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sourceId }) }),
   refreshSources: () => request<RefreshReply>('/api/sources/refresh', { method: 'POST', signal: AbortSignal.timeout(90_000), headers: { 'Content-Type': 'application/json' }, body: '{}' }),
+  marketStatus: () => request<{ sources: MarketSource[] }>('/api/market/status'),
   sourceStatus: () => request<{ sources: SourceState[] }>('/api/sources/status', { signal: AbortSignal.timeout(15_000) }),
   refreshQuota: () => request<{ sources: QuotaState[] }>('/api/sources/refresh'),
   resetState: () => request<{ available: boolean; running?: boolean; mode?: 'soft' | 'hard' | null; step?: string | null; startedAt?: string | null; finishedAt?: string | null; result?: 'completed' | 'failed' | null; summary?: string | null; error?: string | null }>('/api/reset'),

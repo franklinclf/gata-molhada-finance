@@ -1,6 +1,7 @@
 import type { Store } from '../store/store.ts';
 import { EVENTS_KEY, readEvents, type CashEvent, type IssuerEvents } from './market-cache.ts';
 import { tickersOf } from './quotes.ts';
+import { eachKey, readChain } from './sources.ts';
 
 /**
  * Announced payouts, from the endpoint behind the listed companies pages of B3. It is not documented, so anything unexpected is read as
@@ -38,15 +39,16 @@ export function parseEvents(text: string): CashEvent[] | null {
 export async function refreshEvents(store: Store, now: Date, get: (url: string) => Promise<string>): Promise<number> {
   const old = readEvents(store);
   const issuers = [...new Set(tickersOf(store).map((t) => t.slice(0, 4)))];
-  const read: Record<string, IssuerEvents> = {};
-  for (const issuer of issuers.filter((i) => !old[i] || now.getTime() - Date.parse(old[i].at) >= REFRESH_AFTER_MS)) {
-    try {
+  const due = issuers.filter((i) => !old[i] || now.getTime() - Date.parse(old[i].at) >= REFRESH_AFTER_MS);
+  const found = await readChain<{ cash: CashEvent[] }>(store, now, due, [{
+    id: 'b3-proventos',
+    read: (keys) => eachKey(keys, async (issuer) => {
       const cash = parseEvents(await get(eventsUrl(issuer)));
-      if (cash !== null) read[issuer] = { at: now.toISOString(), cash };
-    } catch {
-      // This one keeps what it had.
-    }
-  }
+      if (cash === null) throw new Error('a resposta da B3 mudou');
+      return { cash };
+    }),
+  }], () => true);
+  const read: Record<string, IssuerEvents> = Object.fromEntries(Object.entries(found).map(([issuer, f]) => [issuer, { at: now.toISOString(), cash: f.value.cash! }]));
   const got = Object.keys(read).length;
   if (got > 0) store.setSetting(EVENTS_KEY, JSON.stringify(Object.fromEntries(issuers.flatMap((i) => (read[i] ?? old[i] ? [[i, read[i] ?? old[i]]] : [])))), now.toISOString());
   return got;

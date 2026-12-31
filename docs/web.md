@@ -19,6 +19,19 @@ O botão de recarregar (`useRefresh` em `web/src/refresh.ts`; no computador entr
 
 Ao mudar de página, ou de aba e visão dentro dela (`tab`, `view` e `by`), a tela antiga se funde na nova em 0,2s pela View Transitions API (`web/src/router.ts`). Filtros e busca mudam no lugar, sem fusão. Navegadores sem a API, e quem pede menos movimento no sistema, veem a troca direta. O aviso "Carregando…" só aparece quando a espera passa de 0,15s.
 
+## Fontes de mercado
+
+Toda consulta a uma fonte pública passa por `src/api/sources.ts`: as fontes têm uma ordem, cada uma só é perguntada sobre o que ainda falta, um valor implausível é descartado, uma fonte que falha três vezes seguidas fica de lado por 6 horas e o último valor lido é mantido. Ajustes, Dados mostra quando cada fonte respondeu e qual está falhando. Só o código de cada ativo é enviado.
+
+| Dado | Fonte | Reserva |
+| --- | --- | --- |
+| Cotação (a cada hora) | Yahoo Finance | `cotacao.b3.com.br` |
+| Histórico de 2 anos (2 vezes por dia) | Yahoo Finance | o histórico lido antes |
+| Proventos anunciados | B3 | pagamentos por cota do Yahoo |
+| P/VP, DY, P/L e vacância (uma vez por dia) | Fundamentus, duas páginas com o mercado todo | fiis.com.br por fundo, depois o informe mensal da CVM (valor patrimonial da cota, do qual sai o P/VP) |
+
+A tabela de posições mostra os indicadores nas colunas P/VP, DY 12m, P/L e Vacância (as duas primeiras por padrão no computador), com a fonte e a data na dica. Um indicador sem leitura há 45 dias deixa de aparecer. O Google Finance não é usado, porque responde a consultas automáticas com uma verificação anti-robô.
+
 ## Altura dos gráficos
 
 Todo gráfico grande (barras, barras empilhadas, linha, comparação da Carteira e o mapa de posições) tem uma alça embaixo (`ResizeHandle` em `web/src/ResizeHandle.tsx`; o componente do gráfico recebe `sizeKey`). Arrastar muda a altura, de 60 a 900 px; com a alça em foco, as setas para cima e para baixo mudam 10 px; duplo clique volta ao padrão. Só o gráfico muda: o widget mantém o tamanho que tem na grade, e quem ajusta o widget é o dono em Personalizar painel. A altura fica neste navegador (`gmf.chartHeights` em localStorage, `web/src/chart-size.ts`), por gráfico, com um valor para o computador e outro para o celular (até 760 px). Um gráfico novo grande ganha um `sizeKey` próprio. As linhas pequenas da aba Tendência, os anéis e as listas de barras horizontais não têm alça.
