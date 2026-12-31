@@ -528,6 +528,7 @@ export function InvProceedsWidget({ now, hidden, pixels, config, setConfig }: Wi
   const [picked, setPicked] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
   const [removeError, setRemoveError] = useState<string | null>(null);
+  const [editing, setEditing] = useState<string | null>(null);
   const mode = config.view === 'payments' ? 'payments' : 'assets';
   const any = (data?.entryCount ?? 0) > 0;
   const forecast = data?.forecast;
@@ -542,6 +543,15 @@ export function InvProceedsWidget({ now, hidden, pixels, config, setConfig }: Wi
     }
   };
   const hasForecast = (forecast?.months.length ?? 0) > 0;
+  // What the owner typed can be changed or removed, shown alone or together with a confirmed payout.
+  const actions = (e: { id: string; code: string; amount: number }) => (
+    <>
+      <IconButton label={`Editar o provento de ${e.code}`} onClick={() => setEditing(editing === e.id ? null : e.id)}><PencilIcon /></IconButton>
+      <IconButton label={`Excluir o provento de ${e.code}`} onClick={() => void askConfirm({ message: `Excluir o provento de ${e.code}, de ${brl(e.amount, hidden)}? Não dá para desfazer.`, action: 'Excluir', danger: true }).then((ok) => (ok ? remove(e.id) : undefined))}><TrashIcon /></IconButton>
+    </>
+  );
+  const editor = (e: { id: string; kind?: ProceedKind; code: string; amount: number; day: string }) =>
+    editing === e.id && !hidden && <li class="expandable"><ManualProceedForm held={data!.held} today={today} entry={e} onDone={() => setEditing(null)} /></li>;
   const current = today.slice(0, 7);
   // A late entry counts in the current month, as in the totals.
   const monthOf = (day: string): string => (day.slice(0, 7) < current ? current : day.slice(0, 7));
@@ -572,7 +582,7 @@ export function InvProceedsWidget({ now, hidden, pixels, config, setConfig }: Wi
       actions={
         <span class="icon-row">
           <Chip on={adding} icon={<PlusIcon />} onClick={() => setAdding(!adding)} data-tip="Lançar um provento que você sabe que vem">Provento</Chip>
-          <Info tip={'Recebidos vêm dos créditos nas contas que o app lê (dividendos, JCP, rendimentos de fundos e cupons).\nConfirmados são os de ativos que você comprovadamente tinha antes da data ex e que ainda não caíram; o tipo, o valor por cota e o dia do pagamento vêm da B3 (sem ela, o valor vem do Yahoo Finance e o dia é estimado). O JCP é o bruto.\nOs lançados por você somem quando o pagamento cai numa conta; um igual a um confirmado (mesmo ativo, mês e valor) aparece uma vez só.\nToque numa coluna para ver só aquele mês.'} />
+          <Info tip={'Recebidos vêm dos créditos nas contas que o app lê (dividendos, JCP, rendimentos de fundos e cupons).\nConfirmados são os de ativos que você comprovadamente tinha antes da data ex e que ainda não caíram; o tipo, o valor por cota e o dia do pagamento vêm da B3 (sem ela, o valor vem do Yahoo Finance e o dia é estimado). O JCP aparece líquido do IR.\nOs lançados por você somem quando o pagamento cai numa conta; um que é o mesmo de um confirmado (mesmo ativo e tipo, com valor ou dia iguais) aparece uma vez só, e pode ser editado ou excluído.\nToque numa coluna para ver só aquele mês.'} />
         </span>
       }
       head={
@@ -632,17 +642,22 @@ export function InvProceedsWidget({ now, hidden, pixels, config, setConfig }: Wi
               <div class="muted fine proceeds-sub">Confirmados</div>
               <ul class="rows">
                 {confirmed.map((c) => (
-                  <li key={`${c.code}-${c.day}-${c.amount}`}>
-                    <span class="grow">
-                      <strong>{c.code}</strong>
-                      <span class="muted fine proceeds-line" data-tip={c.name ?? undefined}>
-                        {c.estimated ? 'previsto para' : 'pagamento em'} {fullDay(c.day)} · {c.units.toLocaleString('pt-BR', { maximumFractionDigits: 4 })} cotas × {brl(Math.round(c.perUnit), hidden)}
+                  <Fragment key={`${c.code}-${c.day}-${c.amount}-${c.typed?.id ?? c.perUnit}`}>
+                    <li>
+                      <span class="grow">
+                        <strong>{c.code}</strong>
+                        <span class="muted fine proceeds-line" data-tip={c.name ?? undefined}>
+                          {c.estimated ? 'previsto para' : 'pagamento em'} {fullDay(c.day)} · {c.units.toLocaleString('pt-BR', { maximumFractionDigits: 4 })} cotas × {brl(Math.round(c.perUnit), hidden)}
+                        </span>
                       </span>
-                    </span>
-                    {c.manualId !== null && <Badge tip="Igual ao que você lançou: contado uma vez só">lançado por você</Badge>}
-                    {c.kind !== null && <Badge>{PROCEED_KIND[c.kind]}</Badge>}
-                    <strong>{brl(c.amount, hidden)}</strong>
-                  </li>
+                      {c.computed !== null && Math.abs(c.computed - c.amount) > 2 && <Badge tone="warn" tip={`Pelos números do mercado seriam ${brl(c.computed, hidden)}. Vale o que você lançou.`}>valor difere</Badge>}
+                      {c.typed !== null && <Badge tip={c.typed.amount === c.amount ? 'Igual ao que você lançou: contado uma vez só' : `Você lançou ${brl(c.typed.amount, hidden)}, o valor bruto. Vale o líquido.`}>lançado por você</Badge>}
+                      {c.kind !== null && <Badge>{PROCEED_KIND[c.kind]}</Badge>}
+                      <strong>{brl(c.amount, hidden)}</strong>
+                      {c.typed !== null && actions(c.typed)}
+                    </li>
+                    {c.typed !== null && editor(c.typed)}
+                  </Fragment>
                 ))}
               </ul>
             </>
@@ -652,16 +667,19 @@ export function InvProceedsWidget({ now, hidden, pixels, config, setConfig }: Wi
               <div class="muted fine proceeds-sub">Lançados por você</div>
               <ul class="rows">
                 {manual.map((e) => (
-                  <li key={e.id}>
-                    <span class="grow">
-                      <strong>{e.code}</strong>
-                      <span class="muted fine proceeds-line" data-tip="Data estimada do pagamento">{fullDay(e.day)}</span>
-                    </span>
-                    {e.late && <Badge tone="warn" tip="A data passou e o provento ainda não apareceu numa conta que o app lê">atrasado</Badge>}
-                    <Badge>{PROCEED_KIND[e.kind]}</Badge>
-                    <strong>{brl(e.amount, hidden)}</strong>
-                    <IconButton label="Excluir este provento" onClick={() => void askConfirm({ message: `Excluir o provento de ${e.code}, de ${brl(e.amount, hidden)}? Não dá para desfazer.`, action: 'Excluir', danger: true }).then((ok) => (ok ? remove(e.id) : undefined))}><TrashIcon /></IconButton>
-                  </li>
+                  <Fragment key={e.id}>
+                    <li>
+                      <span class="grow">
+                        <strong>{e.code}</strong>
+                        <span class="muted fine proceeds-line" data-tip="Data estimada do pagamento">{fullDay(e.day)}</span>
+                      </span>
+                      {e.late && <Badge tone="warn" tip="A data passou e o provento ainda não apareceu numa conta que o app lê">atrasado</Badge>}
+                      <Badge>{PROCEED_KIND[e.kind]}</Badge>
+                      <strong>{brl(e.amount, hidden)}</strong>
+                      {actions(e)}
+                    </li>
+                    {editor(e)}
+                  </Fragment>
                 ))}
               </ul>
             </>

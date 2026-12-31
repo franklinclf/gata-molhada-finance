@@ -51,8 +51,11 @@ function writeManualProceeds(store: Store, list: ManualProceed[], now: Date): vo
 
 const isRealDay = (day: string): boolean => /^\d{4}-\d{2}-\d{2}$/.test(day) && new Date(`${day}T00:00:00Z`).toISOString().slice(0, 10) === day;
 
-export function addManualProceed(store: Store, input: Record<string, unknown>, now: Date): ManualProceedResult<ManualProceed> {
-  const bad = (error: string): ManualProceedResult<ManualProceed> => ({ ok: false, status: 400, error });
+type Fields = Pick<ManualProceed, 'kind' | 'code' | 'amount' | 'day'>;
+
+/** What the owner typed, checked. A day outside the window is accepted only when it is the one the entry already had. */
+function parseFields(input: Record<string, unknown>, now: Date, keptDay?: string): ManualProceedResult<Fields> {
+  const bad = (error: string): ManualProceedResult<Fields> => ({ ok: false, status: 400, error });
   const kind = typeof input.kind === 'string' && Object.hasOwn(MANUAL_PROCEED_KINDS, input.kind) ? (input.kind as ProceedKind) : null;
   if (kind === null) return bad(`kind must be one of ${Object.keys(MANUAL_PROCEED_KINDS).join(', ')}`);
   const code = typeof input.code === 'string' ? input.code.toUpperCase().replace(/\s+/g, '') : '';
@@ -62,11 +65,29 @@ export function addManualProceed(store: Store, input: Record<string, unknown>, n
   const day = input.day;
   if (typeof day !== 'string' || !isRealDay(day)) return bad('day must be YYYY-MM-DD');
   const today = localDay(now.toISOString());
-  if (dayNumber(day) < dayNumber(today) - PAST_DAYS || dayNumber(day) > dayNumber(today) + FUTURE_DAYS) return bad(`day must be from ${PAST_DAYS} days ago to ${FUTURE_DAYS} days ahead`);
+  if (day !== keptDay && (dayNumber(day) < dayNumber(today) - PAST_DAYS || dayNumber(day) > dayNumber(today) + FUTURE_DAYS)) return bad(`day must be from ${PAST_DAYS} days ago to ${FUTURE_DAYS} days ahead`);
+  return { ok: true, value: { kind, code, amount, day } };
+}
+
+export function addManualProceed(store: Store, input: Record<string, unknown>, now: Date): ManualProceedResult<ManualProceed> {
+  const fields = parseFields(input, now);
+  if (!fields.ok) return fields;
   const list = readManualProceeds(store);
-  if (list.length >= MAX_ENTRIES) return bad(`at most ${MAX_ENTRIES} entries`);
-  const entry: ManualProceed = { id: `p${now.getTime().toString(36)}${randomBytes(3).toString('hex')}`, kind, code, amount, day, createdAt: now.toISOString() };
+  if (list.length >= MAX_ENTRIES) return { ok: false, status: 400, error: `at most ${MAX_ENTRIES} entries` };
+  const entry: ManualProceed = { id: `p${now.getTime().toString(36)}${randomBytes(3).toString('hex')}`, ...fields.value, createdAt: now.toISOString() };
   writeManualProceeds(store, [...list, entry], now);
+  return { ok: true, value: entry };
+}
+
+/** Changes an entry; it keeps its id and the day it was made, which is what tells an older payout apart from the one announced. */
+export function updateManualProceed(store: Store, id: string, input: Record<string, unknown>, now: Date): ManualProceedResult<ManualProceed> {
+  const list = readManualProceeds(store);
+  const old = list.find((e) => e.id === id);
+  if (!old) return { ok: false, status: 404, error: 'not_found' };
+  const fields = parseFields(input, now, old.day);
+  if (!fields.ok) return fields;
+  const entry: ManualProceed = { ...old, ...fields.value };
+  writeManualProceeds(store, list.map((e) => (e.id === id ? entry : e)), now);
   return { ok: true, value: entry };
 }
 

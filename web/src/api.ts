@@ -305,6 +305,8 @@ export const api = {
   fundDocuments: () => request<FundDocumentsView>('/api/investments/documents'),
   addManualProceed: (entry: { kind: ProceedKind; code: string; amount: number; day: string }) =>
     request<ManualProceed>('/api/proceeds/manual', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(entry) }),
+  updateManualProceed: (id: string, entry: { kind: ProceedKind; code: string; amount: number; day: string }) =>
+    request<ManualProceed>(`/api/proceeds/manual/${encodeURIComponent(id)}`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(entry) }),
   removeManualProceed: (id: string) => request<{ ok: true }>(`/api/proceeds/manual/${encodeURIComponent(id)}`, { method: 'DELETE' }),
   allocation: (amount?: number) => request<AllocationView & { config: Plan }>(`/api/allocation${amount ? `?amount=${amount}` : ''}`),
   saveAllocation: (plan: Plan) => request<{ plan: Plan }>('/api/allocation', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(plan) }),

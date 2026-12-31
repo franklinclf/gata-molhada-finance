@@ -114,3 +114,14 @@ test('the routes add and remove an announced provento', () => {
   assert.equal(apiRoute('DELETE', `/api/proceeds/manual/${view.manual[0]!.id}`, new URLSearchParams(), store, NOW)?.status, 200);
   assert.deepEqual(readManualProceeds(store), []);
 });
+
+test('a typed entry can be changed, keeping its id', () => {
+  const store = openSqliteStore(':memory:', MIGRATIONS);
+  const call = (method: string, path: string, body?: unknown) => apiRoute(method, path, new URLSearchParams(), store, NOW, body === undefined ? '' : JSON.stringify(body))!;
+  const day = NOW.toISOString().slice(0, 10);
+  const made = call('POST', '/api/proceeds/manual', { kind: 'jcp', code: 'ABCD3', amount: 100, day }).body as { id: string };
+  assert.equal(call('PUT', `/api/proceeds/manual/${made.id}`, { kind: 'dividend', code: 'ABCD3', amount: 250, day }).status, 200);
+  assert.deepEqual(readManualProceeds(store).map((e) => [e.id, e.kind, e.amount]), [[made.id, 'dividend', 250]]);
+  assert.equal(call('PUT', `/api/proceeds/manual/${made.id}`, { kind: 'dividend', code: 'ABCD3', amount: 0, day }).status, 400);
+  assert.equal(call('PUT', '/api/proceeds/manual/nope', { kind: 'dividend', code: 'ABCD3', amount: 1, day }).status, 404);
+});

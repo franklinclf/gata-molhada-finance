@@ -34,7 +34,7 @@ import { TAX_YEARS } from '../core/tax-rules.ts';
 import { saveTaxInputs } from './tax-calculator.ts';
 import { addTrade, importTrades, removeTrade, saveOpening, type TaxTradeResult } from './tax-trades.ts';
 import { defaultTaxYear, taxesView } from './taxes.ts';
-import { addManualProceed, removeManualProceed, type ManualProceedResult } from './manual-proceeds.ts';
+import { addManualProceed, removeManualProceed, updateManualProceed, type ManualProceedResult } from './manual-proceeds.ts';
 import { addAsset, deleteAsset, netWorth, setAssetValue, updateAsset, type AssetResult } from './networth.ts';
 import { budgetsFor, copyBudgets, createBudgets, setBudget, suggestBudgets, type BudgetResult } from './budgets.ts';
 import { acceptRuleSuggestion, dismissRuleSuggestion, suggestRules } from './rule-suggestions.ts';
@@ -400,7 +400,13 @@ export function apiRoute(method: string, pathname: string, params: URLSearchPara
         const input = parseBody(body);
         return input ? asResult(addManualProceed(store, input, now)) : badRequest('body must be { kind, code, amount, day }');
       }
-      if (parts.length === 4) return method === 'DELETE' ? asResult(removeManualProceed(store, decodeURIComponent(sub ?? ''), now)) : methodNotAllowed();
+      if (parts.length === 4) {
+        const entryId = decodeURIComponent(sub ?? '');
+        if (method === 'DELETE') return asResult(removeManualProceed(store, entryId, now));
+        if (method !== 'PUT') return methodNotAllowed();
+        const input = parseBody(body);
+        return input ? asResult(updateManualProceed(store, entryId, input, now)) : badRequest('body must be { kind, code, amount, day }');
+      }
       return null;
     }
     case 'taxes': {
