@@ -1,3 +1,4 @@
+import { saveRule } from './tax-settings.ts';
 import { documentsView } from './documents-cache.ts';
 import { saveLot } from './lots.ts';
 import { confirmChange, declineChange, messagesWithChanges, undoChange, type ChangeResult } from '../ai/analyst-actions.ts';
@@ -29,6 +30,10 @@ import { readHealth } from './sources.ts';
 import { heldNotFree, setHeldFree } from './held.ts';
 import { investmentsView, setMonthlyGoal } from './investments.ts';
 import { proceedsView } from './proceeds.ts';
+import { TAX_YEARS } from '../core/tax-rules.ts';
+import { saveTaxInputs } from './tax-calculator.ts';
+import { addTrade, importTrades, removeTrade, saveOpening, type TaxTradeResult } from './tax-trades.ts';
+import { defaultTaxYear, taxesView } from './taxes.ts';
 import { addManualProceed, removeManualProceed, type ManualProceedResult } from './manual-proceeds.ts';
 import { addAsset, deleteAsset, netWorth, setAssetValue, updateAsset, type AssetResult } from './networth.ts';
 import { budgetsFor, copyBudgets, createBudgets, setBudget, suggestBudgets, type BudgetResult } from './budgets.ts';
@@ -396,6 +401,34 @@ export function apiRoute(method: string, pathname: string, params: URLSearchPara
         return input ? asResult(addManualProceed(store, input, now)) : badRequest('body must be { kind, code, amount, day }');
       }
       if (parts.length === 4) return method === 'DELETE' ? asResult(removeManualProceed(store, decodeURIComponent(sub ?? ''), now)) : methodNotAllowed();
+      return null;
+    }
+    case 'taxes': {
+      const year = Number(params.get('year') ?? defaultTaxYear(now));
+      if (!TAX_YEARS[year]) return badRequest('year has no tax rules');
+      if (parts.length === 2) return method === 'GET' ? { status: 200, body: taxesView(store, year, now) } : methodNotAllowed();
+      const asResult = <T,>(r: TaxTradeResult<T>): ApiResult => (r.ok ? { status: 200, body: r.value ?? { ok: true } } : { status: r.status, body: { error: r.error } });
+      if (parts.length === 4 && id === 'trades') return method === 'DELETE' ? asResult(removeTrade(store, decodeURIComponent(sub ?? ''), now)) : methodNotAllowed();
+      if (parts.length !== 3) return null;
+      if (id === 'rules') {
+        // { scope, path, value } changes a figure (value null brings it back); DELETE ?scope= brings the whole scope back.
+        if (method === 'DELETE') return asResult(saveRule(store, params.get('scope') ?? '', null, null, now));
+        if (method !== 'PUT') return methodNotAllowed();
+        const input = parseBody(body);
+        return input && typeof input.scope === 'string' && typeof input.path === 'string' ? asResult(saveRule(store, input.scope, input.path, input.value ?? null, now)) : badRequest('body must be { scope, path, value }');
+      }
+      if (id === 'inputs' || id === 'opening') {
+        if (method !== 'PUT') return methodNotAllowed();
+        const input = parseBody(body);
+        if (!input) return badRequest('body must be an object');
+        return asResult<unknown>(id === 'inputs' ? saveTaxInputs(store, year, input, now) : saveOpening(store, input, now));
+      }
+      if (id === 'trades' || id === 'import') {
+        if (method !== 'POST') return methodNotAllowed();
+        const input = parseBody(body);
+        if (id === 'trades') return input ? asResult(addTrade(store, input, now)) : badRequest('body must be { day, code, asset, side, quantity, amount }');
+        return typeof input?.text === 'string' ? { status: 200, body: importTrades(store, input.text, now) } : badRequest('body must be { text }');
+      }
       return null;
     }
     case 'investments': {

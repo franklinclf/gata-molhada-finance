@@ -1,5 +1,7 @@
 import { addMonths } from '../core/dates.ts';
 import { normalizeName } from '../core/names.ts';
+import { taxYear } from '../core/tax-rules.ts';
+import { effectiveRules } from './tax-settings.ts';
 import { localDay } from '../core/time.ts';
 import type { CanonicalAccount } from '../core/canonical.ts';
 import type { Store } from '../store/store.ts';
@@ -163,7 +165,7 @@ function kindOf(event: CashEvent): ProceedKind {
 }
 
 /** The announced payouts of one asset whose ex day passed with the owner holding it and that did not land in an account yet. */
-export function announcedPayouts(payer: MarketPayer, received: readonly Proceed[], today: string): Array<{ day: string; estimated: boolean; amount: number; units: number; perUnit: number; kind: ProceedKind }> {
+export function announcedPayouts(payer: MarketPayer, received: readonly Proceed[], today: string, jcpRate: number = taxYear(Number(today.slice(0, 4))).jcpRate): Array<{ day: string; estimated: boolean; amount: number; units: number; perUnit: number; kind: ProceedKind }> {
   const free = [...received];
   const events = [...(payer.events ?? [])].sort((a, b) => (a.payDay ?? a.lastDay).localeCompare(b.payDay ?? b.lastDay) || b.rate - a.rate);
   return events.flatMap((e) => {
@@ -171,9 +173,11 @@ export function announcedPayouts(payer: MarketPayer, received: readonly Proceed[
     // Until the ex day the asset can still be sold, so nothing is certain.
     if (ex > today) return [];
     const units = payer.heldBefore(ex);
-    const amount = Math.round(e.rate * units * 100);
-    if (amount <= 0) return [];
     const kind = kindOf(e);
+    // B3 announces the gross amount; interest on equity lands with the income tax already taken.
+    const rate = kind === 'jcp' ? e.rate * (1 - jcpRate) : e.rate;
+    const amount = Math.round(rate * units * 100);
+    if (amount <= 0) return [];
     // Each credit settles one payout: of the same kind when the bank says it, else the closest in amount (JCP lands net of tax).
     const near = free.filter((p) => (e.payDay === null ? p.day > e.lastDay && daysFrom(e.lastDay, p.day) <= PAY_WINDOW_DAYS : Math.abs(daysFrom(e.payDay, p.day)) <= LATE_DAYS));
     const rank = (p: Proceed): number => (p.kind === kind ? 0 : 1);
@@ -186,7 +190,7 @@ export function announcedPayouts(payer: MarketPayer, received: readonly Proceed[
     const late = e.payDay === null ? daysFrom(e.lastDay, today) > PAY_WINDOW_DAYS : daysFrom(e.payDay, today) > LATE_DAYS;
     if (late) return [];
     const guess = plusDays(ex, lag);
-    return [{ day: e.payDay ?? (guess < today ? today : guess), estimated: e.payDay === null, amount, units, perUnit: e.rate * 100, kind }];
+    return [{ day: e.payDay ?? (guess < today ? today : guess), estimated: e.payDay === null, amount, units, perUnit: rate * 100, kind }];
   });
 }
 
@@ -194,7 +198,7 @@ export function announcedPayouts(payer: MarketPayer, received: readonly Proceed[
  * What is still to come: the confirmed payouts and what the owner typed. One typed for the same asset, month and amount as a confirmed
  * one is the same money, counted once; one with another amount stays beside it. A late one typed counts in the current month.
  */
-export function forecastProceeds(proceeds: readonly Proceed[], names: ReadonlyMap<string, { name: string }>, today: string, manual: ReadonlyArray<Pick<ManualProceed, 'id' | 'code' | 'day' | 'amount'> & { kind?: ProceedKind }> = [], market: ReadonlyMap<string, MarketPayer> = new Map()): ProceedsForecast {
+export function forecastProceeds(proceeds: readonly Proceed[], names: ReadonlyMap<string, { name: string }>, today: string, manual: ReadonlyArray<Pick<ManualProceed, 'id' | 'code' | 'day' | 'amount'> & { kind?: ProceedKind }> = [], market: ReadonlyMap<string, MarketPayer> = new Map(), jcpRate?: number): ProceedsForecast {
   const currentMonth = today.slice(0, 7);
   const monthOf = (day: string): string => (day.slice(0, 7) < currentMonth ? currentMonth : day.slice(0, 7));
   const free = [...manual];
@@ -202,7 +206,7 @@ export function forecastProceeds(proceeds: readonly Proceed[], names: ReadonlyMa
   for (const [code, payer] of market) {
     const received = proceeds.filter((p) => p.code === code);
     const payouts = payer.events
-      ? announcedPayouts(payer, received, today)
+      ? announcedPayouts(payer, received, today, jcpRate)
       : confirmedPayouts(payer, received, today).map((c) => ({ ...c, estimated: true, kind: null }));
     for (const c of payouts) {
       const at = free.findIndex((e) => e.code === code && e.amount === c.amount && monthOf(e.day) === monthOf(c.day));
@@ -317,6 +321,6 @@ export function proceedsView(store: Store, now: Date, options: ViewOptions = {})
     const divs = history && fresh(history.at) ? history.divs : [];
     if (announced.length > 0 || divs.length > 0) market.set(code, { divs, heldBefore: heldBefore(code), fund: row.fund, ...(announced.length > 0 ? { events: announced } : {}) });
   }
-  const forecast = forecastProceeds(proceeds, held, today, pending, market);
+  const forecast = forecastProceeds(proceeds, held, today, pending, market, effectiveRules(store, Number(today.slice(0, 4))).jcpRate);
   return { generatedAt: now.toISOString(), totals, months: [...months].map(([month, amount]) => ({ month, amount })), assets, entries: proceeds.slice(0, ENTRIES_SHOWN), entryCount: proceeds.length, forecast, manual: pending.filter((e) => !forecast.confirmed.some((c) => c.manualId === e.id)).map((e) => ({ ...e, late: e.day < today })), held: [...held].map(([code, row]) => ({ code, name: row.name })).sort((a, b) => a.code.localeCompare(b.code)) };
 }

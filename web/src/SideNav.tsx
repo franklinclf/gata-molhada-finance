@@ -9,6 +9,7 @@ export const SUBSECTIONS: Record<string, Array<{ label: string; params: Record<s
   spending: [{ label: 'Grupos', params: {} }, { label: 'Categorias', params: { by: 'category' } }, { label: 'Estabelecimentos', params: { by: 'merchant' } }, { label: 'Tendência', params: { by: 'trend' } }],
   cards: [{ label: 'Faturas', params: {} }, { label: 'Conferir', params: { tab: 'check' } }, { label: 'Futuras e parcelas', params: { tab: 'forecast' } }],
   accounts: [{ label: 'Saldos', params: {} }, { label: 'Fluxo de caixa', params: { view: 'cashflow' } }, { label: 'Patrimônio', params: { view: 'networth' } }],
+  taxes: [{ label: 'Declaração', params: {} }, { label: 'Imposto do mês', params: { tab: 'mensal' } }, { label: 'Regras', params: { tab: 'regras' } }],
   settings: [['', 'Contas e cartões'], ['categories', 'Categorias'], ['rules', 'Regras'], ['ai', 'IA'], ['data', 'Dados'], ['appearance', 'Aparência'], ['security', 'Segurança']].map(([tab, label]) => ({ label: label!, params: tab ? { tab } : ({} as Record<string, string>) })),
 };
 

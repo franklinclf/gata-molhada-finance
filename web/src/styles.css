@@ -2182,3 +2182,20 @@ input[type='checkbox']:indeterminate::before { transform: scale(1); clip-path: p
   body:has(.topbar.closed) .main, body:has(.topbar.over) .main { margin-left: max(0px, (100% - 1400px) / 2); }
   body:has(.topbar.closed) .main.wide, body:has(.topbar.over) .main.wide { margin-left: 0; max-width: none; }
 }
+
+/* ---------- impostos ---------- */
+.table.tax .num { text-align: right; }
+.table.tax td { overflow-wrap: break-word; vertical-align: top; }
+.tax-fold > summary { cursor: pointer; display: flex; align-items: center; gap: 8px; min-height: 36px; }
+.tax-fold > summary::before { content: '▸'; color: var(--muted); }
+.tax-fold[open] > summary::before { content: '▾'; }
+.tax-fold > summary > .grow { flex: 1; }
+.tax-fold > * + * { margin-top: 8px; }
+.tax-text { width: 100%; box-sizing: border-box; background: var(--card-2); border: 1px solid var(--track); border-radius: var(--radius-md); padding: 8px 10px; }
+.tax-day { font-variant-numeric: tabular-nums; }
+@media (max-width: 760px) { .table.tax :is(th, td) { padding-inline: 4px; } .table.tax td.num { font-size: 12px; } }
+
+.tax-rule-input { width: 130px; flex: none; }
+.tax-rule-input input { width: 100%; text-align: right; }
+.tax-unit { width: 20px; flex: none; }
+@media (max-width: 760px) { .tax-fold > summary { min-height: 40px; } .tax-rule-input { width: 110px; } }

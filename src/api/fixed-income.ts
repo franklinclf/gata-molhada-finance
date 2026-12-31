@@ -1,4 +1,5 @@
 import { dayNumber } from '../core/dates.ts';
+import { SECURITIES, taxYear, type SecurityRule, type TaxYear } from '../core/tax-rules.ts';
 import type { Ahead, ByYear } from './focus.ts';
 import type { Store } from '../store/store.ts';
 
@@ -90,8 +91,20 @@ export function sourceTerms(rateType: string | null, rate: number | null): Fixed
   return null;
 }
 
-const EXEMPT = new Set(['LCI', 'LCA', 'CRI', 'CRA', 'LIG', 'INCENTIVIZED_DEBENTURE']);
-const taxRate = (days: number): number => (days <= 180 ? 0.225 : days <= 360 ? 0.2 : days <= 720 ? 0.175 : 0.15);
+/** The income tax rules of fixed income: the table by days and the securities taxed by their issue date. */
+export interface FixedIncomeTax {
+  table: TaxYear['fixedIncome'];
+  securities: Partial<Record<string, SecurityRule>>;
+}
+
+const standardTax = (today: string): FixedIncomeTax => ({ table: taxYear(Number(today.slice(0, 4))).fixedIncome, securities: SECURITIES });
+
+/** The rate on the gain of a title held for `days`. A title bought before its kind was taxed keeps the old rate. */
+function taxRate(tax: FixedIncomeTax, subtype: string | null, issued: string, days: number): number {
+  const own = tax.securities[subtype ?? ''];
+  if (own) return issued >= own.from ? own.after : own.before;
+  return tax.table.find((s) => s.upTo === null || days <= s.upTo)!.rate;
+}
 const percent = (v: number): string => `${v.toFixed(1).replace('.', ',')}% ao ano`;
 
 export interface EstimateInput {
@@ -103,7 +116,7 @@ export interface EstimateInput {
   dueDay: string | null;
 }
 
-export function estimateMaturity(p: EstimateInput, own: FixedTerms | null, source: FixedTerms | null, indexes: Indexes, today: string): Estimate | null {
+export function estimateMaturity(p: EstimateInput, own: FixedTerms | null, source: FixedTerms | null, indexes: Indexes, today: string, tax: FixedIncomeTax = standardTax(today)): Estimate | null {
   const due = p.dueDay;
   const terms = own ?? source;
   if (due === null || due < today || terms === null) return null;
@@ -129,6 +142,6 @@ export function estimateMaturity(p: EstimateInput, own: FixedTerms | null, sourc
     gross = Math.round((fromCost ? p.cost! : p.value) * (1 + yearly) ** years);
   }
   const gain = Math.max(0, gross - (p.cost ?? p.value));
-  const net = EXEMPT.has(p.subtype ?? '') ? gross : gross - Math.round(gain * taxRate(dayNumber(due) - dayNumber(start)));
+  const net = gross - Math.round(gain * taxRate(tax, p.subtype, start, dayNumber(due) - dayNumber(start)));
   return { gross, net, from: own === null ? 'source' : 'finalValue' in own ? 'informed' : 'owner', assumption };
 }
