@@ -219,9 +219,9 @@ export function mergeTyped(payouts: readonly Payout[], manual: readonly TypedPay
   const free = new Set(manual);
   const open = new Set(payouts);
   const out: ExpectedPayout[] = [];
+  const sameKind = (c: Payout, e: TypedPayout): boolean => c.kind === null || e.kind === undefined || e.kind === c.kind || e.kind === 'other' || c.kind === 'other';
   const near = (c: Payout, e: TypedPayout): boolean =>
-    e.code === c.code && (c.kind === null || e.kind === undefined || e.kind === c.kind || e.kind === 'other' || c.kind === 'other') &&
-    (e.day.slice(0, 7) === c.day.slice(0, 7) || Math.abs(daysFrom(c.day, e.day)) <= (c.estimated ? GUESS_SLACK : DATE_SLACK));
+    e.code === c.code && (e.day.slice(0, 7) === c.day.slice(0, 7) || Math.abs(daysFrom(c.day, e.day)) <= (c.estimated ? GUESS_SLACK : DATE_SLACK));
   const close = (a: number, b: number): boolean => Math.abs(a - b) <= CENTS_SLACK;
   const take = (parts: Payout[], typed: TypedPayout, amount: number): void => {
     const [first] = parts as [Payout];
@@ -236,15 +236,17 @@ export function mergeTyped(payouts: readonly Payout[], manual: readonly TypedPay
       if (best) take([c], best, amountOf(c, best));
     }
   };
+  pair((c, e) => sameKind(c, e) && close(c.amount, e.amount), (_, e) => e.amount);
+  // The same figure under another kind is the kind picked wrong when typing: the other rules, where the figures differ, still ask for it.
   pair((c, e) => close(c.amount, e.amount), (_, e) => e.amount);
-  pair((c, e) => c.kind === 'jcp' && close(c.amount / (1 - jcpRate), e.amount), (c) => c.amount);
+  pair((c, e) => sameKind(c, e) && c.kind === 'jcp' && close(c.amount / (1 - jcpRate), e.amount), (c) => c.amount);
   for (const e of [...free]) {
     const groups = new Map<string, Payout[]>();
-    for (const c of open) if (near(c, e)) groups.set(`${c.day}|${c.kind}`, [...(groups.get(`${c.day}|${c.kind}`) ?? []), c]);
+    for (const c of open) if (near(c, e) && sameKind(c, e)) groups.set(`${c.day}|${c.kind}`, [...(groups.get(`${c.day}|${c.kind}`) ?? []), c]);
     const parts = [...groups.values()].find((g) => g.length > 1 && close(g.reduce((s, c) => s + c.amount, 0), e.amount));
     if (parts) take(parts, e, e.amount);
   }
-  pair((c, e) => c.day === e.day, (_, e) => e.amount);
+  pair((c, e) => sameKind(c, e) && c.day === e.day, (_, e) => e.amount);
   return { confirmed: [...out, ...[...open].map((c) => ({ ...c, typed: null, computed: null }))], free: [...free] };
 }
 
