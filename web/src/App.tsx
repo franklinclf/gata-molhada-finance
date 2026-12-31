@@ -13,6 +13,7 @@ import { ChatPage } from './pages/chat.tsx';
 import { AllocationPage } from './pages/allocation.tsx';
 import { GoalsPage } from './pages/goals.tsx';
 import { CalendarPage } from './pages/calendar.tsx';
+import { TaxesPage } from './pages/taxes.tsx';
 import { BudgetsPage } from './pages/budgets.tsx';
 import { SettingsPage } from './pages/settings.tsx';
 import { SpendingPage } from './pages/spending.tsx';
@@ -120,6 +121,9 @@ export function App() {
       break;
     case 'calendar':
       page = <CalendarPage route={route} now={now} hidden={hidden} />;
+      break;
+    case 'taxes':
+      page = <TaxesPage route={route} now={now} hidden={hidden} />;
       break;
     case 'networth':
       page = <AccountsPage route={route} now={now} hidden={hidden} view="networth" />;

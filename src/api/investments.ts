@@ -11,6 +11,7 @@ import { collectProceeds, totalsOf, type ProceedsTotals } from './proceeds.ts';
 import { estimateMaturity, readTerms, sourceTerms, type Estimate, type FixedTerms } from './fixed-income.ts';
 import { latestCdi, yearlyIndexes } from './benchmarks.ts';
 import { expectedIndexes } from './focus.ts';
+import { effectiveRules, effectiveSecurities } from './tax-settings.ts';
 import { estimateCosts, type CostEstimate } from './position-cost.ts';
 import { monthlyFlows, type InvestmentMonth } from './investment-flows.ts';
 import { effectiveTransactions, visibleAccounts, type ViewOptions } from './scope.ts';
@@ -371,6 +372,7 @@ export function investmentsView(store: Store, now: Date, options: ViewOptions = 
   const positions = [...active.visible.map((p) => toRow(p, today, costs, estimates, proceeds.byCode, moves)), ...held].sort(byValue);
   const hiddenPositions = active.hidden.map((p) => toRow(p, today, costs, estimates, proceeds.byCode, moves)).sort(byValue);
   const typed = readTerms(store);
+  const fixedTax = { table: effectiveRules(store, Number(today.slice(0, 4))).fixedIncome, securities: effectiveSecurities(store) };
   const indexes = { ...yearlyIndexes(store), ahead: expectedIndexes(store, now, latestCdi(store)) };
   const stored = new Map(active.visible.map((p) => [`${p.sourceId}:${p.externalId}`, p]));
   const quotes = readQuotes(store);
@@ -409,7 +411,7 @@ export function investmentsView(store: Store, now: Date, options: ViewOptions = 
   for (const row of positions) {
     if (row.dueDay === null) continue;
     row.terms = typed[row.id] ?? null;
-    row.estimate = estimateMaturity({ ...row, subtype: stored.get(row.id)?.subtype ?? null }, row.terms, sourceTerms(stored.get(row.id)?.rateType ?? null, stored.get(row.id)?.rate ?? null), indexes, today);
+    row.estimate = estimateMaturity({ ...row, subtype: stored.get(row.id)?.subtype ?? null }, row.terms, sourceTerms(stored.get(row.id)?.rateType ?? null, stored.get(row.id)?.rate ?? null), indexes, today, fixedTax);
   }
 
   const sumBy = <K extends string>(key: (p: PositionRow) => string, label: K): Array<Record<K, string> & { value: number }> => {

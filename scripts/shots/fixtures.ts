@@ -7,6 +7,8 @@ import { fileURLToPath } from 'node:url';
 import { apiRoute } from '../../src/api/routes.ts';
 import { monthRange } from '../../src/api/views.ts';
 import type { CanonicalAccount, CanonicalTransaction } from '../../src/core/canonical.ts';
+import { saveTaxInputs } from '../../src/api/tax-calculator.ts';
+import { addTrade, saveOpening } from '../../src/api/tax-trades.ts';
 import { createGoal } from '../../src/api/goals.ts';
 import { addAsset } from '../../src/api/networth.ts';
 import { setBudget } from '../../src/api/budgets.ts';
@@ -242,6 +244,11 @@ export function buildFixtures(now = new Date(), variant: FixtureVariant = 'defau
   addManualProceed(store, { kind: 'fund', code: 'XPTO11', amount: 3300, day: addDays(today, 6) }, now);
   addManualProceed(store, { kind: 'jcp', code: 'ABCD3', amount: 1800, day: addDays(today, -3) }, now);
   addAsset(store, { name: 'Financiamento do carro', kind: 'liability', value: 2400000, day: addDays(today, -40) }, now);
+  saveOpening(store, { losses: { swing: 40000 }, positions: [{ code: 'ABCD3', quantity: 2000, cost: 2400000 }] }, now);
+  addTrade(store, { day: addDays(today, -70), code: 'ABCD3', asset: 'stock', side: 'sell', quantity: 1200, amount: 2640000 }, now);
+  addTrade(store, { day: addDays(today, -40), code: 'XPTO11', asset: 'fii', side: 'buy', quantity: 50, amount: 500000 }, now);
+  addTrade(store, { day: addDays(today, -8), code: 'XPTO11', asset: 'fii', side: 'sell', quantity: 20, amount: 230000 }, now);
+  saveTaxInputs(store, 2026, { taxableIncome: 9600000, withheld: 820000, socialSecurity: 900000, health: 240000, dependents: 1, education: [400000], monthlyRental: { '2026-10': 650000, '2026-11': 650000 } }, now);
   createGoal(store, { name: 'Reserva de emergência', target: 3000000, track: 'manual', saved: 1200000, targetDay: addDays(today, 240) }, now);
   createGoal(store, { name: 'Viagem de fim de ano', target: 800000, track: 'manual', saved: 150000, targetDay: addDays(today, 60) }, now);
   const chat = store.createChatConversation('O que mudou nos meus gastos?', at);
@@ -390,6 +397,7 @@ function screenResponses(store: Store, now: Date, pick: { detailId: string | nul
     ] },
     '/api/allocation/balance': call('/api/allocation/balance', 'amount=4000000&months=36&monthly=200000'),
     '/api/goals': call('/api/goals'),
+    '/api/taxes': call('/api/taxes'),
     '/api/chat/status': { available: true },
     '/api/chat/conversations': conversations,
     ...(chatId !== null ? { [`/api/chat/conversations/${chatId}`]: call(`/api/chat/conversations/${chatId}`) } : {}),
@@ -448,7 +456,7 @@ function emptyFixtures(now: Date): Fixtures {
   const range = monthRange(now);
   const before = previousMonth(range.from);
   const call = (path: string, query = '') => apiRoute('GET', path, new URLSearchParams(query), store, now, '')?.body;
-  const paths = ['/api/layout', '/api/proceeds', '/api/balances', '/api/cards', '/api/cards/bills', '/api/cards/forecast', '/api/installments', '/api/freshness', '/api/connections', '/api/commitments', '/api/bill-check', '/api/rules', '/api/budgets', '/api/networth', '/api/investments', '/api/allocation', '/api/goals', '/api/chat/conversations', '/api/calendar', '/api/findings', '/api/categories', '/api/accounts', '/api/ai', '/api/income', '/api/loans', '/api/bill-imports', '/api/rules/suggestions', '/api/budgets/suggestions', '/api/market/status', '/api/investments/documents'];
+  const paths = ['/api/layout', '/api/proceeds', '/api/balances', '/api/cards', '/api/cards/bills', '/api/cards/forecast', '/api/installments', '/api/freshness', '/api/connections', '/api/commitments', '/api/bill-check', '/api/rules', '/api/budgets', '/api/networth', '/api/investments', '/api/allocation', '/api/goals', '/api/chat/conversations', '/api/calendar', '/api/findings', '/api/categories', '/api/accounts', '/api/ai', '/api/income', '/api/loans', '/api/bill-imports', '/api/rules/suggestions', '/api/budgets/suggestions', '/api/market/status', '/api/investments/documents', '/api/taxes'];
   const responses: Record<string, unknown> = Object.fromEntries(paths.map((p) => [p, call(p)]));
   Object.assign(responses, {
     '/api/layout?device=desktop': call('/api/layout', 'device=desktop'),

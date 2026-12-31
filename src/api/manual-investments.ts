@@ -110,7 +110,8 @@ export function addManual(store: Store, input: Record<string, unknown>, now: Dat
     settledBy: null,
   };
   // Old settled entries are kept for a while so the owner sees what happened; past the limit the oldest go.
-  const kept = [...list, entry].filter((e, i, all) => e.settledAt === null || all.length - i <= MAX_ENTRIES);
+  // A settled entry with its code and quantity is part of the average price of the income tax, so it is not dropped with the others.
+  const kept = [...list, entry].filter((e, i, all) => e.settledAt === null || (e.code !== null && e.quantity !== null) || all.length - i <= MAX_ENTRIES);
   writeManual(store, kept, now);
   return { ok: true, value: entry };
 }

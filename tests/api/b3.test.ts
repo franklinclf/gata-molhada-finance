@@ -36,7 +36,7 @@ const credit = (day: string, amount: number, kind: Proceed['kind'] = 'other'): P
 
 test('a payout is confirmed after its ex day, with the date and the kind B3 gives', () => {
   const both = payer([event({}), event({ label: 'JRS CAP PROPRIO', rate: 1 })]);
-  assert.deepEqual(announcedPayouts(both, [], '2026-12-01').map((p) => [p.kind, p.amount, p.day, p.estimated]), [['jcp', 10000, '2026-12-20', false], ['dividend', 5000, '2026-12-20', false]]);
+  assert.deepEqual(announcedPayouts(both, [], '2026-12-01').map((p) => [p.kind, p.amount, p.day, p.estimated]), [['jcp', 8250, '2026-12-20', false], ['dividend', 5000, '2026-12-20', false]]);
   // On the last day with the right, the asset can still be sold.
   assert.deepEqual(announcedPayouts(both, [], '2026-11-10'), []);
   assert.deepEqual(announcedPayouts(payer([event({})], 0), [], '2026-12-01'), []);

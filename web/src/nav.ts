@@ -13,6 +13,7 @@ export const NAV: Array<[string, string]> = [
   ['chat', 'Analista'],
   ['goals', 'Metas'],
   ['calendar', 'Calendário'],
+  ['taxes', 'Impostos'],
   ['settings', 'Ajustes'],
 ];
 

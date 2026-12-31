@@ -22,6 +22,9 @@ import type { ChatConversation, ChatMessage } from '../../src/store/store.ts';
 import type { ChangeView, ChatMessageView } from '../../src/ai/analyst-actions.ts';
 import type { GoalView } from '../../src/api/goals.ts';
 import type { CalendarView, CalendarDay } from '../../src/api/calendar.ts';
+import type { TaxesView } from '../../src/api/taxes.ts';
+import type { TaxInputs } from '../../src/api/tax-calculator.ts';
+import type { Opening, Trade } from '../../src/api/tax-trades.ts';
 import type { OutlookView } from '../../src/api/outlook.ts';
 import type { PaymentCandidate, RecurringItem } from '../../src/api/recurring.ts';
 import type { CompareView } from '../../src/api/compare.ts';
@@ -263,6 +266,14 @@ export const api = {
     request<AnalystReply>('/api/chat', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ question, ...(conversationId !== undefined ? { conversationId } : {}) }) }),
   // Undo, confirm and cancel never reach the model. `request` does not refresh the screens after a chat call, so the chat page does (invalidateData).
   changeAction: (id: number, action: 'undo' | 'confirm' | 'decline') => request<{ change: ChangeView }>(`/api/chat/changes/${id}/${action}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' }),
+  taxes: (year?: number) => request<TaxesView>(`/api/taxes${year ? `?year=${year}` : ''}`),
+  saveTaxRule: (scope: string, path: string, value: number | string | null) => request<unknown>('/api/taxes/rules', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ scope, path, value }) }),
+  resetTaxRules: (scope: string) => request<unknown>(`/api/taxes/rules?scope=${encodeURIComponent(scope)}`, { method: 'DELETE' }),
+  saveTaxInputs: (inputs: TaxInputs, year: number) => request<TaxInputs>(`/api/taxes/inputs?year=${year}`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(inputs) }),
+  addTrade: (trade: Omit<Trade, 'id' | 'from'>) => request<Trade>('/api/taxes/trades', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(trade) }),
+  removeTrade: (id: string) => request<unknown>(`/api/taxes/trades/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+  importTrades: (text: string) => request<{ added: number; skipped: number; errors: string[] }>('/api/taxes/import', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text }) }),
+  saveTaxOpening: (opening: Opening) => request<Opening>('/api/taxes/opening', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(opening) }),
   goals: () => request<{ items: GoalView[] }>('/api/goals'),
   saveGoal: (goal: { id?: number; name: string; target: number; targetDay: string | null; track: 'manual' | 'account' | 'asset' | 'networth'; trackRef?: string | null; saved?: number; archived?: boolean }) =>
     request<unknown>(goal.id === undefined ? '/api/goals' : `/api/goals/${goal.id}`, { method: goal.id === undefined ? 'POST' : 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(goal) }),
