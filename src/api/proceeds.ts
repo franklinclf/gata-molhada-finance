@@ -95,6 +95,8 @@ export interface ExpectedPayout {
   /** Units held before the ex day, and what one paid, in cents (not rounded). */
   units: number;
   perUnit: number;
+  /** A fund pays its income; for a share the market does not tell dividend from JCP, so only what the owner typed says it, else null. */
+  kind: ProceedKind | null;
   /** The entry typed by hand that says the same (same asset, month and amount), shown as one with this. */
   manualId: string | null;
 }
@@ -151,7 +153,7 @@ export function confirmedPayouts(payer: MarketPayer, received: readonly Proceed[
  * What is still to come: the confirmed payouts and what the owner typed. One typed for the same asset, month and amount as a confirmed
  * one is the same money, counted once; one with another amount stays beside it. A late one typed counts in the current month.
  */
-export function forecastProceeds(proceeds: readonly Proceed[], names: ReadonlyMap<string, { name: string }>, today: string, manual: ReadonlyArray<Pick<ManualProceed, 'id' | 'code' | 'day' | 'amount'>> = [], market: ReadonlyMap<string, MarketPayer> = new Map()): ProceedsForecast {
+export function forecastProceeds(proceeds: readonly Proceed[], names: ReadonlyMap<string, { name: string }>, today: string, manual: ReadonlyArray<Pick<ManualProceed, 'id' | 'code' | 'day' | 'amount'> & { kind?: ProceedKind }> = [], market: ReadonlyMap<string, MarketPayer> = new Map()): ProceedsForecast {
   const currentMonth = today.slice(0, 7);
   const monthOf = (day: string): string => (day.slice(0, 7) < currentMonth ? currentMonth : day.slice(0, 7));
   const free = [...manual];
@@ -160,7 +162,7 @@ export function forecastProceeds(proceeds: readonly Proceed[], names: ReadonlyMa
     for (const c of confirmedPayouts(payer, proceeds.filter((p) => p.code === code), today)) {
       const at = free.findIndex((e) => e.code === code && e.amount === c.amount && monthOf(e.day) === monthOf(c.day));
       const typed = at < 0 ? null : free.splice(at, 1)[0]!;
-      confirmed.push({ code, name: names.get(code)?.name ?? null, ...c, manualId: typed?.id ?? null });
+      confirmed.push({ code, name: names.get(code)?.name ?? null, ...c, kind: payer.fund ? 'fund' : typed?.kind ?? null, manualId: typed?.id ?? null });
     }
   }
   confirmed.sort((a, b) => a.day.localeCompare(b.day) || a.code.localeCompare(b.code));

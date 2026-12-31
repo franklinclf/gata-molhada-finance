@@ -572,7 +572,7 @@ export function InvProceedsWidget({ now, hidden, pixels, config, setConfig }: Wi
       actions={
         <span class="icon-row">
           <Chip on={adding} icon={<PlusIcon />} onClick={() => setAdding(!adding)} data-tip="Lançar um provento que você sabe que vem">Provento</Chip>
-          <Info tip={'Recebidos vêm dos créditos nas contas que o app lê (dividendos, JCP, rendimentos de fundos e cupons).\nConfirmados são os de ativos que você comprovadamente tinha antes da data ex e que ainda não caíram; o valor por cota vem do Yahoo Finance, o dia é estimado e o JCP é o bruto.\nOs lançados por você somem quando o pagamento cai numa conta; um igual a um confirmado (mesmo ativo, mês e valor) aparece uma vez só.\nToque numa coluna para ver só aquele mês.'} />
+          <Info tip={'Recebidos vêm dos créditos nas contas que o app lê (dividendos, JCP, rendimentos de fundos e cupons).\nConfirmados são os de ativos que você comprovadamente tinha antes da data ex e que ainda não caíram; o valor por cota vem do Yahoo Finance, o dia é estimado e o JCP é o bruto. O Yahoo não diz se é dividendo ou JCP, então numa ação o tipo só aparece quando você lançou o mesmo provento.\nOs lançados por você somem quando o pagamento cai numa conta; um igual a um confirmado (mesmo ativo, mês e valor) aparece uma vez só.\nToque numa coluna para ver só aquele mês.'} />
         </span>
       }
       head={
@@ -640,6 +640,7 @@ export function InvProceedsWidget({ now, hidden, pixels, config, setConfig }: Wi
                       </span>
                     </span>
                     {c.manualId !== null && <Badge tip="Igual ao que você lançou: contado uma vez só">lançado por você</Badge>}
+                    {c.kind !== null && <Badge>{PROCEED_KIND[c.kind]}</Badge>}
                     <strong>{brl(c.amount, hidden)}</strong>
                   </li>
                 ))}
@@ -674,6 +675,7 @@ export function InvProceedsWidget({ now, hidden, pixels, config, setConfig }: Wi
                   <span class="grow clip" data-tip={a.name ?? undefined}>
                     <strong>{a.code}</strong>{a.name && <span class="muted"> {a.name}</span>}
                   </span>
+                  {a.kinds.map((kind) => <Badge key={kind}>{PROCEED_KIND[kind]}</Badge>)}
                   {!a.held && <Badge tip="Não está mais na carteira">vendido</Badge>}
                   {a.yieldPct !== null && a.last12 > 0 && <Badge tone="good" tip="O que pagou em 12 meses sobre o valor de hoje">{signedPercent(a.yieldPct / 100)}</Badge>}
                   <span class="muted" data-tip="Último pagamento">{fullDay(a.lastDay)}</span>
