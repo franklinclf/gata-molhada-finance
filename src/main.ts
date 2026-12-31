@@ -1,5 +1,6 @@
 import { refreshEvents } from './api/b3.ts';
 import { refreshFundamentals } from './api/fundamentals.ts';
+import { refreshDocuments } from './api/documents.ts';
 import { refreshTreasury } from './api/treasury.ts';
 import { refreshBenchmarks } from './api/benchmarks.ts';
 import { refreshHistory, refreshProfiles, refreshQuotes } from './api/quotes.ts';
@@ -154,6 +155,9 @@ setInterval(readIndicators, 3_600_000).unref();
 const readTitles = () => void refreshTreasury(store, new Date(), (url) => web.text(url)).catch(() => false);
 readTitles();
 setInterval(readTitles, 3_600_000).unref();
+const readFiled = () => void refreshDocuments(store, new Date(), web).catch(() => 0);
+readFiled();
+setInterval(readFiled, 3_600_000).unref();
 // Announced payouts, apart from the prices so that one source being down does not hold the other.
 const readAnnounced = () => void refreshEvents(store, new Date(), readPublic).catch(() => 0);
 readAnnounced();

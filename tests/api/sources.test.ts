@@ -1,13 +1,13 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
-import { deflateRawSync } from 'node:zlib';
 import { eachKey, readChain, readHealth, type Source } from '../../src/api/sources.ts';
 import { brNumber, parseCvm, parseFiis, parseFundamentus, readFundamentals, refreshFundamentals } from '../../src/api/fundamentals.ts';
 import { parseB3Quote } from '../../src/api/quotes.ts';
 import { unzipFile } from '../../src/api/zip.ts';
 import { apiRoute } from '../../src/api/routes.ts';
 import { openSqliteStore } from '../../src/store/sqlite-store.ts';
+import { zipOf } from './zip-of.ts';
 
 const MIGRATIONS = fileURLToPath(new URL('../../migrations', import.meta.url));
 const NOW = new Date('2026-12-01T12:00:00Z');
@@ -56,34 +56,6 @@ test('the summary of a fiis.com.br page gives the ratio and the yield', () => {
   assert.deepEqual(parseFiis('<div>DY 12m <b>9,88%</b></div> <div>P/VP <b>0,92</b></div>'), { pvp: 0.92, dy: 0.0988 });
   assert.throws(() => parseFiis('<div>Página não encontrada</div>'));
 });
-
-/** A zip with one deflated file per entry, as far as the reader looks. */
-function zipOf(files: Record<string, string>): Buffer {
-  const locals: Buffer[] = [];
-  const central: Buffer[] = [];
-  let offset = 0;
-  for (const [name, text] of Object.entries(files)) {
-    const body = deflateRawSync(Buffer.from(text, 'latin1'));
-    const local = Buffer.alloc(30);
-    local.writeUInt32LE(0x04034b50, 0);
-    local.writeUInt16LE(name.length, 26);
-    const entry = Buffer.alloc(46);
-    entry.writeUInt32LE(0x02014b50, 0);
-    entry.writeUInt16LE(8, 10);
-    entry.writeUInt32LE(body.length, 20);
-    entry.writeUInt16LE(name.length, 28);
-    entry.writeUInt32LE(offset, 42);
-    locals.push(local, Buffer.from(name), body);
-    central.push(entry, Buffer.from(name));
-    offset += 30 + name.length + body.length;
-  }
-  const directory = Buffer.concat(central);
-  const end = Buffer.alloc(22);
-  end.writeUInt32LE(0x06054b50, 0);
-  end.writeUInt16LE(Object.keys(files).length, 10);
-  end.writeUInt32LE(offset, 16);
-  return Buffer.concat([...locals, directory, end]);
-}
 
 test('the book value of a quota comes from the latest month of the CVM report, found by the ISIN', () => {
   const zip = zipOf({
