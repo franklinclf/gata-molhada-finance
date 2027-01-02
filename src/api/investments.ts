@@ -253,24 +253,31 @@ export function setMonthlyGoal(store: Store, goal: unknown, now: Date): { ok: tr
 }
 
 /**
- * The cost of the positions, summed day by day up to today (a step line). A position that does not say when it was bought counts from
- * the first day the chart has any other mark (the first stored total or the first dated purchase, whichever is earlier), so that the line ends at
- * the same sum as the cost shown beside it. Empty when no position has a cost.
+ * What was put in, day by day, over the same readings as the value line. A position counts on each day it was read, by the first of:
+ * the applied amount that reading kept; today's cost in proportion to the units held that day; its value, which is a result of zero.
+ * A cost the owner typed wins over the reading. The last point is today's, over the positions held now. Empty when no cost is known.
  */
-export function investedByDay(positions: PositionRow[], today: string, firstHistoryDay: string | null): Array<{ day: string; total: number }> {
-  const withCost = positions.filter((p) => !p.liquid && p.cost !== null && (p.purchaseDay === null || p.purchaseDay <= today));
-  if (withCost.length === 0) return [];
-  const dated = withCost.filter((p) => p.purchaseDay !== null).map((p) => p.purchaseDay!).sort();
-  const fallback = [dated[0], firstHistoryDay].filter((d): d is string => d != null).sort()[0] ?? today;
-  const events = withCost.map((p) => [p.purchaseDay ?? fallback, p.cost!] as const).sort((a, b) => a[0].localeCompare(b[0]));
+export function investedByDay(
+  readings: ReadonlyArray<{ day: string; sourceId: string; externalId: string; balance: number; amountOriginal: number | null; quantity: number | null }>,
+  positions: readonly PositionRow[],
+  aliases: ReadonlyMap<string, string[]>,
+  today: string,
+): Array<{ day: string; total: number }> {
+  const held = positions.filter((p) => !p.liquid);
+  if (!held.some((p) => p.cost !== null) && !readings.some((r) => (r.amountOriginal ?? 0) > 0)) return [];
+  const byId = new Map<string, PositionRow>();
+  for (const p of held) for (const id of [p.id, ...(aliases.get(p.id) ?? [])]) byId.set(id, p);
   const byDay = new Map<string, number>();
-  let total = 0;
-  for (const [day, cost] of events) {
-    total += cost;
-    byDay.set(day, total);
+  for (const r of readings) {
+    if (r.day >= today) continue;
+    const p = byId.get(`${r.sourceId}:${r.externalId}`);
+    const scaled = p && p.cost !== null ? Math.round(p.quantity && r.quantity ? (p.cost * r.quantity) / p.quantity : p.cost) : null;
+    const read = (r.amountOriginal ?? 0) > 0 ? r.amountOriginal : null;
+    const cost = (p?.costFrom === 'owner' ? scaled : read) ?? scaled ?? r.balance;
+    byDay.set(r.day, (byDay.get(r.day) ?? 0) + cost);
   }
-  byDay.set(today, total);
-  return [...byDay].map(([day, value]) => ({ day, total: value }));
+  byDay.set(today, held.reduce((sum, p) => sum + (p.cost ?? p.value), 0));
+  return [...byDay].map(([day, total]) => ({ day, total })).sort((a, b) => a.day.localeCompare(b.day));
 }
 
 const byValue = (a: PositionRow, b: PositionRow) => b.value - a.value || a.name.localeCompare(b.name, 'pt-BR');
@@ -456,6 +463,6 @@ export function investmentsView(store: Store, now: Date, options: ViewOptions = 
     monthlyGoal: monthlyGoalOf(store),
     history: store.positionHistory().map((h) => ({ day: h.day, total: h.total + (shift.get(h.day) ?? 0) })),
     quotaReturn: quotaReturn(repriced),
-    invested: investedByDay(positions, today, store.positionHistory()[0]?.day ?? null),
+    invested: investedByDay(repriced, positions, active.aliases, today),
   };
 }

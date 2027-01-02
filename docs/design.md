@@ -59,6 +59,7 @@ Regras de UI e UX do app. Elas vêm dos pedidos do dono e do que o código já f
 
 - Interativos: passar o mouse ou tocar mostra o valor exato; clicar abre o recorte; valores ocultos também no gráfico. Sem biblioteca de gráficos.
 - `Ring` para partes de um todo, `Meter` ou `StackBar` para uma linha, `Bars` e `StackedBars` para comparar muitos meses, `MaturityLine` (linha do tempo em escala) para datas futuras espaçadas, `PayoffChart` (uma linha por item) quando o que importa é quanto cada um dura, `LineChart` para acumulado, `CompareChart` para várias séries no tempo (com `area` quando as séries se sobrepõem), `HBars` para ranking.
+- A legenda de um gráfico de várias séries é clicável: um clique oculta ou mostra a série, duplo clique ou toque longo deixa só ela (repetir traz todas), o mouse em cima a destaca, e a escala segue o que está visível. A escolha fica no navegador.
 - Todo gráfico grande é redimensionável por arraste (`sizeKey`). Só o gráfico muda; o widget fica como está. A altura fica no navegador, separada para computador e celular.
 - A escala de tempo segue o intervalo dos dados. Com menos de dois pontos, "Sem dados no período".
 - Gráfico de barras nunca rola para o lado: as colunas ficam estreitas, aparecem só as que cabem, e dois botões (anteriores e próximas) folheiam. Histórico abre na última página; o que vem pela frente, na primeira. Toda coluna à vista tem o nome e, em cima, o valor completo com centavos e sem “R$” (`1.534,20`), sem corte nem abreviação. Colunas agrupadas mostram um valor por barra, empilhados na cor da série. O gráfico começa onde há dado. Formato compacto só nos eixos dos gráficos de linha. Com poucas colunas, ou quando o que importa é a duração, use linha do tempo em vez de barras largas.
@@ -140,3 +141,4 @@ Regras de UI e UX do app. Elas vêm dos pedidos do dono e do que o código já f
 | 2026-12-30 | Linhas do mesmo movimento juntas em Transações, com agrupamento por categoria e ocultar taxas opcionais | Pedido do dono: a lista repetia o mesmo movimento |
 | 2026-12-30 | Excluir categoria confirma e pergunta o destino das transações | Pedido do dono |
 | 2026-12-30 | Menu lateral recolhível no lugar da barra do topo, com botões flutuantes | Pedido do dono |
+| 2027-01-02 | Legendas de gráfico ocultam e focam séries | Pedido do dono |
