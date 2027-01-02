@@ -36,8 +36,10 @@ export interface AssetRow {
   institution: string;
   /** What a value typed for 31/12 is kept under; absent when there is nothing to type. */
   key?: string;
-  /** On 31/12 of the year: typed by the owner, or the latest reading. */
-  value: number;
+  /** On 31/12 of the year: typed by the owner, or the latest reading. Shares and funds are declared at cost, so null without one. */
+  value: number | null;
+  /** What such a position was worth on that day: shown beside the cost, not declared. */
+  market?: number;
   valueTyped: boolean;
   cost: number | null;
   costFrom: 'source' | 'owner' | 'estimate' | null;
@@ -92,6 +94,9 @@ const GROUP_BY_KIND: Record<string, string> = {
   Fundos: 'Fundos (grupo 07, confira o código)',
   'Previdência': 'Previdência (só VGBL, grupo 99; PGBL não entra em Bens)',
 };
+
+/** Declared at what was paid for them, not at what they are worth. */
+const AT_COST = new Set(['Ações', 'BDRs', 'Fundos imobiliários', 'ETFs', 'Fundos']);
 
 const brl = (cents: number): string => (cents / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 
@@ -188,9 +193,14 @@ export function annualDraft(store: Store, year: number, now: Date): AnnualDraft 
     const held = p.liquid ? accountById.get(p.id.slice('held:'.length)) : undefined;
     const own = typedOn(p.id, year);
     const previousOwn = typedOn(p.id, year - 1);
+    const atCost = AT_COST.has(p.kind);
+    // The cost the owner typed wins; otherwise the one read in that December, so later purchases stay out; otherwise today's.
+    const costOn = (reading: { amountOriginal: number | null } | undefined): number | null => (p.costFrom !== 'owner' && reading?.amountOriginal ? reading.amountOriginal : null);
+    const cost = costOn(last) ?? p.cost;
+    const before = december(readings, year - 1);
     const missing = [
-      !ended || own !== undefined ? null : held ? balanceMissing(held.balanceAsOf) : exact ? null : 'valor em 31/12 pelo informe',
-      p.cost === null ? 'custo de aquisição' : null,
+      !ended || own !== undefined || atCost ? null : held ? balanceMissing(held.balanceAsOf) : exact ? null : 'valor em 31/12 pelo informe',
+      cost === null ? 'custo de aquisição' : null,
     ].filter(Boolean).join('; ');
     assets.push({
       positionId: p.id,
@@ -199,11 +209,12 @@ export function annualDraft(store: Store, year: number, now: Date): AnnualDraft 
       code: p.code,
       institution: p.institution,
       key: p.id,
-      value: own ?? last?.balance ?? p.value,
+      value: own ?? (atCost ? cost : last?.balance ?? p.value),
+      ...(atCost ? { market: last?.balance ?? p.value } : {}),
       valueTyped: own !== undefined,
-      cost: p.cost,
+      cost,
       costFrom: p.costFrom,
-      previous: previousOwn ?? december(readings, year - 1)?.balance ?? null,
+      previous: previousOwn ?? (atCost ? (before ? costOn(before) : null) : before?.balance ?? null),
       previousTyped: previousOwn !== undefined,
       missing: missing || null,
     });
@@ -248,7 +259,7 @@ export function annualDraft(store: Store, year: number, now: Date): AnnualDraft 
 
   const exempt = incomeRows.reduce((s, r) => (r.group === 'tributavel' ? s : s + r.amount), 0);
   // Assets count at what was paid for them; the balance stands in when there is no cost.
-  const owned = assets.reduce((s, a) => s + (a.cost ?? a.value), 0);
+  const owned = assets.reduce((s, a) => s + (a.cost ?? a.value ?? a.market ?? 0), 0);
   const check = (label: string, value: number, limit: number) => ({ label, value, limit, over: value > limit });
   const mustFile = [
     check('Rendimentos isentos e de tributação exclusiva', exempt, rules.mustFile.exemptIncome),
