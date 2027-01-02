@@ -45,45 +45,71 @@ const emptyInputs = (): TaxInputs => ({ taxableIncome: 0, withheld: 0, socialSec
 
 const isMoney = (v: unknown): v is number => typeof v === 'number' && Number.isInteger(v) && v >= 0 && v <= MAX_MONEY;
 
-function readAll(store: Store): Record<string, TaxInputs> {
+/** Records written since a typed zero and a blank differ carry this; older ones stored every blank as zero. */
+const TYPED_VERSION = 2;
+
+type Stored = Partial<TaxInputs> & { v?: number };
+
+function readAll(store: Store): Record<string, Stored> {
   const raw = store.getSetting(TAX_INPUTS_KEY);
   if (raw === null || raw === '') return {};
   try {
     const parsed = JSON.parse(raw) as unknown;
-    return typeof parsed === 'object' && parsed !== null && !Array.isArray(parsed) ? (parsed as Record<string, TaxInputs>) : {};
+    return typeof parsed === 'object' && parsed !== null && !Array.isArray(parsed) ? (parsed as Record<string, Stored>) : {};
   } catch {
     return {};
   }
 }
 
-export function readTaxInputs(store: Store, year: number): TaxInputs {
-  return { ...emptyInputs(), ...readAll(store)[String(year)] };
+/** Only what the owner typed for the year: a field absent here is derived from the data. */
+export function readTypedInputs(store: Store, year: number): Partial<TaxInputs> {
+  const { v, ...stored } = readAll(store)[String(year)] ?? {};
+  if (v === TYPED_VERSION) return stored;
+  return Object.fromEntries(Object.entries(stored).filter(([, value]) => (typeof value === 'number' ? value !== 0 : Object.keys(value ?? {}).length > 0))) as Partial<TaxInputs>;
 }
 
-/** Replaces the inputs of the year; a field left out is zero. */
+export function readTaxInputs(store: Store, year: number): TaxInputs {
+  return { ...emptyInputs(), ...readTypedInputs(store, year) };
+}
+
+/** Changes the typed values of the year: a field left out stays as it was, and null goes back to the derived value. */
 export function saveTaxInputs(store: Store, year: number, input: Record<string, unknown>, now: Date): TaxInputsResult {
   const bad = (error: string): TaxInputsResult => ({ ok: false, status: 400, error });
   if (!Number.isInteger(year) || year < 2000 || year > 2100) return bad('Ano inválido');
-  const value = emptyInputs();
+  const value: Partial<TaxInputs> = { ...readTypedInputs(store, year) };
   for (const [field, label] of MONEY_FIELDS) {
-    const v = input[field] ?? 0;
-    if (!isMoney(v)) return bad(`${label}: informe um valor em centavos, zero ou mais`);
-    value[field] = v;
+    const v = input[field];
+    if (v === null) delete value[field];
+    else if (v !== undefined) {
+      if (!isMoney(v)) return bad(`${label}: informe um valor em centavos, zero ou mais`);
+      value[field] = v;
+    }
   }
-  const dependents = input.dependents ?? 0;
-  if (typeof dependents !== 'number' || !Number.isInteger(dependents) || dependents < 0 || dependents > MAX_DEPENDENTS) return bad(`Dependentes: informe de 0 a ${MAX_DEPENDENTS}`);
-  value.dependents = dependents;
-  const education = input.education ?? [];
-  if (!Array.isArray(education) || education.length > MAX_DEPENDENTS + 1 || !education.every(isMoney)) return bad('Educação: informe um valor em centavos por pessoa');
-  value.education = education;
-  const rental = input.monthlyRental ?? {};
-  if (typeof rental !== 'object' || rental === null || Array.isArray(rental)) return bad('Rendimentos de pessoas físicas: informe um valor por mês');
-  for (const [month, amount] of Object.entries(rental)) {
-    if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month) || !month.startsWith(`${year}-`) || !isMoney(amount)) return bad(`Rendimentos de pessoas físicas: mês ou valor inválido para ${year}`);
-    value.monthlyRental[month] = amount;
+  const dependents = input.dependents;
+  if (dependents === null) delete value.dependents;
+  else if (dependents !== undefined) {
+    if (typeof dependents !== 'number' || !Number.isInteger(dependents) || dependents < 0 || dependents > MAX_DEPENDENTS) return bad(`Dependentes: informe de 0 a ${MAX_DEPENDENTS}`);
+    value.dependents = dependents;
   }
-  store.setSetting(TAX_INPUTS_KEY, JSON.stringify({ ...readAll(store), [String(year)]: value }), now.toISOString());
-  return { ok: true, value };
+  const education = input.education;
+  if (education === null) delete value.education;
+  else if (education !== undefined) {
+    if (!Array.isArray(education) || education.length > MAX_DEPENDENTS + 1 || !education.every(isMoney)) return bad('Educação: informe um valor em centavos por pessoa');
+    value.education = education;
+  }
+  const rental = input.monthlyRental;
+  if (rental === null) delete value.monthlyRental;
+  else if (rental !== undefined) {
+    if (typeof rental !== 'object' || Array.isArray(rental)) return bad('Rendimentos de pessoas físicas: informe um valor por mês');
+    const months: Record<string, number> = {};
+    for (const [month, amount] of Object.entries(rental)) {
+      if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month) || !month.startsWith(`${year}-`) || !isMoney(amount)) return bad(`Rendimentos de pessoas físicas: mês ou valor inválido para ${year}`);
+      months[month] = amount;
+    }
+    value.monthlyRental = months;
+  }
+  store.setSetting(TAX_INPUTS_KEY, JSON.stringify({ ...readAll(store), [String(year)]: { ...value, v: TYPED_VERSION } }), now.toISOString());
+  return { ok: true, value: { ...emptyInputs(), ...value } };
 }
 
 export interface Model {
@@ -159,7 +185,7 @@ function lastPaymentDay(month: string): string {
 }
 
 /** The monthly tax on income from individuals, after the monthly simplified discount; other monthly deductions are not kept. */
-export function carneLeao(inputs: TaxInputs, rules: TaxYear): CarneLeaoMonth[] {
+export function carneLeao(inputs: Pick<TaxInputs, 'monthlyRental'>, rules: TaxYear): CarneLeaoMonth[] {
   return Object.entries(inputs.monthlyRental)
     .filter(([month, income]) => month.startsWith(`${rules.year}-`) && income > 0)
     .sort(([a], [b]) => a.localeCompare(b))

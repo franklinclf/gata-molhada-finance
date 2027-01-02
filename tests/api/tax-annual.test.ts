@@ -52,17 +52,19 @@ test('the draft adds up the income of the year, the assets on 31/12, the debts a
   ]);
   assert.deepEqual(draft.assets.map((a) => [a.name, a.value, a.cost, a.previous, a.missing]), [
     ['Ação ABCD3', 45000, 40000, 30000, null],
-    ['conta', 100000, null, null, 'saldo em 31/12 pelo informe'],
+    // Today's balance without the credit of January.
+    ['conta', 90001, null, null, 'saldo em 31/12 pelo informe (o valor é estimado pelo extrato)'],
   ]);
   assert.deepEqual(draft.debts.map((d) => [d.name, d.balance]), [['Empréstimo Teste', 1200000]]);
   assert.deepEqual(draft.deductions.map((d) => [d.kind, d.total, d.items.length]), [['previdencia', 40000, 1], ['saude', 20000, 1], ['educacao', 30000, 1]]);
-  assert.deepEqual(draft.mustFile.map((m) => [m.value, m.over]), [[2948, false], [140000, false]]);
+  assert.deepEqual(draft.mustFile.map((m) => [m.value, m.over]), [[2948, false], [130001, false]]);
   assert.ok(draft.pending.includes('Informe de rendimentos de 2026: Corretora Teste.'));
 });
 
 test('while the year runs the value is the latest reading and the draft says it is partial', () => {
   const draft = annualDraft(seeded(), 2026, new Date('2026-12-20T15:00:00Z'));
   assert.equal(draft.assets[0]!.value, 60000);
-  assert.equal(draft.assets[0]!.missing, 'valor em 31/12 pelo informe');
+  // There is no informe of 31/12 to ask for yet.
+  assert.equal(draft.assets[0]!.missing, null);
   assert.match(draft.pending[0]!, /ainda não acabou/);
 });

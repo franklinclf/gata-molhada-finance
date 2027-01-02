@@ -117,19 +117,22 @@ Os widgets listam tudo e rolam por dentro, sem "+N". No celular, o título de um
 
 ## Impostos
 
-`#/taxes` estima o imposto de renda do ano-calendário 2026 (declaração de 2027). A aba fica na URL (`?tab=mensal|regras`; sem `tab`, Declaração). `GET /api/taxes?year=2026` devolve tudo o que a tela mostra (`src/api/taxes.ts`); o que se calcula, as regras e as fontes estão em `docs/impostos.md`.
+`#/taxes` estima o imposto de renda do ano-calendário 2026. O seletor ao lado do título mostra "IR 2027 (ano 2026)": a declaração é feita no ano seguinte ao que ela cobre. A aba fica na URL (`?tab=documentos|declaracao|mensal|regras`; sem `tab`, Resumo). `GET /api/taxes?year=2026` devolve tudo o que a tela mostra (`src/api/taxes.ts`); o que se calcula, as regras e as fontes estão em `docs/impostos.md`.
 
-- **Declaração:** o que falta completar, os critérios de obrigatoriedade, completa e simplificada lado a lado, o formulário com os dados do ano (`PUT /api/taxes/inputs`), rendimentos, bens e direitos, dívidas e possíveis deduções.
-- **Imposto do mês:** DARFs com vencimento, meses com negociação, lançamento (`POST /api/taxes/trades`, `DELETE /api/taxes/trades/:id`, com Desfazer), importação por colagem (`POST /api/taxes/import`), posição pelo cálculo, posição inicial e prejuízos (`PUT /api/taxes/opening`) e carnê-leão.
-- **Regras:** as tabelas com link para a fonte, o calendário e o que falta confirmar.
+- **Resumo:** o resultado (a pagar ou a restituir, no modelo que sai melhor), o imposto devido, o que já foi retido e pago e os rendimentos tributáveis. "Falta responder" lista só o que o app não consegue deduzir, cada pergunta com o controle que a responde: o que é um recebimento (a bolsa sugerida já vem marcada) ou uma rubrica, quais despesas do extrato deduzir (com "Deduzir as N prováveis" e "Não deduzir as outras N"), se um pagamento à Receita é carnê-leão, o custo de uma posição, importar um demonstrativo, apagar ou manter demonstrativos do mesmo pagamento e lançar a negociação que falta num pregão (abre Imposto do mês com a data preenchida). Respostas e marcações em massa têm Desfazer, e as em massa pedem confirmação acima de 20. Ao lado, completa e simplificada, os critérios de obrigatoriedade e os avisos, recolhidos.
+- **Documentos:** importa demonstrativos de pagamento em PDF, vários de uma vez (`POST /api/taxes/payslips`, até 2 MB por arquivo), e mostra o resultado de cada um: importado, repetido ou recusado, com o motivo. Cada empresa tem os totais do ano, quantos pagamentos têm o crédito no banco, o que falta e os salários sem demonstrativo. A lista do ano vai do mais recente ao mais antigo; cada item abre nas rubricas, com a escolha do que é cada rubrica que o app não conhece, e pode ser excluído depois de uma confirmação (`DELETE /api/taxes/payslips/:id`).
+- **Declaração:** cada dado da calculadora com o valor e de onde ele vem. O lápis troca o valor; o digitado aparece marcado, com o calculado ao lado e "Voltar ao calculado" (com Desfazer). Campo salvo vazio também volta ao calculado, e salvar sem mudar nada não marca o campo como digitado (`PUT /api/taxes/inputs` recebe só o que mudou). Abaixo, as deduções do extrato, os recebimentos sem demonstrativo e as dívidas. Ao lado, os rendimentos e os bens e direitos, com o custo de cada posição e a origem dele; o lápis abre o custo e os valores em 31/12 do ano e do anterior, cada um com a origem (o custo é gravado na posição por `PUT /api/investments/:id`). A coluna do ano anterior só aparece quando há algum valor. No computador são duas colunas; abaixo de 1100px, uma.
+- **Imposto do mês:** DARFs com vencimento e situação (pago pelo extrato ou marcado), pagamentos à Receita (carnê-leão ou não), carnê-leão (preenchido pelo extrato, com o digitado no lugar), meses com negociação, lançamento (`POST /api/taxes/trades`, `DELETE /api/taxes/trades/:id`, com Desfazer), importação por colagem (`POST /api/taxes/import`), posição pelo cálculo e posição inicial e prejuízos (`PUT /api/taxes/opening`).
+- **Regras:** as tabelas com link para a fonte, o calendário, o ajuste das regras e o que falta confirmar.
 
-Com os valores ocultos, os formulários com dados salvos ficam fechados.
+Com os valores ocultos, os valores aparecem mascarados e não há como editar os que já estão salvos.
 
-O que vem do extrato e da corretora:
+O que vem dos demonstrativos, do extrato e da corretora:
 
-- **Negociações:** as compras e vendas que a corretora informa entram marcadas como "corretora", com as taxas da B3 do pregão. Uma já digitada ou importada não se repete. Excluir uma delas a deixa de lado nas próximas leituras. Quando a liquidação de um pregão soma mais que as negociações listadas, "A completar" avisa.
-- **Recebimentos:** o que entrou nas contas, por quem pagou, com salário e bolsa sugeridos pelo texto. O dono diz o que é cada um. O valor é o líquido e não preenche a calculadora.
-- **Possíveis deduções:** saúde, educação e PGBL, com "confira" no que o texto não deixa claro. Farmácia, academia e loja ficam de fora. O dono marca o que deduz, e a soma marcada, menos os reembolsos, vale na calculadora quando o campo está em branco.
+- **Demonstrativos:** salários, IR retido, INSS, PGBL, plano de saúde, 13º e dependentes. O ano é o do dia do pagamento. Ficam guardados os valores, as rubricas, o mês, o dia, a empresa com o CNPJ e o número de dependentes; o PDF não.
+- **Negociações:** as compras e vendas que a corretora informa entram marcadas como "corretora", com as taxas da B3 do pregão. Uma já digitada ou importada não se repete. Excluir uma delas a deixa de lado nas próximas leituras. Quando a liquidação de um pregão soma mais que as negociações listadas, um aviso no Resumo diz.
+- **Recebimentos:** o que entrou nas contas e os demonstrativos não explicam, por quem pagou, com salário e bolsa sugeridos pelo texto. O valor é o líquido e não preenche a calculadora.
+- **Deduções do extrato:** saúde, educação e PGBL, com "confira" no que o texto não deixa claro. Farmácia, academia e loja ficam de fora. A soma marcada, menos os reembolsos, vale na calculadora junto com o que veio dos demonstrativos, a menos que o campo tenha sido digitado.
 
 ## Como o ciclo da fatura é calculado
 

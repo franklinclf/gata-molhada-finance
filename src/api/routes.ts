@@ -33,6 +33,7 @@ import { proceedsView } from './proceeds.ts';
 import { TAX_YEARS } from '../core/tax-rules.ts';
 import { saveTaxMark } from './tax-history.ts';
 import { saveTaxInputs } from './tax-calculator.ts';
+import { importPayslips, removePayslip } from './payslips.ts';
 import { addTrade, importTrades, removeTrade, saveOpening, type TaxTradeResult } from './tax-trades.ts';
 import { defaultTaxYear, taxesView } from './taxes.ts';
 import { addManualProceed, removeManualProceed, updateManualProceed, type ManualProceedResult } from './manual-proceeds.ts';
@@ -416,7 +417,13 @@ export function apiRoute(method: string, pathname: string, params: URLSearchPara
       if (parts.length === 2) return method === 'GET' ? { status: 200, body: taxesView(store, year, now) } : methodNotAllowed();
       const asResult = <T,>(r: TaxTradeResult<T>): ApiResult => (r.ok ? { status: 200, body: r.value ?? { ok: true } } : { status: r.status, body: { error: r.error } });
       if (parts.length === 4 && id === 'trades') return method === 'DELETE' ? asResult(removeTrade(store, decodeURIComponent(sub ?? ''), now)) : methodNotAllowed();
+      if (parts.length === 4 && id === 'payslips') return method === 'DELETE' ? asResult(removePayslip(store, decodeURIComponent(sub ?? ''), now)) : methodNotAllowed();
       if (parts.length !== 3) return null;
+      if (id === 'payslips') {
+        if (method !== 'POST') return methodNotAllowed();
+        const input = parseBody(body);
+        return input ? asResult(importPayslips(store, input, now)) : badRequest('body must be { files: [{ name, data }] }');
+      }
       if (id === 'rules') {
         // { scope, path, value } changes a figure (value null brings it back); DELETE ?scope= brings the whole scope back.
         if (method === 'DELETE') return asResult(saveRule(store, params.get('scope') ?? '', null, null, now));
