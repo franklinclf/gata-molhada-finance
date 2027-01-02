@@ -251,7 +251,7 @@ function GroupDetail({ title, value, total, positions, hidden }: { title: string
   );
 }
 
-/** How the portfolio is divided (by kind, what it follows, institution or position), as a ring or as bars. Pick a group to see what is in it. */
+/** How the portfolio is divided (by kind, what it follows, institution or position), as a ring or as bars. Every asset is listed below; picking a group filters the list. */
 export function InvAllocWidget({ now, hidden, config, setConfig }: WidgetProps) {
   const { data, error, loading } = useView();
   const [picked, setPicked] = useState<string | null>(null);
@@ -311,7 +311,10 @@ export function InvAllocWidget({ now, hidden, config, setConfig }: WidgetProps) 
               </ul>
             </div>
           )}
-          {current && <GroupDetail title={current.label} value={current.value} total={data.total} positions={current.positions} hidden={hidden} />}
+          {/* By position the legend already is the list of assets. */}
+          {by === 'position' && view === 'ring' && !current ? null : (
+            <GroupDetail title={current?.label ?? 'Todos os ativos'} value={current?.value ?? data.total} total={data.total} positions={current?.positions ?? [...data.positions].sort((a, b) => b.value - a.value)} hidden={hidden} />
+          )}
         </>
       )}
     </Widget>
