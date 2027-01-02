@@ -9,6 +9,7 @@ import { brl, count, maskMoney, parseBrl, plural } from '../format.ts';
 import { IconButton, PencilIcon } from '../icons.tsx';
 import { Info } from '../Info.tsx';
 import { Select } from '../Select.tsx';
+import { askConfirm } from '../confirm.ts';
 import { offerUndo } from '../undo.ts';
 import { ScrollX } from '../ui.tsx';
 import { DEDUCTION_LABEL, Empty, ErrorLine, HiddenForm, useSave, valueOf } from './taxes-common.tsx';
@@ -123,7 +124,7 @@ function assetInputs(r: AssetRow, data: TaxesView): AssetInput[] {
     const from = (typed: boolean, value: number | null) => (typed ? 'digitado' : value === null ? 'sem dado' : 'última leitura');
     // While the year runs there is no 31/12 to type.
     const pending = r.missing !== null && !r.valueTyped;
-    if (ended) out.push({ id: 'value', label: `Em 31/12/${year}`, value: r.value, typed: r.valueTyped, confirm: pending, origin: pending ? 'última leitura; salvar confirma' : from(r.valueTyped, r.value), save: onDay(year) });
+    if (ended) out.push({ id: 'value', label: `Em 31/12/${year}`, value: r.value, typed: r.valueTyped, confirm: pending, origin: pending ? 'última leitura; salvar confirma' : r.market !== undefined && !r.valueTyped && r.value !== null ? 'custo de aquisição' : from(r.valueTyped, r.value), save: onDay(year) });
     out.push({ id: 'previous', label: `Em 31/12/${year - 1}`, value: r.previous, typed: r.previousTyped, origin: from(r.previousTyped, r.previous), save: onDay(year - 1) });
   }
   return out;
@@ -165,6 +166,26 @@ function AssetEdit({ r, data, onDone }: { r: AssetRow; data: TaxesView; onDone: 
   );
 }
 
+/** Keeps at once every 31/12 value that still waits for the informe, as it is shown. */
+function ConfirmValues({ rows, year }: { rows: AssetRow[]; year: number }) {
+  const { error, busy, run } = useSave();
+  const pending = rows.flatMap((r) => (r.key !== undefined && r.value !== null && !r.valueTyped && /31\/12/.test(r.missing ?? '') ? [{ key: `${year}|${r.key}`, value: r.value }] : []));
+  if (pending.length < 2) return null;
+  const apply = async () => {
+    if (pending.length > 20 && !(await askConfirm({ message: `Confirmar ${pending.length} valores de 31/12 como estão?`, action: 'Confirmar' }))) return;
+    void run(async () => {
+      for (const p of pending) await api.saveTaxMark('value', p.key, p.value);
+      offerUndo({ message: `${pending.length} valores de 31/12 confirmados.`, undo: async () => { for (const p of pending) await api.saveTaxMark('value', p.key, null); } });
+    });
+  };
+  return (
+    <>
+      <ErrorLine text={error} />
+      <Button size="sm" disabled={busy} onClick={() => void apply()}>Confirmar {pending.length} valores</Button>
+    </>
+  );
+}
+
 function Assets({ data, hidden }: { data: TaxesView; hidden: boolean }) {
   const [editing, setEditing] = useState<number | null>(null);
   const list = data.annual.assets;
@@ -173,7 +194,7 @@ function Assets({ data, hidden }: { data: TaxesView; hidden: boolean }) {
   const before = list.some((r) => r.previous !== null);
   const now = ended ? `31/12/${year}` : 'Hoje';
   return (
-    <Panel title="Bens e direitos">
+    <Panel title="Bens e direitos" actions={hidden || !ended ? undefined : <ConfirmValues rows={list} year={year} />}>
       {list.length === 0 ? <Empty>Nada a listar.</Empty> : (
         <ScrollX stickyFirst><table class="table tax tax-assets">
           <thead><tr><th>Bem</th>{before && <th class="num">31/12/{year - 1}</th>}<th class="num">{now}</th><th class="num">Custo</th><th /></tr></thead>
@@ -188,7 +209,7 @@ function Assets({ data, hidden }: { data: TaxesView; hidden: boolean }) {
                   </td>
                   {before && <td class="num" data-label={`31/12/${year - 1}`}>{r.previous === null ? <span class="muted">sem dado</span> : brl(r.previous, hidden)}</td>}
                   <td class="num" data-label={now}>
-                    {brl(r.value, hidden)}
+                    {r.value === null ? <span class="muted">sem dado</span> : r.market === undefined ? brl(r.value, hidden) : <span tabIndex={0} data-tip={`Valor de mercado: ${brl(r.market, hidden)}`}>{brl(r.value, hidden)}</span>}
                     {r.valueTyped && <div class="muted">digitado</div>}
                   </td>
                   <td class="num" data-label="Custo">

@@ -30,6 +30,7 @@ Aplicações no exterior seguem a [Lei 14.754](https://www.planalto.gov.br/ccivi
 - Tabelas de 2027.
 - Tratamento de BDR e código do DARF para FII.
 - Códigos de rendimentos e de Bens e Direitos usados em `src/api/tax-annual.ts`.
+- Em Bens e Direitos, ações, BDRs, fundos e ETFs entram pelo custo de aquisição (o da leitura de dezembro, ou o informado pelo dono), e o valor de mercado fica na dica. Os valores de 31/12 que esperam o informe podem ser confirmados de uma vez.
 - Vendas em day trade entrarem no limite de R$ 20.000 da isenção de ações: o app soma, por cautela.
 - Outras normas publicadas no fim de 2026: a primeira pesquisa não achou a Lei 15.588, então vale conferir se há mais.
 

@@ -550,9 +550,9 @@ export function openSqliteStore(path: string, migrationsDir: string): Store {
       return saved;
     },
 
-    listPositionSnapshots(): Array<{ day: string; sourceId: string; externalId: string; institution: string; code: string | null; referenceDate: string | null; balance: number; quantity: number | null }> {
-      const rows = db.prepare('SELECT day, source_id, external_id, institution, code, reference_date, balance, quantity FROM position_snapshots ORDER BY day, source_id, external_id').all() as unknown as Array<{ day: string; source_id: string; external_id: string; institution: string; code: string | null; reference_date: string | null; balance: number; quantity: number | null }>;
-      return rows.map((r) => ({ day: r.day, sourceId: r.source_id, externalId: r.external_id, institution: r.institution, code: r.code, referenceDate: r.reference_date, balance: r.balance, quantity: r.quantity }));
+    listPositionSnapshots(): Array<{ day: string; sourceId: string; externalId: string; institution: string; code: string | null; referenceDate: string | null; balance: number; amountOriginal: number | null; quantity: number | null }> {
+      const rows = db.prepare('SELECT day, source_id, external_id, institution, code, reference_date, balance, amount_original, quantity FROM position_snapshots ORDER BY day, source_id, external_id').all() as unknown as Array<{ day: string; source_id: string; external_id: string; institution: string; code: string | null; reference_date: string | null; balance: number; amount_original: number | null; quantity: number | null }>;
+      return rows.map((r) => ({ day: r.day, sourceId: r.source_id, externalId: r.external_id, institution: r.institution, code: r.code, referenceDate: r.reference_date, balance: r.balance, amountOriginal: r.amount_original, quantity: r.quantity }));
     },
 
     positionHistory(): Array<{ day: string; total: number; institutions: Record<string, number> }> {
