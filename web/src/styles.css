@@ -2199,3 +2199,83 @@ input[type='checkbox']:indeterminate::before { transform: scale(1); clip-path: p
 .tax-rule-input input { width: 100%; text-align: right; }
 .tax-unit { width: 20px; flex: none; }
 @media (max-width: 760px) { .tax-fold > summary { min-height: 40px; } .tax-rule-input { width: 110px; } }
+/* Two columns of panels, each packed from the top; one column when a table would not fit beside another. */
+.tax-cols { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; align-items: start; }
+.tax-cols.narrow-first { grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); }
+.tax-col { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+@media (max-width: 1100px) { .tax-cols, .tax-cols.narrow-first { grid-template-columns: minmax(0, 1fr); } }
+.tax-questions, .tax-fields { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.tax-questions { gap: 8px; }
+.tax-questions > li { background: var(--card-2); border-radius: var(--radius-md); padding: 12px 14px; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.tax-questions .chip, .tax-questions input { background: var(--card); }
+.tax-questions .chip.on { background: var(--accent); }
+.tax-questions .chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; }
+.tax-q-text { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+.tax-fields > li { display: grid; grid-template-columns: minmax(0, 1fr) auto 32px; align-items: start; column-gap: 10px; row-gap: 6px; padding: 8px 0; border-top: 1px solid var(--track); }
+.tax-fields > li:first-child { border-top: 0; padding-top: 0; }
+.tax-fields > li > strong { white-space: nowrap; text-align: right; line-height: 28px; }
+.tax-fields > li > .tax-inline, .tax-fields > li > .error { grid-column: 1 / -1; }
+.tax-field-name { min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; }
+.tax-field-name .muted, .tax-assets .muted { font-size: 12px; }
+.tax-inline { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.tax-inline:empty { display: none; }
+.tax-inline input { background: var(--card-2); border: 1px solid var(--track); border-radius: var(--radius-md); padding: 6px 10px; min-height: 36px; width: 160px; box-sizing: border-box; }
+.tax-inline .error { flex-basis: 100%; }
+.tax-costs > li { flex-wrap: wrap; }
+.tax-costs > li > .grow { flex: 1 1 160px; }
+.rows.tax-items > li { display: grid; grid-template-columns: 44px minmax(0, 1fr) auto auto; column-gap: 10px; row-gap: 4px; }
+.tax-item-name { min-width: 0; overflow-wrap: anywhere; }
+.tax-pay .select { flex: none; width: 230px; }
+.tax-results .grow, .rows li .tax-item-name { overflow-wrap: anywhere; }
+.tax-col .rows li .grow > .muted { white-space: normal; }
+.tax-slips { display: flex; flex-direction: column; }
+.tax-slip { border-top: 1px solid var(--track); padding: 2px 0; }
+.tax-slip:first-child { border-top: 0; }
+.tax-slip > summary { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto auto; grid-template-areas: 'mark name bank bank amount' 'mark paid bank bank amount'; column-gap: 8px; }
+.tax-slip > summary::before { grid-area: mark; }
+.tax-slip-name { grid-area: name; }
+.tax-slip-paid { grid-area: paid; font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.tax-slip-bank { grid-area: bank; justify-self: end; }
+.tax-slip > summary > strong { grid-area: amount; }
+@media (max-width: 760px) {
+  .tax-slip > summary { grid-template-columns: auto auto minmax(0, 1fr) auto; grid-template-areas: 'mark name name amount' 'mark paid bank amount'; }
+  .tax-slip-bank { justify-self: start; }
+}
+.tax-rubrics .select { flex: none; width: 190px; }
+.rows.tax-rubrics > li { flex-wrap: wrap; }
+.tax-slip > summary > strong { min-width: 108px; text-align: right; white-space: nowrap; }
+.tax-rubrics { gap: 4px; font-size: 13px; padding-left: 18px; }
+.rows.tax-rubrics > li { min-height: 0; }
+.tax-slip-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding-left: 18px; }
+.tax-warn { color: var(--warn); font-size: 13px; }
+.table.tax th.tax-best { color: var(--accent); }
+.table.tax td.tax-edit { width: 32px; padding-left: 0; padding-right: 0; }
+.tax-asset-edit { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); align-items: start; gap: 8px; }
+.tax-asset-edit input { width: 100%; box-sizing: border-box; background: var(--card-2); border: 1px solid var(--track); border-radius: var(--radius-md); padding: 6px 10px; min-height: 36px; }
+.tax-asset-edit > .tax-inline { grid-column: 1 / -1; justify-content: flex-end; }
+.table.tax .tax-paid { min-height: 0; padding: 0; font-size: 12px; }
+.tax-form { align-items: end; }
+/* Clear of the top bar of the phone when a question opens the form. */
+.tax-anchor { scroll-margin-top: 72px; }
+.tax-carne { display: grid; grid-template-columns: 170px minmax(0, 1fr) auto; align-items: end; gap: 8px; }
+.tax-carne .field input { width: 100%; box-sizing: border-box; background: var(--card-2); border: 1px solid var(--track); border-radius: var(--radius-md); padding: 6px 10px; min-height: 36px; }
+.tax-carne .select { min-height: 36px; width: 100%; }
+.tax-trades { max-height: 460px; overflow-y: auto; }
+.masonry.tax-rules .panel { margin-bottom: 14px; }
+/* A column of the rules is narrow: a long rule wraps instead of scrolling sideways. */
+.tax-rules .table td.num { white-space: normal; }
+@media (max-width: 560px) {
+  /* Each asset stacks: its name across, then the three amounts with their own labels. */
+  .table.tax.tax-assets, .tax-assets tbody { display: block; }
+  .tax-assets thead { display: none; }
+  .tax-assets tr { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)) 40px; align-items: start; column-gap: 6px; padding: 8px 0; border-top: 1px solid var(--track); }
+  .table.tax.tax-assets td { display: block; position: static; border: 0; padding: 2px 0; background: none; text-align: left; }
+  .table.tax.tax-assets td:first-child { grid-column: 1 / -1; }
+  .tax-assets td[data-label]::before { content: attr(data-label); display: block; font-size: 11px; color: var(--muted); }
+  .tax-assets tr.tax-cost-edit > td { grid-column: 1 / -1; }
+  .tax-carne { grid-template-columns: minmax(0, 1fr); }
+  .rows.tax-items > li { grid-template-columns: 44px minmax(0, 1fr) auto; }
+  .rows.tax-items > li > .seg { grid-column: 2 / -1; justify-content: flex-end; }
+  .tax-pay > li { flex-wrap: wrap; }
+  .tax-pay .select { width: 100%; }
+}

@@ -151,20 +151,26 @@ function brokerTrades(store: Store, listed: readonly Trade[]): Trade[] {
   });
 }
 
+export interface MissingTrade {
+  day: string;
+  /** What the settlement has beyond the trades listed. */
+  amount: number;
+}
+
 /** A day whose settlement is larger than the trades listed for it has a trade missing. */
-function missingTrades(store: Store, trades: readonly Trade[]): string[] {
+export function missingTrades(store: Store, trades: readonly Trade[] = readTrades(store)): MissingTrade[] {
   // Fees were added to the broker's trades: the settlement is compared with the price alone.
   const raw = new Map(readBrokerTrades(store).map((t) => [t.id, t.amount]));
-  const out: string[] = [];
+  const out: MissingTrade[] = [];
   for (const [day, { net }] of [...settlements(store)].sort(([a], [b]) => a.localeCompare(b))) {
     const listed = trades.filter((t) => t.day === day && t.asset !== 'crypto').reduce((s, t) => s + (t.side === 'buy' ? 1 : -1) * (raw.get(t.id) ?? t.amount), 0);
     // Another broker on the same day can only make the list larger.
-    if (Math.abs(net) - Math.abs(listed) > 100) out.push(`Pregão de ${day.split('-').reverse().join('/')}: a liquidação da B3 soma ${brl(Math.abs(net))} e as negociações listadas somam ${brl(Math.abs(listed))}. Falta lançar alguma.`);
+    if (Math.abs(net) - Math.abs(listed) > 100) out.push({ day, amount: Math.abs(net) - Math.abs(listed) });
   }
   return out;
 }
 
-/** What may make the tax wrong without showing: a sale typed without a quantity, and what looks like the same order listed twice. */
+/** What may make the tax wrong without showing: a sale typed without a quantity, and what looks like the same order listed twice. Missing trades are `missingTrades`. */
 export function tradeDoubts(store: Store): string[] {
   const brDay = (day: string): string => day.split('-').reverse().join('/');
   const out: string[] = [];
@@ -177,10 +183,8 @@ export function tradeDoubts(store: Store): string[] {
     const twin = listed.find((o) => o.code === t.code && o.side === t.side && Math.abs(o.quantity - t.quantity) < EPS && Math.abs(Date.parse(o.day) - Date.parse(t.day)) <= SAME_ORDER_DAYS * 86_400_000);
     if (twin) out.push(`${t.code}: a mesma ${t.side === 'buy' ? 'compra' : 'venda'} parece lançada duas vezes (${brDay(t.day)} e ${brDay(twin.day)}). Apague uma.`);
   }
-  return [...out, ...missingTrades(store, trades)];
+  return out;
 }
-
-const brl = (cents: number): string => (cents / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 
 const newId = (now: Date): string => `t${now.getTime().toString(36)}${randomBytes(4).toString('hex')}`;
 

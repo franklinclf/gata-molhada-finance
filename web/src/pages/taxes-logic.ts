@@ -1,8 +1,46 @@
+import type { TaxInputs } from '../../../src/api/tax-calculator.ts';
 import type { Opening } from '../../../src/api/tax-trades.ts';
 import { parseBrl } from '../format.ts';
 
 /** An amount field: empty is zero, anything that is not an amount is null. */
 export const amountOrZero = (text: string): number | null => (text.trim() === '' ? 0 : parseBrl(text, { allowZero: true }));
+
+/** The declaration is made the year after the one it covers. */
+export const taxYearLabel = (year: number): string => `IR ${year + 1} (ano ${year})`;
+
+export type FieldName = Exclude<keyof TaxInputs, 'monthlyRental'>;
+
+/**
+ * What was typed in a field of the declaration, as the patch takes it: null (blank) goes back to the derived value, a number is kept
+ * as typed, zero included. `{ error }` when it does not read.
+ */
+export function fieldValue(field: FieldName, text: string): { value: number | number[] | null } | { error: string } {
+  if (text.trim() === '') return { value: null };
+  if (field === 'dependents') return /^\d{1,2}$/.test(text.trim()) ? { value: Number(text) } : { error: 'Informe um número.' };
+  const amounts = (field === 'education' ? text.split(';').filter((v) => v.trim() !== '') : [text]).map(amountOrZero);
+  if (amounts.includes(null)) return { error: 'Use o formato 1.234,56.' };
+  return { value: field === 'education' ? (amounts as number[]) : amounts[0]! };
+}
+
+/** An amount as its field shows it while being edited. */
+export const centsText = (cents: number): string => (cents / 100).toFixed(2).replace('.', ',');
+
+/** Splits files into requests the server takes: at most `maxFiles` and about `maxBytes` of file content each. */
+export function uploadBatches<T extends { size: number }>(files: readonly T[], maxBytes = 11 * 1024 * 1024, maxFiles = 60): T[][] {
+  const out: T[][] = [];
+  let size = 0;
+  for (const file of files) {
+    const last = out.at(-1);
+    if (!last || last.length >= maxFiles || size + file.size > maxBytes) {
+      out.push([file]);
+      size = file.size;
+    } else {
+      last.push(file);
+      size += file.size;
+    }
+  }
+  return out;
+}
 
 /** A quantity as typed in Brazil ("1.000", "0,5"); NaN for anything else. */
 export function parseQuantity(text: string): number {
@@ -38,4 +76,11 @@ export function ruleValue(type: 'money' | 'percent' | 'number' | 'date', text: s
   if (type === 'money') return parseBrl(text, { allowZero: true });
   const n = parseQuantity(text.replace('%', ''));
   return Number.isNaN(n) ? null : type === 'percent' ? Math.round(n * 1e6) / 1e8 : n;
+}
+
+/** The bytes of a file as the upload takes them. */
+export function toBase64(bytes: Uint8Array): string {
+  let text = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) text += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return btoa(text);
 }

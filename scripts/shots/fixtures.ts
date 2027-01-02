@@ -9,6 +9,7 @@ import { monthRange } from '../../src/api/views.ts';
 import type { CanonicalAccount, CanonicalTransaction } from '../../src/core/canonical.ts';
 import { saveBrokerTrades } from '../../src/api/broker-trades.ts';
 import type { SourceInvestment } from '../../src/core/types.ts';
+import { PAYSLIPS_KEY } from '../../src/api/payslips.ts';
 import { saveTaxInputs } from '../../src/api/tax-calculator.ts';
 import { addTrade, saveOpening } from '../../src/api/tax-trades.ts';
 import { createGoal } from '../../src/api/goals.ts';
@@ -140,6 +141,10 @@ export function buildFixtures(now = new Date(), variant: FixtureVariant = 'defau
   add('cardC', addDays(today, -3), -99900, 'Jim.Com* Instituto Au 5/6', 'Healthcare', { installment: { number: 5, total: 6 } });
   add('chk1', addDays(today, -2), -9000, 'PIX ENVIADO', 'Transfers', { sourceIds: ['pluggy'], state: 'single_source' });
   add('chk1', addDays(today, -1), -9000, 'Transferência enviada pelo Pix', 'Transfers', { sourceIds: ['pluggy'], state: 'single_source' });
+  // For Impostos: a school fee to confirm, a payer the statement does not name and a payment to the Receita that may be carnê-leão.
+  add('chk1', addDays(today, -26), -82000, 'ESCOLA EXEMPLO MENSALIDADE', 'Education');
+  add('chk1', addDays(today, -21), 43700, 'PIX RECEBIDO CLIENTE EXEMPLO', 'Transfers');
+  add('chk1', addDays(today, -44), -18000, 'PAGAMENTO RECEITA FEDERAL', 'Taxes');
   add('cardB', addDays(today, -14), -7200, 'LOJA SEM ROTULO', null, { status: 'pending', sourceIds: ['pluggy'], state: 'stale_pending', excluded: true });
   // A sale with its taxes and the net parked by the bank, the two sides of a transfer, and an exchange fee: the list folds them.
   const paper = 'CDB BANCO EXEMPLO S.A. - Venc: 2028-01-01 EXEMPLO01';
@@ -253,7 +258,8 @@ export function buildFixtures(now = new Date(), variant: FixtureVariant = 'defau
   addTrade(store, { day: addDays(today, -40), code: 'XPTO11', asset: 'fii', side: 'buy', quantity: 50, amount: 500000 }, now);
   addTrade(store, { day: addDays(today, -8), code: 'XPTO11', asset: 'fii', side: 'sell', quantity: 20, amount: 230000 }, now);
   saveBrokerTrades(store, [{ code: 'EFGH3', subtype: 'STOCK', trades: [{ id: 'broker1', day: addDays(today, -15), side: 'BUY', quantity: 10, amount: 41000 }] } as SourceInvestment], now);
-  saveTaxInputs(store, 2026, { taxableIncome: 9600000, withheld: 820000, socialSecurity: 900000, health: 240000, dependents: 1, education: [400000], monthlyRental: { '2026-10': 650000, '2026-11': 650000 } }, now);
+  saveTaxInputs(store, 2026, { education: [400000], monthlyRental: { '2026-10': 650000, '2026-11': 650000 } }, now);
+  savePayslips(store, today, at);
   createGoal(store, { name: 'Reserva de emergência', target: 3000000, track: 'manual', saved: 1200000, targetDay: addDays(today, 240) }, now);
   createGoal(store, { name: 'Viagem de fim de ano', target: 800000, track: 'manual', saved: 150000, targetDay: addDays(today, 60) }, now);
   const chat = store.createChatConversation('O que mudou nos meus gastos?', at);
@@ -420,6 +426,23 @@ function screenResponses(store: Store, now: Date, pick: { detailId: string | nul
     candidates: { items: [] },
   };
   return { now: at, responses, pastCycle, chatId };
+}
+
+/**
+ * Invented payslips of an invented employer, paid on the 5th like the salary credits of the statement, so most of them find their
+ * money. One month is left out, so the screen asks for it, and the 13th carries a rubric the app does not know.
+ */
+function savePayslips(store: Store, today: string, at: string): void {
+  const row = (code: string, name: string, side: 'earning' | 'discount', amount: number) => ({ code, name, side, amount });
+  const closing = [row('0010', 'Salário Base', 'earning', 980000), row('5500', 'IR Retido', 'discount', 150000), row('5560', 'INSS', 'discount', 90000), row('5594', 'Prev. Privada Básica - PGBL', 'discount', 60000), row('5811', 'Assist Médica', 'discount', 30000)];
+  const thirteenth = [row('0508', '13º Salário', 'earning', 500000), row('5250', 'IR 13º Salário', 'discount', 60000), row('9960', 'INSS 13º Salário', 'discount', 40000), row('5999', 'Desconto Exemplo', 'discount', 2500)];
+  const slip = (id: string, kind: 'mensal' | 'decimo', paidOn: string, rows: typeof closing) => {
+    const sum = (side: string) => rows.filter((r) => r.side === side).reduce((s, r) => s + r.amount, 0);
+    return { id, importedAt: at, employer: { name: 'Empresa Exemplo Ltda', cnpj: '11.222.333/0001-44' }, month: paidOn.slice(0, 7), paidOn, kind, dependents: 1, rows, earnings: sum('earning'), discounts: sum('discount'), net: sum('earning') - sum('discount') };
+  };
+  const fifth = (back: number) => addMonthsToDay(`${today.slice(0, 7)}-05`, -back);
+  const slips = [...[5, 4, 3, 1].map((back) => slip(`demo-${back}`, 'mensal', fifth(back), closing)), slip('demo-13', 'decimo', `${fifth(1).slice(0, 7)}-18`, thirteenth)];
+  store.setSetting(PAYSLIPS_KEY, JSON.stringify(slips), at);
 }
 
 /** The tags card in Ajustes > Dados: the saved state, and the plan a click on "Ver o que seria aplicado" shows. Invented. */

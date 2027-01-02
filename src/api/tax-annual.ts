@@ -3,10 +3,11 @@ import { localDay } from '../core/time.ts';
 import type { Store } from '../store/store.ts';
 import { activeInvestments, investmentsView } from './investments.ts';
 import { loansView } from './loans.ts';
+import { payrollOf, type Payroll } from './payslips.ts';
 import { effectiveRules } from './tax-settings.ts';
-import { deductionsOf, paySources, type Deduction, type PaySource } from './tax-history.ts';
+import { darfPayments, deductionsOf, paySources, readTaxMarks, type DarfPayment, type Deduction, type PaySource } from './tax-history.ts';
 import { collectProceeds, proceedOf, type ProceedKind } from './proceeds.ts';
-import { isYield } from './roles.ts';
+import { isApplication, isPiggybank, isYield } from './roles.ts';
 import { effectiveTransactions, visibleAccounts } from './scope.ts';
 
 /**
@@ -27,30 +28,41 @@ export interface IncomeRow {
 }
 
 export interface AssetRow {
+  /** The investment position behind the row, to type its cost; absent for bank balances and crypto. */
+  positionId?: string;
   group: string;
   name: string;
   code: string | null;
   institution: string;
-  /** On 31/12 of the year, or the latest reading. */
+  /** What a value typed for 31/12 is kept under; absent when there is nothing to type. */
+  key?: string;
+  /** On 31/12 of the year: typed by the owner, or the latest reading. */
   value: number;
+  valueTyped: boolean;
   cost: number | null;
   costFrom: 'source' | 'owner' | 'estimate' | null;
-  /** On 31/12 of the year before (the latest reading of that December), when there is one. */
+  /** On 31/12 of the year before: typed, or the latest reading of that December, when there is one. */
   previous: number | null;
+  previousTyped: boolean;
   missing: string | null;
 }
 
-export type { Deduction, DeductionKind, PaySource } from './tax-history.ts';
+export type { DarfPayment, Deduction, DeductionKind, PaySource } from './tax-history.ts';
 
 export interface AnnualDraft {
   year: number;
+  /** The year is over, so 31/12 has values. */
+  ended: boolean;
   income: IncomeRow[];
   assets: AssetRow[];
   debts: Array<{ name: string; institution: string; balance: number }>;
   /** Candidates the owner must confirm; none is certain to be deductible. */
   deductions: Deduction[];
-  /** Who paid into the accounts: salaries, grants and others, net of what was withheld. */
+  /** Who paid into the accounts, net of what was withheld. What the payslips explain is in `payroll` instead. */
   pay: PaySource[];
+  payroll: Payroll;
+  /** Payments to the Receita that may be carnê-leão already paid. */
+  darfPayments: DarfPayment[];
   mustFile: Array<{ label: string; value: number; limit: number; over: boolean }>;
   pending: string[];
 }
@@ -93,6 +105,8 @@ export function annualDraft(store: Store, year: number, now: Date): AnnualDraft 
   const inYear = transactions.filter((t) => !t.excluded && t.status === 'posted' && localDay(t.occurredAt).startsWith(`${year}-`));
   const institutionOf = new Map(accounts.map((a) => [a.id, a.institution]));
   const pending: string[] = [];
+  const bank = new Set(accounts.filter((a) => a.kind !== 'credit_card').map((a) => a.id));
+  const { payroll, explained } = payrollOf(store, year, localDay(now.toISOString()), transactions, bank);
 
   // Income: the proventos, and the interest the accounts paid (a yield that is not a provento).
   const income = new Map<string, IncomeRow>();
@@ -124,6 +138,22 @@ export function annualDraft(store: Store, year: number, now: Date): AnnualDraft 
       note: 'Somado do extrato; use o valor do informe, que pode diferir pelo imposto retido.',
     });
   }
+  const pay = paySources(store, inYear.filter((t) => !explained.has(t.id)), accounts);
+  for (const p of pay) {
+    const net = 'Somado do extrato: é o valor que caiu na conta.';
+    if (p.mark === 'bolsa') addIncome({ group: 'isento', kind: 'Bolsa de estudo ou pesquisa', code: null, payer: p.payer, amount: p.total, note: `${net} Confirme no comprovante de quem paga que ela é isenta.` });
+    if (p.mark === 'outro') addIncome({ group: 'tributavel', kind: 'Outra renda tributável', code: null, payer: p.payer, amount: p.total, note: net });
+    if (p.mark === 'carne-leao') addIncome({ group: 'tributavel', kind: 'Recebido de pessoa física', code: null, payer: p.payer, amount: p.total, note: `${net} O imposto é o do carnê-leão.` });
+  }
+  for (const e of payroll.employers) {
+    const salary = (group: IncomeRow['group'], kind: string, amount: number, note: string | null): void => {
+      if (amount > 0) addIncome({ group, kind, code: null, payer: e.name, amount, note });
+    };
+    salary('tributavel', 'Salários', e.taxable, 'Somado dos demonstrativos.');
+    salary('exclusivo', 'Outros rendimentos exclusivos do salário', e.exclusive, 'Somado dos demonstrativos.');
+    const t = e.thirteenth;
+    salary('exclusivo', '13º salário', t.gross - t.tax - t.socialSecurity - t.pension, `Bruto ${brl(t.gross)}, IR retido ${brl(t.tax)}, INSS ${brl(t.socialSecurity)}${t.pension > 0 ? `, PGBL ${brl(t.pension)}` : ''}. Confira o valor no informe.`);
+  }
   const incomeRows = [...income.values()].sort((a, b) => a.group.localeCompare(b.group) || a.kind.localeCompare(b.kind, 'pt-BR') || a.payer.localeCompare(b.payer));
   for (const row of incomeRows) {
     if (row.code !== INCOME.jcp.code) continue;
@@ -144,6 +174,8 @@ export function annualDraft(store: Store, year: number, now: Date): AnnualDraft 
   const accountById = new Map(accounts.map((a) => [a.id, a]));
   const balanceMissing = (asOf: string | null): string | null => (asOf !== null && localDay(asOf) === end ? null : 'saldo em 31/12 pelo informe');
 
+  const typedValues = readTaxMarks(store).value;
+  const typedOn = (key: string, y: number): number | undefined => typedValues[`${y}|${key}`];
   const assets: AssetRow[] = [];
   const known = new Set<string>();
   for (const p of [...view.positions, ...view.hiddenPositions]) {
@@ -154,34 +186,53 @@ export function annualDraft(store: Store, year: number, now: Date): AnnualDraft 
     const last = ended ? december(readings, year) : undefined;
     const exact = last?.day === end && (last.referenceDate ?? end) >= end;
     const held = p.liquid ? accountById.get(p.id.slice('held:'.length)) : undefined;
+    const own = typedOn(p.id, year);
+    const previousOwn = typedOn(p.id, year - 1);
     const missing = [
-      held ? balanceMissing(held.balanceAsOf) : exact ? null : 'valor em 31/12 pelo informe',
+      !ended || own !== undefined ? null : held ? balanceMissing(held.balanceAsOf) : exact ? null : 'valor em 31/12 pelo informe',
       p.cost === null ? 'custo de aquisição' : null,
     ].filter(Boolean).join('; ');
     assets.push({
+      positionId: p.id,
       group: GROUP_BY_KIND[p.kind] ?? 'Outros bens (confira o grupo)',
       name: p.name,
       code: p.code,
       institution: p.institution,
-      value: last?.balance ?? p.value,
+      key: p.id,
+      value: own ?? last?.balance ?? p.value,
+      valueTyped: own !== undefined,
       cost: p.cost,
       costFrom: p.costFrom,
-      previous: december(readings, year - 1)?.balance ?? null,
+      previous: previousOwn ?? december(readings, year - 1)?.balance ?? null,
+      previousTyped: previousOwn !== undefined,
       missing: missing || null,
     });
   }
   for (const a of accounts) {
-    if (a.kind === 'credit_card' || a.balance <= rules.minAccountBalance) continue;
+    if (a.kind === 'credit_card') continue;
+    // Once the year ended, the balance of 31/12 is today's with the later transactions undone.
+    const asOf = a.balanceAsOf === null ? null : localDay(a.balanceAsOf);
+    const rebuilt = ended && asOf !== null && asOf > end;
+    const later = rebuilt ? transactions.filter((t) => t.accountId === a.id && !t.excluded && t.status === 'posted' && localDay(t.occurredAt) > end && localDay(t.occurredAt) <= asOf) : [];
+    // A piggy bank's credit is listed as money in, but it left the balance (see networth.ts).
+    const value = a.balance - later.reduce((s, t) => s + (t.role === 'investment' && isPiggybank(t.description) ? (isApplication(t) ? -Math.abs(t.amount) : Math.abs(t.amount)) : t.amount), 0);
+    const own = typedOn(a.id, year);
+    const previousOwn = typedOn(a.id, year - 1);
+    // A typed value keeps the row, so it can be changed back.
+    if (own === undefined && previousOwn === undefined && value <= rules.minAccountBalance) continue;
     assets.push({
       group: a.kind === 'savings' ? 'Poupança (grupo 04, código 01)' : 'Depósito em conta corrente (grupo 06, código 01)',
       name: a.name,
       code: null,
       institution: a.institution,
-      value: a.balance,
+      key: a.id,
+      value: own ?? value,
+      valueTyped: own !== undefined,
       cost: null,
       costFrom: null,
-      previous: null,
-      missing: balanceMissing(a.balanceAsOf),
+      previous: previousOwn ?? null,
+      previousTyped: previousOwn !== undefined,
+      missing: !ended || own !== undefined ? null : rebuilt ? 'saldo em 31/12 pelo informe (o valor é estimado pelo extrato)' : balanceMissing(a.balanceAsOf),
     });
   }
 
@@ -194,7 +245,6 @@ export function annualDraft(store: Store, year: number, now: Date): AnnualDraft 
   ].filter((d) => d.balance > rules.minDebt);
 
   const { deductions, left } = deductionsOf(store, inYear);
-  const pay = paySources(store, inYear, accounts);
 
   const exempt = incomeRows.reduce((s, r) => (r.group === 'tributavel' ? s : s + r.amount), 0);
   // Assets count at what was paid for them; the balance stands in when there is no cost.
@@ -216,17 +266,17 @@ export function annualDraft(store: Store, year: number, now: Date): AnnualDraft 
     .filter((name) => name !== '' && name !== 'Lançamento manual').sort();
   for (const name of institutions) pending.push(`Informe de rendimentos de ${year}: ${name}.`);
   const kindOfPay = (p: PaySource) => p.mark ?? p.guess;
-  for (const p of pay) if (kindOfPay(p) === 'salario' || kindOfPay(p) === 'bolsa') pending.push(`Informe de rendimentos de ${year}: ${p.payer.replace(/\.$/, '')}.`);
-  if (pay.filter((p) => kindOfPay(p) === 'salario').length > 1) pending.push('Há salário de mais de uma fonte: cada uma desconta o imposto sozinha, e o ajuste anual costuma gerar imposto a pagar.');
-  pending.push('O extrato mostra o valor líquido: o rendimento bruto, o imposto retido e o INSS vêm do informe de cada fonte.');
+  for (const p of pay) if (kindOfPay(p) === 'salario' || kindOfPay(p) === 'bolsa' || kindOfPay(p) === 'outro') pending.push(`Informe de rendimentos de ${year}: ${p.payer.replace(/\.$/, '')}.`);
+  for (const e of payroll.employers) pending.push(`Informe de rendimentos de ${year}: ${e.name.replace(/\.$/, '')}.`);
+  const salaries = pay.filter((p) => kindOfPay(p) === 'salario').length;
+  if (salaries + payroll.employers.length > 1) pending.push('Há salário de mais de uma fonte: cada uma desconta o imposto sozinha, e o ajuste anual costuma gerar imposto a pagar.');
+  if (salaries > 0) pending.push('O extrato mostra o valor líquido: o rendimento bruto, o imposto retido e o INSS vêm dos demonstrativos ou do informe de cada fonte.');
   if (left > 0) pending.push(`${left} despesa(s) de farmácia, academia ou loja ficaram fora das deduções: não são dedutíveis.`);
-  const noCost = assets.filter((a) => a.missing?.includes('custo de aquisição')).length;
-  if (noCost > 0) pending.push(`Informe o custo de aquisição de ${noCost} posição(ões); Bens e Direitos usa o custo, não o valor de mercado.`);
   const gone = new Set(snapshots.filter((s) => s.day >= `${year - 1}-12-01` && s.day <= end).map((s) => `${s.sourceId}:${s.externalId}`).filter((id) => !known.has(id)));
   if (gone.size > 0) pending.push(`${gone.size} posição(ões) lida(s) antes não está(ão) mais na carteira: confira venda ou resgate.`);
   if (ended && debts.length > 0) pending.push('Os saldos das dívidas são os de hoje: confirme o saldo em 31/12 com o credor.');
-  if (deductions.length > 0) pending.push('Confirme cada despesa dedutível e guarde o comprovante com CPF ou CNPJ de quem recebeu.');
+  if (deductions.length > 0 || payroll.totals.health > 0) pending.push('Guarde o comprovante, com CPF ou CNPJ de quem recebeu, de cada despesa deduzida.');
   pending.push('Os limites de obrigatoriedade são os de ' + rules.mustFile.referenceOf + ', porque os deste ano podem não ter saído.');
 
-  return { year, income: incomeRows, assets, debts, deductions, pay, mustFile, pending };
+  return { year, ended, income: incomeRows, assets, debts, deductions, pay, payroll, darfPayments: darfPayments(store, transactions, bank, year), mustFile, pending };
 }

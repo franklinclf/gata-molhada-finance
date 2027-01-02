@@ -43,6 +43,6 @@ test('salaries are listed by payer, and the mark of the owner stays', () => {
   const store = openSqliteStore(':memory:', MIGRATIONS);
   const year = [tx('1', 500_000, 'Salário EMPRESA EXEMPLO'), tx('2', 500_000, 'Salário EMPRESA EXEMPLO'), tx('3', 2000, 'Pix recebido de alguém')];
   saveTaxMark(store, { type: 'pay', key: 'EMPRESA EXEMPLO', value: 'bolsa' }, NOW);
-  assert.deepEqual(paySources(store, year, [{ id: 'a', kind: 'checking' }]), [{ payer: 'EMPRESA EXEMPLO', total: 1_000_000, count: 2, months: 1, guess: 'salario', mark: 'bolsa' }]);
+  assert.deepEqual(paySources(store, year, [{ id: 'a', kind: 'checking' }]), [{ payer: 'EMPRESA EXEMPLO', total: 1_000_000, count: 2, months: 1, guess: 'salario', mark: 'bolsa', person: false, byMonth: { '2026-03': 1_000_000 } }]);
   assert.equal(saveTaxMark(store, { type: 'pay', key: 'x', value: 'outra coisa' }, NOW).ok, false);
 });

@@ -24,6 +24,7 @@ import type { GoalView } from '../../src/api/goals.ts';
 import type { CalendarView, CalendarDay } from '../../src/api/calendar.ts';
 import type { TaxesView } from '../../src/api/taxes.ts';
 import type { TaxInputs } from '../../src/api/tax-calculator.ts';
+import type { PayslipFileResult } from '../../src/api/payslips.ts';
 import type { Opening, Trade } from '../../src/api/tax-trades.ts';
 import type { OutlookView } from '../../src/api/outlook.ts';
 import type { PaymentCandidate, RecurringItem } from '../../src/api/recurring.ts';
@@ -48,6 +49,8 @@ export type { SourceState };
 import type { AccountPreview, AccountPreviewLine } from '../../src/api/account-import.ts';
 import type { AuvpTagsState, ApplyResult as AuvpApplyResult, TagPlanSummary } from '../../src/api/auvp-tags.ts';
 import type { ApplyResult, BillImportView, BillPreview, ImageOnly, PreviewLine } from '../../src/api/bill-import.ts';
+
+export type TaxInputsPatch = { [K in keyof TaxInputs]?: TaxInputs[K] | null };
 
 export type { AuvpApplyResult, AuvpTagsState, TagPlanSummary };
 export type { AccountPreview, AccountPreviewLine, ApplyResult, BillImportView, BillPreview, ImageOnly, PreviewLine };
@@ -269,8 +272,11 @@ export const api = {
   taxes: (year?: number) => request<TaxesView>(`/api/taxes${year ? `?year=${year}` : ''}`),
   saveTaxRule: (scope: string, path: string, value: number | string | null) => request<unknown>('/api/taxes/rules', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ scope, path, value }) }),
   resetTaxRules: (scope: string) => request<unknown>(`/api/taxes/rules?scope=${encodeURIComponent(scope)}`, { method: 'DELETE' }),
-  saveTaxInputs: (inputs: TaxInputs, year: number) => request<TaxInputs>(`/api/taxes/inputs?year=${year}`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(inputs) }),
-  saveTaxMark: (type: 'deduction' | 'pay', key: string, value: boolean | string | null) => request<unknown>('/api/taxes/marks', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ type, key, value }) }),
+  /** A patch: an absent field stays, null goes back to the derived value. */
+  saveTaxInputs: (patch: TaxInputsPatch, year: number) => request<unknown>(`/api/taxes/inputs?year=${year}`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(patch) }),
+  saveTaxMark: (type: 'deduction' | 'darf' | 'pay' | 'rubric' | 'keep' | 'paid' | 'value', key: string, value: boolean | string | number | null) => request<unknown>('/api/taxes/marks', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ type, key, value }) }),
+  uploadPayslips: (files: Array<{ name: string; data: string }>) => request<{ results: PayslipFileResult[] }>('/api/taxes/payslips', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ files }) }),
+  removePayslip: (id: string) => request<unknown>(`/api/taxes/payslips/${encodeURIComponent(id)}`, { method: 'DELETE' }),
   addTrade: (trade: Omit<Trade, 'id' | 'from'>) => request<Trade>('/api/taxes/trades', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(trade) }),
   removeTrade: (id: string) => request<unknown>(`/api/taxes/trades/${encodeURIComponent(id)}`, { method: 'DELETE' }),
   importTrades: (text: string) => request<{ added: number; skipped: number; errors: string[] }>('/api/taxes/import', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text }) }),

@@ -1,6 +1,7 @@
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import { MAX_REPORT_BYTES } from '../api/allocation-report.ts';
 import { MAX_BILL_FILE_BYTES, MAX_VISION_BODY_BYTES } from '../api/bill-import.ts';
+import { MAX_PAYSLIP_BODY_BYTES } from '../api/payslips.ts';
 import { AuthService } from '../auth/service.ts';
 import { COOKIE_NAME, handle, readCookie, type AppDeps } from './app.ts';
 import { serveStatic } from './static.ts';
@@ -16,6 +17,8 @@ const LARGE_BODIES = new Map<string, { cap: number; raw: boolean }>([
   ['/api/bill-files', { cap: MAX_BILL_FILE_BYTES, raw: true }],
   ['/api/allocation/reports', { cap: MAX_REPORT_BYTES, raw: true }],
   ['/api/bill-files/vision', { cap: MAX_VISION_BODY_BYTES, raw: false }],
+  // Several payslips at once, as base64 in JSON.
+  ['/api/taxes/payslips', { cap: MAX_PAYSLIP_BODY_BYTES, raw: false }],
 ]);
 
 async function readBody(req: IncomingMessage, limit: number): Promise<Buffer | null> {
