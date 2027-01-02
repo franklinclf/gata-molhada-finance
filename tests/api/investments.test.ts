@@ -308,23 +308,32 @@ test('what falls due is added up by year, from today on', () => {
   assert.deepEqual(view.ladder, [{ year: '2029', value: 105000, count: 1 }, { year: '2031', value: 20000, count: 1 }, { year: '2060', value: 10000, count: 1 }]);
 });
 
-test('what was put in is added up by purchase day, and a piggy bank is an investment that does not count as income', async () => {
+test('what was put in covers every position, and a piggy bank is an investment that does not count as income', async () => {
   const view = investmentsView(seeded(), NOW);
-  assert.deepEqual(view.invested.at(-1), { day: '2026-12-07', total: 100000 + 25000 + 10000 });
-  // The line ends at the cost shown beside it, even for positions that do not say when they were bought.
-  assert.equal(view.invested.at(-1)!.total, view.withCost.cost);
+  // A position without a cost counts at its value, so the gap to the value line is only the result of the ones that have it.
+  assert.deepEqual(view.invested.at(-1), { day: '2026-12-07', total: 175000 });
+  assert.equal(view.invested.at(-1)!.total - view.withCost.cost, view.total - view.liquid - view.withCost.value);
   const { evidenceRole } = await import('../../src/api/roles.ts');
   assert.equal(evidenceRole('Atividades de empreendedorismo', 'Fintech Payment Optimization Piggybank'), 'investment');
   assert.equal(evidenceRole(null, 'Resgate Cofrinho'), 'investment');
   assert.equal(evidenceRole(null, 'Rendimento Cofrinho'), null);
 });
 
-test('a position with a cost and no purchase day counts from the first day the chart knows, so the line ends at the total cost', async () => {
+test('the applied line follows the readings: the amount they kept, else the cost of the units held that day, else their value', async () => {
   const { investedByDay } = await import('../../src/api/investments.ts');
-  const row = (cost: number | null, purchaseDay: string | null) => ({ cost, purchaseDay }) as never;
-  const line = investedByDay([row(1000, '2026-12-05'), row(3000, null), row(500, null), row(null, '2026-12-01'), row(700, '2027-01-10')], '2026-12-08', '2026-12-02');
-  assert.deepEqual(line, [{ day: '2026-12-02', total: 3500 }, { day: '2026-12-05', total: 4500 }, { day: '2026-12-08', total: 4500 }]);
-  assert.deepEqual(investedByDay([row(null, null)], '2026-12-08', null), []);
+  const row = (id: string, cost: number | null, quantity: number | null, value: number, costFrom = 'source') => ({ id, cost, quantity, value, costFrom, liquid: false }) as never;
+  const reading = (day: string, externalId: string, balance: number, quantity: number | null, amountOriginal: number | null = null) => ({ day, sourceId: 's', externalId, balance, quantity, amountOriginal });
+  const readings = [
+    reading('2026-12-01', 'units', 550, 5),
+    reading('2026-12-01', 'kept', 990, null, 800),
+    reading('2026-12-02', 'units', 1200, 10),
+    reading('2026-12-02', 'gone', 70, null),
+    reading('2026-12-02', 'typed', 400, null, 100),
+  ];
+  const positions = [row('s:units', 1000, 10, 1300), row('s:kept', 800, null, 990), row('s:typed', 300, null, 400, 'owner')];
+  const aliases = new Map<string, string[]>();
+  assert.deepEqual(investedByDay(readings, positions, aliases, '2026-12-03'), [{ day: '2026-12-01', total: 1300 }, { day: '2026-12-02', total: 1370 }, { day: '2026-12-03', total: 2100 }]);
+  assert.deepEqual(investedByDay([], [row('s:x', null, null, 5)], aliases, '2026-12-03'), []);
 });
 
 test('the credit a piggy bank shows is money put in, not taken out, in the cash flow and in the monthly investing', () => {

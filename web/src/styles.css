@@ -1510,6 +1510,10 @@ input[type='checkbox']:indeterminate::before { transform: scale(1); clip-path: p
 .field .muted { display: flex; gap: 4px; align-items: center; }
 .compare-legend { display: flex; gap: 6px 14px; flex-wrap: wrap; font-size: 12px; margin-top: 6px; }
 .compare-legend i { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 4px; }
+.compare-legend button { background: none; border: 0; padding: 2px 0; font: inherit; color: inherit; cursor: pointer; user-select: none; -webkit-touch-callout: none; }
+.compare-legend button.off { color: var(--muted); text-decoration: line-through; }
+.compare-legend button.off i { opacity: 0.3; }
+@media (max-width: 760px) { .compare-legend button { min-height: 40px; } }
 .recurring-grid > li.editing { grid-column: 1 / -1; }
 .check-grid details { grid-column: 1 / -1; }
 .trend-grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); gap: 10px; }

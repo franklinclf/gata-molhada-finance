@@ -7,6 +7,17 @@ import { barFigure, columnsThatFit, pageWindow } from './bar-pages.ts';
 import { labelPlan, lineExtent } from './chart-scale.ts';
 import { ChevronLeftIcon, ChevronRightIcon, IconButton } from './icons.tsx';
 import { brl, brlCompact, dayMonth, numCompact } from './format.ts';
+import { soloSeries, toggleSeries } from './legend.ts';
+
+/** A list of strings saved on this device; anything else reads as empty. */
+function storedList(key: string | null): string[] {
+  try {
+    const parsed = JSON.parse((key && localStorage.getItem(key)) || '[]') as unknown;
+    return Array.isArray(parsed) ? parsed.filter((v): v is string => typeof v === 'string') : [];
+  } catch {
+    return [];
+  }
+}
 
 /** Chart colors come from the palette (--chart-1 is the accent), so slices stay visible on light and dark cards. */
 /** The chart colors of the theme, in order (the same slots as chartColor in theme.ts). */
@@ -451,7 +462,20 @@ export function CompareChart({ series, format, height: base = 150, showRange = f
   const [at, setAt] = useState<number | null>(null);
   const size = useChartHeight(sizeKey);
   const height = size.height ?? base;
-  const all = series.flatMap((s) => s.points);
+  const legendKey = sizeKey ? `gmf.legend.${sizeKey}` : null;
+  const [hidden, setHidden] = useState<string[]>(() => storedList(legendKey));
+  const [focused, setFocused] = useState<string | null>(null);
+  const press = useRef<{ timer?: ReturnType<typeof setTimeout>; long: boolean }>({ long: false });
+  const keys = series.map((s) => s.key);
+  const change = (next: string[]) => {
+    setHidden(next);
+    if (legendKey) localStorage.setItem(legendKey, JSON.stringify(next));
+  };
+  // A saved choice may name series that are gone; never let it hide everything.
+  const visible = series.filter((s) => !hidden.includes(s.key));
+  const shown = visible.length > 0 ? visible : series;
+  const dim = (key: string) => (focused !== null && focused !== key && shown.some((s) => s.key === focused) ? 0.25 : 1);
+  const all = shown.flatMap((s) => s.points);
   if (all.length === 0) return null;
   const days = all.map((p) => dayNo(p.day));
   const x0 = Math.min(...days);
@@ -491,7 +515,7 @@ export function CompareChart({ series, format, height: base = 150, showRange = f
             ))}
           </defs>
         )}
-        {series.map((s) => {
+        {shown.map((s) => {
           if (s.points.length === 1) return null;
           const path = s.points
             .map((p, i) => {
@@ -504,7 +528,7 @@ export function CompareChart({ series, format, height: base = 150, showRange = f
           const first = s.points[0]!;
           const last = s.points.at(-1)!;
           return (
-            <g key={s.key}>
+            <g key={s.key} opacity={dim(s.key)}>
               {area && <path d={`${path} L${X(dayNo(last.day))},${H} L${X(dayNo(first.day))},${H} Z`} fill={`url(#${uid.current}-${s.key})`} stroke="none" />}
               <path d={path} fill="none" stroke={s.color} stroke-width="2" vector-effect="non-scaling-stroke" stroke-linejoin="round" />
             </g>
@@ -513,18 +537,34 @@ export function CompareChart({ series, format, height: base = 150, showRange = f
         {shownDay !== null && <line x1={X(shownDay)} x2={X(shownDay)} y1="0" y2={H} stroke="var(--muted)" stroke-width="1" vector-effect="non-scaling-stroke" />}
       </svg>
       {sizeKey && <ResizeHandle size={size} />}
-      {series.map((s) => {
+      {shown.map((s) => {
         const last = s.points.length === 1 ? s.points[0]! : null;
         return last ? <span key={`${s.key}-dot`} class="compare-dot" style={{ left: `${(X(dayNo(last.day)) / W) * 100}%`, top: `${(Y(last.value) / H) * 100}%`, background: s.color }} /> : null;
       })}
-      <div class="compare-legend">
+      <div class="compare-legend" onPointerMove={(e) => e.stopPropagation()} onPointerDown={(e) => e.stopPropagation()}>
         {series.map((s) => {
           const last = s.points.at(-1);
+          const off = !shown.includes(s);
+          const release = () => clearTimeout(press.current.timer);
           return (
-            <span key={s.key}>
+            <button
+              type="button"
+              key={s.key}
+              class={off ? 'off' : undefined}
+              aria-pressed={!off}
+              data-tip="Clique oculta; duplo clique ou toque longo deixa só esta"
+              onClick={() => { if (!press.current.long) change(toggleSeries(hidden, s.key, keys)); press.current.long = false; }}
+              onDblClick={() => change(soloSeries(hidden, s.key, keys))}
+              onPointerDown={(e) => { press.current.long = false; if (e.pointerType === 'touch') press.current.timer = setTimeout(() => { press.current.long = true; change(soloSeries(hidden, s.key, keys)); }, 500); }}
+              onPointerEnter={(e) => { if (e.pointerType === 'mouse') setFocused(s.key); }}
+              onPointerLeave={() => { release(); setFocused(null); }}
+              onPointerUp={release}
+              onPointerCancel={release}
+              onContextMenu={(e) => e.preventDefault()}
+            >
               <i style={{ background: s.color }} /> {s.label}
               {last && <strong> {format(last.value)}</strong>}
-            </span>
+            </button>
           );
         })}
         {showRange && <span class="muted compare-range">máx. {format(hi - pad)} · mín. {format(lo + pad)}</span>}
@@ -537,7 +577,7 @@ export function CompareChart({ series, format, height: base = 150, showRange = f
       {shownDay !== null && at !== null && (
         <div class="compare-tip" style={at > 0.6 ? { right: `${(1 - at) * 100}%` } : { left: `${at * 100}%` }}>
           <strong>{dayMonth(new Date(shownDay * 86_400_000).toISOString().slice(0, 10))}</strong>
-          {series.map((s) => {
+          {shown.map((s) => {
             const v = valueAt(s, shownDay);
             return v === null ? null : (
               <span key={s.key}>
